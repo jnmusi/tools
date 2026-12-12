@@ -98,6 +98,8 @@ export function signIn(scopes) {
 export async function getToken(scopes = []) {
   const missing = scopes.filter(s => !granted.has(s));
   if (accessToken && !missing.length && expiresAt - Date.now() > REFRESH_MARGIN_MS) return accessToken;
+  // 快到期但還能用：照用，續期交給排好的背景重取（背景重取沒有使用者點擊，可能被瀏覽器擋）
+  if (accessToken && !missing.length && expiresAt - Date.now() > 30_000) return accessToken;
   if (!accessToken && !granted.size) throw new AuthError('尚未登入', 'not_signed_in');
   return requestToken(missing, '');
 }
@@ -124,7 +126,10 @@ export async function googleFetch(url, scopes = [], init = {}) {
   if (!res.ok) {
     let msg = res.statusText || '';
     try { const j = await res.json(); msg = j?.error?.message || msg; } catch { /* 非 JSON */ }
+    if (res.status === 401) { accessToken = null; expiresAt = 0; emit(); } // 權杖被撤銷或過期：清掉，下次要重新登入
     throw new ApiError(res.status, msg, url);
   }
-  return res.json();
+  if (res.status === 204) return {}; // DELETE 沒有內容
+  const text = await res.text();
+  return text ? JSON.parse(text) : {};
 }
