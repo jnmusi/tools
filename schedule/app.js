@@ -1,4 +1,4 @@
-/* 行程管理器 GitHub 版 v1.0（對應 Claude 版 v3.87、規格 v4.29）；改版歷程見 git log 與 Drive 機制變更紀錄 */
+/* 行程管理器 GitHub 版 v1.1.0（對應 Claude 版 v3.89、規格 v4.30）；改版歷程見 git log 與 Drive 機制變更紀錄 */
 /* 畫面與呼叫層；一般 script，載入前 window.SETTINGS、window.GAPI 與 sm.js 必須已備好 */
 /* ========== 行程管理器：畫面與呼叫層 ========== */
 (function(){
@@ -360,7 +360,7 @@ function nowHtml(day){ if(day.date!==model.today)return ''; var n=nowMin(), left
   /* v3.36 規格【三】第 13 條、【十四】第 11、12 條：現在區只列例外（可能已中斷、超過預計、時段欄看不到的進行中對話），其餘併成一行摘要，下接下一件 */
   var ev=day.events.filter(function(e){return !e.sameHost&&!e.allday&&!e.finished&&!e.stale&&!e.overdue&&!e.noCount&&!e.isLeave&&!e.isAlarm&&!e.isEarly&&!e.holiday}).sort(function(a,b){return a.s-b.s});
   var lives=ALL.filter(function(e){return e.live&&!e.finished}).sort(function(a,b){return a.liveAt<b.liveAt?-1:a.liveAt>b.liveAt?1:0});
-  var ovr=function(c){ return (c.liveAge||0)-(c.liveN||60); }, lf=function(m){return m>=60?dur(m):m+' 分'}, endB=function(c){ return '<button type="button" class="mini" data-w data-endp="'+esc(c.id)+'" title="在說明加一行「對話結束（頁面補記）」，不改時刻；可復原">補記結束</button>'; };
+  var ovr=function(c){ return (c.liveAge||0)-(c.liveN||60); }, lf=function(m){return m>=60?dur(m):m+' 分'}, endB=function(c){ return '<button type="button" class="mini" data-w data-endp="'+esc(c.id)+'" title="'+esc(ENDP_TIP)+'">結束</button>'; }; /* v3.89：補記結束升級為結束 */
   var xi=[], xo=[], xs=[], ks={};
   lives.forEach(function(c){ var k=liveSlotK(c,day), o=ovr(c);
     if(c.intr)xi.push({c:c,st:'可能已中斷，'+liveSince(c)+' 開始，已 '+dur(c.liveAge)+(c.intrBy?'；同任務的「進行中：'+c.intrBy.name+'」已於 '+(c.intrBy.at.slice(0,10)===model.today?'':md(c.intrBy.at.slice(0,10))+' ')+c.intrBy.at.slice(11)+' 結束':''),bad:true,a:endB(c),o:0});
@@ -530,7 +530,7 @@ function chipify(){ try{ document.querySelectorAll('.dtp select, .cpp select').f
         q.forEach(function(k){ box.appendChild(b(ops[k].text.replace(/（.*$/,''),false,function(){ set(ops[k].value); })); }); }
       else ops.forEach(function(o){ box.appendChild(b(o.text,o.value===sel.value,function(){ set(o.value); })); }); }
     draw(); sel.classList.add('ck-hide'); sel.tabIndex=-1; sel.parentNode.insertBefore(box,sel.nextSibling); }); }catch(_){} }
-function render(){ RRC=null; /* v2.57：每次重畫重算「調整…」選單用的其餘改期剩餘 */
+function render(){ RRC=null; PENDR=false; /* v2.57：每次重畫重算「調整…」選單用的其餘改期剩餘 */
   if(!state.today){ $('app').innerHTML='<div class="empty"><b>尚未讀取</b>按「重新讀取」讀取未來 7 天的行程。</div>'; return; }
   model=build(); if(sel>6)sel=0; var day=model.days[sel];
   var stale=state.today!==SM.nowTaipei().slice(0,10);
@@ -736,14 +736,14 @@ function chatBtn(proj,text,e){ var dg=e?uzDgApply(text):null, note=''; if(dg){ t
 /* v3.05 交M22 規格【二】第 5 條：按「開對話」先 get_event 讀這筆一次，最後一行開始或結束紀錄是「對話開始」就先確認；讀取失敗或 3 秒沒回不擋 */
 var EVOK={};
 function evStarted(desc){ var t=String(desc||'').replace(/<br\s*\/?>/gi,'\n').replace(/<\/(?:p|div|li)>/gi,'\n').replace(/<[^>]+>/g,''), re=/(?:^|\n)[ \t]*(\d{4}-\d{2}-\d{2})[ \t]+(\d{1,2}:\d{2})[ \t]*對話(開始|結束)/g, m, last=null; while((m=re.exec(t)))last={k:m[3],at:m[2]}; return last&&last.k==='開始'?last.at:''; }
-window.addEventListener('click',function(ev){ var b=ev.target.closest&&ev.target.closest('.chatbtn[data-ev]'); if(!b)return; var k=b.dataset.ev; if(EVOK[k]&&Date.now()-EVOK[k]<15000){ delete EVOK[k]; if(b.dataset.opfix)setTimeout(function(){ hint('開場白的回訪事件 id 已改成本筆'); },300); return; }
+window.addEventListener('click',function(ev){ var b=ev.target.closest&&ev.target.closest('.chatbtn[data-ev]'); if(!b)return; var k=b.dataset.ev; if(EVOK[k]&&Date.now()-EVOK[k]<15000){ delete EVOK[k]; if(b.dataset.opfix)setTimeout(function(){ hint('開場白的回訪事件 id 已改成本筆'); },300); if(IS_PHONE&&b.tagName==='A')liveStart(b); /* v3.89：手機一步開（沒有開場白）按下就寫 */ return; }
   ev.preventDefault(); ev.stopPropagation(); if(b.dataset.chk)return; b.dataset.chk='1'; var p=k.split('|'), done=false;
   function go(){ if(done)return; done=true; delete b.dataset.chk; EVOK[k]=Date.now(); b.click(); }
   var to=setTimeout(go,3000);
   api.get(p[0],p[1]).then(function(g){ if(done)return; clearTimeout(to); var at=evStarted(g&&g.description); if(!at)return go(); done=true; delete b.dataset.chk;
     var sp=document.createElement('span'); sp.className='gatec'; var ms=document.createElement('span'); ms.className='gmsg'; ms.textContent='這件 '+at+' 已開過對話（可能還開著），確定再開一條？'; var y=document.createElement('button'); y.type='button'; y.className='mini'; y.textContent='仍要開'; var n=document.createElement('button'); n.type='button'; n.className='mini'; n.textContent='取消';
     sp.appendChild(ms); sp.appendChild(y); sp.appendChild(n); b.style.display='none'; b.after(sp);
-    y.addEventListener('click',function(e2){ e2.preventDefault(); e2.stopPropagation(); sp.remove(); b.style.display=''; EVOK[k]=Date.now(); b.click(); });
+    y.addEventListener('click',function(e2){ e2.preventDefault(); e2.stopPropagation(); sp.remove(); b.style.display=''; EVOK[k]=Date.now(); AGAIN[k]=Date.now(); b.click(); }); /* v3.89：記下已按「仍要開」，寫開始行前先補上一條的結束行 */
     n.addEventListener('click',function(e2){ e2.preventDefault(); e2.stopPropagation(); sp.remove(); b.style.display=''; }); },function(){ clearTimeout(to); go(); }); },true);
 var GATES={}, GATEN=0; /* v2.73 規格【二】第 5 條、【十七】第 7 條：凍結日期未到或有依賴標註時，開對話先在原地確認 */
 function gateBtn(k){ var g=GATES[k]; return '<button type="button" class="chatbtn" data-gate="'+k+'" title="'+esc(g.msg)+'">'+esc(g.label)+'</button>'; }
@@ -763,7 +763,7 @@ function chatOpen(btn,c,ok){ var a=document.createElement('a'); a.className='cha
   if(!ok){ var ta=document.createElement('textarea'); ta.className='chatta'; ta.readOnly=true; ta.value=c.text; n.after(ta); try{ ta.focus(); ta.select(); }catch(_){} } }
 document.addEventListener('click',function(ev){ var b=ev.target.closest&&ev.target.closest('[data-chatcopy]'); if(!b)return; ev.preventDefault(); ev.stopPropagation(); var c=CHATS[b.dataset.chatcopy]; if(!c)return;
   function opened(){ if(!c.long)return; var a=document.createElement('a'); a.href=c.url; a.target='_blank'; a.rel='noopener'; document.body.appendChild(a); a.click(); a.remove(); } /* v2.14：電腦上超長開場白，複製成功才開新分頁（先開會失去焦點、複製失敗）；複製失敗就留文字框，由 本人 複製後自己按連結 */
-  try{ navigator.clipboard.writeText(c.text).then(function(){ chatOpen(b,c,true); opened(); },function(){ chatOpen(b,c,false); }); }catch(_){ chatOpen(b,c,false); } },true);
+  try{ navigator.clipboard.writeText(c.text).then(function(){ chatOpen(b,c,true); opened(); },function(){ chatOpen(b,c,false); }); }catch(_){ chatOpen(b,c,false); } if(IS_PHONE)liveStart(b); /* v3.89：手機兩步在第一步複製時寫開始行（電腦超長開場白在選「開到」時寫） */ },true);
 /* v3.66 規格【二】第 5 條：電腦上按「開對話」先在原地選「桌面版｜瀏覽器」；桌面版先複製開場白，再用 claude:// 叫出 Claude 桌面版並帶專案與開場白；瀏覽器照舊 */
 var DK_MAX=13000; /* 桌面版連結的開場白約 14,000 字會被截斷，留餘裕；超過就只開專案頁貼上 */
 function dkUrl(id,text){ var q=[]; if(id)q.push('project='+id); if(text&&text.length<=DK_MAX)q.push('q='+encodeURIComponent(text)); return 'claude://claude.ai/new'+(q.length?'?'+q.join('&'):''); }
@@ -775,13 +775,21 @@ function dkDone(sp,s,ok){ var pg=s.id?'claude://claude.ai/project/'+s.id:'claude
 window.addEventListener('click',function(ev){ if(IS_PHONE||ev.defaultPrevented)return; /* 先讓「已開過對話」查核跑完，再出選擇 */ var t=ev.target; if(!t||!t.closest)return;
   var dk=t.closest('[data-dkpick]'); if(dk){ ev.preventDefault(); ev.stopPropagation(); var sp=dk.closest('.dkc'), b=sp&&sp._b; if(!b)return; var how=dk.dataset.dkpick;
     if(how==='x'){ sp.replaceWith(b); return; }
-    if(how==='web'){ sp.replaceWith(b); b.dataset.dkok='1'; if(b.dataset.ev)EVOK[b.dataset.ev]=Date.now(); b.click(); return; }
+    if(how==='web'){ sp.replaceWith(b); b.dataset.dkok='1'; if(b.dataset.ev)EVOK[b.dataset.ev]=Date.now(); b.click(); liveStart(b); return; } /* v3.89：先開、後寫開始行 */
     var s=dkSrc(b); if(!s)return; var url=dkUrl(s.id,s.text);
-    function fin(ok){ dkDone(sp,s,ok); if(ok||!s.text)dkGo(url); }
+    function fin(ok){ dkDone(sp,s,ok); if(ok||!s.text)dkGo(url); liveStart(b); } /* v3.89：叫出桌面版後寫開始行 */
     if(!s.text)return fin(true); try{ navigator.clipboard.writeText(s.text).then(function(){ fin(true); },function(){ fin(false); }); }catch(_){ fin(false); } return; }
   var b=t.closest('a.chatbtn,button.chatbtn[data-chatcopy]'); if(!b||b.classList.contains('go'))return; if(b.dataset.dkok){ delete b.dataset.dkok; return; } if(!dkSrc(b))return;
   ev.preventDefault(); ev.stopPropagation(); var sp=document.createElement('span'); sp.className='dkc'; sp._b=b;
   sp.innerHTML='<span class="gmsg">開到：</span><button type="button" class="mini" data-dkpick="dk">桌面版</button><button type="button" class="mini" data-dkpick="web">瀏覽器</button><button type="button" class="mini" data-dkpick="x">取消</button>'; b.replaceWith(sp); },true);
+/* v3.89 方案乙：開對話最後一步寫開始行——只寫回訪與「開：」（按鈕帶 data-ev；行動提醒、「辦：」沒有），「開：請假」「開：加班申請」不寫；先開對話、後寫日曆，寫入失敗不擋開啟；頁面正在讀寫時等最多 30 秒 */
+var AGAIN={}, PENDR=false;
+function liveStart(b){ var k=b&&b.dataset&&b.dataset.ev; if(!k)return; var p=k.split('|'), e=EVX[p[1]]||FX[p[1]]||null, ag=!!(AGAIN[k]&&Date.now()-AGAIN[k]<600000); delete AGAIN[k];
+  if(e&&(e.lvFork||e.liveEv||SM.LVFORK_RE.test(e.title||'')||!(e.fork||(e.v2&&!e.v2rem))))return;
+  liveRun([{type:'livestart',calId:p[0],id:p[1],again:ag}],'開對話，寫開始行'+(e?'：'+e.title:''),0); }
+function liveRun(ops,what,n){ if(busy||writing){ if(n<60)return void setTimeout(function(){ liveRun(ops,what,n+1); },500); status('<span class="err">對話已開；頁面忙著讀寫日曆，開始行沒寫，請到對話裡照規則補</span>'); return; } if(!ops.every(allowed)){ hint('這本日曆本頁不能寫，開始行沒寫'); return; } commit(ops,what,false,false,'',{keepUi:true}); }
+function liveRe(){ if(PENDR&&document.visibilityState!=='hidden'&&!busy&&!writing)render(); }
+window.addEventListener('focus',liveRe); document.addEventListener('visibilitychange',liveRe);
 function slotName(k,x){ var d=(x&&x.slots)?x:view.day, s=d.slots.filter(function(z){return z.k===k})[0]; return s?s.t:k; }
 /* v1.8：卡片寫出所屬對話名稱；打勾後待覆核的寫「待回…覆核」 */
 function convLine(e){ var h=convLine0(e)+depLine(e)+peerLine(e)+frzLine(e)+endLine(e), n=SM.delayN(e); if(n){ var t='<span class="dly">已延期 '+n+' 次</span>'; h=h?h.replace(/<\/div>$/,t.replace('class="dly">','class="dly dly2">｜')+'</div>'):'<div class="conv">'+t+'</div>'; } return depAfter(e,h); }
@@ -836,6 +844,7 @@ function msgBtn(m){ var k='m'+(MSGN++); MSGS[k]=m; return '<button type="button"
 document.addEventListener('click',function(ev){ var b=ev.target.closest&&ev.target.closest('[data-msgcopy]'); if(!b)return; ev.preventDefault(); ev.stopPropagation(); var m=MSGS[b.dataset.msgcopy]; if(!m)return;
   function bad(){ if(b.nextElementSibling&&b.nextElementSibling.classList.contains('msgta'))return; var ta=document.createElement('textarea'); ta.className='msgta'; ta.readOnly=true; ta.value=m.text; b.after(ta); try{ ta.focus(); ta.select(); }catch(_){} note('無法自動複製；請在下方文字框全選複製'); }
   try{ navigator.clipboard.writeText(m.text).then(function(){ note('訊息已複製'+(m.to?'，送到：'+esc(m.to):'')); },bad); }catch(_){ bad(); } },true);
+var ENDP_TIP='在說明加一行「對話結束（頁面）實際 N 分」（N＝現在減最後一行開始時刻）；「進行中：」事件同時打勾並把結束時刻改成現在，回訪與「開：」不動時刻；可復原'; /* v3.89 */
 /* v3.10 規格【二】第 5 條：沒有訊息全文的行動提醒，詳細面板給「開對話」，開場白當場組、不寫日曆、不建「開：」事件 */
 function lowOpener(e){ var t=dsum(e).replace(/^✓\s*/,'').trim(), b=remText(e);
   return ['建議模型：Opus/低','命名：第一則回覆的結尾，用程式碼區塊給本對話名稱「辦：'+t+'」','上游：行程管理器｜回報到：無','要做的一件事：幫我完成這筆行動提醒「'+t+'」。','提醒內容：'+(b?'\n'+b:'（說明沒有內容）'),'歸屬：'+(e.owner||'無')+'｜專案：'+(e.project||'未記'),'行動提醒：'+e.id+'｜日曆 '+e.calId,
@@ -850,7 +859,7 @@ function evLinks(e){
     else if(e.fork){ if(!e.done&&!e.check){ if(e.sched&&!schedLate(e))links.unshift('<span class="na">等排程 '+esc(schedTxt(e))+'</span>'); else if(e.live&&!e.intr)links.unshift('<span class="na">對話進行中（'+liveSince(e)+' 起）</span>'); else { links.unshift(chatBtn(e.project,wtOpener(e),e)); if(!e.opener)links.push('<span class="na">開場白未記錄</span>'); } } }
     else if(e.v2rem){ if(e.taskDoc)links.unshift('<a target="_blank" rel="noopener" href="'+esc(e.taskDoc)+'" title="所屬任務的任務文件">開任務文件</a>'); if(!e.done&&!e.check&&!e.liveEv&&!remMsg(e))links.push(lowChat(e)); } /* v3.10 規格【二】第 5 條 */
     else { var cl=convLinks(e); if(cl)cl.forEach(function(u,i){links.unshift('<a target="_blank" rel="noopener" href="'+esc(u)+'">舊對話'+(cl.length>1?['一','二','三'][i]||'':'')+'</a>')}); else links.push('<span class="na">對話連結未記錄</span>'); } }
-  if(e.live&&!e.finished)links.unshift('<button type="button" class="mini" data-w data-endp="'+esc(e.id)+'" title="在說明加一行「對話結束（頁面補記）」，不改時刻；可復原">補記結束</button>'); /* v2.23 規格【十四】第 13 條；v2.58：進行中展開後一律有，列尾仍只在可能已中斷時（tailAc） */
+  if(e.live&&!e.finished)links.unshift('<button type="button" class="mini" data-w data-endp="'+esc(e.id)+'" title="'+esc(ENDP_TIP)+'">結束</button>'); /* v3.89：補記結束升級為結束 */ /* v2.23 規格【十四】第 13 條；v2.58：進行中展開後一律有，列尾仍只在可能已中斷時（tailAc） */
   sameCands(e).forEach(function(p){ links.push('<button type="button" class="mini" data-w data-same="'+esc(e.id)+'|'+esc(p.id)+'" title="這筆和公司行程是同一件：在'+esc(LBL.family)+'日曆這筆的說明末尾加一行標記，兩筆合成一張卡片；可復原">視為同一件：'+esc(p.title)+' '+hm(p.s)+'–'+hm(p.e)+'</button>'); }); /* v3.09 規格【三】第 3 條 (13) */
   var sf=e.calId===FAM_ID&&e.sameId?e:e.sameFam; if(sf&&!e.sameHost)links.push('<button type="button" class="mini" data-w data-sameoff="'+esc(sf.id)+'" title="刪掉'+esc(LBL.family)+'日曆那筆說明裡的同一件標記行，兩筆恢復分開顯示；可復原">取消同一件</button>');
   if(canLv(e))links.push('<button type="button" class="mini lvb" data-w data-lv="'+esc(e.id)+'" title="在'+esc(LBL.family)+'日曆標記請假，並建立「開：請假」事件，到 Claude 擬請假訊息">請假…</button>'); /* v1.97 */
@@ -2170,7 +2179,7 @@ async function commit(ops,what,over,isUndo,warn,bopt){
   wroteMark(res.updated); if(res.done.length)state.readAt=Date.now(); /* v2.19：寫入成功也算一次讀取，1 分鐘內不自動重讀 */
   save();
   if(isUndo)undo=null; else if(res.done.length)undo=(undoMerge&&undo)?undo.concat(res.done):res.done;
-  writing=false; render();
+  writing=false; if(bopt&&bopt.keepUi&&document.querySelector('.dkc,.chatbtn.go,.chatnote,.chatta,.gatec')){ PENDR=true; lock(false); $('undo').hidden=!undo; if(undo)$('undo').innerHTML='復原<span class="lg">上一步（'+undo.length+' 筆）</span>'; } else render(); /* v3.89：開對話寫開始行後，畫面上還有開到的按鈕或手機第二步連結時先不重畫，切回頁面或下次重畫時更新 */
   if(err)logErr('寫入',errText(err));
   if(err) note('<span class="err">未能寫完：'+esc(errText(err))+(fix(err)?'｜'+esc(fix(err)):'')+'</span><span>已寫入 '+res.done.length+'/'+ops.length+' 筆'+(res.done.length&&!isUndo?'，可按「復原上一步」退回':'')+(err.fresh||err.partial?'</span>':'；按「重新讀取」核對</span>'));
   else { note('<span class="ok">已寫入 '+res.done.length+' 筆</span><span>'+esc(what)+'｜'+esc(stamp)+(over?'｜<b class="neg">有事件排超過時段結尾</b>':'')+(warn?'｜<b class="neg">'+esc(warn)+'</b>':'')+'</span>');
@@ -2214,7 +2223,7 @@ document.addEventListener('click',function(ev){ var t=ev.target.closest('button'
   if(t.dataset.mv)return moveWithin(t.dataset.id,+t.dataset.mv);
   if(t.dataset.to){ TO_LBL=t.dataset.ppl||''; return moveTo(t.dataset.id,t.dataset.to); } /* v3.78：按的是「拿掉時間」時，訊息照按鈕字寫 */
   if(t.dataset.del)return delMark(t.dataset.del);
-  if(t.dataset.endp){ var pe=EVX[t.dataset.endp]; if(!pe)return; return commit([{type:'endpatch',calId:pe.calId,id:pe.id,ev:pe}],'補記結束：'+pe.title); } /* v2.23 */
+  if(t.dataset.endp){ var pe=EVX[t.dataset.endp]; if(!pe)return; return commit([{type:'endpatch',calId:pe.calId,id:pe.id,ev:pe}],'結束：'+pe.title); } /* v2.23；v3.89 改名「結束」 */
   if(t.dataset.hold1){ if(!t.dataset.arm){ t.dataset.arm='1'; var ho=t.textContent; t.textContent='再按一次確認'; setTimeout(function(){ if(t.isConnected){ delete t.dataset.arm; t.textContent=ho; } },4000); return; } var he=EVX[t.dataset.hold1]; if(!he||!holdCan(he))return; HOLDF={id:he.id,who:'',why:'',ch:SM.addDays(model.today,3)}; render(); var hi=document.querySelector('input[data-holdf="who"]'); if(hi)try{ hi.focus({preventScroll:true}); }catch(_){} return; } /* v3.85 規格【十八】第 12 條：標為等候，4 秒內按兩次才展開三格 */
   if(t.dataset.holdx){ HOLDF=null; return render(); }
   if(t.dataset.holdgo){ var hg=EVX[t.dataset.holdgo], hf=HOLDF; if(!hg||!hf||hf.id!==hg.id)return render(); var hw=String(hf.who||'').trim(); if(!hw){ hint('先寫等誰（對象必填）'); var hw0=document.querySelector('input[data-holdf="who"]'); if(hw0)try{ hw0.focus(); }catch(_){} return; } var hc=/^\d{4}-\d{2}-\d{2}$/.test(hf.ch||'')?SM.md(hf.ch):''; return commit([{type:'holdset',calId:hg.calId,id:hg.id,ev:hg,who:hw,why:String(hf.why||'').trim(),chMd:hc}],'標為等候：'+hg.title).then(function(r){ if(r&&!r.err){ holdAtSet(hg.id,model.today); if(HOLDF&&HOLDF.id===hg.id)HOLDF=null; render(); } }); }

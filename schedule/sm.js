@@ -1,4 +1,4 @@
-/* 行程管理器 GitHub 版 v1.0（對應 Claude 版 v3.87、規格 v4.29）；改版歷程見 git log 與 Drive 機制變更紀錄 */
+/* 行程管理器 GitHub 版 v1.1.0（對應 Claude 版 v3.89、規格 v4.30）；改版歷程見 git log 與 Drive 機制變更紀錄 */
 /* 純邏輯：SM（解析事件、時段、寫入內容）與 RS（規則排程）；一般 script，載入前 window.SETTINGS 必須已備好 */
 (function(){ function upd(){ var p=document.getElementById('pin'); if(p)document.documentElement.style.setProperty('--pin-h',p.offsetHeight+'px'); } try{ var p=document.getElementById('pin'); if(p&&window.ResizeObserver)new ResizeObserver(upd).observe(p); }catch(_){} window.addEventListener('resize',upd); upd(); })(); /* v1.85：排法標頭貼在凍結頁首下方 */
 /* v3.25 規格【三】第 1 條：日期頁籤捲過原位後縮成一行；縮小省下的高度補在下方，畫面不跳 */
@@ -121,7 +121,7 @@ function claudeHead(pl){ var m=firstLine(pl).match(/^\s*①\s*([^｜|\n]+)[｜|]
 function fmtAnomaly(title,pl){ var f=firstLine(pl), m=f.match(/^\s*([^｜|\n①]+)[｜|]/); return !!((m&&SM.projOK&&SM.projOK(m[1].trim()))||/^\s*①/.test(f)||/開場\s*Prompt/.test(pl)||/^開[：:]/.test(title)||/^進行中[：:]/.test(title)); }
 /* v2.23 規格【十四】第 8、9 條：對話開始與結束行，只認以日期時刻開頭的行，取最後一行 */
 var LIVE_RE=/^[ \t]*(\d{4}-\d{2}-\d{2})[ \t]+(\d{1,2}):(\d{2})[ \t]*對話(開始|結束)(.*)$/;
-function liveOf(dsc){ var last=null, ls=null; String(dsc||'').replace(/<br\s*\/?>/gi,'\n').replace(/<\/(?:p|div|li)>/gi,'\n').replace(/<[^>]+>/g,'').split('\n').forEach(function(l){ var m=l.match(LIVE_RE); if(!m)return; var at=m[1]+' '+pad(+m[2])+':'+m[3], rest=m[5]||''; if(m[4]==='開始'){ var nm=rest.match(/預計\s*(\d+)\s*分/); last={kind:'start',at:at,n:nm?+nm[1]:null,tag:(rest.match(/（(重做|複審)/)||[])[1]||''}; ls=last; } else { var am=rest.match(/實際\s*(\d+)\s*分/); last={kind:'end',at:at,actual:am?+am[1]:null,patch:/頁面補記/.test(rest),why:(rest.match(/（([^）]+)）/)||[])[1]||'',from:ls?ls.at:null}; ls=null; } /* v2.25：結束行記原因與對應的開始時刻 */ }); return last; }
+function liveOf(dsc){ var last=null, ls=null; String(dsc||'').replace(/<br\s*\/?>/gi,'\n').replace(/<\/(?:p|div|li)>/gi,'\n').replace(/<[^>]+>/g,'').split('\n').forEach(function(l){ var m=l.match(LIVE_RE); if(!m)return; var at=m[1]+' '+pad(+m[2])+':'+m[3], rest=m[5]||''; if(m[4]==='開始'){ var nm=rest.match(/預計\s*(\d+)\s*分/); last={kind:'start',at:at,n:nm?+nm[1]:null,tag:(rest.match(/（(重做|複審)/)||[])[1]||''}; ls=last; } else { var am=rest.match(/實際\s*(\d+)\s*分/); last={kind:'end',at:at,actual:am?+am[1]:null,patch:/頁面補記/.test(rest),page:/^[ \t]*（頁面）/.test(rest),why:(rest.match(/（([^）]+)）/)||[])[1]||'',from:ls?ls.at:null}; ls=null; } /* v2.25：結束行記原因與對應的開始時刻 */ /* v3.89：「結束」鈕寫的「對話結束（頁面）實際 N 分」記 page，實際分鐘與原因照一般結束行取；舊「頁面補記」行照舊記 patch */ }); return last; }
 /* v2.23 規格【十四】第 1～4 條：重疊、上限（沒有獨立類時可重疊類 5 件；有獨立類時另加 1 件）、並行組 */
 var PAR_MAX=Infinity, PAR_IND=1; /* v2.98：PAR_IND＝獨立類上最多再幾件獨立類，可重疊類不計｜ v2.90 規格 v3.21【十四】第 2 條：沒有獨立類時可重疊類不設上限（原 5 件）；有獨立類時仍只能再疊 1 件 */
 function concur(list,strict){ list=(list||[]).filter(function(x){return x.e>x.s}); var pts=[]; list.forEach(function(x){ pts.push(x.s,x.e); }); pts=pts.filter(function(v,i,a){return a.indexOf(v)===i}).sort(function(a,b){return a-b});
@@ -416,7 +416,19 @@ function buildUpdate(fr,op,stamp){
   if(op.type==='lvsent'||op.type==='lvunsent'){ if(!LVFORK_RE.test(fsum))throw {code:'bad_op',message:'只有「開：請假 …」「開：加班申請 …」事件可以標已送出'};
     var on=lvSentOf(fdsc); if((op.type==='lvsent')===on)throw {code:'stale',message:'這筆的送出狀態已變更，請按「重新讀取」'};
     inp.description=insertLine(fdsc,stamp+(op.type==='lvsent'?' 行程管理器標記已送出':' 行程管理器取消已送出')); return inp; }
-  if(op.type==='endpatch'){ var lv0=liveOf(fdsc); if(!lv0||!(lv0.kind==='start'||(lv0.kind==='end'&&/^等排程/.test(lv0.why||''))))throw {code:'stale',message:'這筆已不是進行中，請按「重新讀取」'}; inp.description=insertLine(fdsc,stamp+' 對話結束（頁面補記）'); if(/^進行中[：:]/.test(fsum))inp.summary='✓ '+fsum; return inp; } /* v2.23 規格【十四】第 13 條：只加一行，不寫實際分鐘、不改時刻 */
+  if(op.type==='livestart'){ var lpl=fdsc.replace(/<br\s*\/?>/gi,'\n').replace(/<[^>]+>/g,''); if(/^\s*✓/.test(fsum))throw {code:'stale',message:'這筆已打勾，開始行沒寫（對話照開）'}; if(LVFORK_RE.test(fsum)||!claudeHead(lpl)||!(/^\s*開[：:]/.test(fsum)||/(?:^|\n)\s*③/.test(lpl)))throw {code:'bad_op',message:'只有回訪與「開：」事件寫開始行（「開：請假」「開：加班申請」不寫）'};
+    var lv1=liveOf(fdsc), ldsc=fdsc, lsh=freshShape(fr), ltd=stamp.slice(0,10), lnm=toMin(stamp.slice(11)), lkeep=hasFix(fdsc)&&lsh.date!==ltd, ln;
+    if(lv1&&lv1.kind==='start'){ if(!op.again)throw {code:'stale',message:'「'+fsum+'」最後一行已是 '+lv1.at.slice(5).replace('-','/')+' 對話開始，開始行沒寫（對話照開）'}; ldsc=insertLine(ldsc,stamp+' 對話結束（未記，下次開始時補）'); } /* 已按「仍要開」：先補上一條的結束行 */
+    if(!lsh.allday)ln=lsh.e-lsh.s; else { var les=getEst(ldsc); ln=les?Math.round(les*60):60; if(les&&!lkeep)ldsc=removeEst(ldsc); } if(!(ln>0))ln=60;
+    ldsc=insertLine(ldsc,stamp+' 對話開始（預計 '+ln+' 分）'); inp.description=ldsc;
+    if(!lkeep){ var len=lnm+ln; inp.allDay=false; inp.startTime=iso(ltd,lnm); inp.endTime=iso(addDays(ltd,Math.floor(len/1440)),len%1440); inp.timeZone='Asia/Taipei'; remInp(inp,'none'); } /* 今天從當下起 N 分；不寫調整行、不算延期（開始行之後的日期變動不算，見 delayN） */
+    if(ldsc.length>DESC_MAX)throw {code:'desc_too_long',message:'「'+fsum+'」說明加開始行後會有 '+ldsc.length+' 字，超過 Google 日曆上限 '+DESC_MAX+' 字，開始行沒寫（對話照開）；請到對話裡精簡說明'};
+    return inp; } /* v3.89 方案乙：開對話時由頁面寫開始行 */
+  if(op.type==='endpatch'){ var lv0=liveOf(fdsc); if(!lv0||!(lv0.kind==='start'||(lv0.kind==='end'&&/^等排程/.test(lv0.why||''))))throw {code:'stale',message:'這筆已不是進行中，請按「重新讀取」'};
+    var est0=lv0.kind==='start'?lv0.at:lv0.from, ems=function(x){ return Date.parse(x.replace(' ','T')+':00+08:00'); }, eam=est0?Math.max(1,Math.round((ems(stamp)-ems(est0))/60000)):null;
+    inp.description=insertLine(fdsc,stamp+' 對話結束（頁面）實際 '+(eam!=null?eam+' 分':'未記開始'));
+    if(/^進行中[：:]/.test(fsum)){ inp.summary='✓ '+fsum; var esh=freshShape(fr), enm=toMin(stamp.slice(11)); if(!esh.allday&&ems(stamp)>ems(esh.date+' '+hm(esh.s))){ inp.startTime=iso(esh.date,esh.s); inp.endTime=iso(stamp.slice(0,10),enm); inp.timeZone='Asia/Taipei'; } } /* 「進行中：」結束時刻改成當下 */
+    return inp; } /* v3.89 方案乙：「補記結束」升級為「結束」——寫實際分鐘；回訪與「開：」不動時刻（原 v2.23 規格【十四】第 13 條只加補記行） */
   if(op.type==='note'){ inp.description=insertLine(fdsc,stamp.slice(0,10)+' 排程備註：'+noteClean(op.text)); return inp; } /* v2.10：一律追加；不加調整行 */
   if(op.type==='est'){ inp.description=setEst(fdsc,op.est); return inp; }
   if(op.type==='fixdate'){ if(hasFix(fdsc))return inp; inp.description=insertLine(fdsc,'日期固定：這天發生的事，不改期'); return inp; }
