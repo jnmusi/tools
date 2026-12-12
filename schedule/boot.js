@@ -100,3 +100,6 @@ function watch() {
 }
 onChange(watch);
 setInterval(watch, 30_000);
+
+// 第 3 步：註冊 service worker，讓瀏覽器可把本頁安裝到主畫面（sw.js 不快取）
+if ('serviceWorker' in navigator) { navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(function(){}); }
