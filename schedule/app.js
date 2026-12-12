@@ -1,4 +1,4 @@
-/* 行程管理器 GitHub 版 v1.1.0（對應 Claude 版 v3.89、規格 v4.30）；改版歷程見 git log 與 Drive 機制變更紀錄 */
+/* 行程管理器 GitHub 版 v1.1.0（對應 Claude 版 v3.89、規格 v4.32）；改版歷程見 git log 與 Drive 機制變更紀錄 */
 /* 畫面與呼叫層；一般 script，載入前 window.SETTINGS、window.GAPI 與 sm.js 必須已備好 */
 /* ========== 行程管理器：畫面與呼叫層 ========== */
 (function(){
@@ -782,7 +782,7 @@ window.addEventListener('click',function(ev){ if(IS_PHONE||ev.defaultPrevented)r
   var b=t.closest('a.chatbtn,button.chatbtn[data-chatcopy]'); if(!b||b.classList.contains('go'))return; if(b.dataset.dkok){ delete b.dataset.dkok; return; } if(!dkSrc(b))return;
   ev.preventDefault(); ev.stopPropagation(); var sp=document.createElement('span'); sp.className='dkc'; sp._b=b;
   sp.innerHTML='<span class="gmsg">開到：</span><button type="button" class="mini" data-dkpick="dk">桌面版</button><button type="button" class="mini" data-dkpick="web">瀏覽器</button><button type="button" class="mini" data-dkpick="x">取消</button>'; b.replaceWith(sp); },true);
-/* v3.89 方案乙：開對話最後一步寫開始行——只寫回訪與「開：」（按鈕帶 data-ev；行動提醒、「辦：」沒有），「開：請假」「開：加班申請」不寫；先開對話、後寫日曆，寫入失敗不擋開啟；頁面正在讀寫時等最多 30 秒 */
+/* v3.89 方案 A：開對話最後一步寫開始行——只寫回訪與「開：」（按鈕帶 data-ev；行動提醒、「辦：」沒有），「開：請假」「開：加班申請」不寫；先開對話、後寫日曆，寫入失敗不擋開啟；頁面正在讀寫時等最多 30 秒 */
 var AGAIN={}, PENDR=false;
 function liveStart(b){ var k=b&&b.dataset&&b.dataset.ev; if(!k)return; var p=k.split('|'), e=EVX[p[1]]||FX[p[1]]||null, ag=!!(AGAIN[k]&&Date.now()-AGAIN[k]<600000); delete AGAIN[k];
   if(e&&(e.lvFork||e.liveEv||SM.LVFORK_RE.test(e.title||'')||!(e.fork||(e.v2&&!e.v2rem))))return;

@@ -1,4 +1,4 @@
-/* 行程管理器 GitHub 版 v1.1.0（對應 Claude 版 v3.89、規格 v4.30）；改版歷程見 git log 與 Drive 機制變更紀錄 */
+/* 行程管理器 GitHub 版 v1.1.0（對應 Claude 版 v3.89、規格 v4.32）；改版歷程見 git log 與 Drive 機制變更紀錄 */
 /* 純邏輯：SM（解析事件、時段、寫入內容）與 RS（規則排程）；一般 script，載入前 window.SETTINGS 必須已備好 */
 (function(){ function upd(){ var p=document.getElementById('pin'); if(p)document.documentElement.style.setProperty('--pin-h',p.offsetHeight+'px'); } try{ var p=document.getElementById('pin'); if(p&&window.ResizeObserver)new ResizeObserver(upd).observe(p); }catch(_){} window.addEventListener('resize',upd); upd(); })(); /* v1.85：排法標頭貼在凍結頁首下方 */
 /* v3.25 規格【三】第 1 條：日期頁籤捲過原位後縮成一行；縮小省下的高度補在下方，畫面不跳 */
@@ -423,12 +423,12 @@ function buildUpdate(fr,op,stamp){
     ldsc=insertLine(ldsc,stamp+' 對話開始（預計 '+ln+' 分）'); inp.description=ldsc;
     if(!lkeep){ var len=lnm+ln; inp.allDay=false; inp.startTime=iso(ltd,lnm); inp.endTime=iso(addDays(ltd,Math.floor(len/1440)),len%1440); inp.timeZone='Asia/Taipei'; remInp(inp,'none'); } /* 今天從當下起 N 分；不寫調整行、不算延期（開始行之後的日期變動不算，見 delayN） */
     if(ldsc.length>DESC_MAX)throw {code:'desc_too_long',message:'「'+fsum+'」說明加開始行後會有 '+ldsc.length+' 字，超過 Google 日曆上限 '+DESC_MAX+' 字，開始行沒寫（對話照開）；請到對話裡精簡說明'};
-    return inp; } /* v3.89 方案乙：開對話時由頁面寫開始行 */
+    return inp; } /* v3.89 方案 A：開對話時由頁面寫開始行 */
   if(op.type==='endpatch'){ var lv0=liveOf(fdsc); if(!lv0||!(lv0.kind==='start'||(lv0.kind==='end'&&/^等排程/.test(lv0.why||''))))throw {code:'stale',message:'這筆已不是進行中，請按「重新讀取」'};
     var est0=lv0.kind==='start'?lv0.at:lv0.from, ems=function(x){ return Date.parse(x.replace(' ','T')+':00+08:00'); }, eam=est0?Math.max(1,Math.round((ems(stamp)-ems(est0))/60000)):null;
     inp.description=insertLine(fdsc,stamp+' 對話結束（頁面）實際 '+(eam!=null?eam+' 分':'未記開始'));
     if(/^進行中[：:]/.test(fsum)){ inp.summary='✓ '+fsum; var esh=freshShape(fr), enm=toMin(stamp.slice(11)); if(!esh.allday&&ems(stamp)>ems(esh.date+' '+hm(esh.s))){ inp.startTime=iso(esh.date,esh.s); inp.endTime=iso(stamp.slice(0,10),enm); inp.timeZone='Asia/Taipei'; } } /* 「進行中：」結束時刻改成當下 */
-    return inp; } /* v3.89 方案乙：「補記結束」升級為「結束」——寫實際分鐘；回訪與「開：」不動時刻（原 v2.23 規格【十四】第 13 條只加補記行） */
+    return inp; } /* v3.89 方案 A：「補記結束」升級為「結束」——寫實際分鐘；回訪與「開：」不動時刻（原 v2.23 規格【十四】第 13 條只加補記行） */
   if(op.type==='note'){ inp.description=insertLine(fdsc,stamp.slice(0,10)+' 排程備註：'+noteClean(op.text)); return inp; } /* v2.10：一律追加；不加調整行 */
   if(op.type==='est'){ inp.description=setEst(fdsc,op.est); return inp; }
   if(op.type==='fixdate'){ if(hasFix(fdsc))return inp; inp.description=insertLine(fdsc,'日期固定：這天發生的事，不改期'); return inp; }
