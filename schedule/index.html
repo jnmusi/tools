@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; frame-src https://accounts.google.com; connect-src https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com https://sheets.googleapis.com; img-src 'self' data:">
+<title>行程管理器（登入打樣）</title>
+<style>
+  :root { --fg:#1f2328; --muted:#656d76; --line:#d0d7de; --bg:#fff; --card:#f6f8fa; --err:#cf222e; --ok:#1a7f37; --accent:#0969da; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#e6edf3; --muted:#9198a1; --line:#3d444d; --bg:#0d1117; --card:#151b23; --err:#ff7b72; --ok:#3fb950; --accent:#4493f8; } }
+  * { box-sizing: border-box; }
+  body { margin:0; font: 16px/1.5 system-ui, -apple-system, "Noto Sans TC", "PingFang TC", sans-serif; color:var(--fg); background:var(--bg); }
+  main { max-width: 760px; margin: 0 auto; padding: 16px 14px 72px; }
+  h1 { font-size: 1.3rem; margin: 4px 0 12px; }
+  .bar { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-bottom: 14px; }
+  button { font: inherit; padding: 10px 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--fg); min-height: 44px; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button[hidden] { display:none; }
+  .msg { padding: 10px 12px; border-radius: 8px; background: var(--card); border:1px solid var(--line); margin-bottom: 12px; overflow-wrap:anywhere; }
+  .msg.err { border-color: var(--err); color: var(--err); }
+  .cal { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; background: var(--card); }
+  .cal header { display:flex; justify-content:space-between; gap:8px; align-items:baseline; flex-wrap:wrap; }
+  .cal .name { font-weight: 600; }
+  .cal .role { color: var(--muted); font-size: .85rem; margin-left: 6px; }
+  .cal .count { font-variant-numeric: tabular-nums; color: var(--ok); white-space: nowrap; }
+  .cal.err .count { color: var(--err); }
+  .cal .error { color: var(--err); font-size: .9rem; margin-top: 4px; overflow-wrap:anywhere; }
+  .cal ul { list-style: none; padding: 0; margin: 6px 0 0; }
+  .cal li { display:flex; gap:10px; font-size: .92rem; padding: 2px 0; }
+  .cal li .when { color: var(--muted); flex: 0 0 auto; min-width: 7.5em; font-variant-numeric: tabular-nums; }
+  .cal li .title { overflow-wrap:anywhere; }
+  #status { position: fixed; left:0; right:0; bottom:0; padding: 8px 14px; font-size: .85rem; color: var(--muted); background: var(--bg); border-top: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<main>
+  <h1>行程管理器　登入打樣</h1>
+  <div class="bar">
+    <button id="signin" class="primary" type="button">用 Google 登入</button>
+    <button id="reload" type="button" hidden>重新讀取</button>
+    <button id="signout" type="button" hidden>登出</button>
+  </div>
+  <div id="msg" class="msg">登入後讀取設定試算表與六個日曆未來 7 天的事件。</div>
+  <section id="cals" aria-live="polite"></section>
+</main>
+<div id="status">未登入</div>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

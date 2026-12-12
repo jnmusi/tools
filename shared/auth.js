@@ -1,0 +1,130 @@
+// Google 登入（Google Identity Services token client）共用模組。
+// 原則：純前端、不含密鑰；存取權杖只放在這個模組的變數裡（記憶體），
+// 不寫 localStorage / sessionStorage / cookie；重新整理頁面就要重新登入。
+import { CLIENT_ID } from './config.js';
+
+const GIS_SRC = 'https://accounts.google.com/gsi/client';
+const REFRESH_MARGIN_MS = 5 * 60 * 1000; // 剩 5 分鐘內視為將過期
+
+let accessToken = null;
+let expiresAt = 0;
+const granted = new Set();
+let gisPromise = null;
+let refreshTimer = null;
+const listeners = new Set();
+
+export class AuthError extends Error {
+  constructor(message, type) { super(message); this.name = 'AuthError'; this.type = type || 'auth'; }
+}
+
+function loadGis() {
+  if (window.google?.accounts?.oauth2) return Promise.resolve();
+  if (!gisPromise) {
+    gisPromise = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = GIS_SRC;
+      s.async = true;
+      s.onload = () => (window.google?.accounts?.oauth2 ? resolve() : reject(new AuthError('Google 登入元件載入後找不到 oauth2', 'gis_load')));
+      s.onerror = () => { gisPromise = null; reject(new AuthError('無法載入 Google 登入元件（網路或被擋）', 'gis_load')); };
+      document.head.appendChild(s);
+    });
+  }
+  return gisPromise;
+}
+
+function emit() {
+  const st = getState();
+  listeners.forEach(fn => { try { fn(st); } catch (e) { console.error(e); } });
+}
+
+/** 訂閱登入狀態變化；回傳取消訂閱的函式。 */
+export function onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
+
+export function getState() {
+  const ms = accessToken ? Math.max(0, expiresAt - Date.now()) : 0;
+  return { signedIn: !!accessToken && ms > 0, minutesLeft: Math.floor(ms / 60000), scopes: [...granted] };
+}
+
+// 一次取權杖：每次建一個新的 token client，callback 只服務這一次請求。
+function requestToken(scopes, prompt) {
+  return loadGis().then(() => new Promise((resolve, reject) => {
+    const want = [...new Set([...granted, ...scopes])];
+    const client = window.google.accounts.oauth2.initTokenClient({
+      client_id: CLIENT_ID,
+      scope: want.join(' '),
+      include_granted_scopes: true, // 漸進授權：保留先前已同意的範圍
+      callback: resp => {
+        if (resp.error) { reject(new AuthError(`Google 拒絕授權：${resp.error}${resp.error_description ? '（' + resp.error_description + '）' : ''}`, resp.error)); return; }
+        // 使用者可能在細項同意畫面取消勾選部分權限
+        if (!window.google.accounts.oauth2.hasGrantedAllScopes(resp, ...scopes)) {
+          reject(new AuthError('登入時沒有勾選全部需要的權限，請重新登入並全部勾選', 'scope_missing'));
+          return;
+        }
+        accessToken = resp.access_token;
+        expiresAt = Date.now() + Number(resp.expires_in || 3600) * 1000;
+        String(resp.scope || '').split(/\s+/).filter(Boolean).forEach(s => granted.add(s));
+        scheduleRefresh();
+        emit();
+        resolve(accessToken);
+      },
+      error_callback: err => {
+        // popup_failed_to_open：沒有使用者手勢時瀏覽器擋了彈出視窗；popup_closed：使用者關掉
+        reject(new AuthError(`登入視窗沒有完成（${err?.type || 'unknown'}）`, err?.type || 'popup'));
+      },
+    });
+    client.requestAccessToken(prompt === undefined ? {} : { prompt });
+  }));
+}
+
+function scheduleRefresh() {
+  clearTimeout(refreshTimer);
+  const wait = Math.max(10_000, expiresAt - Date.now() - REFRESH_MARGIN_MS);
+  refreshTimer = setTimeout(async () => {
+    try { await requestToken([], ''); }
+    catch (e) { emit(); } // 靜默重取失敗：狀態轉為「需要點一下重新登入」，由頁面決定怎麼提示
+  }, wait);
+}
+
+/** 使用者按「用 Google 登入」時呼叫（必須在點擊事件裡呼叫，才不會被擋彈出視窗）。 */
+// 第一次登入用 GIS 預設（select_account），有多個 Google 帳號時讓使用者選對帳號。
+export function signIn(scopes) {
+  return requestToken(scopes, accessToken ? '' : undefined);
+}
+
+/**
+ * 取得有效權杖。還有 5 分鐘以上就直接給；將過期或缺範圍時用 prompt:'' 靜默重取
+ * （缺範圍時 Google 會跳同意畫面，這就是漸進授權）。
+ */
+export async function getToken(scopes = []) {
+  const missing = scopes.filter(s => !granted.has(s));
+  if (accessToken && !missing.length && expiresAt - Date.now() > REFRESH_MARGIN_MS) return accessToken;
+  if (!accessToken && !granted.size) throw new AuthError('尚未登入', 'not_signed_in');
+  return requestToken(missing, '');
+}
+
+/** 登出：撤銷權杖並清掉記憶體。 */
+export function signOut() {
+  const t = accessToken;
+  accessToken = null; expiresAt = 0; granted.clear(); clearTimeout(refreshTimer);
+  emit();
+  if (t && window.google?.accounts?.oauth2) {
+    return new Promise(res => window.google.accounts.oauth2.revoke(t, () => res()));
+  }
+  return Promise.resolve();
+}
+
+export class ApiError extends Error {
+  constructor(status, message, url) { super(message); this.name = 'ApiError'; this.status = status; this.url = url; }
+}
+
+/** 帶權杖呼叫 Google API；非 2xx 丟出 ApiError（含狀態碼與 Google 回的訊息）。 */
+export async function googleFetch(url, scopes = [], init = {}) {
+  const token = await getToken(scopes);
+  const res = await fetch(url, { ...init, headers: { ...(init.headers || {}), Authorization: `Bearer ${token}` } });
+  if (!res.ok) {
+    let msg = res.statusText || '';
+    try { const j = await res.json(); msg = j?.error?.message || msg; } catch { /* 非 JSON */ }
+    throw new ApiError(res.status, msg, url);
+  }
+  return res.json();
+}

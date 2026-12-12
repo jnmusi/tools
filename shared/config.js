@@ -1,0 +1,11 @@
+// 全站共用設定：只放 OAuth 用戶端 ID 與設定試算表 id，不放任何個人資料。
+// 兩個值由擁有者部署前填入；OAuth 用戶端 ID 本來就會出現在網頁，不是密鑰。
+export const CLIENT_ID = '637862917731-6lgva1i816evbp9c2d0ep1atu6jpic0g.apps.googleusercontent.com';
+export const SETTINGS_SHEET_ID = '1KqjqMy-c_ugk81Pqm4cbp9vSjz_ZtVh1LrbqVw0W6wI';
+
+// 設定試算表 meta 分頁 schema_version 必須等於這個值，否則停下來報錯。
+export const SCHEMA_VERSION = 1;
+
+export function isConfigured() {
+  return !CLIENT_ID.startsWith('REPLACE_') && !SETTINGS_SHEET_ID.startsWith('REPLACE_');
+}

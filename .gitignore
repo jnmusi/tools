@@ -1,0 +1,13 @@
+# 本機與編輯器雜物
+.DS_Store
+Thumbs.db
+*.swp
+.vscode/
+.idea/
+node_modules/
+# 任何本機測試資料、設定匯出都不提交
+*.local.*
+*.env
+.env*
+test-output/
+*.log
