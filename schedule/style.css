@@ -1,4 +1,4 @@
-/* 行程管理器 GitHub 版樣式：照搬 Claude 版 v3.86（第一段是 artifact 外框原有的基本樣式） */
+/* 行程管理器 GitHub 版樣式：照搬 Claude 版 v3.87（第一段是 artifact 外框原有的基本樣式） */
 :root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}
 .cpr.cprt{display:grid;gap:6px} .cpr.cprt .cpo{display:flex;align-items:flex-start;gap:8px;padding:7px 10px;border:1px solid var(--line);border-radius:6px;height:auto;white-space:normal} .cpr.cprt .cpo.on{border-color:var(--accent)} /* v3.27 午休加班路線二選一｜v3.28 拿掉選項下小字 */
 
