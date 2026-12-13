@@ -1,4 +1,4 @@
-/* 星星管理室 GitHub 版 v12.3.1（規格 v1.24）頁面程式：Claude 版 v1.23 的 IIFE 移植＋新制。
+/* 星星管理室 GitHub 版 v12.4.0（規格 v1.24）頁面程式：Claude 版 v1.23 的 IIFE 移植＋新制。
    設定一律讀 window.STAR（boot.js 由私人設定試算表建好、已凍結）；這個檔只有通用邏輯，不含名字、步驟、價目、家規時刻。
    日曆讀寫走 window.GAPI（Calendar REST 轉接層），兩台同步走 window.SYNC（Drive 應用程式資料區），兌換庫走 window.LIBRARY。
    舊制格（日期 < effective_date）的記錄、解析與參考星數照 v1.23；新制格每步給星（star/engine.js）。 */
@@ -509,6 +509,7 @@ function nRecBox(x){ var cur=ncur(), h='<div class="recbox">';
   if(UI.nafter&&UI.nafter.key===UI.fkey)h+='<div class="ask"><span>「'+esc(UI.nafter.k)+'」要在「'+esc(UI.nafter.by)+'」之後，確定先做？</span><button class="btn primary" type="button" data-act="naftergo">確定先做</button><button class="btn" type="button" data-act="nafterx">取消</button></div>';
   if(cur==='__send')return h+nSendInner(x)+'</div>';
   if(cur==='__early')return h+nEarlyInner(x)+'</div>';
+  if(UI.kidErr)h+='<div class="warnline" id="kiderr">平板 '+esc(UI.kidErr.hm)+' 出問題：'+esc(UI.kidErr.msg)+'</div>';
   if(!cur)return h+nFlash()+(UI.kidPick&&!runningOf(x.d,x.slot)?'<div class="kidnote">他選了「'+esc(UI.kidPick)+'」</div>':'')+'<div class="recempty">點他正要做的那一步</div></div>';
   var pp=cur.split('|'), k=pp[0], rep=+pp[1]||1, df=E.defOf(ST,x.slot,k); if(!df)return h+'</div>';
   var st=findSt(x.d,cur)||newStep(k,rep), kd=df.kind, r=E.stepStars(ST,df,st,false), ref=E.refOf(df,st), pick=(UI.npick||{})[UI.fkey]||{}, live=x.live, sk=esc(cur), step=kd==='timed'||kd==='untimed';
@@ -696,6 +697,7 @@ function tcard(x,slot){ var s=x[slot], key=x.date+'|'+slot, ex=x['ex'+slot], op=
 function missList(){ var out=[]; M.regDays.forEach(function(x){ ['M','N'].forEach(function(sl){ if(x['due'+sl]&&!x[sl]&&!x['ex'+sl])out.push({x:x,slot:sl}); }); }); return out; }
 function renderToday(){ var p=$('pane-today'); if(!p||!M)return; var td=M.today, w=wd(td), reh=!!REHEARSAL[td], off=M.off[td], x=M.regDays.filter(function(d){return d.date===td})[0];
   var h='<div class="tdh"><h2>'+md(td)+' 週'+WD[w]+'</h2>'+(reh?'<span class="tag situ">演練</span>':'')+(off&&!reh?'<span class="hint">'+esc(off)+'</span>':'')+'</div>';
+  if((ST.zyMissing||[]).length)h+='<div class="warnline" id="zymiss">駕駛艙有字還沒有注音（或音節數對不上），平板會只顯示字：'+esc(ST.zyMissing.join('、'))+'。到設定試算表該列的 zhuyin 欄補上，一個字一個音節、空白分隔。</div>';
   if(UI.try)h+='<article class="day" data-try="1">'+nFlowHtml()+'</article>';
   else if(UI.tryPick)h+=tryPickHtml();
   if(!x||x.off)h+='<p class="today-off">'+(off?'今天放假，不用登記。':'週末不用登記。')+'</p>';
@@ -1098,7 +1100,9 @@ function kidPoll(){ clearTimeout(kidPollT); kidPollT=setTimeout(kidPoll,Math.max
   if(!UI.fkey||!M||!window.KIDFILE)return; var kp=fkParts(UI.fkey); if(kp.date!==M.today||!(kp.isTry||isNewCell(kp.date)))return;
   window.KIDFILE.read().then(function(f){ var d=curND(), pick=null;
     if(f&&f.pick&&f.date===kp.date&&f.slot===kp.slot&&!!f['try']===kp.isTry&&(Date.parse(f.at)||0)>(d.lastStartAt||0)&&!runningOf(d,kp.slot)){ if(!isRecorded(findSt(d,f.pick+'|1'),kp.slot))pick=f.pick; }
-    if(pick!==(UI.kidPick||null)){ UI.kidPick=pick; renderReg(); } }).catch(function(){}); }
+    var ke=null, ea=f&&f.err?Date.parse(f.errAt)||0:0; if(ea&&Date.now()-ea<15*60000)ke={msg:String(f.err),hm:new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Taipei',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(ea))};
+    var keS=ke?ke.hm+ke.msg:'', keO=UI.kidErr?UI.kidErr.hm+UI.kidErr.msg:'';
+    if(pick!==(UI.kidPick||null)||keS!==keO){ UI.kidPick=pick; UI.kidErr=ke; renderReg(); } }).catch(function(){}); }
 kidPoll();
 window.STAR_APP={ renderAll:function(){ renderAll(); }, ui:UI, run:RUN, get M(){ return M; }, timeEval:timeEval, parseNote:parseNote, nLines:nLines };
 syncRestore().then(function(ch){ if(ch&&M)renderReg(); }).finally(function(){ load(); libLoad(); });

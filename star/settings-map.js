@@ -2,7 +2,7 @@
 // 純函式、不碰畫面與網路，可在 node 測試。缺鍵或格式錯一律丟出 SettingsMapError，列出全部問題，不默默用預設值。
 // 程式碼不含任何家庭資料：名字、日曆、步驟、價目、提醒文字與家規時刻全部來自擁有者私人的設定試算表。
 
-export const VERSION = '12.3.1';
+export const VERSION = '12.4.0';
 export const SPEC_VERSION = '1.24';
 export const TABS = ['steps', 'prices', 'library', 'old_prices', 'situations', 'texts'];
 export const TIERS = ['home', 'half', 'day'];
@@ -10,6 +10,12 @@ export const KINDS = { new: ['anchor', 'point', 'story', 'timed', 'untimed'], ol
 export const TEXT_KEYS = ['voice_start', 'voice_start_untimed', 'voice_half', 'voice_ref', 'tablet_idle', 'tablet_done', 'reminder_slot', 'reminder_settle', 'note_placeholder',
   // v12.2：暫停、駕駛艙語音與選步驟
   'pause_reasons', 'voice_pause', 'voice_resume', 'voice_done', 'voice_slot_done', 'kid_pick_hint', 'kid_picked', 'kid_wait_title'];
+// v12.4.0：駕駛艙畫面會顯示的 texts，zhuyin 欄要填（一個中文字一個音節、空白分隔，{變數} 不算）；缺的列在 zyMissing，大人頁提醒，不擋載入
+export const KID_TEXT_KEYS = ['kid_wait_title', 'tablet_idle', 'kid_pick_hint', 'kid_picked', 'pause_reasons'];
+const HAN = /\p{Script=Han}/u;
+/** 中文字數（{變數} 不算） */
+export function hanCount(t) { return Array.from(String(t ?? '').replace(/\{\w+\}/g, '')).filter(c => HAN.test(c)).length; }
+const sylCount = z => { const t = String(z ?? '').trim(); return t ? t.split(/\s+/).length : 0; };
 
 export class SettingsMapError extends Error {
   constructor(problems) { super('星星管理室設定試算表缺少或寫錯：' + problems.join('；')); this.name = 'SettingsMapError'; this.problems = problems; }
@@ -166,9 +172,14 @@ export function buildStar(raw) {
   if (!situations.M.length || !situations.N.length) P.push('situations 分頁早上、晚上都要至少一個選項');
 
   // ---- texts ----
-  const texts = {};
-  (raw.texts || []).forEach(r => { if (r.key) texts[String(r.key).trim()] = String(r.text ?? ''); });
+  const texts = {}, textsZy = {};
+  (raw.texts || []).forEach(r => { if (r.key) { texts[String(r.key).trim()] = String(r.text ?? ''); textsZy[String(r.key).trim()] = String(r.zhuyin ?? '').trim().replace(/\s+/g, ' '); } });
   TEXT_KEYS.forEach(k => { if (!texts[k]) P.push(`texts 分頁沒有 ${k}`); });
+
+  // ---- 駕駛艙注音檢查（v12.4.0）：圖卡與計時畫面會出現的步驟名稱、駕駛艙提示；不擋載入 ----
+  const zyMissing = [];
+  ['M', 'N'].forEach(sl => steps.new[sl].forEach(o => { if ((o.kind === 'timed' || o.kind === 'untimed') && sylCount(o.zhuyin) !== hanCount(o.k)) zyMissing.push(`steps「${o.k}」`); }));
+  KID_TEXT_KEYS.forEach(k => { if (texts[k] && sylCount(textsZy[k]) !== hanCount(texts[k])) zyMissing.push(`texts「${k}」`); });
 
   if (P.length) throw new SettingsMapError(P);
 
@@ -184,7 +195,7 @@ export function buildStar(raw) {
     tabletPollSec: m.tablet_poll_sec, specDocId: m.spec_doc_id,
     urls: { dashboard: m.url_dashboard, schedule: m.url_schedule, self: m.url_self },
     reportProject: m.report_project,
-    steps, aliases, tiers: TIERS.slice(), prices, library, oldPrices, situations, texts,
+    steps, aliases, tiers: TIERS.slice(), prices, library, oldPrices, situations, texts, textsZy, zyMissing,
     meta,
   };
 }

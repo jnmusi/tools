@@ -1,4 +1,4 @@
-/* 星星管理室 GitHub 版 v12.3.1 樣式：Claude 版 v1.23 移植（手機優先單欄；週六結算用金色星標強調），加登入閘門、新制每步、兌換庫與平板模式 */
+/* 星星管理室 GitHub 版 v12.4.0 樣式：Claude 版 v1.23 移植（手機優先單欄；週六結算用金色星標強調），加登入閘門、新制每步、兌換庫與平板模式 */
 html{scroll-padding-top:env(safe-area-inset-top,0px)}img{max-width:100%}
 :root{
   --bg:#f6f4ef; --surface:#ffffff; --sunk:#f1eee8; --fg:#2b2a27; --muted:#6f6b63; --line:#e2ddd3; --line-soft:#ece8e0;
@@ -615,3 +615,34 @@ body.kid #gate h1{display:block}
 body.kid .tb-floats{z-index:0}
 body.kid .tb-wait::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse 46% 34% at 50% 50%,rgba(11,16,48,.82) 0,rgba(11,16,48,.55) 45%,transparent 75%)}
 body.kid .tb-wtitle,body.kid .tb-wclock,body.kid .tb-wsub{z-index:2}
+/* ===== v12.4.0 星星駕駛艙：每個中文字都有注音（window.ZY）、計時進度環 ===== */
+.zt{display:inline-flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:0 .06em;line-height:1;vertical-align:middle}
+.zp{white-space:pre}
+.zt .zy{font-size:.4em}
+.zrep{font-size:.7em}
+.zrep .zt .zy{font-size:.45em}
+body.kid #gate h1 .zt{font-size:1em}
+body.kid #gate p.gtip{font-size:26px;font-weight:700;color:var(--ink);margin:10px 0 4px}
+body.kid #gate .gmsg{font-size:22px;min-height:1.2em}
+body.kid #gate .gmsg .gcode,.fnum{font-size:.7em;opacity:.8;margin-left:.2em;font-variant-numeric:tabular-nums}
+body.kid #gate button{font-size:24px;min-height:64px}
+body.kid .tb-foot{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:4px 10px;font-size:24px;color:#8f94c8}
+.fsep{display:inline-block;width:.6em}
+body.kid .kid-out{font-size:18px;padding:4px 10px}
+body.kid .tb-try{font-size:22px}
+body.kid .tile .tl{font-size:min(2.8vw,3.4vh)}
+body.kid .tb-hint .zt,body.kid .tb-wtitle .zt,body.kid .tb-wsub .zt{max-width:92vw}
+/* 進度環：時鐘外圍一圈，到參考時間剛好填滿；超過停在滿格換顏色；暫停時變暗；不計時（.nor）只留時鐘 */
+body.kid .tb-ring{grid-area:clock;position:relative;display:grid;place-items:center;width:min(36vh,30vw);aspect-ratio:1}
+body.kid .tb-ring .ring{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg);overflow:visible}
+body.kid .tb-ring circle{fill:none;stroke-width:7}
+body.kid .tb-ring .rbg{stroke:rgba(154,160,214,.22)}
+body.kid .tb-ring .rfg{stroke:var(--ny);stroke-linecap:round;transition:stroke-dasharray .3s linear,stroke .3s;filter:drop-shadow(0 0 6px rgba(255,210,63,.55))}
+body.kid .tb-ring.over .rfg{stroke:var(--nm);filter:drop-shadow(0 0 6px rgba(255,79,216,.55))}
+body.kid .tb-ring.paused .rfg{stroke:var(--dim);filter:none}
+body.kid .tb-ring .tb-clock{grid-area:auto;position:relative;font-size:min(7.4vw,10vh)}
+body.kid .tb-ring.nor{width:auto;aspect-ratio:auto}
+body.kid .tb-ring.nor .ring{display:none}
+body.kid .tb-ring.nor .tb-clock{font-size:min(13vw,19vh)}
+@media (orientation:portrait){ body.kid .tb-ring{width:min(30vh,46vw)} body.kid .tb-ring .tb-clock{font-size:min(10vw,7vh)} }
+@media (prefers-reduced-motion:reduce){ body.kid .tb-ring .rfg{transition:none} }
