@@ -1,4 +1,4 @@
-/* 星星管理室 GitHub 版 v12.3.0 樣式：Claude 版 v1.23 移植（手機優先單欄；週六結算用金色星標強調），加登入閘門、新制每步、兌換庫與平板模式 */
+/* 星星管理室 GitHub 版 v12.3.1 樣式：Claude 版 v1.23 移植（手機優先單欄；週六結算用金色星標強調），加登入閘門、新制每步、兌換庫與平板模式 */
 html{scroll-padding-top:env(safe-area-inset-top,0px)}img{max-width:100%}
 :root{
   --bg:#f6f4ef; --surface:#ffffff; --sunk:#f1eee8; --fg:#2b2a27; --muted:#6f6b63; --line:#e2ddd3; --line-soft:#ece8e0;
@@ -526,7 +526,7 @@ details.olderw{display:grid;gap:8px}
 .tb-icon{font-size:min(10vw,13vh);line-height:1}
 .tb-clock.paused{color:#bdb6a8}
 @media (prefers-reduced-motion:reduce){ .sky i,.tile{animation:none!important} .sky i{opacity:.5} .tile.picked{transition:none} }
-/* ===== v12.3.0 星星駕駛艙：深太空探險（只套在 body.kid，大人頁不受影響） ===== */
+/* ===== v12.3.1 星星駕駛艙：深太空探險（只套在 body.kid，大人頁不受影響） ===== */
 body.kid{--sp1:#0b1030;--sp2:#2a1d6b;--sp3:#3b1360;--nc:#3ee8ff;--nm:#ff4fd8;--ny:#ffd23f;--ink:#f4f6ff;--dim:#9aa0d6;--port:#eef0ff;
  --kf:ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold","Noto Sans TC","Noto Sans CJK TC",system-ui,sans-serif;
  font-family:var(--kf);color:var(--ink);min-height:100vh;
@@ -606,10 +606,9 @@ body.kid .tb-try{background:var(--nm);color:#14103a;border-radius:999px;padding:
 body.kid .tb-foot,body.kid .kid-ver{color:#6d72a8}
 body.kid .kid-out{color:#9aa0d6;border-color:#3a3f7a}
 @media (prefers-reduced-motion:reduce){ body.kid .fl,body.kid .tile,body.kid #tb-tilebox.settle .tile{animation:none!important} body.kid .tile.picked{transition:none} }
-/* v12.3.0 修正：直排注音用 vertical 寫法（ㄧ 才會是直的）；首頁標題置中；等待畫面標題後面一圈暗光，飄的星球不搶字 */
+/* v12.3.1 修正：直排注音用 vertical 寫法（ㄧ 才會是直的）；首頁標題置中；等待畫面標題後面一圈暗光，飄的星球不搶字 */
 .zyb{display:flex;flex-direction:column;align-items:center;line-height:1.02}
 .zyb>span{display:block}
-.zyb>.zi{transform:rotate(90deg)} /* 直排時 ㄧ 寫成直的（不靠字型的直排字形，各裝置一致） */
 .zyd{line-height:.6}
 .zy{font-size:.36em}
 body.kid #gate h1{display:block}

@@ -22,8 +22,8 @@ function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){retu
 function actualMs(r,now){ return Math.max(0,(r.paused&&r.pausedAt?+r.pausedAt:now)-Date.parse(r.s)-(+r.pausedMs||0)); }
 
 /* ---------- 插圖：只收單純的 SVG；用 data: 圖片顯示，腳本不會執行 ---------- */
-function safeArt(a){ a=String(a||'').trim(); if(!/^<svg[\s>]/i.test(a))return ''; if(/<script|<foreignObject|\son\w+\s*=|javascript:/i.test(a))return ''; if(/(?:xlink:)?href\s*=\s*["']?(?!#)/i.test(a))return ''; return a; }
-function artHtml(df,cls){ var a=df?safeArt(df.art):''; if(a)return '<img class="art'+(cls?' '+cls:'')+'" alt="" draggable="false" src="data:image/svg+xml;charset=utf-8,'+encodeURIComponent(a)+'">';
+function safeArt(a){ a=String(a||'').trim(); if(/^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+\/=]+$/.test(a))return a; if(!/^<svg[\s>]/i.test(a))return ''; if(/<script|<foreignObject|\son\w+\s*=|javascript:/i.test(a))return ''; if(/(?:xlink:)?href\s*=\s*["']?(?!#)/i.test(a))return ''; return a; }
+function artHtml(df,cls){ var a=df?safeArt(df.art):''; if(a)return '<img class="art'+(cls?' '+cls:'')+'" alt="" draggable="false" src="'+(/^data:image\//.test(a)?a:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(a))+'">';
   return '<span class="art emo'+(cls?' '+cls:'')+'" aria-hidden="true">'+esc(df&&df.icon?df.icon:'⭐')+'</span>'; }
 /* ---------- 注音：每個字右邊直排注音（課本排法），聲調在右、輕聲點在上；音節數對不上就只顯示字 ---------- */
 var TONES='ˊˇˋˉ';
@@ -86,7 +86,7 @@ function render(){ var now=Date.now(), r=S.running, showDone=S.doneUntil>now;
   $('tb-try').hidden=!((r&&r['try'])||(showDone&&S.doneTry)||(!r&&S.cell&&S.cell['try']));
   if(showDone||r){ show('main'); var step=$('tb-step'), clk=$('tb-clock'), ref=$('tb-ref'), dn=$('tb-done'), ic=$('tb-icon'), sig;
     if(showDone){ var ld=S.lastDone, dd=defOf(ld.slot,ld.k); sig='d|'+JSON.stringify(ld);
-      if(S.mainSig!==sig){ S.mainSig=sig; ic.innerHTML=artHtml(dd,'big'); step.innerHTML=nameHtml(ld.k,dd,1); step.setAttribute('data-step',ld.k); dn.innerHTML='<span class="dtxt">'+esc(T('tablet_done',{step:ld.k,stars:ld.stars==null?'—':ld.stars}))+'</span>'+(ld.stars!=null?'<span class="dstars">'+'★'.repeat(Math.max(0,+ld.stars))+'</span>':''); }
+      if(S.mainSig!==sig){ S.mainSig=sig; ic.innerHTML=artHtml(dd,'big'); step.innerHTML=nameHtml(ld.k,dd,1); step.setAttribute('data-step',ld.k); dn.innerHTML='<span class="dtxt">'+(ld.stars==null?'完成':esc(ld.stars+' 顆'))+'</span>'+(ld.stars!=null?'<span class="dstars">'+'★'.repeat(Math.max(0,+ld.stars))+'</span>':''); }
       dn.hidden=false; clk.hidden=true; ref.hidden=true; }
     else { var df=defOf(r.slot,r.k), el=Math.floor(actualMs(r,now)/1000); sig='r|'+r.k+'|'+(r.rep||1)+'|'+r.s;
       if(S.mainSig!==sig){ S.mainSig=sig; ic.innerHTML=artHtml(df,'big'); step.innerHTML=nameHtml(r.k,df,+r.rep||1); step.setAttribute('data-step',stepName(r)); }
