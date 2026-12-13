@@ -10,7 +10,8 @@
    他自己暫停（meta kid_pause_max_min／kid_pause_per_step、texts kid_pause_reasons）：平板先停住並寫 kid.json 的 kpause，手機頁面讀到才真的扣時間；
    手機套用的進度看 running.kpo（套用中）／kpd（已扣完），平板只在手機還沒扣時自己扣，不重複。
    v12.4.2：等待畫面時鐘連點三下試播音樂 30 秒（不看時段與靜音）。
-   v12.4.3：試播時先嗶一聲、講一句語音，底部顯示診斷行（只有英數字）；他點圖卡選一步時唸出來（texts voice_picked，預設只唸步驟名稱）。 */
+   v12.4.3：試播時先嗶一聲、講一句語音，底部顯示診斷行（只有英數字）；他點圖卡選一步時唸出來（texts voice_picked，預設只唸步驟名稱）。
+   v12.4.4：試播改成連點三下開始、再連點三下停止，沒停最多 10 分鐘（同平常上限）。 */
 (function(){
 'use strict';
 var ST=window.STAR, SY=window.SYNC, KF=window.KIDFILE, AUTH=window.STAR_AUTH, fillT=window.STAR_TEXT, E=window.STAR_ENGINE, ZY=window.ZY, MU=window.KIDMUSIC||null;
@@ -174,7 +175,8 @@ $('kid-mute').addEventListener('click',function(e){ e.stopPropagation(); S.mute=
 $('tb-wait').addEventListener('click',function(){ if(S.mus.capped){ S.mus.capped=false; } });
 /* v12.4.2 試播：等待畫面的時鐘連點三下，不管時段先放 30 秒（大人測試用，平板上不顯示任何字） */
 var tapN=0, tapT=0;
-$('tb-wclock').addEventListener('click',function(){ var now=Date.now(); tapN=now-tapT<700?tapN+1:1; tapT=now; if(tapN<3||!MU)return; tapN=0; MU.unlock(); MU.beep(); speak('語音測試'); S.preview=now+30000; S.mus.capped=false; if(!MU.playing)MU.start(); S.mus.at=now; });
+$('tb-wclock').addEventListener('click',function(){ var now=Date.now(); tapN=now-tapT<700?tapN+1:1; tapT=now; if(tapN<3||!MU)return; tapN=0; if(S.preview>now){ S.preview=1; return; } /* 試播中再連點三下：停 */
+  MU.unlock(); MU.beep(); speak('語音測試'); S.preview=now+MUSIC_MAX; S.mus.capped=false; if(!MU.playing)MU.start(); S.mus.at=now; });
 /* v12.4.3 試播期間底部多一行診斷（只有英數字）：版本、音樂來源、聲音通道狀態、平板有沒有中文語音 */
 function diagLine(){ var d=MU?MU.diag():{ctx:'-',mode:'-',file:'-'}, vs=[]; try{ vs=window.speechSynthesis?window.speechSynthesis.getVoices():[]; }catch(e){} var zh=vs.filter(function(v){return /^zh/i.test(String(v.lang||'').replace('_','-'))}).length;
   return '♪ v'+(ST.version||'')+' · '+d.mode+' · audio '+d.ctx+' · file '+d.file+' · tts zh '+zh+'/'+vs.length+(window.speechSynthesis?'':' · no tts'); }
