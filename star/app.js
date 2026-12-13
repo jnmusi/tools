@@ -1059,6 +1059,6 @@ $('btn-menu').addEventListener('click',function(e){ e.stopPropagation(); var p=$
 document.addEventListener('click',function(e){ var p=$('mpop'); if(p&&!p.hidden&&(!e.target.closest('.mpop')||e.target.closest('a'))){ p.hidden=true; $('btn-menu').setAttribute('aria-expanded','false'); } });
 /* 開頁：先顯示快取；讀兩台同步檔還原草稿；再查提醒與讀日曆；兌換庫另外讀 */
 var c=lsGet(); if(c&&c.events){ S=c; try{renderAll(); status('<span>先顯示上次讀取的資料（'+esc(S.at)+'）</span>');}catch(e){} }
-window.STAR_APP={ renderAll:function(){ renderAll(); }, ui:UI, run:RUN };
+window.STAR_APP={ renderAll:function(){ renderAll(); }, ui:UI, run:RUN, get M(){ return M; }, timeEval:timeEval, parseNote:parseNote, nLines:nLines };
 syncRestore().then(function(ch){ if(ch&&M)renderReg(); }).finally(function(){ load(); libLoad(); });
 })();
