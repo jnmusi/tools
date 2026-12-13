@@ -10,6 +10,7 @@ var POLL=Math.max(1,+ST.tabletPollSec||2)*1000, DONE_MS=10000;
 var S={running:null,lastDoneKey:null,first:true,spoken:{},doneUntil:0,doneText:'',authLost:false,unlocked:false,lastRead:'',err:'',timer:null};
 function T(key,vars){ return fillT(ST.texts[key]||'',Object.assign({kid:ST.kidName},vars||{})); }
 function pad(n){ return String(n).padStart(2,'0'); }
+function todayTP(){ var p={}; new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()).forEach(function(x){p[x.type]=x.value}); return p.year+'-'+p.month+'-'+p.day; }
 function stepName(r){ return r.k+((+r.rep||1)>1?'（第'+r.rep+'次）':''); }
 
 /* ---------- 語音：選 zh-TW 的聲音，沒有就任一 zh，再沒有用預設；utterance.lang 一律 zh-TW ---------- */
@@ -51,6 +52,7 @@ async function poll(){ clearTimeout(S.timer); if(S.authLost)return;
   try{ var f=await SY.read(); S.err='';
     var t=new Date(); S.lastRead=pad(t.getHours())+':'+pad(t.getMinutes())+':'+pad(t.getSeconds());
     S.running=f&&f.running?f.running:null;
+    if(S.running&&S.running.date!==todayTP())S.running=null; /* 前一天沒按完成留下的，不顯示 */
     var ld=f&&f.lastDone?f.lastDone:null, lk=ld?JSON.stringify(ld):null;
     if(!S.first&&lk&&lk!==S.lastDoneKey){ S.doneText=T('tablet_done',{step:ld.k,stars:ld.stars==null?'—':ld.stars}); S.doneUntil=Date.now()+DONE_MS; }
     S.lastDoneKey=lk; S.first=false; tick();

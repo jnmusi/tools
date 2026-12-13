@@ -665,7 +665,7 @@ function simHtml(){ var tg=simTarget(); if(!tg)return ''; var sl=simSlots(tg.sat
   var h='<article class="sat sim"><div class="sh"><span class="sd">試算到 '+md(tg.sat)+' 週六（不寫日曆）</span></div>';
   h+='<div class="figs"><span>現在有 <b>'+have+'</b> 顆</span><span>這週還沒登記的有 <b>'+sl.length+'</b> 格（全拿滿 '+max+' 顆）</span></div>';
   h+='<div class="simrow" role="group" aria-label="試算再拿幾顆"><button class="btn mv" type="button" data-act="simd" aria-label="少一顆"'+(n<=0?' disabled':'')+'>−</button><span class="kidbar">如果再拿 <b>'+n+'</b> 顆，週六就有 <b>'+tot+'</b> 顆</span><button class="btn mv" type="button" data-act="simu" aria-label="多一顆"'+(n>=max?' disabled':'')+'>＋</button>'+(max?'<button class="btn" type="button" data-act="simmax">全拿滿</button><button class="btn" type="button" data-act="sim0">歸零</button>':'')+'</div>';
-  h+=cardGroups(cardsFor(isNew),isNew,function(q){ var ok=q.n<=tot, never=q.n>have+max; var why=ok?'週六換得到':never?'這週全拿滿也還差 '+(q.n-have-max)+' 顆':'還差 '+(q.n-tot)+' 顆'; return cardHtml(q,'',why,ok).replace('class="card-r on"','class="card-r on"'); });
+  h+=cardGroups(cardsFor(isNew),isNew,function(q){ var ok=q.n<=tot, never=q.n>have+max; var why=ok?'週六換得到':never?'這週全拿滿也還差 '+(q.n-have-max)+' 顆':'還差 '+(q.n-tot)+' 顆'; return cardHtml(q,'',why,ok); });
   return h+'</article>'; }
 function ledgerBlock(L,title){ var c=L.months[L.lastMk]||{earned:0,carryIn:0,redeemed:0,remain:0}, b=L.bonus;
   var rows=Object.keys(L.months).sort().map(function(mk){ var r=L.months[mk]; return '<tr><td>'+mk+'</td><td class="n">'+r.earned+'</td><td class="n">'+r.carryIn+'</td><td class="n">'+r.redeemed+'</td><td class="n">'+r.remain+'</td></tr>'; }).join('');
