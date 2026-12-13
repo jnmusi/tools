@@ -3,12 +3,13 @@
 // 平板畫面已獨立成「星星駕駛艙」（star/kid/）；舊網址 star/#tablet 顯示一行說明後轉過去。
 // 權杖只在 shared/auth.js 的記憶體裡；這裡與頁面程式都不把權杖寫進任何 storage。
 import { isConfigured, STAR_SETTINGS_SHEET_ID } from '../shared/config.js';
-import { signIn, signOut, getState, onChange, googleFetch, AuthError } from '../shared/auth.js';
+import { signIn, signOut, getState, onChange, googleFetch, getToken, AuthError } from '../shared/auth.js';
 import { loadSettings, SettingsError } from '../shared/settings.js';
 import { buildStar, deepFreeze, fillText, TABS, SettingsMapError, VERSION, SPEC_VERSION } from './settings-map.js';
 import { makeGapi, CAL_SCOPE, SHEETS_SCOPE } from '../schedule/gapi.js';
 import { makeSync, APPDATA_SCOPE, KID_NAME } from './sync.js';
 import { makeLibrary, DRIVE_FILE_SCOPE } from './library.js';
+import { makeMusicFile } from './music-file.js';
 
 const SCOPES = [CAL_SCOPE, SHEETS_SCOPE, APPDATA_SCOPE, DRIVE_FILE_SCOPE];
 const V = '?v=' + VERSION;
@@ -60,6 +61,7 @@ async function start() {
     window.SYNC = makeSync({ googleFetch, onError: e => { if (window.STAR_ON_SYNC_ERROR) window.STAR_ON_SYNC_ERROR(e); } });
     window.KIDFILE = makeSync({ googleFetch, name: KID_NAME }); // 大人頁只讀：駕駛艙上他選的下一步
     window.LIBRARY = makeLibrary({ googleFetch, seed: S.library, owner: S.libraryOwner });
+    window.MUSICFILE = makeMusicFile({ googleFetch, getToken }); // v12.4.1：平板等待音樂（應用程式資料區）
     window.STAR_AUTH = Object.freeze({ relogin: () => signIn(SCOPES), isAuthLost, getState, onChange });
     $('gate').hidden = true;
     fillLinks(S);

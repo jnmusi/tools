@@ -5,13 +5,18 @@
    插圖來自設定試算表 steps.art（SVG 原始碼），只用 <img src="data:..."> 顯示；含 script、事件屬性或外部連結的一律不用，改用 icon，再沒有用 ⭐。
    語音（zh-TW）：開始、過一半、到參考時間（都照扣掉暫停的實際時間，暫停中不講）、暫停、繼續、完成幾顆、整格完成。兩台時鐘差不處理。
    v12.4.0：畫面上每個中文字都帶注音（window.ZY）；計時時鐘外圍一圈進度環，到參考時間剛好填滿，超過停在滿格換顏色、不出聲，不計時的步驟不顯示；
-   錯誤只顯示「連不上，請找爸爸媽媽（S1）」，原文寫到主控台與 kid.json 的 err（大人頁今天的新制面板顯示）。 */
+   錯誤只顯示「連不上，請找爸爸媽媽（S1）」，原文寫到主控台與 kid.json 的 err（大人頁今天的新制面板顯示）。
+   v12.4.1：等待畫面音樂（window.KIDMUSIC）：等待畫面、下一格還有沒做的步驟、過了該格開放時刻（meta open_m／open_n）才放，每次最多 10 分鐘，點畫面再放，右下靜音鈕；
+   他自己暫停（meta kid_pause_max_min／kid_pause_per_step、texts kid_pause_reasons）：平板先停住並寫 kid.json 的 kpause，手機頁面讀到才真的扣時間；
+   手機套用的進度看 running.kpo（套用中）／kpd（已扣完），平板只在手機還沒扣時自己扣，不重複。 */
 (function(){
 'use strict';
-var ST=window.STAR, SY=window.SYNC, KF=window.KIDFILE, AUTH=window.STAR_AUTH, fillT=window.STAR_TEXT, E=window.STAR_ENGINE, ZY=window.ZY;
+var ST=window.STAR, SY=window.SYNC, KF=window.KIDFILE, AUTH=window.STAR_AUTH, fillT=window.STAR_TEXT, E=window.STAR_ENGINE, ZY=window.ZY, MU=window.KIDMUSIC||null;
+var KP=ST.kidPause||{maxMin:0,perStep:0,reasons:[]}, KP_ON=KP.maxMin>0&&KP.perStep>0&&KP.reasons.length>0, CAP=KP.maxMin*60000, MUSIC_MAX=10*60000, MUTE_KEY='star12-music-mute';
 var $=function(id){return document.getElementById(id)};
 var POLL=Math.max(1,+ST.tabletPollSec||2)*1000, DONE_MS=10000;
-var S={running:null,cell:null,live:null,pick:null,pickCell:null,lastDoneKey:null,slotDoneKey:null,lastDone:null,first:true,spoken:{},doneUntil:0,doneTry:false,authLost:false,unlocked:false,lastRead:'',err:'',timer:null,tilesSig:'',floatSig:'',mainSig:'',doneSig:'',view:'',refSig:'',hintSig:'',waitSig:'',footSig:'',ringSig:'',kpick:null,kerr:null,kerrSent:0};
+var S={running:null,cell:null,live:null,pick:null,pickCell:null,lastDoneKey:null,slotDoneKey:null,lastDone:null,first:true,spoken:{},doneUntil:0,doneTry:false,authLost:false,unlocked:false,lastRead:'',err:'',timer:null,tilesSig:'',floatSig:'',mainSig:'',doneSig:'',view:'',refSig:'',hintSig:'',waitSig:'',footSig:'',ringSig:'',kpick:null,kerr:null,kerrSent:0,kp:null,kpUsed:{},kpPicking:null,kpSig:'',mute:false,mus:{at:0,capped:false},waitN:0,waitSlot:''};
+try{ S.mute=localStorage.getItem(MUTE_KEY)==='1'; }catch(e){}
 function T(key,vars){ return fillT(ST.texts[key]||'',Object.assign({kid:ST.kidName},vars||{})); }
 function pad(n){ return String(n).padStart(2,'0'); }
 function tpParts(){ var p={}; new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).forEach(function(x){p[x.type]=x.value}); return p; }
@@ -25,7 +30,18 @@ function actualMs(r,now){ return Math.max(0,(r.paused&&r.pausedAt?+r.pausedAt:no
 
 /* ---------- 插圖：只收單純的 SVG；用 data: 圖片顯示，腳本不會執行 ---------- */
 function safeArt(a){ a=String(a||'').trim(); if(/^data:image\/(png|webp|jpeg);base64,[A-Za-z0-9+\/=]+$/.test(a))return a; if(!/^<svg[\s>]/i.test(a))return ''; if(/<script|<foreignObject|\son\w+\s*=|javascript:/i.test(a))return ''; if(/(?:xlink:)?href\s*=\s*["']?(?!#)/i.test(a))return ''; return a; }
-function artHtml(df,cls){ var a=df?safeArt(df.art):''; if(a)return '<img class="art'+(cls?' '+cls:'')+'" alt="" draggable="false" src="'+(/^data:image\//.test(a)?a:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(a))+'">';
+/* v12.4.1 插圖換色：steps 的 art_hue 有值時，把粉紅、紫的像素換成那個色相（飽和度、明暗不變），開機時算一次 */
+var ARTC={};
+function hueArt(src,hue){ if(ARTC[src+'|'+hue]!==undefined)return; ARTC[src+'|'+hue]=null; var img=new Image();
+  img.onload=function(){ try{ var c=document.createElement('canvas'); c.width=img.naturalWidth; c.height=img.naturalHeight; var g=c.getContext('2d'); g.drawImage(img,0,0);
+    var d=g.getImageData(0,0,c.width,c.height), p=d.data, i6=Math.floor(hue*6)%6, f=hue*6-Math.floor(hue*6);
+    for(var i=0;i<p.length;i+=4){ if(p[i+3]<8)continue; var R=p[i]/255,G=p[i+1]/255,B=p[i+2]/255,mx=Math.max(R,G,B),mn=Math.min(R,G,B),dd=mx-mn; if(!dd)continue;
+      var H=(mx===R?((G-B)/dd+6)%6:mx===G?(B-R)/dd+2:(R-G)/dd+4)/6, Sv=dd/mx; if(!((H>0.66||H<0.025)&&Sv>0.05))continue;
+      var V=mx, pp=V*(1-Sv), q=V*(1-f*Sv), t=V*(1-(1-f)*Sv), o=[[V,t,pp],[q,V,pp],[pp,V,t],[pp,q,V],[t,pp,V],[V,pp,q]][i6];
+      p[i]=Math.round(o[0]*255); p[i+1]=Math.round(o[1]*255); p[i+2]=Math.round(o[2]*255); }
+    g.putImageData(d,0,0); ARTC[src+'|'+hue]=c.toDataURL('image/png'); S.tilesSig=''; S.floatSig=''; S.mainSig=''; render(); }catch(e){} };
+  img.src=/^data:image\//.test(src)?src:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(src); }
+function artHtml(df,cls){ var a=df?safeArt(df.art):''; if(a&&df.artHue!=null){ var hc=ARTC[a+'|'+df.artHue]; if(hc)a=hc; else hueArt(a,df.artHue); } if(a)return '<img class="art'+(cls?' '+cls:'')+'" alt="" draggable="false" src="'+(/^data:image\//.test(a)?a:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(a))+'">';
   return '<span class="art emo'+(cls?' '+cls:'')+'" aria-hidden="true">'+esc(df&&df.icon?df.icon:'⭐')+'</span>'; }
 /* ---------- 注音（v12.4.0 改由 window.ZY 統一畫）：步驟名稱用 steps 的 zhuyin 欄；設定試算表的提示用 texts 的 zhuyin 欄 ---------- */
 function stepSeg(k,df){ df=df||null; return ZY.seg(k,df&&df.zhuyin); }
@@ -33,28 +49,51 @@ function nameHtml(name,df,rep){ var sg=stepSeg(name,df), plain=sg.h.indexOf('cla
   var tail=rep>1?'<span class="zrep">'+ZY.join(['（','第',' '+rep+' ','次','）'])+'</span>':'';
   return '<span class="zname'+(plain?' plain':'')+'" data-step="'+esc(name)+'" role="text" aria-label="'+esc(name)+(rep>1?'（第'+rep+'次）':'')+'">'+sg.h+tail+'</span>'; }
 function TZ(key,vars){ var t=ST.texts[key]||''; return ZY.tpl(t,(ST.textsZy||{})[key]||'',Object.assign(/\{kid\}/.test(t)?{kid:ZY.seg(ST.kidName,'')}:{},vars||{})); }
-function reasonSeg(r){ var m=ZY.listSegs(ST.texts.pause_reasons,(ST.textsZy||{}).pause_reasons); return m[r]||ZY.seg(r,''); }
+function reasonSeg(r){ if(/^自己/.test(r))return kidReasonSeg(r.slice(2)); var m=ZY.listSegs(ST.texts.pause_reasons,(ST.textsZy||{}).pause_reasons); return m[r]||ZY.seg(r,''); }
+/* 他自己暫停的原因：texts kid_pause_reasons（可帶表情符號）；記錄用的原因只留中文字 */
+var KPR=(function(){ var m=ZY.listSegs(ST.texts.kid_pause_reasons||'',(ST.textsZy||{}).kid_pause_reasons), out={}; Object.keys(m).forEach(function(t){ out[t.replace(/[^\p{Script=Han}]/gu,'')]=m[t]; }); return out; })();
+function kidReasonSeg(plain){ return KPR[plain]||ZY.seg(plain,''); }
 function setHtml(el,key,html){ if(S[key]===html)return; S[key]=html; el.innerHTML=html; }
 
 /* ---------- 語音：選 zh-TW 的聲音，沒有就任一 zh，再沒有用預設；utterance.lang 一律 zh-TW ---------- */
 function pickVoice(){ try{ var vs=window.speechSynthesis.getVoices()||[], norm=function(v){return String(v.lang||'').replace('_','-');};
   return vs.filter(function(v){return /^zh-TW/i.test(norm(v))})[0]||vs.filter(function(v){return /^zh/i.test(norm(v))})[0]||null; }catch(e){ return null; } }
-function speak(text){ if(!window.speechSynthesis||!window.SpeechSynthesisUtterance)return; try{ var u=new SpeechSynthesisUtterance(text); u.lang='zh-TW'; var v=pickVoice(); if(v)u.voice=v; window.speechSynthesis.speak(u); }catch(e){} }
+function speak(text){ if(!window.speechSynthesis||!window.SpeechSynthesisUtterance)return; try{ var u=new SpeechSynthesisUtterance(text); u.lang='zh-TW'; var v=pickVoice(); if(v)u.voice=v;
+  if(MU&&text){ MU.duck(true); u.onend=u.onerror=function(){ if(!window.speechSynthesis.speaking)MU.duck(false); }; } window.speechSynthesis.speak(u); }catch(e){} }
 /* iOS／Android 要使用者手勢才放行語音：登入後第一次點擊先講一個空字串 */
-document.addEventListener('click',function(){ if(S.unlocked)return; S.unlocked=true; speak(''); render(); },true);
+document.addEventListener('click',function(){ if(S.unlocked)return; S.unlocked=true; speak(''); if(MU)MU.unlock(); render(); },true);
 
 /* ---------- 螢幕保持亮 ---------- */
 async function keepAwake(){ try{ if(navigator.wakeLock&&document.visibilityState==='visible')await navigator.wakeLock.request('screen'); }catch(e){} }
-document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'){ keepAwake(); if(!S.authLost)poll(); } });
+document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'){ keepAwake(); if(!S.authLost)poll(); } else if(MU)MU.stop(); });
+
+/* ---------- 他自己暫停（v12.4.1） ---------- */
+function runKey(r){ return [r.date,r.slot,r.k,r.rep||1,r.s].join('|'); }
+function kpFor(r){ var k=S.kp; return k&&r&&k.date===r.date&&k.slot===r.slot&&k.k===r.k&&(k.rep||1)===(r.rep||1)&&k.rs===r.s?k:null; }
+function kpActive(r,now){ var k=kpFor(r); return k&&!k.e&&now<k.s+CAP?k:null; }
+/* 這一步實際經過的毫秒：照手機的暫停（actualMs），再扣掉手機還沒扣到的他自己暫停 */
+function elMs(r,now){ var k=kpFor(r);
+  if(!k||(r.kpd||[]).indexOf(k.id)>=0)return actualMs(r,now);
+  if(r.paused&&r.kpo===k.id)return k.e?Math.max(0,now-Date.parse(r.s)-(+r.pausedMs||0)-(k.e-(+r.pausedAt||k.s))):actualMs(r,now);
+  if(r.paused)return actualMs(r,now);
+  return k.e?Math.max(0,actualMs(r,now)-(k.e-k.s)):actualMs(r,Math.min(now,k.s)); }
+function pausedEff(r,now){ var k=kpFor(r); if(kpActive(r,now))return true; if(r.paused&&k&&r.kpo===k.id&&k.e)return false; return !!r.paused; }
+function kpHtml(r,now){ if(!KP_ON||!r)return ''; var rk=runKey(r), k=kpActive(r,now);
+  if(k)return '<button type="button" class="kpbtn go" data-kp="resume" aria-label="繼續">'+ZY.fixed('繼續')+'</button>';
+  if(r.paused)return '';
+  if(S.kpPicking===rk)return KP.reasons.map(function(t){ var pl=t.replace(/[^\p{Script=Han}]/gu,''), sg=KPR[pl]||ZY.seg(t,''); return '<button type="button" class="kpbtn" data-kp="go" data-v="'+esc(pl)+'" aria-label="'+esc(pl)+'">'+ZY.join([{t:t,h:sg.h}])+'</button>'; }).join('')+'<button type="button" class="kpbtn no" data-kp="no" aria-label="不用了">'+ZY.fixed('不用了')+'</button>';
+  if((S.kpUsed[rk]||0)>=KP.perStep)return '';
+  return '<button type="button" class="kpbtn" data-kp="open" aria-label="暫停">'+ZY.fixed('暫停')+'</button>'; }
+function kpTick(now){ var k=S.kp; if(k&&!k.e&&now>=k.s+CAP){ k.e=k.s+CAP; writeKid(); } }
 
 /* ---------- 語音時機：每一步只講一次（鍵＝date|slot|k|rep|s） ---------- */
-function voiceTick(now){ var r=S.running; if(!r)return; var key=[r.date,r.slot,r.k,r.rep||1,r.s].join('|'), el=actualMs(r,now), sp=S.spoken[key];
-  if(!sp){ sp=S.spoken[key]={half:false,ref:false,paused:!!r.paused};
+function voiceTick(now){ var r=S.running; if(!r)return; var key=[r.date,r.slot,r.k,r.rep||1,r.s].join('|'), el=elMs(r,now), pz=pausedEff(r,now), sp=S.spoken[key];
+  if(!sp){ sp=S.spoken[key]={half:false,ref:false,paused:pz};
     speak(r.untimed?T('voice_start_untimed',{step:stepName(r)}):T('voice_start',{step:stepName(r),min:r.ref}));
     if(!r.untimed&&r.ref){ if(el>=r.ref*30000)sp.half=true; if(el>=r.ref*60000)sp.ref=true; }
     return; }
-  if(!!r.paused!==sp.paused){ sp.paused=!!r.paused; speak(T(r.paused?'voice_pause':'voice_resume',{step:stepName(r)})); return; }
-  if(r.untimed||!r.ref||r.paused)return;
+  if(pz!==sp.paused){ sp.paused=pz; speak(T(pz?'voice_pause':'voice_resume',{step:stepName(r)})); return; }
+  if(r.untimed||!r.ref||pz)return;
   if(!sp.half&&el>=r.ref*30000){ sp.half=true; if(el<r.ref*60000){ speak(T('voice_half',{step:stepName(r)})); return; } }
   if(!sp.ref&&el>=r.ref*60000){ sp.ref=true; speak(T('voice_ref',{step:stepName(r)})); } }
 
@@ -75,7 +114,7 @@ function nextSlotSteps(f){ var p=tpParts(), date=p.year+'-'+p.month+'-'+p.day, s
 function R_ANCHOR(slot){ var a=ST.steps['new'][slot].filter(function(o){return o.kind==='anchor'})[0]; return a?a.k:''; }
 function writePick(k){ if(!KF||!S.cell)return; var c=S.cell; S.kpick={date:c.date,slot:c.slot,'try':c['try'],pick:k||null,at:new Date().toISOString()}; writeKid(); }
 /* kid.json＝他選的下一步＋最近一次錯誤（大人頁今天的新制面板顯示）；錯誤同一則一分鐘最多寫一次 */
-function writeKid(){ if(!KF)return; var o=Object.assign({date:null,slot:null,'try':false,pick:null,at:null},S.kpick||{},S.kerr?{err:S.kerr.code+'：'+S.kerr.msg,errAt:S.kerr.at}:{err:null,errAt:null}); KF.now(function(){ return o; }); }
+function writeKid(){ if(!KF)return; var o=Object.assign({date:null,slot:null,'try':false,pick:null,at:null},S.kpick||{},S.kerr?{err:S.kerr.code+'：'+S.kerr.msg,errAt:S.kerr.at}:{err:null,errAt:null},{kpause:S.kp?Object.assign({},S.kp):null}); KF.now(function(){ return o; }); }
 function reportErr(code,msg){ var now=Date.now(), same=S.kerr&&S.kerr.code===code&&S.kerr.msg===msg; S.kerr={code:code,msg:String(msg).slice(0,300),at:same?S.kerr.at:new Date(now).toISOString()}; if(same&&now-S.kerrSent<60000)return; S.kerrSent=now; writeKid(); }
 
 /* ---------- 畫面 ---------- */
@@ -93,27 +132,51 @@ function render(){ var now=Date.now(), r=S.running, showDone=S.doneUntil>now;
     if(showDone){ var ld=S.lastDone, dd=defOf(ld.slot,ld.k); sig='d|'+JSON.stringify(ld);
       if(S.mainSig!==sig){ S.mainSig=sig; ic.innerHTML=artHtml(dd,'big'); step.innerHTML=nameHtml(ld.k,dd,1); step.setAttribute('data-step',ld.k); dn.innerHTML='<span class="dtxt">'+(ld.stars==null?ZY.fixed('完成'):ZY.join([ld.stars+' ','顆']))+'</span>'+(ld.stars!=null?'<span class="dstars">'+'★'.repeat(Math.max(0,+ld.stars))+'</span>':''); }
       dn.hidden=false; $('tb-ring').hidden=true; ref.hidden=true; }
-    else { var df=defOf(r.slot,r.k), el=Math.floor(actualMs(r,now)/1000); sig='r|'+r.k+'|'+(r.rep||1)+'|'+r.s;
+    else { var df=defOf(r.slot,r.k), el=Math.floor(elMs(r,now)/1000), pz=pausedEff(r,now), kpa=kpActive(r,now), kk=kpFor(r), kidPz=kpa||(r.paused&&kk&&r.kpo===kk.id&&!kk.e); sig='r|'+r.k+'|'+(r.rep||1)+'|'+r.s;
       if(S.mainSig!==sig){ S.mainSig=sig; ic.innerHTML=artHtml(df,'big'); step.innerHTML=nameHtml(r.k,df,+r.rep||1); step.setAttribute('data-step',stepName(r)); }
-      dn.hidden=true; $('tb-ring').hidden=false; clk.textContent=Math.floor(el/60)+':'+pad(el%60); clk.classList.toggle('over',!r.untimed&&!!r.ref&&el>r.ref*60); clk.classList.toggle('paused',!!r.paused);
+      dn.hidden=true; $('tb-ring').hidden=false; clk.textContent=Math.floor(el/60)+':'+pad(el%60); clk.classList.toggle('over',!r.untimed&&!!r.ref&&el>r.ref*60); clk.classList.toggle('paused',pz);
       ringDraw(r,now);
-      ref.hidden=!(r.paused||(!r.untimed&&r.ref));
-      setHtml(ref,'refSig',r.paused?ZY.join(['暫停中'].concat(r.reason?['（',reasonSeg(r.reason),'）']:[])):(!r.untimed&&r.ref?ZY.join(['參考 ',r.ref+' ','分']):'')); $('tb-main').classList.toggle('paused',!!r.paused); } }
+      ref.hidden=!(pz||(!r.untimed&&r.ref));
+      var left=kidPz?Math.max(0,Math.ceil((kk.s+CAP-now)/1000)):0;
+      setHtml(ref,'refSig',kidPz?ZY.join(['暫停中','（',kidReasonSeg(kk.reason),'）',' ','還有',' '+Math.floor(left/60)+':'+pad(left%60)]):pz?ZY.join(['暫停中'].concat(r.reason?['（',reasonSeg(r.reason),'）']:[])):(!r.untimed&&r.ref?ZY.join(['參考 ',r.ref+' ','分']):'')); $('tb-main').classList.toggle('paused',pz);
+      setHtml($('tb-kp'),'kpSig',kpHtml(r,now)); } }
   else if(S.cell){ show('tiles'); var tl=tilesHtml(S.cell);
     if(S.pick&&!tl.pick.some(function(df){return df.k===S.pick}))S.pick=null;
     setHtml($('tb-hint'),'hintSig',S.pick?TZ('kid_picked',{step:stepSeg(S.pick,defOf(S.cell.slot,S.pick))}):TZ('kid_pick_hint'));
     if(tl.html!==S.tilesSig){ S.tilesSig=tl.html; $('tb-tilebox').innerHTML=tl.html; } }
+  if(!r||showDone)setHtml($('tb-kp'),'kpSig','');
+  if(!r){ S.kpPicking=null; }
+  if(showDone||r||S.cell){ S.waitN=0; }
   else { show('wait'); setHtml($('tb-wtitle'),'waitSig',TZ('kid_wait_title')); $('tb-wclock').textContent=hmTP(); if(!S.wsubSet){ S.wsubSet=1; $('tb-wsub').innerHTML=TZ('tablet_idle'); }
     var ns=nextSlotSteps(S.live), fs=ns.slot+'|'+ns.steps.map(function(d){return d.k}).join(',');
-    if(fs!==S.floatSig){ S.floatSig=fs; $('tb-floats').innerHTML=floatsHtml(ns.steps); } }
+    if(fs!==S.floatSig){ S.floatSig=fs; $('tb-floats').innerHTML=floatsHtml(ns.steps); }
+    S.waitN=ns.steps.length; S.waitSlot=ns.slot; }
+  var mb=$('kid-mute'), canMusic=!!MU&&S.view==='wait'&&S.waitN>0&&afterOpen(S.waitSlot); mb.hidden=!canMusic; mb.textContent=S.mute?'🔇':'🔊'; mb.classList.toggle('off',S.mute);
   setHtml($('tb-foot'),'footSig',(S.unlocked?'':ZY.fixed('點一下畫面，就有聲音')+'<span class="fsep"></span>')+(S.lastRead?'<span class="fnum">↻ '+S.lastRead+'</span>':'')+(S.err?'<span class="fsep"></span>'+ZY.fixed('連不上，請找爸爸媽媽')+'<span class="fnum">（'+S.err+'）</span>':'')); }
 /* 進度環：扣掉暫停的經過時間／參考時間，到參考時間剛好填滿；超過停在滿格換顏色；不計時或沒有參考時間的步驟不顯示 */
-function ringDraw(r,now){ var ring=$('tb-ring'), fg=$('tb-rfg'), on=!r.untimed&&!!r.ref, p=on?Math.min(1,actualMs(r,now)/(r.ref*60000)):0, over=on&&actualMs(r,now)>r.ref*60000;
-  var sig=(on?1:0)+'|'+Math.round(p*1000)+'|'+(over?1:0)+'|'+(r.paused?1:0); if(S.ringSig===sig)return; S.ringSig=sig;
-  ring.classList.toggle('nor',!on); ring.classList.toggle('over',over); ring.classList.toggle('paused',!!r.paused); fg.setAttribute('stroke-dasharray',(p*100).toFixed(1)+' 100'); }
-function tick(){ voiceTick(Date.now()); render(); }
+function ringDraw(r,now){ var ring=$('tb-ring'), fg=$('tb-rfg'), on=!r.untimed&&!!r.ref, ms=elMs(r,now), pz=pausedEff(r,now), p=on?Math.min(1,ms/(r.ref*60000)):0, over=on&&ms>r.ref*60000;
+  var sig=(on?1:0)+'|'+Math.round(p*1000)+'|'+(over?1:0)+'|'+(pz?1:0); if(S.ringSig===sig)return; S.ringSig=sig;
+  ring.classList.toggle('nor',!on); ring.classList.toggle('over',over); ring.classList.toggle('paused',pz); fg.setAttribute('stroke-dasharray',(p*100).toFixed(1)+' 100'); }
+/* ---------- 等待畫面音樂（v12.4.1） ---------- */
+function afterOpen(slot){ var o=ST.open&&ST.open[slot]; return !o||hmTP()>=o; }
+function musicTick(now){ if(!MU)return;
+  var ok=S.view==='wait'&&S.unlocked&&!S.authLost&&S.waitN>0&&afterOpen(S.waitSlot)&&document.visibilityState==='visible';
+  if(!ok){ if(MU.playing)MU.stop(); S.mus.capped=false; return; }
+  if(S.mute){ if(MU.playing)MU.stop(); return; }
+  if(MU.playing){ if(now-S.mus.at>MUSIC_MAX){ MU.stop(); S.mus.capped=true; } return; }
+  if(!S.mus.capped){ MU.start(); S.mus.at=now; } }
+$('kid-mute').addEventListener('click',function(e){ e.stopPropagation(); S.mute=!S.mute; try{ localStorage.setItem(MUTE_KEY,S.mute?'1':'0'); }catch(x){} if(!S.mute){ S.mus.capped=false; if(MU)MU.unlock(); } render(); });
+$('tb-wait').addEventListener('click',function(){ if(S.mus.capped){ S.mus.capped=false; } });
+function tick(){ var now=Date.now(); kpTick(now); voiceTick(now); render(); musicTick(now); }
 setInterval(tick,250);
 /* 他點圖卡：選下一步（大人按開始前都可以換）；只寫 kid.json */
+/* 他自己暫停：暫停 → 選原因（或不用了）→ 繼續；時間到自動繼續 */
+$('tb-kp').addEventListener('click',function(e){ var b=e.target.closest('[data-kp]'), r=S.running; if(!b||!r)return; var a=b.dataset.kp, rk=runKey(r), now=Date.now();
+  if(a==='open'&&!r.paused&&(S.kpUsed[rk]||0)<KP.perStep)S.kpPicking=rk;
+  else if(a==='no')S.kpPicking=null;
+  else if(a==='go'&&S.kpPicking===rk&&!r.paused){ S.kpPicking=null; S.kpUsed[rk]=(S.kpUsed[rk]||0)+1; S.kp={id:now.toString(36)+Math.random().toString(36).slice(2,6),date:r.date,slot:r.slot,'try':!!r['try'],k:r.k,rep:r.rep||1,rs:r.s,reason:b.dataset.v,s:now,e:null}; writeKid(); }
+  else if(a==='resume'){ var k=kpActive(r,now); if(k){ k.e=now; writeKid(); } }
+  tick(); });
 $('tb-tiles').addEventListener('click',function(e){ var b=e.target.closest('.tile'); if(!b||b.disabled||!S.cell)return; S.pick=b.dataset.k; S.pickCell=S.cell.key; writePick(S.pick); render(); });
 
 /* ---------- 讀 live.json ---------- */
@@ -145,5 +208,7 @@ $('tb-cover').addEventListener('click',async function(){ var c=$('tb-cover'); c.
   catch(e){ console.error('重新登入沒有完成（L1）',e); c.innerHTML=ZY.fixed('點一下繼續')+'<span class="fnum">（L1）</span>'; } });
 
 keepAwake(); render(); poll();
+/* v12.4.1：大人頁上傳過自己的等待音樂就下載來播；沒有或失敗就照舊播合成版 */
+if(MU&&window.KIDMUSICFILE)window.KIDMUSICFILE.loadUrl().then(function(u){ if(u){ var was=MU.playing; if(was)MU.stop(); MU.setFile(u); } }).catch(function(e){ console.error('等待音樂下載失敗',e); });
 window.STAR_TABLET={ state:S, poll:poll, safeArt:safeArt, nameHtml:nameHtml, zyMissing:ZY.missing };
 })();

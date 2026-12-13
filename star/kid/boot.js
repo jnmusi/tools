@@ -4,10 +4,11 @@
 // v12.4.0：畫面上的字都帶注音（window.ZY，../zhuyin.js）；錯誤只顯示「打不開，請找爸爸媽媽」與代碼，原文只寫到主控台。
 // 代碼：E1 沒設定 CLIENT_ID、E2 登入沒有完成、E3 設定試算表讀不到、E4 設定試算表缺欄或寫錯、E5 程式檔載入失敗、E9 其他。
 import { isConfigured, STAR_SETTINGS_SHEET_ID } from '../../shared/config.js';
-import { signIn, signOut, getState, onChange, googleFetch, AuthError } from '../../shared/auth.js';
+import { signIn, signOut, getState, onChange, googleFetch, getToken, AuthError } from '../../shared/auth.js';
 import { loadSettings, SettingsError, SHEETS_READONLY } from '../../shared/settings.js';
 import { buildStar, deepFreeze, fillText, TABS, SettingsMapError, VERSION } from '../settings-map.js';
 import { makeSync, APPDATA_SCOPE, KID_NAME } from '../sync.js';
+import { makeMusicFile } from '../music-file.js';
 
 const SCOPES = [SHEETS_READONLY, APPDATA_SCOPE];
 const ONLY = { includeGrantedScopes: false };
@@ -38,6 +39,7 @@ async function start() {
     window.STAR_TEXT = fillText;
     window.SYNC = makeSync({ googleFetch }); // live.json：只讀
     window.KIDFILE = makeSync({ googleFetch, name: KID_NAME }); // kid.json：駕駛艙只寫這個
+    window.KIDMUSICFILE = makeMusicFile({ googleFetch, getToken }); // v12.4.1：大人頁上傳的等待音樂（只讀）
     window.STAR_AUTH = Object.freeze({ relogin: () => signIn(SCOPES, ONLY), isAuthLost, getState, onChange });
     $('gate').hidden = true;
     document.body.classList.add('tablet-mode');

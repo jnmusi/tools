@@ -2,7 +2,7 @@
 // 純函式、不碰畫面與網路，可在 node 測試。缺鍵或格式錯一律丟出 SettingsMapError，列出全部問題，不默默用預設值。
 // 程式碼不含任何家庭資料：名字、日曆、步驟、價目、提醒文字與家規時刻全部來自擁有者私人的設定試算表。
 
-export const VERSION = '12.4.0';
+export const VERSION = '12.4.1';
 export const SPEC_VERSION = '1.24';
 export const TABS = ['steps', 'prices', 'library', 'old_prices', 'situations', 'texts'];
 export const TIERS = ['home', 'half', 'day'];
@@ -11,7 +11,8 @@ export const TEXT_KEYS = ['voice_start', 'voice_start_untimed', 'voice_half', 'v
   // v12.2：暫停、駕駛艙語音與選步驟
   'pause_reasons', 'voice_pause', 'voice_resume', 'voice_done', 'voice_slot_done', 'kid_pick_hint', 'kid_picked', 'kid_wait_title'];
 // v12.4.0：駕駛艙畫面會顯示的 texts，zhuyin 欄要填（一個中文字一個音節、空白分隔，{變數} 不算）；缺的列在 zyMissing，大人頁提醒，不擋載入
-export const KID_TEXT_KEYS = ['kid_wait_title', 'tablet_idle', 'kid_pick_hint', 'kid_picked', 'pause_reasons'];
+// kid_pause_reasons（選填，v12.4.1）：他自己暫停能選的原因（「、」分隔，可帶表情符號）
+export const KID_TEXT_KEYS = ['kid_wait_title', 'tablet_idle', 'kid_pick_hint', 'kid_picked', 'pause_reasons', 'kid_pause_reasons'];
 const HAN = /\p{Script=Han}/u;
 /** 中文字數（{變數} 不算） */
 export function hanCount(t) { return Array.from(String(t ?? '').replace(/\{\w+\}/g, '')).filter(c => HAN.test(c)).length; }
@@ -44,10 +45,12 @@ export function fillText(tpl, vars) {
 
 const META_DATES = ['since', 'effective_date', 'new_ledger_start', 'first_settle', 'flow_time_since', 'old_wed_new'];
 const META_TIMES = ['due_m', 'due_n', 'settle_at', 'open_m', 'open_n', 'old_line3', 'old_line2', 'old_wed_line3', 'old_wed_line2'];
-const META_NUMS = ['old_ledger_carry', 'star_full', 'untimed_star', 'early_star', 'over_tolerance_min', 'screen_per_week', 'max_items_per_settle', 'shelf_per_tier', 'old_target_home', 'old_target_out', 'old_over2', 'old_slot_full', 'tablet_poll_sec'];
+const META_NUMS = ['old_ledger_carry', 'star_full', 'untimed_star', 'early_star', 'over_tolerance_min', 'screen_per_week', 'max_items_per_settle', 'shelf_per_tier', 'old_target_home', 'old_target_out', 'old_over2', 'old_slot_full', 'tablet_poll_sec',
+  // v12.4.1（選填）：他自己在駕駛艙暫停，最長幾分（時間到自動繼續）、每一步幾次；沒填或 0＝不開放
+  'kid_pause_max_min', 'kid_pause_per_step'];
 const META_TEXT = ['timezone', 'kid_name', 'kid_calendar_id', 'kid_calendar_label', 'holiday_calendar_id', 'spec_doc_id', 'url_dashboard', 'url_schedule', 'url_self', 'report_project'];
 // 可以留白或沒有的鍵（rehearsal_days 留白＝沒有演練日；price_tag 留白＝不顯示標記；library_owner 沒有＝誰都不能建立兌換庫）
-const META_OPTIONAL = ['rehearsal_days', 'price_tag', 'library_owner'];
+const META_OPTIONAL = ['rehearsal_days', 'price_tag', 'library_owner', 'kid_pause_max_min', 'kid_pause_per_step'];
 export const META_KEYS = [...META_TEXT, ...META_DATES, ...META_TIMES, ...META_NUMS, ...META_OPTIONAL];
 
 function mapStep(r, P) {
@@ -79,6 +82,8 @@ function mapStep(r, P) {
     icon: String(r.icon || '').trim(), after: String(r.after || '').trim(),
     // v12.3（選填）：art＝駕駛艙插圖的 SVG 原始碼（只當 data: 圖片顯示，不插進頁面）；zhuyin＝每個字一個音節、空白分隔
     art: String(r.art || '').trim(), zhuyin: String(r.zhuyin || '').trim().replace(/\s+/g, ' '),
+    // v12.4.1（選填）：art_hue＝把插圖裡粉紅、紫的部分換成這個色相（0–1，例如 0.6 藍），形狀與明暗不變；空的不換
+    artHue: /^(0(\.\d+)?|1(\.0+)?)$/.test(String(r.art_hue ?? '').trim()) ? +String(r.art_hue).trim() : null,
   };
   if (o.refAlt != null && !o.refAltLabel) P.push(`${where} 有 ref_alt_min 但沒有 ref_alt_label`);
   // 舊制旗標（v1.23 的 anchor/point/story/last/noskip/wed/home 由 kind 與 days 推出）
@@ -193,6 +198,7 @@ export function buildStar(raw) {
     screenPerWeek: m.screen_per_week, maxItems: m.max_items_per_settle, shelfPerTier: m.shelf_per_tier, priceTag: String(meta.price_tag ?? '').trim(), libraryOwner: String(meta.library_owner ?? '').trim(),
     old: { wedNew: m.old_wed_new, line3: m.old_line3, line2: m.old_line2, wedLine3: m.old_wed_line3, wedLine2: m.old_wed_line2, targetHome: m.old_target_home, targetOut: m.old_target_out, over2: m.old_over2, slotFull: m.old_slot_full },
     tabletPollSec: m.tablet_poll_sec, specDocId: m.spec_doc_id,
+    kidPause: { maxMin: m.kid_pause_max_min || 0, perStep: m.kid_pause_per_step || 0, reasons: split(texts.kid_pause_reasons) },
     urls: { dashboard: m.url_dashboard, schedule: m.url_schedule, self: m.url_self },
     reportProject: m.report_project,
     steps, aliases, tiers: TIERS.slice(), prices, library, oldPrices, situations, texts, textsZy, zyMissing,

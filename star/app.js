@@ -1,4 +1,4 @@
-/* 星星管理室 GitHub 版 v12.4.0（規格 v1.24）頁面程式：Claude 版 v1.23 的 IIFE 移植＋新制。
+/* 星星管理室 GitHub 版 v12.4.1（規格 v1.24）頁面程式：Claude 版 v1.23 的 IIFE 移植＋新制。
    設定一律讀 window.STAR（boot.js 由私人設定試算表建好、已凍結）；這個檔只有通用邏輯，不含名字、步驟、價目、家規時刻。
    日曆讀寫走 window.GAPI（Calendar REST 轉接層），兩台同步走 window.SYNC（Drive 應用程式資料區），兌換庫走 window.LIBRARY。
    舊制格（日期 < effective_date）的記錄、解析與參考星數照 v1.23；新制格每步給星（star/engine.js）。 */
@@ -593,7 +593,22 @@ function nDoStart(x,d,k,rep){ var st=ensureSt(d,k,rep), df=E.defOf(ST,x.slot,k);
   RUN.running={date:x.date,slot:x.slot,k:k,rep:rep||1,s:nowIso(),ref:df.kind==='timed'?E.refOf(df,st):null,untimed:df.kind==='untimed',paused:false,pausedAt:null,pausedMs:0,reason:''}; if(x.isTry)RUN.running['try']=true; }
 /* 暫停（只有計時步驟、正在進行的時段）：原因必選；可以多次暫停、繼續；算星用的分鐘扣掉暫停 */
 function nPause(x,st,reason){ st.pausedAt=Date.now(); st.reasons=st.reasons||[]; if(st.reasons.indexOf(reason)<0)st.reasons.push(reason); st.pzReason=reason; if(isRunOf(x,st)){ RUN.running.paused=true; RUN.running.pausedAt=st.pausedAt; RUN.running.pausedMs=+st.pausedMs||0; RUN.running.reason=reason; } }
-function nResume(x,st){ if(!st.pausedAt)return; st.pausedMs=(+st.pausedMs||0)+(Date.now()-st.pausedAt); st.pausedAt=null; st.pzReason=''; if(isRunOf(x,st)){ RUN.running.paused=false; RUN.running.pausedAt=null; RUN.running.pausedMs=st.pausedMs; RUN.running.reason=''; } }
+function nResume(x,st){ if(!st.pausedAt)return; st.pausedMs=(+st.pausedMs||0)+(Date.now()-st.pausedAt); st.pausedAt=null; st.pzReason=''; if(st.kpo){ (st.kpd=st.kpd||[]).push(st.kpo); st.kpo=null; } if(isRunOf(x,st)){ RUN.running.paused=false; RUN.running.pausedAt=null; RUN.running.pausedMs=st.pausedMs; RUN.running.reason=''; RUN.running.kpo=null; RUN.running.kpd=(st.kpd||[]).slice(); } }
+/* v12.4.1 他自己在駕駛艙暫停（kid.json 的 kpause）：還在暫停就照他按的時刻開始暫停，結束了（他按繼續或到 kid_pause_max_min）就把那段扣掉；
+   每一段只套一次（st.kpd 記已扣完的 id，st.kpo 是套用中的）；大人已經按了暫停時不重複扣。原因記「自己＋原因」。回傳有沒有改。 */
+function kidPauseApply(x,d,kz){ var st=runningOf(d,x.slot), cap=(+(ST.kidPause||{}).maxMin||0)*60000; if(!kz||!st||!cap||!st.sAt)return false;
+  if(kz.date!==x.date||kz.slot!==x.slot||!!kz['try']!==!!x.isTry||kz.k!==st.k||(kz.rep||1)!==E.repOf(st)||!(kz.s>=st.sAt))return false;
+  st.kpd=st.kpd||[]; if(st.kpd.indexOf(kz.id)>=0)return false;
+  var now=Date.now(), end=kz.e||(now>=kz.s+cap?kz.s+cap:null), why='自己'+String(kz.reason||'').replace(/[\s、]/g,'');
+  var addWhy=function(){ st.reasons=st.reasons||[]; if(st.reasons.indexOf(why)<0)st.reasons.push(why); };
+  if(!end){ if(st.kpo===kz.id)return false; if(st.pausedAt){ st.kpd.push(kz.id); return true; }
+    st.pausedAt=kz.s; st.pzReason=why; st.kpo=kz.id; addWhy();
+    if(isRunOf(x,st)){ RUN.running.paused=true; RUN.running.pausedAt=st.pausedAt; RUN.running.pausedMs=+st.pausedMs||0; RUN.running.reason=why; RUN.running.kpo=kz.id; } return true; }
+  if(st.kpo===kz.id&&st.pausedAt){ st.pausedMs=(+st.pausedMs||0)+Math.max(0,end-st.pausedAt); st.pausedAt=null; st.pzReason=''; st.kpo=null; }
+  else if(!st.pausedAt){ st.pausedMs=(+st.pausedMs||0)+Math.max(0,end-kz.s); addWhy(); }
+  st.kpd.push(kz.id);
+  if(isRunOf(x,st)){ RUN.running.paused=!!st.pausedAt; RUN.running.pausedAt=st.pausedAt||null; RUN.running.pausedMs=+st.pausedMs||0; if(!st.pausedAt)RUN.running.reason=''; RUN.running.kpo=st.kpo||null; RUN.running.kpd=st.kpd.slice(); }
+  return true; }
 function isRunOf(x,st){ return !!(RUN.running&&RUN.running.date===x.date&&RUN.running.slot===x.slot&&RUN.running.k===st.k&&(RUN.running.rep||1)===E.repOf(st)); }
 function nDoFinish(x,d,st){ var df=E.defOf(ST,x.slot,st.k); if(st.pausedAt)nResume(x,st); st.e=nowTP().hm;
   var r=E.stepStars(ST,df,st,false);
@@ -853,7 +868,22 @@ function renderTrend(){ var p=$('pane-trend'); if(!p||!M)return; var start=range
   h+='<section class="card" id="card-redeem"><h3>兌換次數</h3><p class="hint">'+rc.n+' 次結算：儲存 '+rc.saves+' 次、延後 '+rc.delays+' 次</p>'+(rc.list.length?bars(rc.list,function(x){ return esc(x.k)+(x.n!=null?'（'+x.n+'）':'')+(x.old?' <small>舊</small>':''); }):'<div class="empty">這段期間還沒有兌換。</div>')+'</section>';
   p.innerHTML=h; }
 document.addEventListener('toggle',function(e){ var el=e.target; if(el&&el.dataset&&el.dataset.det){ UI.det=UI.det||{}; if(el.open)UI.det[el.dataset.det]=1; else delete UI.det[el.dataset.det]; } },true);
-function renderAll(){ M=model(); renderLedger(); renderReg(); renderSet(); renderLib(); renderTrend(); var mt=$('stamp'); mt.innerHTML='<span class="lg">截至 </span>'+(S.at?(S.at.slice(0,10)===nowTP().date?S.at.slice(11):S.at+'（台北）'):'—'); mt.title=S.msg||''; }
+/* ---------- v12.4.1 平板等待音樂：自己的檔存在應用程式資料區（不公開）；沒有就播合成版 ---------- */
+var MUS={loaded:false,info:null,busy:false,err:'',ask:false};
+function musLoad(){ if(!window.MUSICFILE)return; window.MUSICFILE.info().then(function(i){ MUS.info=i; MUS.loaded=true; renderMusic(); },function(e){ MUS.loaded=true; MUS.err='讀取失敗：'+errText(e); renderMusic(); }); }
+function mb(n){ return (n/1048576).toFixed(1)+' MB'; }
+function renderMusic(){ var p=$('pane-music'); if(!p)return; var i=MUS.info, h='<div class="card" id="muscard">';
+  h+='<p class="hint">平板在等待畫面、快開格的時段放音樂。可以上傳自己的音樂檔，存在這個 Google 帳號的應用程式資料區：只有這個網站讀得到，不會出現在雲端硬碟清單，也不會公開。沒有上傳時播合成的太空冒險版。平板下次登入才會換成新的檔。</p>';
+  if(!MUS.loaded)h+='<p class="hint">讀取中…</p>';
+  else if(i)h+='<p id="musnow">目前：<b>'+esc(i.orig||'自己的音樂檔')+'</b>｜'+mb(i.size)+(i.modifiedTime?'｜上傳於 '+esc(new Intl.DateTimeFormat('zh-TW',{timeZone:'Asia/Taipei',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(i.modifiedTime))):'')+'</p>';
+  else h+='<p id="musnow">目前：合成的太空冒險版（沒有上傳自己的檔）</p>';
+  if(MUS.err)h+='<div class="warnline" id="muserr">'+esc(MUS.err)+'</div>';
+  h+='<div class="row2"><label class="btn'+(MUS.busy?' disabled':'')+'">'+(MUS.busy?'上傳中…':i?'換一首':'上傳音樂檔')+'<input type="file" id="musfile" accept="audio/*,.mp3,.m4a,.ogg,.wav" hidden'+(MUS.busy?' disabled':'')+'></label>';
+  if(i&&!MUS.busy)h+=MUS.ask?'<span class="hint">確定移除，改回合成版？</span><button class="btn" type="button" data-act="musdelgo">移除</button><button class="btn ghost" type="button" data-act="musdelx">不要</button>':'<button class="btn ghost" type="button" data-act="musdel">移除，改回合成版</button>';
+  p.innerHTML=h+'</div></div>'; }
+document.addEventListener('change',function(e){ if(!e.target||e.target.id!=='musfile'||!window.MUSICFILE)return; var f=e.target.files&&e.target.files[0]; if(!f||MUS.busy)return;
+  MUS.busy=true; MUS.err=''; renderMusic(); window.MUSICFILE.upload(f).then(function(i){ MUS.busy=false; MUS.info=i; renderMusic(); toast('<span class="ok">已上傳等待音樂</span><span>平板下次登入開始播</span>'); },function(x){ MUS.busy=false; MUS.err='上傳失敗：'+errText(x); renderMusic(); }); });
+function renderAll(){ M=model(); renderLedger(); renderReg(); renderSet(); renderLib(); renderTrend(); renderMusic(); var mt=$('stamp'); mt.innerHTML='<span class="lg">截至 </span>'+(S.at?(S.at.slice(0,10)===nowTP().date?S.at.slice(11):S.at+'（台北）'):'—'); mt.title=S.msg||''; }
 
 /* ---------- 漏登與結算提醒（規格第九章；提醒文字用設定 texts，網址用 meta.url_self） ---------- */
 function winStart(sat,off){ var st=sat, d=addDays(sat,-1); while(off[d]){ st=d; d=addDays(d,-1); } return st; }
@@ -984,6 +1014,9 @@ document.addEventListener('click',function(ev){ var t=ev.target.closest('[data-a
   if(a==='exsave'){ if(busy)return; var k3=UI.exKey, dr=UI.exDraft; if(!dr.reason){ status('<span class="err">先選或填免登原因</span>'); return; } var d3=k3.split('|')[0], sl3=k3.split('|')[1];
     confirmBox(t.closest('.editor'),'寫入 '+md(d3)+(dr.scope==='slot'?' '+(sl3==='M'?'早上':'晚上'):' 整天')+' 免登（'+dr.reason+'）？',function(){writeExempt(d3,dr.scope==='slot'?sl3:'',dr.reason)}); return; }
   /* 兌換庫 */
+  if(a==='musdel'){ MUS.ask=true; renderMusic(); return; }
+  if(a==='musdelx'){ MUS.ask=false; renderMusic(); return; }
+  if(a==='musdelgo'){ MUS.ask=false; MUS.busy=true; renderMusic(); window.MUSICFILE.remove().then(function(){ MUS.busy=false; MUS.info=null; renderMusic(); toast('<span class="ok">已移除</span><span>平板改回合成版</span>'); },function(x){ MUS.busy=false; MUS.err='移除失敗：'+errText(x); renderMusic(); }); return; }
   if(a==='libcreate'){ if(UI.libBusy)return; UI.libBusy=true; UI.libErr=''; renderLib(); LIB.create().then(function(){ UI.libBusy=false; renderLib(); renderSet(); toast('<span class="ok">已建立兌換庫</span>'); },function(e){ UI.libBusy=false; UI.libErr='建立兌換庫失敗：'+errText(e); renderLib(); }); return; }
   if(a==='libaddopen'){ UI.libForm=!UI.libForm; renderLib(); return; }
   if(a==='libadd'){ var fm=$('libform'), g=function(n){ return fm.querySelector('[data-lf="'+n+'"]'); }, item={tier:g('tier').value,name:g('name').value.trim(),detail:g('detail').value.trim(),who:g('who').value,screen:g('screen').checked,onShelf:false,status:''};
@@ -1099,11 +1132,12 @@ var kidPollT=null;
 function kidPoll(){ clearTimeout(kidPollT); kidPollT=setTimeout(kidPoll,Math.max(1,+ST.tabletPollSec||2)*1000);
   if(!UI.fkey||!M||!window.KIDFILE)return; var kp=fkParts(UI.fkey); if(kp.date!==M.today||!(kp.isTry||isNewCell(kp.date)))return;
   window.KIDFILE.read().then(function(f){ var d=curND(), pick=null;
+    if(f&&f.kpause&&kidPauseApply({date:kp.date,slot:kp.slot,isTry:kp.isTry},d,f.kpause))saveND(d,true);
     if(f&&f.pick&&f.date===kp.date&&f.slot===kp.slot&&!!f['try']===kp.isTry&&(Date.parse(f.at)||0)>(d.lastStartAt||0)&&!runningOf(d,kp.slot)){ if(!isRecorded(findSt(d,f.pick+'|1'),kp.slot))pick=f.pick; }
     var ke=null, ea=f&&f.err?Date.parse(f.errAt)||0:0; if(ea&&Date.now()-ea<15*60000)ke={msg:String(f.err),hm:new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Taipei',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(ea))};
     var keS=ke?ke.hm+ke.msg:'', keO=UI.kidErr?UI.kidErr.hm+UI.kidErr.msg:'';
     if(pick!==(UI.kidPick||null)||keS!==keO){ UI.kidPick=pick; UI.kidErr=ke; renderReg(); } }).catch(function(){}); }
 kidPoll();
 window.STAR_APP={ renderAll:function(){ renderAll(); }, ui:UI, run:RUN, get M(){ return M; }, timeEval:timeEval, parseNote:parseNote, nLines:nLines };
-syncRestore().then(function(ch){ if(ch&&M)renderReg(); }).finally(function(){ load(); libLoad(); });
+syncRestore().then(function(ch){ if(ch&&M)renderReg(); }).finally(function(){ load(); libLoad(); musLoad(); });
 })();
