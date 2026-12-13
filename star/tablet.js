@@ -8,7 +8,8 @@
    錯誤只顯示「連不上，請找爸爸媽媽（S1）」，原文寫到主控台與 kid.json 的 err（大人頁今天的新制面板顯示）。
    v12.4.1：等待畫面音樂（window.KIDMUSIC）：等待畫面、下一格還有沒做的步驟、過了該格開放時刻（meta open_m／open_n）才放，每次最多 10 分鐘，點畫面再放，右下靜音鈕；
    他自己暫停（meta kid_pause_max_min／kid_pause_per_step、texts kid_pause_reasons）：平板先停住並寫 kid.json 的 kpause，手機頁面讀到才真的扣時間；
-   手機套用的進度看 running.kpo（套用中）／kpd（已扣完），平板只在手機還沒扣時自己扣，不重複。 */
+   手機套用的進度看 running.kpo（套用中）／kpd（已扣完），平板只在手機還沒扣時自己扣，不重複。
+   v12.4.2：等待畫面時鐘連點三下試播音樂 30 秒（不看時段與靜音）。 */
 (function(){
 'use strict';
 var ST=window.STAR, SY=window.SYNC, KF=window.KIDFILE, AUTH=window.STAR_AUTH, fillT=window.STAR_TEXT, E=window.STAR_ENGINE, ZY=window.ZY, MU=window.KIDMUSIC||null;
@@ -160,6 +161,8 @@ function ringDraw(r,now){ var ring=$('tb-ring'), fg=$('tb-rfg'), on=!r.untimed&&
 /* ---------- 等待畫面音樂（v12.4.1） ---------- */
 function afterOpen(slot){ var o=ST.open&&ST.open[slot]; return !o||hmTP()>=o; }
 function musicTick(now){ if(!MU)return;
+  if(S.preview>now&&S.view==='wait'){ if(!MU.playing){ MU.start(); S.mus.at=now; } return; } /* 試播中：不看時段與靜音 */
+  if(S.preview){ S.preview=0; MU.stop(); S.mus.at=0; return; }
   var ok=S.view==='wait'&&S.unlocked&&!S.authLost&&S.waitN>0&&afterOpen(S.waitSlot)&&document.visibilityState==='visible';
   if(!ok){ if(MU.playing)MU.stop(); S.mus.capped=false; return; }
   if(S.mute){ if(MU.playing)MU.stop(); return; }
@@ -167,6 +170,9 @@ function musicTick(now){ if(!MU)return;
   if(!S.mus.capped){ MU.start(); S.mus.at=now; } }
 $('kid-mute').addEventListener('click',function(e){ e.stopPropagation(); S.mute=!S.mute; try{ localStorage.setItem(MUTE_KEY,S.mute?'1':'0'); }catch(x){} if(!S.mute){ S.mus.capped=false; if(MU)MU.unlock(); } render(); });
 $('tb-wait').addEventListener('click',function(){ if(S.mus.capped){ S.mus.capped=false; } });
+/* v12.4.2 試播：等待畫面的時鐘連點三下，不管時段先放 30 秒（大人測試用，平板上不顯示任何字） */
+var tapN=0, tapT=0;
+$('tb-wclock').addEventListener('click',function(){ var now=Date.now(); tapN=now-tapT<700?tapN+1:1; tapT=now; if(tapN<3||!MU)return; tapN=0; MU.unlock(); S.preview=now+30000; S.mus.capped=false; if(!MU.playing)MU.start(); S.mus.at=now; });
 function tick(){ var now=Date.now(); kpTick(now); voiceTick(now); render(); musicTick(now); }
 setInterval(tick,250);
 /* 他點圖卡：選下一步（大人按開始前都可以換）；只寫 kid.json */
