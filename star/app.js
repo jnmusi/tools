@@ -1,1 +1,1064 @@
-document.getElementById('pane-reg').innerHTML='<p class="hint">設定已載入</p>';
+/* 星星管理室 GitHub 版 v12.0.0（規格 v1.24）頁面程式：Claude 版 v1.23 的 IIFE 移植＋新制。
+   設定一律讀 window.STAR（boot.js 由私人設定試算表建好、已凍結）；這個檔只有通用邏輯，不含名字、步驟、價目、家規時刻。
+   日曆讀寫走 window.GAPI（Calendar REST 轉接層），兩台同步走 window.SYNC（Drive 應用程式資料區），兌換庫走 window.LIBRARY。
+   舊制格（日期 < effective_date）的記錄、解析與參考星數照 v1.23；新制格每步給星（star/engine.js）。 */
+(function(){
+'use strict';
+var ST=window.STAR, GA=window.GAPI, SY=window.SYNC, LIB=window.LIBRARY, AUTH=window.STAR_AUTH, E=window.STAR_ENGINE, fillT=window.STAR_TEXT;
+var VER=ST.version, SPEC_VER=ST.specVersion;
+var CAL=ST.kidCal, HOL=ST.holCal, CAL_LBL=ST.kidCalLabel;
+var SINCE=ST.since, DUE=ST.due, SET_AT=ST.settleAt, OPEN_FLOW=ST.open, EFF=ST.effective, NLS=ST.newLedgerStart;
+var CACHE='star12-cache', FLOW_KEY='star12-flow', TAB_KEY='star12-tab';
+var PAGE_URL=ST.urls.self, SPEC_URL='https://docs.google.com/document/d/'+encodeURIComponent(ST.specDocId)+'/edit';
+var REM_VER='v1.10';
+var REM_RE=/^\s*(✓\s*)?(重複\s*)?(補登星數|補記結算)\s+(\d{2})\/(\d{2})\s*(早|晚|週)\s*$/;
+var REHEARSAL={}; ST.rehearsal.forEach(function(d){REHEARSAL[d]=1});
+
+/* ---------- 由設定推出 v1.23 的步驟表與旗標 ---------- */
+/* 舊制：STEPS（不含 legacy 合併名）、ALIAS、SKIP_MIN；新制別名另表。起點／終點／故事由 kind 推出，不寫死名稱 */
+function oldDef(o){ return {k:o.k,anchor:o.anchor,point:o.point,story:o.story,last:o.last,noskip:o.noskip,wed:o.wed,home:o.home,min:o.min,hint:o.hint}; }
+var STEPS={M:ST.steps.old.M.map(oldDef),N:ST.steps.old.N.map(oldDef)};
+var ALIAS={M:Object.assign({},ST.aliases.old.M),N:Object.assign({},ST.aliases.old.N)};
+var ALIAS_NEW={M:Object.assign({},ST.aliases['new'].M),N:Object.assign({},ST.aliases['new'].N)};
+var SKIP_MIN={M:{},N:{}};
+['M','N'].forEach(function(sl){ ST.steps.old[sl].concat(ST.steps.old['legacy'+sl]).forEach(function(o){ if(o.oldSkipMin)SKIP_MIN[sl][o.k]=o.oldSkipMin; }); });
+var ANCHOR={}, LAST={}, AFTER={}, POINT={}, STORY={};
+['old','new'].forEach(function(md){ ['M','N'].forEach(function(sl){ ST.steps[md][sl].forEach(function(o){ if(o.anchor)ANCHOR[o.k]=1; if(o.point){LAST[o.k]=1;POINT[o.k]=1;AFTER[o.k]=1;} if(o.story){AFTER[o.k]=1;STORY[o.k]=1;} }); }); });
+function roleOf(md,sl,kind){ var a=ST.steps[md][sl].filter(function(o){return o.kind===kind})[0]; return a?a.k:''; }
+/* 角色名稱（給時間行、摘要用）：wake＝早上起點、out＝早上終點、arrive＝晚上起點、sleep＝晚上終點、story＝晚上故事、hw＝週三步驟 */
+var R_OLD={wake:roleOf('old','M','anchor'),out:roleOf('old','M','point'),arrive:roleOf('old','N','anchor'),sleep:roleOf('old','N','point'),story:roleOf('old','N','story')};
+var R_NEW={wake:roleOf('new','M','anchor'),out:roleOf('new','M','point'),arrive:roleOf('new','N','anchor'),sleep:roleOf('new','N','point'),story:roleOf('new','N','story')};
+var WEDK=(STEPS.M.filter(function(o){return o.wed})[0]||{}).k||'';
+var HWL=WEDK.replace(/[（(].*$/,'')||'週三步驟'; /* 時間行的週三分鐘標籤＝週三步驟名去掉括號 */
+var TIME_LBL={}; TIME_LBL[R_OLD.arrive]='arrive'; TIME_LBL['完成']='done'; TIME_LBL[R_OLD.wake]='wake'; TIME_LBL['開始'+HWL]='hw'; TIME_LBL['準備好']='ready'; TIME_LBL[R_OLD.out]='out';
+var WHO=['自己','爸爸','媽媽'], WHO_LBL={'自己':'自己做','爸爸':'爸爸陪','媽媽':'媽媽陪'};
+var MED_N=5, MED_OVER=5;
+var SITU=ST.situations;
+/* 免登原因：設定 texts 有 exempt_reasons（「、」分隔）就用；沒有就用四個常用原因，另可自填 */
+var EX_REASONS=(ST.texts.exempt_reasons?ST.texts.exempt_reasons.split(/[、,，]/).map(function(x){return x.trim()}).filter(Boolean):['病假','事假','出遊','停課']), EXEMPT_RE=/^\s*免登\s*([MN])?\s*(.*)$/i;
+var STAR_RE=/^\s*([MN])\s*\+\s*(\d+)\s*$/i, SET_RE=/^\s*S\s*-\s*(\d+)\s*(.*)$/i, BONUS_RE=/^\s*B\s*\+\s*(\d+)\s*(.*)$/i, BONUS_TAG=/[（(]\s*補回\s*(\d*)\s*[）)]/;
+var WD=['日','一','二','三','四','五','六'];
+function T(key,vars){ return fillT(ST.texts[key]||'',Object.assign({kid:ST.kidName},vars||{})); }
+
+var $=function(id){return document.getElementById(id)};
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function pad(n){return String(n).padStart(2,'0')}
+function ymd(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+function addDays(s,n){var d=new Date(s+'T00:00:00');d.setDate(d.getDate()+n);return ymd(d)}
+function wd(s){return new Date(s+'T00:00:00').getDay()}
+function md(s){return s.slice(5,7)+'/'+s.slice(8,10)}
+function nowTP(){var p={};new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).forEach(function(x){p[x.type]=x.value});return {date:p.year+'-'+p.month+'-'+p.day,hm:p.hour+':'+p.minute,sec:+p.second}}
+function evDate(ev){var s=ev.start||{};if(s.date)return String(s.date).slice(0,10);if(s.dateTime)return String(s.dateTime).slice(0,10);return ''}
+function nextMonth(mk){var y=+mk.slice(0,4),m=+mk.slice(5,7)+1;if(m>12){m=1;y++}return y+'-'+pad(m)}
+function errText(e){return (e&&e.code?e.code+'｜':'')+(e&&e.message?e.message:String(e))}
+function status(html){$('status').innerHTML=html}
+var toastT=null; function toast(html){ var el=$('toast'); if(!el)return; el.innerHTML=html; el.hidden=false; clearTimeout(toastT); toastT=setTimeout(function(){el.hidden=true},4000); }
+function done(html){ status(''); toast(html); }
+function lsGet(){try{var s=localStorage.getItem(CACHE);return s?JSON.parse(s):null}catch(e){return null}}
+function lsSet(v){try{localStorage.setItem(CACHE,JSON.stringify(v))}catch(e){}}
+function isNewCell(date,desc){ return E.isNew(ST,date,desc); }
+
+/* ---------- Google 日曆（REST 轉接層，介面同 Claude 版連接器） ---------- */
+async function call(tool,input){ try{ return (await GA.callTool('Google Calendar',tool,input)).payload; }catch(e){ if(e&&e.retryable){ await new Promise(function(r){setTimeout(r,900)}); return (await GA.callTool('Google Calendar',tool,input)).payload; } throw e; } }
+async function listAll(cal,start,end){ var out=[],tok=null,n=0; do{ var inp={calendarId:cal,startTime:start+'T00:00:00+08:00',endTime:end+'T00:00:00+08:00',pageSize:250,orderBy:'startTime',timeZone:'Asia/Taipei'}; if(tok)inp.pageToken=tok; var p=await call('list_events',inp); var evs=(p&&p.events)||[]; out=out.concat(evs); tok=(p&&p.nextPageToken)||null; n++; }while(tok&&n<8); return out; }
+function slim(ev){return {id:ev.id,summary:ev.summary||'',description:ev.description||'',start:ev.start,htmlLink:ev.htmlLink||''}}
+
+/* ---------- 狀態 ---------- */
+var S={events:[],holidays:[],at:''}, M=null, busy=false, UI={set:{},range:'all',fkey:null,exSitu:true};
+/* 兩台同步：手機寫 live.json（草稿、正在計時、剛完成），平板讀 */
+var RUN={running:null,lastDone:null};
+
+/* ---------- 草稿（localStorage 備份＋live.json） ---------- */
+function fdAll(){ try{ var v=localStorage.getItem(FLOW_KEY); return v?JSON.parse(v):{}; }catch(e){ return {}; } }
+function fdGet(key){ return fdAll()[key]||null; }
+function liveObj(){ return {drafts:fdAll(),running:RUN.running,lastDone:RUN.lastDone}; }
+function fdSet(key,d,now){ try{ d.at=Date.now(); var a=fdAll(); a[key]=d; localStorage.setItem(FLOW_KEY,JSON.stringify(a)); }catch(e){} if(now)SY.now(liveObj); else SY.schedule(liveObj); }
+function fdDel(key){ try{ var a=fdAll(); delete a[key]; localStorage.setItem(FLOW_KEY,JSON.stringify(a)); }catch(e){} SY.schedule(liveObj); }
+window.STAR_ON_SYNC_ERROR=function(e){ if(AUTH.isAuthLost(e))return; var el=$('status'); if(el&&!/同步/.test(el.textContent))el.insertAdjacentHTML('beforeend','<span class="err">兩台同步沒寫成（'+esc(errText(e))+'），草稿仍在這台</span>'); };
+/* 開頁時先讀 live.json：每份草稿以 at 新者為準；檔案沒有、本機有的，只在本機比檔案新時保留 */
+async function syncRestore(){ var f=null; try{ f=await SY.read(); }catch(e){ if(!AUTH.isAuthLost(e))status('<span class="err">讀兩台同步檔失敗：'+esc(errText(e))+'</span>'); return false; }
+  if(!f)return false; RUN.running=f.running||null; RUN.lastDone=f.lastDone||null;
+  var loc=fdAll(), fd=f.drafts||{}, fAt=Date.parse(f.updatedAt||'')||0, out={}, changed=false;
+  Object.keys(fd).forEach(function(k){ var a=loc[k], b=fd[k]; out[k]=(!a||(b.at||0)>(a.at||0))?b:a; if(out[k]!==a)changed=true; });
+  Object.keys(loc).forEach(function(k){ if(fd[k])return; if((loc[k].at||0)>fAt)out[k]=loc[k]; else changed=true; });
+  try{ localStorage.setItem(FLOW_KEY,JSON.stringify(out)); }catch(e){}
+  return changed; }
+
+/* ---------- 解析 ---------- */
+function splitList(s){ return String(s||'').split(/[、,，]/).map(function(x){return x.trim()}).filter(Boolean); }
+/* 觀測（v1.17）：說明一行「觀測：醒 HH:MM｜精神 累（一句）｜反應 文字｜提存 有提」；備註裡手記的「反應：」「醒：」「精神：」「提存：」也認 */
+var MOODS=['有精神','普通','累'], ASKS=['有提','沒提'];
+function obsClean(s){ return String(s||'').replace(/[｜|\n]+/g,'／').trim(); }
+function obsParse(s){ var o={}; String(s||'').split(/[｜|]/).forEach(function(x){ x=x.trim(); var m;
+  if((m=x.match(/^醒\s*(\d{1,2}:\d{2})$/))){ o.wake=m[1].padStart(5,'0'); o.wakeBy='self'; }
+  else if((m=x.match(/^醒\s*(自己|叫醒)$/)))o.wakeBy=m[1]==='自己'?'self':'call';
+  else if((m=x.match(/^精神\s*(有精神|普通|累)?\s*(?:（(.*)）)?$/))){ if(m[1])o.mood=m[1]; if(m[2])o.moodNote=m[2]; }
+  else if((m=x.match(/^精神\s*(.+)$/)))o.moodNote=m[1];
+  else if((m=x.match(/^反應\s*(.+)$/)))o.react=m[1];
+  else if((m=x.match(/^提存\s*(.+)$/)))o.ask=m[1]; }); return o; }
+function obsFromNote(n){ var o={}, m; n=String(n||'');
+  if((m=n.match(/醒[：:]\s*(\d{1,2}:\d{2})/))){ o.wake=m[1].padStart(5,'0'); o.wakeBy='self'; }
+  else if((m=n.match(/醒[：:]\s*(自己|叫醒)/)))o.wakeBy=m[1]==='自己'?'self':'call';
+  if((m=n.match(/精神[：:]\s*([^｜|；;。]*)/))&&m[1].trim()){ var v=m[1].trim(); if(MOODS.indexOf(v)>=0)o.mood=v; else o.moodNote=v; }
+  if((m=n.match(/反應[：:]\s*([^｜|；;]*)/))&&m[1].trim())o.react=m[1].trim();
+  if((m=n.match(/提存[：:]\s*([^｜|；;。]*)/))&&m[1].trim())o.ask=m[1].trim();
+  return o; }
+function obsLine(o){ o=o||{}; var a=[]; if(o.wake)a.push('醒 '+o.wake); else if(o.wakeBy==='self')a.push('醒 自己'); else if(o.wakeBy==='call')a.push('醒 叫醒'); if(o.mood||o.moodNote)a.push('精神'+(o.mood?' '+o.mood:'')+(o.moodNote?(o.mood?'（'+obsClean(o.moodNote)+'）':' '+obsClean(o.moodNote)):'')); if(o.react)a.push('反應 '+obsClean(o.react)); if(o.ask)a.push('提存 '+obsClean(o.ask)); return a.length?'觀測：'+a.join('｜'):''; }
+function obsMerge(line,note){ var o=Object.assign({},note), src={}; Object.keys(note).forEach(function(k){src[k]='備註'}); Object.keys(line).forEach(function(k){ o[k]=line[k]; src[k]='欄位'; }); o.src=src; return o; }
+function obsText(o){ if(!o)return ''; var a=[]; if(o.wake)a.push('自己醒來 '+o.wake); else if(o.wakeBy==='self')a.push('自己醒來（沒記時刻）'); else if(o.wakeBy==='call')a.push('叫醒'); if(o.mood||o.moodNote)a.push('精神 '+(o.mood||'')+(o.moodNote?(o.mood?'（'+o.moodNote+'）':o.moodNote):'')); if(o.react)a.push('故事沒聽時的反應：'+o.react); if(o.ask)a.push('提存：'+o.ask); return a.join('｜'); }
+/* slot、date 有給時：新制格的步驟行交給 engine 解析，認不得的行保留為 legacy（更新時原樣寫回） */
+function parseNote(desc,slot,date){ var o={tags:[],tmin:{},situ:[],note:'',time:{},legacy:[],flow:null,obsL:{},isNew:false,nsteps:null}, rest=[], al=slot?ALIAS[slot]:Object.assign({},ALIAS.N,ALIAS.M);
+  String(desc||'').replace(/<br\s*\/?>/gi,'\n').replace(/<[^>]+>/g,'').split('\n').forEach(function(l){ var t=l.trim(); if(!t)return; var m;
+    if((m=t.match(/^卡關[：:]\s*(.*)$/))){ splitList(m[1]).forEach(function(x){ var mm=x.match(/^(.*?)\s*(\d+)\s*分(?:鐘)?$/); var k=(mm?mm[1]:x).trim(); k=al[k]||k; if(o.tags.indexOf(k)<0)o.tags.push(k); if(mm)o.tmin[k]=+mm[2]; }); }
+    else if((m=t.match(/^時間[：:]\s*(.*)$/))){ m[1].split(/[｜|]/).forEach(function(x){ x=x.trim(); var mm=x.match(/^(\S+?)\s*(\d{1,2}:\d{2})$/), lb;
+        if(mm&&(lb=TIME_LBL[mm[1]]))o.time[lb]=mm[2].padStart(5,'0');
+        else if((mm=x.match(/^(\S+?)\s*(\d+)\s*分$/))&&mm[1]===HWL)o.time.hwMin=+mm[2];
+        else if(x==='在家'||x==='外食')o.time.mode=x; }); }
+    else if((m=t.match(/^流程[：:]\s*(.*)$/))){ o.flow=[]; m[1].split(/[｜|]/).forEach(function(x){ var mm=x.trim().match(/^(\S+)\s+(.+)$/); if(!mm)return; var k=al[mm[1]]||mm[1], r=mm[2], tt=r.match(/(\d{1,2}):(\d{2})/), mn=r.match(/(\d+)\s*分/);
+        var wm=r.match(/＠\s*(自己|爸爸|媽媽)/), who=wm?wm[1]:null, cl=/沒來叫/.test(r)?false:/來叫/.test(r)?true:null, bz=/大人沒空/.test(r), fo=null;
+        if(/略|沒做|沒聽/.test(r))fo={k:k,t:null,skip:true}; else if(/有聽/.test(r))fo={k:k,t:null,heard:true,who:who}; else if(/忘/.test(r))fo={k:k,t:null,forgot:true,who:who}; else if(tt||mn)fo={k:k,t:tt?pad(+tt[1])+':'+tt[2]:null,mn:mn?+mn[1]:null,who:who};
+        if(fo){ if(cl!==null)fo.call=cl; if(bz)fo.busy=true; o.flow.push(fo); } }); }
+    else if((m=t.match(/^情況[：:]\s*(.*)$/)))o.situ=splitList(m[1]);
+    else if((m=t.match(/^觀測[：:]\s*(.*)$/)))o.obsL=obsParse(m[1]);
+    else if((m=t.match(/^備註[：:]\s*(.*)$/)))o.note=m[1];
+    else rest.push(l); });
+  if(slot&&date&&isNewCell(date,desc)){ var pc=E.parseCell(ST,slot,rest); o.isNew=true; o.nsteps=pc.steps; o.legacy=pc.legacy; if(pc.mode)o.time.mode=pc.mode; }
+  else o.legacy=rest;
+  if(o.flow)o.time.skip=o.flow.filter(function(x){return x.skip}).map(function(x){return x.k});
+  o.obs=obsMerge(o.obsL,obsFromNote(o.note));
+  return o; }
+function hm2m(s){ if(!s)return null; var p=s.split(':'); return +p[0]*60+(+p[1]); }
+/* v1.21 暫行：沒做的步驟扣掉的分鐘（設定 steps 分頁 old_skip_min）。晚上從目標分鐘扣，早上與週三把 3、2 顆線往前移；忘了記不扣 */
+function skipDed(slot,skip){ var t=SKIP_MIN[slot]||{}, a=[], sum=0; (skip||[]).forEach(function(k){ if(t[k]){ a.push(k+' '+t[k]); sum+=t[k]; } }); return {sum:sum,list:a}; }
+function m2hm(m){ return pad(Math.floor(m/60))+':'+pad(m%60); }
+/* 舊制：依時間算出 v11 判準（只當參考，星數仍由大人宣布）；線與目標分鐘來自設定 meta old_* */
+function timeEval(slot,date,tm){ tm=tm||{}; var dd=skipDed(slot,tm.skip), O=ST.old;
+  if(slot==='N'){ var a=hm2m(tm.arrive), d=hm2m(tm.done); if(a==null||d==null)return null; var used=d-a; if(used<0)used+=1440; var base=tm.mode==='外食'?O.targetOut:O.targetHome, tgt=Math.max(0,base-dd.sum); var over=used-tgt; return {used:used,target:tgt,base:base,ded:dd,over:over,stars:over<=0?3:over<=O.over2?2:1,text:'用了 '+used+' 分（目標 '+tgt+(dd.sum?'，標準 '+base+' 扣沒做 '+dd.sum:'')+'，'+(over>0?'超時 '+over+' 分':'準時')+'）'}; }
+  var isWed=wd(date)===3;
+  var L3=hm2m(O.line3)-dd.sum, L2=hm2m(O.line2)-dd.sum;
+  if(isWed&&date>=O.wedNew){ var hwm=tm.hwMin; if(hwm==null&&(tm.skip||[]).indexOf(WEDK)>=0)hwm=0; if(!tm.ready||hwm==null)return null; var jm=hm2m(tm.ready)-hwm, jt=m2hm(jm), o3=jm-L3; return {used:null,target:m2hm(L3),over:o3,judge:jt,hwm:hwm,ded:dd,l3:m2hm(L3),l2:m2hm(L2),stars:jm<=L3?3:jm<=L2?2:1,text:'準備好 '+tm.ready+' − '+HWL+' '+hwm+' 分 ＝ '+jt+'（3 顆線 '+m2hm(L3)+(dd.sum?'，扣沒做 '+dd.sum+' 分':'')+(o3>0?'，晚 '+o3+' 分':'')+'）'}; }
+  if(isWed&&tm.hw){ var h=hm2m(tm.hw), o=h-hm2m(O.wedLine3); return {used:null,target:O.wedLine3,over:o,stars:h<=hm2m(O.wedLine3)?3:h<=hm2m(O.wedLine2)?2:1,text:'週三 '+tm.hw+' 開始'+HWL+'（3 顆線 '+O.wedLine3+(o>0?'，晚 '+o+' 分':'')+'）'}; }
+  var rd=tm.ready||tm.out; if(rd){ var x=hm2m(rd), o2=x-L3; return {used:null,target:m2hm(L3),over:o2,ded:dd,l3:m2hm(L3),l2:m2hm(L2),stars:x<=L3?3:x<=L2?2:1,text:rd+' 準備好'+(tm.ready?'':'（'+R_OLD.out+'）')+'（3 顆線 '+m2hm(L3)+(dd.sum?'，扣沒做 '+dd.sum+' 分':'')+(o2>0?'，晚 '+o2+' 分':'')+'）'}; }
+  return null; }
+/* ---------- 舊制逐步流程（v1.23） ---------- */
+function flowSteps(slot,date,mode){ return STEPS[slot].filter(function(o){ return (!o.wed||wd(date)===3)&&(!o.home||mode!=='外食'); }); }
+/* 當天順序：起點固定第一；其餘照當天排的順序，沒排過的照步驟表，表裡有但當天沒列的插回它在表上的前一步後面 */
+function dayOrder(slot,date,mode,order){ var def=flowSteps(slot,date,mode).map(function(o){return o.k}), anc=def.filter(function(k){return ANCHOR[k]});
+  var out=(order||[]).filter(function(k,i,a){ return !ANCHOR[k]&&!LAST[k]&&a.indexOf(k)===i&&(def.indexOf(k)>=0||STEPS[slot].every(function(o){return o.k!==k})); });
+  def.forEach(function(k,i){ if(ANCHOR[k]||LAST[k]||out.indexOf(k)>=0)return; var prev=null; for(var j=i-1;j>=0;j--){ if(out.indexOf(def[j])>=0){prev=def[j];break;} } out.splice(prev?out.indexOf(prev)+1:0,0,k); });
+  return anc.concat(out,def.filter(function(k){return LAST[k]})); }
+/* 耗時計算：相鄰兩個有時刻的步驟之間，依當天順序找出中間沒記時刻的步驟（沒做的不算）；
+   扣掉有填分鐘的，只剩一步就回推給它，剩兩步以上就是「合計、無法拆」，不進每步統計、不建議卡關 */
+function flowCalc(slot,date,flow,mode,order){ var L=dayOrder(slot,date,mode,order||flow.map(function(f){return f.k}));
+  var by={}; flow.forEach(function(f){by[f.k]=f}); var dur={}, src={}, merged=[], bad=[];
+  flow.forEach(function(f){ if(f.mn!=null&&!f.skip&&!ANCHOR[f.k]&&!POINT[f.k]){ dur[f.k]=f.mn; src[f.k]='填'; } });
+  var st=flow.filter(function(f){return f.t&&!f.skip}).sort(function(a,b){return a.t<b.t?-1:a.t>b.t?1:L.indexOf(a.k)-L.indexOf(b.k)});
+  for(var i=1;i<st.length;i++){ var P=st[i-1], Tt=st[i], gap=hm2m(Tt.t)-hm2m(P.t), ip=L.indexOf(P.k), it=L.indexOf(Tt.k);
+    var mem=[]; if(it>ip)L.slice(ip+1,it).forEach(function(k){ var f=by[k]; if(!(f&&(f.t||f.skip))&&!ANCHOR[k]&&!POINT[k])mem.push(k); }); if(!ANCHOR[Tt.k]&&!POINT[Tt.k])mem.push(Tt.k);
+    var known=0, unk=[]; mem.forEach(function(k){ if(by[k]&&by[k].mn!=null)known+=by[k].mn; else unk.push(k); });
+    var rest=gap-known; if(rest<0){ bad.push({ks:mem,gap:gap,known:known}); continue; }
+    if(unk.length===1){ dur[unk[0]]=rest; src[unk[0]]=unk[0]===Tt.k?'算':'推'; }
+    else if(unk.length>1)merged.push({ks:unk,total:rest,end:Tt.k}); }
+  return {dur:dur,src:src,merged:merged,bad:bad,order:L}; }
+function flowDur(flow,slot,date,mode){ return flowCalc(slot,date,flow,mode).dur; }
+function flowTime(slot,date,flow,mode){ var g=function(k){ var f=flow.filter(function(x){return x.k===k&&x.t})[0]; return f?f.t:''; }, o={};
+  if(slot==='M'){ if(g(R_OLD.wake))o.wake=g(R_OLD.wake); if(wd(date)===3&&date<ST.old.wedNew){ var hi=-1; flow.forEach(function(x,i){ if(x.k===WEDK)hi=i; }); if(hi>=0&&flow[hi].t){ for(var j=hi-1;j>=0;j--){ if(flow[j].skip)continue; if(flow[j].t)o.hw=flow[j].t; break; } } } if(g(R_OLD.out))o.out=g(R_OLD.out); var rs=flow.filter(function(x){return x.t&&!ANCHOR[x.k]&&!AFTER[x.k]}).map(function(x){return x.t}).sort(); if(rs.length)o.ready=rs[rs.length-1]; o.skip=flow.filter(function(x){return x.skip}).map(function(x){return x.k}); return o; }
+  var ts=flow.filter(function(x){return x.t&&!ANCHOR[x.k]&&!AFTER[x.k]}).map(function(x){return x.t}).sort(); o.mode=mode||'在家'; if(g(R_OLD.arrive))o.arrive=g(R_OLD.arrive); if(g(R_OLD.sleep))o.sleep=g(R_OLD.sleep); if(ts.length)o.done=ts[ts.length-1]; o.skip=flow.filter(function(x){return x.skip}).map(function(x){return x.k}); return o; }
+/* 寫入：照當天順序；「步驟 HH:MM」「步驟 N分」「步驟 HH:MM（N分）」「步驟 沒做」「步驟 忘了記」 */
+function flowLine(flow){ var a=flow.map(function(f){ var w=(f.who?'＠'+f.who:'')+(f.call===true?' 來叫':f.call===false?' 沒來叫':'')+(f.busy?' 大人沒空':''); if(f.skip)return f.k+(STORY[f.k]?' 沒聽':' 沒做'); if(f.heard)return f.k+' 有聽'+w; if(f.forgot)return f.k+' 忘了記'+w; if(f.t&&f.mn!=null)return f.k+' '+f.t+'（'+f.mn+'分）'+w; if(f.t)return f.k+' '+f.t+w; if(f.mn!=null)return f.k+' '+f.mn+'分'+w; return ''; }).filter(Boolean);
+  return a.length?'流程：'+a.join('｜'):''; }
+/* 每步耗時統計：只收能歸到單一步驟的耗時；exSitu=排除有標情況的日子 */
+function stepStats(stars,skipDate,exSitu){ var o={M:{},N:{}}; stars.forEach(function(s){ if(!s.dur||s.date===skipDate)return; if(exSitu&&s.situ.length)return;
+    Object.keys(s.dur).forEach(function(k){ var v=s.dur[k]; if(v<0||v>240)return; (o[s.slot][k]=o[s.slot][k]||[]).push(v); }); }); return o; }
+function median(a){ var b=a.slice().sort(function(x,y){return x-y}), n=b.length; return n?(n%2?b[(n-1)/2]:(b[n/2-1]+b[n/2])/2):null; }
+function stdFor(slot,k,stat){ var d=STEPS[slot].filter(function(o){return o.k===k})[0]; if(d&&d.min)return {min:d.min,src:'標準',line:d.min};
+  var a=(stat&&stat[slot]&&stat[slot][k])||[]; if(a.length>=MED_N){ var md0=Math.round(median(a)); return {min:md0,src:'平常',line:md0+MED_OVER}; } return null; }
+/* 趨勢⑤的比較基準：新制步驟用參考分鐘（ref_min），其餘照舊制 */
+function baseFor(slot,k,stat){ var nd=E.defOf(ST,slot,k); if(nd&&nd.ref!=null)return {min:nd.ref,src:'參考',line:nd.ref+ST.overTol}; return stdFor(slot,k,stat); }
+function overList(slot,dur,stat){ var out=[]; Object.keys(dur).forEach(function(k){ if(AFTER[k])return; var sd=stdFor(slot,k,stat); if(sd&&dur[k]>sd.line)out.push({k:k,over:dur[k]-sd.min,dur:dur[k],sd:sd}); }); return out; }
+function fdFromStar(s){ var d={st:{},mn:{},who:{},whoDef:null,order:null,mode:(s&&s.time.mode)||'在家',n:null,tags:[],tmin:{},situ:[],note:'',sugOff:{},call:{},bz:{},obs:{},from:'event'};
+  if(s){ (s.flow||[]).forEach(function(f){ if(f.skip)d.st[f.k]='略'; else if(f.heard)d.st[f.k]='聽'; else if(f.forgot)d.st[f.k]='忘'; else { if(f.t)d.st[f.k]=f.t; if(f.mn!=null)d.mn[f.k]=f.mn; } if(f.who)d.who[f.k]=f.who; if(f.call!=null)d.call[f.k]=f.call; if(f.busy)d.bz[f.k]=true; }); d.obs=Object.assign({},s.obsL||{}); if(s.flow&&s.flow.length)d.order=s.flow.map(function(f){return f.k}); d.tags=s.tags.slice(); d.tmin=Object.assign({},s.tmin); d.situ=s.situ.slice(); d.note=s.note||''; } return d; }
+/* fill=true（送出）時，當天還空著的步驟記成「忘了記」；一步都沒記就整行不寫 */
+function flowArr(slot,date,d,fill){ var mn=d.mn||{}, keys=dayOrder(slot,date,d.mode,d.order), vis=flowSteps(slot,date,d.mode).map(function(o){return o.k});
+  Object.keys(d.st).concat(Object.keys(mn)).forEach(function(k){ if(keys.indexOf(k)<0&&STEPS[slot].every(function(o){return o.k!==k}))keys.push(k); });
+  var any=keys.some(function(k){ return (d.st[k]&&d.st[k]!=='忘')||mn[k]!=null; }), arr=[];
+  keys.forEach(function(k){ var v=d.st[k]; if(v==='略')arr.push({k:k,t:null,skip:true}); else if(v==='聽')arr.push({k:k,t:null,heard:true}); else if(v&&v!=='忘'||mn[k]!=null)arr.push({k:k,t:v&&v!=='忘'?v:null,mn:mn[k]!=null?mn[k]:null}); else if((v==='忘'||fill&&any)&&vis.indexOf(k)>=0)arr.push({k:k,t:null,forgot:true}); });
+  arr.forEach(function(f){ if(!f.skip&&!ANCHOR[f.k]){ var w=(d.who||{})[f.k]||(f.forgot?null:d.whoDef)||null; if(w)f.who=w; }
+    if(!f.skip&&!ANCHOR[f.k]&&!AFTER[f.k]){ var cv=(d.call||{})[f.k]; if(cv===true||cv===false)f.call=cv; if((d.bz||{})[f.k])f.busy=true; } });
+  return arr; }
+function fdOrder(slot,date,d){ return dayOrder(slot,date,d.mode,d.order).filter(function(k){ return flowSteps(slot,date,d.mode).some(function(o){return o.k===k})||(STEPS[slot].every(function(o){return o.k!==k})&&d.st[k]); }); }
+/* 24 小時制時刻選擇器：時、分兩個下拉，沒有上午／下午；早上列 04–11 時、晚上列 15–23 與 00 時 */
+var HOURS={M:[4,5,6,7,8,9,10,11],N:[15,16,17,18,19,20,21,22,23,0]};
+function hmPick(slot,k,v,act){ var pt=(UI.part||{})[UI.fkey+'|'+k]||{}, hv=v?+v.slice(0,2):(pt.h!=null?pt.h:null), mv=v?+v.slice(3,5):(pt.m!=null?pt.m:null), hs=HOURS[slot].slice(); if(hv!=null&&hs.indexOf(hv)<0)hs.push(hv);
+  var a1=act?act+'h':'fhh', a2=act?act+'m':'fmm';
+  var o='<span class="hmpick'+(v?'':pt.h!=null||pt.m!=null?' partial':'')+'" role="group" aria-label="'+esc(k)+' 時刻（24 小時制）"><select data-act="'+a1+'" data-k="'+esc(k)+'" aria-label="'+esc(k)+' 時"><option value="">時</option>'+hs.map(function(h){return '<option value="'+h+'"'+(hv===h?' selected':'')+'>'+pad(h)+'</option>'}).join('')+'</select><b>:</b><select data-act="'+a2+'" data-k="'+esc(k)+'" aria-label="'+esc(k)+' 分"><option value="">分</option>';
+  for(var m=0;m<60;m++)o+='<option value="'+m+'"'+(mv===m?' selected':'')+'>'+pad(m)+'</option>';
+  return o+'</select>'+(v&&!act?'<button class="btn clr" type="button" data-act="fclr" data-k="'+esc(k)+'" aria-label="清除 '+esc(k)+' 時刻">×</button>':'')+'</span>'; }
+function slotOpen(date,slot){ return date<M.today||(date===M.today&&M.hm>=OPEN_FLOW[slot]); }
+
+/* v1.23：同一格裡同一步再做一次，記成「<步驟>（第N次）」 */
+var REP_RE=/^(.+)（第(\d+)次）$/;
+/* 統計時把第 2 次以後的分鐘加回原步驟（同一格同一步合計） */
+function repMerge(dur){ if(!dur)return dur; var o={}; Object.keys(dur).forEach(function(k){ var m=k.match(REP_RE), b=m?m[1]:k; o[b]=(o[b]||0)+dur[k]; }); return o; }
+/* 新制格：每步耗時（重複的加回原步驟）、超過參考的步驟（卡關）、得分 */
+function newCellStats(slot,date,steps,mode){ var dr={steps:steps||[],mode:mode||''}, sc=E.cellScore(ST,slot,date,dr,true), dur={}, tags=[], tmin={};
+  (steps||[]).forEach(function(st){ var dd=E.durOf(st); if(dd!=null)dur[st.k]=(dur[st.k]||0)+dd; });
+  sc.per.forEach(function(x){ if(x.r.over&&x.r.dur!=null){ tags.push(x.def.k); tmin[x.def.k]=x.r.dur-x.r.ref; } });
+  return {score:sc,dur:dur,tags:tags,tmin:tmin}; }
+/* 新制格的滿分（試算用：照當天步驟、在家，沒有前晚做好與大人代做） */
+function newFull(slot,date){ return E.cellScore(ST,slot,date,{steps:[],mode:'在家'},true).full; }
+/* 結算屬於哪個帳本：說明有「所屬週六」照它，否則照事件日期 */
+function setLedger(x){ return (x.sat||x.date)>=NLS?'new':'old'; }
+function itemInfo(name){ var it=libItems().filter(function(q){return q.name===name})[0]; if(it){ var pr=ST.prices[it.tier]; return {name:name,n:pr?pr.price:null,icon:pr?pr.icon:'',lib:it}; }
+  var op=ST.oldPrices.filter(function(q){return q.name===name})[0]; if(op)return {name:name,n:op.n,icon:op.icon,old:op}; return null; }
+function libItems(){ return (LIB&&LIB.state&&LIB.state.items||[]).map(function(it){ var p=(UI.libPend||{})[it.id]; return p?Object.assign({},it,p):it; }).concat((UI.libAdd||[])); }
+function shelfItems(){ return libItems().filter(function(it){ return it.onShelf&&it.status!=='刪除'&&it.status!=='已兌換'; }); }
+
+function model(){
+  var t=nowTP(), today=t.date;
+  var stars=[], sets=[], bonuses=[], off={}, exempt={};
+  S.holidays.forEach(function(h){ if(/國定假日/.test(h.description||''))off[evDate(h)]=h.summary||'國定假日'; });
+  S.events.forEach(function(ev){ var d=evDate(ev), m;
+    if((m=ev.summary.match(STAR_RE))){ var sl0=m[1].toUpperCase(), p=parseNote(ev.description,sl0,d);
+      var o={id:ev.id,date:d,slot:sl0,n:+m[2],url:ev.htmlLink,desc:ev.description,tags:p.tags,tmin:p.tmin,time:p.time,situ:p.situ,note:p.note,obs:p.obs,obsL:p.obsL,legacy:p.legacy.join('\n'),flow:p.flow,isNew:p.isNew,nsteps:p.nsteps};
+      if(p.isNew){ var ns=newCellStats(sl0,d,p.nsteps,p.time.mode); o.score=ns.score; o.full=ns.score.full; o.dur=ns.dur; o.tags=ns.tags; o.tmin=ns.tmin; o.ev=null; }
+      else { o.ev=timeEval(sl0,d,p.time); o.full=ST.old.slotFull; o.dur=p.flow?repMerge(flowDur(p.flow,sl0,d,p.time.mode)):null; }
+      stars.push(o); }
+    else if((m=ev.summary.match(EXEMPT_RE))){ var sl=m[1]?m[1].toUpperCase():''; var why=m[2].trim()||'免登'; (sl?[sl]:['M','N']).forEach(function(z){ exempt[d+'|'+z]={id:ev.id,reason:why,url:ev.htmlLink,whole:!sl}; }); }
+    else if((m=ev.summary.match(BONUS_RE))){ bonuses.push({id:ev.id,date:d,n:+m[1],name:m[2].trim()||'補回',url:ev.htmlLink}); }
+    else if((m=ev.summary.match(SET_RE))){ var rest=m[2].trim(); var bm=rest.match(BONUS_TAG); var q=bm?(bm[1]?+bm[1]:+m[1]):0; rest=rest.replace(BONUS_TAG,'').trim(); var items=rest?rest.split(/[＋+]/).map(function(x){return x.trim()}).filter(Boolean):[];
+      var p2=parseNote(ev.description), sm=String(ev.description||'').match(/所屬週六\s*(\d{4}-\d{2}-\d{2})/);
+      sets.push({id:ev.id,date:d,sat:sm?sm[1]:'',q:q,bonus:q>0,r:+m[1],items:items,delay:/延後/.test(rest),save:/儲存/.test(rest),url:ev.htmlLink,note:p2.note,obs:p2.obs}); } });
+  var byKey={}; stars.forEach(function(s){ var k=s.date+'|'+s.slot; if(!byKey[k])byKey[k]=s; });
+  /* 帳本：逐月模擬，上月剩餘只在本月第一次（非延後）結算可用。舊帳本＝new_ledger_start 以前；新帳本從那天起算 */
+  function sim(L,mk,carryIn,until){ var ev=[];
+    L.stars.forEach(function(s){ if(s.date.slice(0,7)===mk&&(!until||s.date<until))ev.push({d:s.date,t:0,v:s.n}); });
+    L.sets.forEach(function(x){ if(x.date.slice(0,7)===mk&&(!until||x.date<until))ev.push({d:x.date,t:1,x:x}); });
+    ev.sort(function(a,b){return a.d<b.d?-1:a.d>b.d?1:a.t-b.t});
+    var bal=0,carry=carryIn,open=carryIn>0,used=0,expired=0,earned=0,red=0;
+    ev.forEach(function(e){ if(!e.t){bal+=e.v;earned+=e.v;return;}
+      var x=e.x; x.avail=bal+(open?carry:0); var rm=x.r-(x.q||0); var use=open?Math.min(carry,rm):0; carry-=use; used+=use; bal-=(rm-use); red+=rm; x.firstUse=open;
+      if(open&&!x.delay){ expired=carry; carry=0; open=false; } x.after=bal+(open?carry:0); });
+    return {earned:earned,carryIn:carryIn,used:used,expired:expired,open:open,carryLeft:open?carry:0,redeemed:red,remain:bal+(open?carry:0),bal:bal}; }
+  function bonusOf(list,setsL){ var bTotal=list.reduce(function(n,b){return n+b.n},0), bUsed=0; setsL.filter(function(x){return x.q>0}).sort(function(a,b){return a.date<b.date?-1:1}).forEach(function(x){ x.bAvail=bTotal-bUsed; bUsed+=x.q; x.bAfter=bTotal-bUsed; });
+    return {list:list,total:bTotal,used:bUsed,left:Math.max(0,bTotal-bUsed),state:!bTotal?'':!bUsed?'待處理':bUsed>=bTotal?'已兌換完':'部分兌換'}; }
+  function ledger(name,startMk,endMk,carry0,stL,seL,boL,until){ var L={name:name,stars:stL,sets:seL,months:{},bonus:bonusOf(boL,seL)}, carry=carry0, mk=startMk;
+    while(mk<=endMk){ var r=sim(L,mk,carry,until); L.months[mk]=r; carry=Math.max(0,r.remain); mk=nextMonth(mk); }
+    L.last=L.months[endMk]||null; L.lastMk=endMk;
+    L.availAt=function(d){ var k=d.slice(0,7); var ci=L.months[k]?L.months[k].carryIn:0; var r=sim(L,k,ci,d); return {avail:r.bal+(r.open?r.carryLeft:0),carryOpen:r.open,carryLeft:r.carryLeft,bal:r.bal}; };
+    return L; }
+  var cur=today.slice(0,7), nlsMk=NLS.slice(0,7), oldEnd=today<NLS?cur:addDays(NLS,-1).slice(0,7);
+  var OLDL=ledger('old',SINCE.slice(0,7),oldEnd,0,stars.filter(function(s){return s.date<NLS}),sets.filter(function(x){return setLedger(x)==='old'}),bonuses.filter(function(b){return b.date<NLS}),NLS);
+  var oldRemain=OLDL.last?OLDL.last.remain+OLDL.bonus.left:0;
+  var NEWL=today>=NLS?ledger('new',nlsMk,cur,Math.max(0,Math.round(oldRemain*ST.oldLedgerCarry)),stars.filter(function(s){return s.date>=NLS}),sets.filter(function(x){return setLedger(x)==='new'}),bonuses.filter(function(b){return b.date>=NLS}),null):null;
+  var LG=NEWL||OLDL;
+  function ledgerFor(d){ return d>=NLS&&NEWL?NEWL:OLDL; }
+  /* 應登記日：平日、非國定假日、since 起；今天早上格過 due_m、晚上格過 due_n 才算；演練日開放登記但不算漏登 */
+  function due(d,slot){ var w=wd(d); if(REHEARSAL[d])return false; if(w===0||w===6)return false; if(off[d])return false; if(d<SINCE)return false; if(d>today)return false; if(d===today&&t.hm<DUE[slot])return false; return true; }
+  var regDays=[]; for(var i=0;i<14;i++){ var dd=addDays(today,-i); if(dd<SINCE)break; var w=wd(dd); if((w===0||w===6)&&!REHEARSAL[dd])continue; regDays.push({date:dd,w:w,off:REHEARSAL[dd]?'':(off[dd]||''),rehearsal:!!REHEARSAL[dd],dueM:due(dd,'M'),dueN:due(dd,'N'),M:byKey[dd+'|M']||null,N:byKey[dd+'|N']||null,exM:exempt[dd+'|M']||null,exN:exempt[dd+'|N']||null}); }
+  var miss=0; regDays.forEach(function(x){ if(x.dueM&&!x.M&&!x.exM)miss++; if(x.dueN&&!x.N&&!x.exN)miss++; });
+  /* 週六清單：first_settle 起到下一個週六 */
+  var sats=[], first=ST.firstSettle, nextSat=addDays(today,(6-wd(today)+7)%7);
+  for(var s=nextSat;s>=first;s=addDays(s,-7)){ var wk=0, wm=0, wn=0; for(var j=1;j<=5;j++){ var day=addDays(s,-j); var a=byKey[day+'|M'], b=byKey[day+'|N']; if(a){wk+=a.n;wm+=a.n} if(b){wk+=b.n;wn+=b.n} }
+    var ws=winStart(s,off), nws=winStart(addDays(s,7),off); var rec=sets.filter(function(x){return x.sat?x.sat===s:(x.date>=ws&&x.date<nws)}); var firstOfMonth=s.slice(8,10)<='07';
+    var opts=[]; for(var od=ws;od<nws&&od<=today;od=addDays(od,1))opts.push(od);
+    sats.push({date:s,ws:ws,nws:nws,opts:opts,defDate:opts.indexOf(today)>=0&&today<=s?today:(opts.indexOf(s)>=0?s:opts[opts.length-1]),week:wk,wm:wm,wn:wn,rec:rec,future:today<ws,firstOfMonth:firstOfMonth,isNew:s>=NLS}); }
+  return {exempt:exempt,bonus:LG.bonus,stepStat:stepStats(stars,null,true),today:today,hm:t.hm,stars:stars,sets:sets,byKey:byKey,months:LG.months,cur:cur,regDays:regDays,miss:miss,sats:sats,off:off,
+    OLDL:OLDL,NEWL:NEWL,LG:LG,ledgerFor:ledgerFor,availAt:function(d,sat){ return ledgerFor(sat||d).availAt(d); },bonusFor:function(sat){ return ledgerFor(sat).bonus; }};
+}
+
+function obsSteps(s){ var r={n:0,yes:0,no:0,bz:0}; if(s.isNew){ (s.nsteps||[]).forEach(function(st){ var d=E.defOf(ST,s.slot,st.k); if(!d||(d.kind!=='timed')||!(st.s&&st.e))return; r.n++; if(st.came==='no')r.no++; else r.yes++; if(st.busy)r.bz++; }); return r; }
+  (s.flow||[]).forEach(function(f){ if(f.call===true){r.n++;r.yes++;} else if(f.call===false){r.n++;r.no++;} if(f.busy)r.bz++; }); return r; }
+/* ---------- 畫面：帳本（今天 >= new_ledger_start 只顯示新帳本） ---------- */
+function ledgerCells(L,cells,missN){ var c=L.months[L.lastMk]||{earned:0,carryIn:0,used:0,expired:0,open:false,carryLeft:0,redeemed:0,remain:0}, b=L.bonus, parts=[];
+  cells[0].querySelector('.val').textContent=c.earned; cells[0].querySelector('.sub').textContent='';
+  cells[1].querySelector('.val').textContent=c.carryIn+b.left;
+  if(b.total)parts.push(b.list.map(function(x){return x.name}).join('、')+' 剩 '+b.left+'（不歸零，'+b.state+'）');
+  if(c.carryIn)parts.push('一般結轉 '+c.carryIn+'：'+(c.open?'第一次結算前可用，剩 '+c.carryLeft:'已用 '+c.used+(c.expired?'，歸零 '+c.expired:'')));
+  cells[1].querySelector('.sub').textContent=parts.join('；');
+  cells[2].querySelector('.val').textContent=c.redeemed; var bm=L.sets.filter(function(x){return x.q&&x.date.slice(0,7)===L.lastMk}).reduce(function(n,x){return n+x.q},0); cells[2].querySelector('.sub').textContent=bm?'另用補回 '+bm:'';
+  var bl=b.left; cells[3].querySelector('.val').innerHTML=c.remain+(bl?'<span style="font-size:16px">（+'+bl+' 補回）</span>':''); var s3=cells[3].querySelector('.sub'); s3.innerHTML=[bl?'合計可用 '+(c.remain+bl):'',missN?'<span class="crit">另有 '+missN+' 格未登記</span>':''].filter(Boolean).join('｜'); }
+function renderLedger(){ ledgerCells(M.LG,$('ledger').querySelectorAll('.cell'),M.miss); $('ledger').setAttribute('data-ledger',M.LG.name); }
+
+/* ---------- 登記 ---------- */
+function tagText(s){ return s.tags.map(function(t){return '<span class="tag">'+esc(t)+(s.tmin[t]?' <b>'+s.tmin[t]+' 分</b>':'')+'</span>'}).join(''); }
+/* 新制格的摘要：星數／滿分、起點與終點時刻；詳細列每一步 */
+function newSlotSummary(s,slot){ var R=R_NEW, f=function(k){ return (s.nsteps||[]).filter(function(x){return x.k===k&&E.repOf(x)===1})[0]||null; }, sm=[];
+  var a=f(slot==='M'?R.wake:R.arrive), z=f(slot==='M'?R.out:R.sleep);
+  sm.push('滿分 '+s.full); if(slot==='N'&&s.time.mode)sm.push(s.time.mode);
+  sm.push((slot==='M'?R.wake:R.arrive)+' '+(a&&(a.e||a.s)||'未記')); sm.push((slot==='M'?R.out:R.sleep)+' '+(z&&(z.e||z.s)||'未記'));
+  var c=s.score.cnt; var det=[]; det.push('<div class="timeline">給星 '+c.star+' 步｜沒做 '+c.skip+'｜忘了記 '+c.forgot+(c.prev||c.adult?'｜前晚做好／大人代做 '+(c.prev+c.adult):'')+'</div>');
+  det.push('<div class="timeline">'+s.score.per.filter(function(x){return x.r.counts}).map(function(x){ return esc(x.def.k)+' '+(x.r.stars==null?'—':x.r.stars)+(x.r.overridden?'（改過）':''); }).join('｜')+'</div>');
+  return {line:sm,det:det}; }
+function slotHtml(x,slot){ var s=x[slot], key=x.date+'|'+slot, label=slot==='M'?'早上 M':'晚上 N', op=slotOpen(x.date,slot), dr=fdGet(key)?'（草稿）':'';
+  var fb=function(cls,lab){ if(UI.writing===key)return '<span class="miss wr">寫入中…</span>'; return op?'<button class="'+cls+(UI.fkey===key?' on':'')+'" type="button" data-act="fopen" data-key="'+key+'">'+(UI.fkey===key?'收起':lab+dr)+'</button>':''; };
+  var h='<div class="slot" data-slot="'+key+'"><div class="sl"><span>'+label+(isNewCell(x.date)?'<span class="hint">｜新制</span>':'')+'</span>';
+  if(s){ h+=fb('linkbtn','流程與備註')+'</div>';
+    h+='<div class="score '+slot.toLowerCase()+'"><a href="'+esc(s.url)+'" target="_blank" rel="noopener" title="開日曆事件">'+slot+'+'+s.n+'</a></div>';
+    var dt=[], sm=[];
+    if(s.isNew){ var ns=newSlotSummary(s,slot); sm=ns.line; dt=ns.det; }
+    else {
+    /* 摘要只放起點、準備好、空檔（早；週三另列開始步驟）或在家外食、起點、用時、終點（晚）；故事等收進「詳細」 */
+    var fv=function(k){ var f=(s.flow||[]).filter(function(q){return q.k===k})[0]; return f||null; }, story='';
+    if(slot==='M'){ var wk=s.time.wake||(fv(R_OLD.wake)&&fv(R_OLD.wake).t)||''; sm.push(R_OLD.wake+' '+(wk||'未記')); var ot=s.time.out||(fv(R_OLD.out)&&fv(R_OLD.out).t)||'', rd=s.time.ready||ot, gap=null;
+      if(wd(x.date)===3&&s.time.hw)sm.push('開始'+HWL+' '+s.time.hw); if(wd(x.date)===3&&s.time.hwMin!=null)sm.push(HWL+' '+s.time.hwMin+' 分'); sm.push('準備好 '+(rd||'未記')+(s.ev&&s.ev.judge?'（扣'+HWL+' '+s.ev.judge+'）':'')); if(s.time.ready&&ot){ gap=hm2m(ot)-hm2m(s.time.ready); if(gap>=0)sm.push('空檔 '+gap+' 分'); } }
+    else { var md0=s.time.mode||(s.flow?'在家':''); if(md0)sm.push(md0); var ar=s.time.arrive||(fv(R_OLD.arrive)&&fv(R_OLD.arrive).t)||''; sm.push(R_OLD.arrive+' '+(ar||'未記')); if(s.ev&&s.ev.used!=null)sm.push('用了 '+s.ev.used+' 分'); var sl=fv(R_OLD.sleep); sm.push(R_OLD.sleep+' '+(sl&&sl.t?sl.t:'未記'));
+      var sy=fv(R_OLD.story); story=sy?(sy.skip?'沒'+R_OLD.story:sy.forgot?R_OLD.story+' 忘了記':s.dur&&s.dur[R_OLD.story]!=null?R_OLD.story+' '+s.dur[R_OLD.story]+' 分':'有'+R_OLD.story):''; }
+    if(slot==='M'&&s.time.ready&&s.time.out)dt.push('<div class="timeline">'+esc(R_OLD.out)+' '+esc(s.time.out)+'</div>'); if(slot==='N'&&story)dt.push('<div class="timeline">'+esc(story)+'</div>'); if(s.ev)dt.push('<div class="timeline">'+(s.time.mode?esc(s.time.mode)+'｜':'')+esc(s.ev.text)+(s.flow?'｜流程 '+s.flow.filter(function(f){return f.t||f.mn!=null}).length+' 步':'')+'</div>'); else if(slot==='N'&&x.date>=ST.flowTimeSince)dt.push('<div><span class="miss">未記時間</span></div>');
+    }
+    h+='<div class="sumline">'+sm.map(esc).join('｜')+'</div>';
+    if(s.tags.length||s.situ.length)dt.push('<div class="tags">'+tagText(s)+s.situ.map(function(t){return '<span class="tag situ">'+esc(t)+'</span>'}).join('')+'</div>');
+    var ot0=obsText(s.obs), cs=obsSteps(s); if(ot0||cs.n)dt.push('<div class="timeline obsl">觀測｜'+esc([ot0,cs.n?'他來叫 '+cs.yes+'／沒來叫 '+cs.no+'（記了 '+cs.n+' 步）':'',cs.bz?'大人沒空 '+cs.bz+' 步':''].filter(Boolean).join('｜'))+(Object.keys((s.obs||{}).src||{}).some(function(k){return s.obs.src[k]==='備註'})?'<small>（部分取自備註）</small>':'')+'</div>');
+    if(s.note)dt.push('<div class="note">'+esc(s.note)+'</div>');
+    if(s.legacy)dt.push('<div class="legacy" title="舊格式的說明文字">'+esc(s.legacy)+'</div>');
+    var lb=['詳細']; if(s.tags.length)lb.push('卡關 '+s.tags.length); if(s.situ.length)lb.push('情況 '+s.situ.length); if(ot0||cs.n)lb.push('有觀測'); if(s.note)lb.push('有備註');
+    if(dt.length)h+='<details class="more" data-det="'+key+'"'+((UI.det||{})[key]?' open':'')+'><summary>'+lb.join('・')+'</summary>'+dt.join('')+'</details>';
+  } else if(x['ex'+slot]){ var ex=x['ex'+slot]; h+='<span class="tag situ">免登</span></div><div class="hint"><a href="'+esc(ex.url)+'" target="_blank" rel="noopener">'+esc(ex.reason)+(ex.whole?'（整天）':'（只這格）')+'</a></div>'; }
+  else if(x['due'+slot]){ h+='<span class="miss">未登記</span></div>'; if(UI.exKey!==key)h+='<div class="pickrow">'+fb('btn','登記')+'<button class="btn" type="button" data-act="exopen" data-key="'+key+'">免登</button></div>';
+    if(UI.exKey===key){ var exO=x['ex'+(slot==='M'?'N':'M')], exLock=!!(exO&&!exO.whole); if(exLock&&UI.exDraft)UI.exDraft.scope='slot'; var ed2=UI.exDraft||{}; h+='<div class="editor" data-exkey="'+key+'"><div class="row"><span class="lbl">原因</span>'+EX_REASONS.map(function(r){return '<button type="button" class="chipt situ" data-act="exr" data-v="'+esc(r)+'" aria-pressed="'+(ed2.reason===r?'true':'false')+'">'+esc(r)+'</button>'}).join('')+'<input type="text" class="obsin" data-act="exfree" maxlength="20" placeholder="自填原因" value="'+esc(EX_REASONS.indexOf(ed2.reason)<0?ed2.reason||'':'')+'" aria-label="自填免登原因"></div><div class="row"><span class="lbl">範圍</span>'+(exLock?'':'<button type="button" class="chipt" data-act="exs" data-v="day" aria-pressed="'+(ed2.scope!=='slot'?'true':'false')+'">整天</button>')+'<button type="button" class="chipt" data-act="exs" data-v="slot" aria-pressed="'+(ed2.scope==='slot'?'true':'false')+'">只這格（'+label+'）</button>'+(exLock?'<span class="hint">'+(slot==='M'?'晚上':'早上')+'已免登，只能記這格</span>':'')+'</div><div class="row"><button class="btn primary" type="button" data-act="exsave">寫入免登</button><button class="btn" type="button" data-act="excancel">取消</button></div><div class="confirm" data-role="confirm" hidden></div></div>'; } }
+  else if(x.off){ h+='</div><div class="hint">'+esc(x.off)+'</div>'; }
+  else { h+='</div>'+(x.date===M.today&&!op?'<div class="hint">'+OPEN_FLOW[slot]+' 起</div>':'')+(op?'<div class="pickrow">'+fb('btn','登記')+'</div>':''); }
+  return h+'</div>'; }
+
+/* ---------- 舊制逐步流程面板（v1.23）：從那一格打開，一台裝置記，草稿同步，最後一次送出 ---------- */
+function curFD(){ var d=fdGet(UI.fkey)||fdFromStar(M.byKey[UI.fkey]); d.mn=d.mn||{}; d.who=d.who||{}; d.call=d.call||{}; d.bz=d.bz||{}; d.obs=d.obs||{}; d.sn=d.sn||{}; d.st=d.st||{}; d.tags=d.tags||[]; d.tmin=d.tmin||{}; d.situ=d.situ||[]; d.sugOff=d.sugOff||{}; return d; }
+function saveFD(d){ d.from='local'; fdSet(UI.fkey,d); }
+function flowFinal(slot,date,d,stat,fill){ var arr=flowArr(slot,date,d,fill), C=flowCalc(slot,date,arr,d.mode,d.order), ovs=overList(slot,C.dur,stat), sk={}; ovs.forEach(function(o){sk[o.k]=1});
+  /* 卡關只由時間算出；舊的手動卡關，只保留這次算不出耗時的步驟 */
+  var keepOld=d.tags.filter(function(k){ return !sk[k]&&C.dur[k]==null; }), tags=[], tmin={};
+  keepOld.forEach(function(k){ if(!d.sugOff[k]){ tags.push(k); if(d.tmin[k])tmin[k]=d.tmin[k]; } });
+  ovs.forEach(function(o){ if(!d.sugOff[o.k]){ tags.push(o.k); tmin[o.k]=o.over; } });
+  return {arr:arr,C:C,dur:C.dur,ovs:ovs,keepOld:keepOld,st:{tags:tags,tmin:tmin,situ:d.situ.slice(),note:noteJoin(d,arr),obs:obsFinal(slot,d,d.st[R_OLD.story]==='略'),time:(function(){ var tm=flowTime(slot,date,arr,d.mode); if(slot==='M'&&wd(date)===3&&C.dur[WEDK]!=null)tm.hwMin=C.dur[WEDK]; return tm; })(),flow:arr}}; }
+function obsFinal(slot,d,noStory){ var o=d.obs||{}, r={}; if(slot==='M'){ if(o.wake)r.wake=o.wake; else if(o.selfWake||o.wakeBy==='self')r.wakeBy='self'; else if(o.wakeBy==='call')r.wakeBy='call'; if(o.mood)r.mood=o.mood; if(o.moodNote&&o.moodNote.trim())r.moodNote=o.moodNote.trim(); } else if(noStory&&o.react&&o.react.trim())r.react=o.react.trim(); return r; }
+function flowCtx(){ var date=UI.fkey.split('|')[0], slot=UI.fkey.split('|')[1], s=M.byKey[UI.fkey], d=curFD(), stat=stepStats(M.stars,date,true), F=flowFinal(slot,date,d,stat), C=F.C, ovk={}, mg={}, bd={};
+  F.ovs.forEach(function(o){ovk[o.k]=o}); C.merged.forEach(function(g){ g.ks.forEach(function(k){mg[k]=g}); }); C.bad.forEach(function(g){ g.ks.forEach(function(k){bd[k]=g}); });
+  var ord=fdOrder(slot,date,d), defs={}; flowSteps(slot,date,d.mode).forEach(function(o){defs[o.k]=o});
+  return {date:date,slot:slot,s:s,d:d,stat:stat,F:F,C:C,ovk:ovk,mg:mg,bd:bd,ord:ord,defs:defs,local:!!fdGet(UI.fkey),isToday:date===M.today,nonA:ord.filter(function(k){return !ANCHOR[k]&&!LAST[k]})}; }
+function stepDef(x,k){ if(x.defs[k])return x.defs[k]; var m=k.match(REP_RE); if(m&&x.defs[m[1]])return Object.assign({},x.defs[m[1]],{k:k,noskip:true,rep:+m[2],min:null,hint:'這一格第 '+m[2]+' 次「'+m[1]+'」；不要了按「復原」就拿掉'}); return {k:k,hint:'舊步驟名稱（拆開前的紀錄），不併入新步驟統計'}; }
+function stepDone(x,k){ var v=x.d.st[k]; return !!(v&&v!=='忘')||x.d.mn[k]!=null; }
+function stepInfo(x,o){ var k=o.k, v=x.d.st[k]||'', skip=v==='略', heard=v==='聽', fgt=v==='忘', mn=x.d.mn[k], du=x.C.dur[k], sd=stdFor(x.slot,k,x.stat), ov=x.ovk[k], g=x.mg[k], b=x.bd[k], info='';
+  if(o.story&&heard)info=du!=null?'聽了 '+du+' 分（流程做完到'+esc(R_OLD.sleep)+'，含禱告，自動算）':(g?'':'記了「'+esc(R_OLD.sleep)+'」時刻才算得出聽幾分');
+  else if(skip)info=o.story?'沒聽':'沒做';
+  else if(fgt&&mn==null)info='忘了記時間';
+  else if(o.anchor)info=v?'起點':'';
+  else if(du!=null)info='花 '+du+' 分'+(x.C.src[k]==='推'?'（由前後時刻回推）':x.C.src[k]==='填'?'（你填的）':'')+(sd?'｜'+sd.src+' '+sd.min:'')+(ov?'，超過 '+ov.over+' 分':'');
+  else if(g)info='和'+esc(g.ks.filter(function(q){return q!==k}).join('、'))+'合計 '+g.total+' 分，拆不開；再填其中 '+(g.ks.length-1)+' 步的分鐘就能回推';
+  else if(b)info='填的分鐘（'+b.known+'）比前後時刻差（'+b.gap+'）還多，請檢查';
+  else if(!v&&mn==null)info=sd?sd.src+' '+sd.min+' 分':'';
+  var later=v&&!skip&&!heard&&!fgt?x.ord.filter(function(q,qi){ return qi>x.ord.indexOf(k)&&x.d.st[q]&&x.d.st[q]!=='略'&&x.d.st[q]!=='忘'&&x.d.st[q]!=='聽'&&x.d.st[q]<v; }):[];
+  if(later.length)info='時刻比排在後面的「'+esc(later.join('、'))+'」還晚：按錯、打錯，或是順序要調？'+(info?'｜'+info:'');
+  return {text:info,warn:!!(ov||b||later.length)}; }
+function whoBtn(x,k){ var wv=x.d.who[k]||x.d.whoDef||''; return '<button type="button" class="btn whob'+(wv?' set':'')+(x.d.who[k]?' own':'')+'" data-act="fwho" data-k="'+esc(k)+'" title="點一下切換：自己做 → 爸爸陪 → 媽媽陪">'+(wv?WHO_LBL[wv]:'誰陪？')+'</button>'; }
+function wakePick(v,a1,a2){ var hv=v?+v.slice(0,2):null, mv=v?+v.slice(3,5):null, pt=(UI.wpart||{})[UI.fkey]||{}; if(hv==null&&pt.h!=null)hv=pt.h; if(mv==null&&pt.m!=null)mv=pt.m;
+  var o='<span class="hmpick"><select data-act="'+(a1||'fwh')+'" aria-label="自己醒來 時"><option value="">時</option>'+[4,5,6,7,8].map(function(h){return '<option value="'+h+'"'+(hv===h?' selected':'')+'>'+pad(h)+'</option>'}).join('')+'</select><b>:</b><select data-act="'+(a2||'fwm')+'" aria-label="自己醒來 分"><option value="">分</option>';
+  for(var m=0;m<60;m++)o+='<option value="'+m+'"'+(mv===m?' selected':'')+'>'+pad(m)+'</option>'; return o+'</select></span>'; }
+/* 今天、而且現在的鐘點落在這一格的時段（早上 04–11 時、晚上 15–00 時）才直接記「現在」；補記一律選時刻 */
+function liveNow(date,slot){ var t=nowTP(); if(date!==t.date)return false; return HOURS[slot].indexOf(+t.hm.slice(0,2))>=0; }
+function lastHour(d,slot){ var best=null; Object.keys(d.st||{}).forEach(function(k){ var v=d.st[k]; if(v&&/^\d{2}:\d{2}$/.test(v)&&(!best||v>best))best=v; }); return best?+best.slice(0,2):null; }
+function noteJoin(d,arr){ var a=[]; if(d.note&&d.note.trim())a.push(d.note.trim()); var sn=d.sn||{}, ks=(arr||[]).map(function(f){return f.k}); Object.keys(sn).sort(function(x,y){return ks.indexOf(x)-ks.indexOf(y)}).forEach(function(k){ if(sn[k]&&sn[k].trim())a.push(k+'：'+sn[k].trim().replace(/[\n；]+/g,' ')); }); return a.join('；'); }
+function curK(){ return ((UI.fcur||{})[UI.fkey])||null; }
+function recBox(x){ var k=curK(), h='<div class="recbox">';
+  if(k==='__send')return h+sendInner(x)+'</div>';
+  if(!k)return h+'<div class="recempty">點他剛做完的那一步</div></div>';
+  var o=stepDef(x,k), v=x.d.st[k]||'', skip=v==='略', heard=v==='聽', dn=stepDone(x,k)||skip||heard||(o.story&&v==='略'), ek=UI.fkey+'|'+k, editing=!!(UI.fedit||{})[ek], fixing=!!(UI.ffix||{})[UI.fkey];
+  var inf=stepInfo(x,o); if(o.story&&!heard)inf={text:'',warn:false};
+  h+='<div class="rechd"><span class="recname">'+esc(k)+'</span>'+(fixing?'<span class="badge fix">正在改</span>':'');
+  if(o.story)h+='<span class="rect">'+(heard?'有聽':skip?'沒聽':'')+'</span>';
+  else if(skip)h+='<span class="rect">沒做</span>';
+  else if(v&&v!=='忘'&&!editing)h+='<span class="rect">'+esc(v)+'</span>';
+  h+='</div>';
+  if(!o.story&&(editing||(!v||v==='忘')&&!skip)){ h+='<div class="wzrow">'+hmPick(x.slot,k,v&&v!=='忘'?v:'')+(editing&&v&&v!=='忘'?'<button class="btn" type="button" data-act="fdone" data-k="'+esc(k)+'">不改了</button>':'')+'</div>'; if(!o.anchor&&!o.point)h+='<div class="wzrow"><span class="wzl">或只填</span><input class="mn" type="text" inputmode="numeric" autocomplete="off" maxlength="3" placeholder="花幾分" data-act="fmin" data-k="'+esc(k)+'" value="'+(x.d.mn[k]!=null?x.d.mn[k]:'')+'" aria-label="'+esc(k)+' 花幾分鐘"></div>'; }
+  if(o.anchor){
+    if(x.slot==='N')h+=modeRow(x.d.mode,'fmode');
+    if(x.slot==='M')h+=wakeRows(x.d.obs||{},'fwakeby','fmood','fmoodn');
+    h+=whoDefRow(x.d.whoDef,'fwhodef');
+  } else if(o.story){
+    if(skip)h+='<div class="wzrow"><input class="obsin" type="text" autocomplete="off" maxlength="80" placeholder="他的反應（一句，選填）" data-act="freact" value="'+esc((x.d.obs||{}).react||'')+'" aria-label="故事沒聽時他的反應"></div>';
+  } else if(!o.point&&!skip&&dn){
+    var cv=x.d.call[k]; h+='<div class="wzrow"><button type="button" class="chipt big cally" data-act="fcallt" data-k="'+esc(k)+'" data-v="y" aria-pressed="'+(cv===true?'true':'false')+'">他來叫</button><button type="button" class="chipt big calln" data-act="fcallt" data-k="'+esc(k)+'" data-v="n" aria-pressed="'+(cv===false?'true':'false')+'">沒來叫</button><button type="button" class="chipt big bzb" data-act="fbusy" data-k="'+esc(k)+'" aria-pressed="'+(x.d.bz[k]?'true':'false')+'">大人沒空</button></div>';
+  }
+  var r2=[], live=liveNow(x.date,x.slot);
+  if(!o.story&&!skip&&live)r2.push('<button class="btn now" type="button" data-act="fnow" data-k="'+esc(k)+'">'+(v&&v!=='忘'?'改成現在':'記現在')+'</button>');
+  if(o.story)r2.push('<button class="btn" type="button" data-act="fstory" data-k="'+esc(k)+'">'+(skip?'改成有聽':'改成沒聽')+'</button>');
+  else if(dn&&!editing&&!skip)r2.push('<button class="btn" type="button" data-act="fedit" data-k="'+esc(k)+'">改時刻</button>');
+  else if(skip)r2.push('<button class="btn" type="button" data-act="fedit" data-k="'+esc(k)+'">改成有做</button>');
+  if(!o.anchor&&!o.noskip&&!o.story&&!skip)r2.push('<button class="btn" type="button" data-act="fskipset" data-k="'+esc(k)+'">改成沒做</button>');
+  if(dn&&!skip&&!o.anchor&&!o.story&&!AFTER[k]&&!LAST[k]&&v!=='忘')r2.push('<button class="btn" type="button" data-act="fagain" data-k="'+esc(k)+'">又一次</button>');
+  if(dn||x.d.mn[k]!=null)r2.push('<button class="btn" type="button" data-act="fundo" data-k="'+esc(k)+'">復原</button>');
+  r2.push('<button class="btn'+((x.d.sn||{})[k]?' set':'')+'" type="button" data-act="fsnote" data-k="'+esc(k)+'">'+((x.d.sn||{})[k]?'備註 ✎':'備註')+'</button>');
+  var more=!o.anchor&&!o.point&&!o.story&&!skip&&dn;
+  if(more)r2.push('<button class="btn" type="button" data-act="fmore">'+((UI.fmore||{})[UI.fkey]?'更多▾':'更多▸')+'</button>');
+  if(dn&&!editing&&!o.anchor)r2.push('<button class="btn primary" type="button" data-act="fdone2">這步好了</button>');
+  if(o.anchor&&dn&&!editing)r2.push('<button class="btn primary" type="button" data-act="fdone2">開始記步驟</button>');
+  if(r2.length)h+='<div class="wzrow">'+r2.join('')+'</div>';
+  if(((UI.fsn||{})[UI.fkey]===k)||(x.d.sn||{})[k])h+='<div class="wzrow"><input class="obsin wide" type="text" autocomplete="off" maxlength="120" placeholder="這一步的備註（選填）" data-act="fsntext" data-k="'+esc(k)+'" value="'+esc((x.d.sn||{})[k]||'')+'" aria-label="'+esc(k)+' 的備註"></div>';
+  if(more&&(UI.fmore||{})[UI.fkey]){ var mn=x.d.mn[k]; h+='<div class="wzrow more">'+whoBtn(x,k)+'<input class="mn" type="text" inputmode="numeric" autocomplete="off" maxlength="3" placeholder="花幾分" data-act="fmin" data-k="'+esc(k)+'" value="'+(mn!=null?mn:'')+'" aria-label="'+esc(k)+' 花幾分鐘"></div>'; }
+  if(o.hint&&!inf.text)h+='<div class="fd">'+esc(o.hint)+'</div>';
+  if(inf.text)h+='<div class="fd'+(inf.warn?' warnf':'')+'">'+inf.text+'</div>';
+  return h+'</div>'; }
+/* 起點共用：在家／外食、怎麼醒的與精神、這次主要 */
+function modeRow(mode,act){ return '<div class="wzrow">'+[['在家','🏠'],['外食','🍱']].map(function(m){return '<button type="button" class="chipt big" data-act="'+act+'" data-v="'+m[0]+'" aria-pressed="'+(mode===m[0]?'true':'false')+'">'+m[1]+' '+m[0]+'</button>'}).join('')+'</div>'; }
+function wakeRows(ob,aBy,aMood,aMoodN){ var sw=ob.wake||ob.selfWake||ob.wakeBy==='self'; return '<div class="wzrow"><span class="wzl">怎麼醒的</span><button type="button" class="chipt big" data-act="'+aBy+'" data-v="call" aria-pressed="'+(ob.wakeBy==='call'&&!sw?'true':'false')+'">叫醒的</button><button type="button" class="chipt big" data-act="'+aBy+'" data-v="self" aria-pressed="'+(sw?'true':'false')+'">自己醒了</button></div>'+(sw?'<div class="wzrow"><span class="wzl">幾點（選填）</span>'+wakePick(ob.wake,aBy==='fwakeby'?'fwh':'nwh',aBy==='fwakeby'?'fwm':'nwm')+'</div>':'')+'<div class="wzrow"><span class="wzl">精神</span>'+MOODS.map(function(m){return '<button type="button" class="chipt big" data-act="'+aMood+'" data-v="'+m+'" aria-pressed="'+(ob.mood===m?'true':'false')+'">'+m+'</button>'}).join('')+'<input class="obsin" type="text" autocomplete="off" maxlength="80" placeholder="精神一句（選填）" data-act="'+aMoodN+'" value="'+esc(ob.moodNote||'')+'" aria-label="精神一句話"></div>'; }
+function whoDefRow(v,act){ return '<div class="wzrow"><span class="wzl">這次主要</span>'+WHO.map(function(w){return '<button type="button" class="chipt big" data-act="'+act+'" data-v="'+w+'" aria-pressed="'+(v===w?'true':'false')+'">'+WHO_LBL[w].replace('做','').replace('陪','')+'</button>'}).join('')+'</div>'; }
+function refPlain(slot,date,tm){ var r=timeEval(slot,date,tm); if(!r)return null; var why, dl=r.ded&&r.ded.sum?r.ded.list.join('、'):'';
+  if(slot==='N')why=R_OLD.arrive+' '+tm.arrive+'，做完 '+tm.done+'，用了 '+r.used+' 分（'+(tm.mode||'在家')+(dl?'標準 '+r.base+' 分，扣掉沒做的'+dl+'，改成 '+r.target+' 分':'目標 '+r.target+' 分')+(r.over>0?'，超過 '+r.over+' 分':'，沒超過')+'）';
+  else { var lines=dl?'，'+dl.replace(/ \d+/g,'')+'沒做，3 顆線改 '+r.l3+'、2 顆線改 '+r.l2:'（'+ST.old.line3+' 前 3 顆、'+ST.old.line2+' 前 2 顆）';
+    if(r.judge)why='準備好 '+tm.ready+'，扣掉'+HWL+' '+r.hwm+' 分'+(tm.hwMin==null?'（沒做以 0 分計）':'')+'，算 '+r.judge+lines;
+    else why=(tm.ready||tm.out)+' 準備好'+lines; }
+  return {stars:r.stars,why:why}; }
+function sendInner(x){ var date=x.date, slot=x.slot, s=x.s, d=x.d, F=x.F, h='<div class="rechd"><span class="recname">送出這一格</span></div>';
+  var rec=0, sk=0, empty=[], story=''; x.ord.forEach(function(k){ var v=x.d.st[k]; if(stepDef(x,k).story){ if(v==='略')story='沒聽'; else if(v==='聽')story='有聽'; else empty.push(k); return; } if(v==='略')sk++; else if(stepDone(x,k))rec++; else empty.push(k); });
+  h+='<div class="sdsum">記了 <b>'+rec+'</b> 步　沒做 <b>'+sk+'</b> 步'+(story?'　故事 <b>'+story+'</b>':'')+(empty.length?'　還空著 <b>'+empty.length+'</b> 步<small>（'+esc(empty.join('、'))+'，送出會記成「忘了記」）</small>':'')+'</div>';
+  var ref=refPlain(slot,date,F.st.time);
+  h+='<div class="sdsec"><div class="sdl">星數</div>';
+  if(s)h+='<div class="hint">已登記 '+slot+'+'+s.n+'，這次只更新紀錄</div>';
+  else { var n=d.n!=null?d.n:ref?ref.stars:null; h+='<div class="starpick big">'+[0,1,2,3].map(function(q){return '<button type="button" class="chipt star'+(ref&&ref.stars===q?' sug':'')+'" data-act="fpickn" data-n="'+q+'" aria-pressed="'+(n===q?'true':'false')+'">'+q+(ref&&ref.stars===q?'<small>照時間</small>':'')+'</button>'}).join('')+'</div>'; }
+  h+='<div class="hint">'+(ref?'照時間算是 '+ref.stars+' 顆：'+esc(ref.why)+'。星數仍由大人決定。':'時間不夠算不出建議（要有'+esc(slot==='N'?R_OLD.arrive+'和最後一步':'準備好')+'的時刻），由大人決定。')+'</div></div>';
+  var ov=F.ovs.length||F.keepOld.length;
+  if(ov)h+='<div class="sdsec"><div class="sdl">比平常久的步驟</div>'+F.ovs.map(function(o){return '<button type="button" class="chipt" data-act="fsug" data-k="'+esc(o.k)+'" aria-pressed="'+(d.sugOff[o.k]?'false':'true')+'">'+esc(o.k)+' 多 '+o.over+' 分</button>'}).join('')+F.keepOld.map(function(k){return '<button type="button" class="chipt" data-act="fsug" data-k="'+esc(k)+'" aria-pressed="'+(d.sugOff[k]?'false':'true')+'">'+esc(k)+'（之前記的）</button>'}).join('')+'</div>';
+  h+=situHtml(slot,d.situ,'fsitu');
+  h+=noteHtml(d,'fnote');
+  h+='<div class="wzrow"><button class="btn primary big" type="button" data-act="fsubmit">確認送出</button><button class="btn" type="button" data-act="fback">返回</button>'+(x.local?'<button class="btn ghost" type="button" data-act="fclear">'+(s?'放棄這次修改':'清除草稿')+'</button>':'')+'</div>';
+  return h; }
+function situHtml(slot,situ,act){ return '<div class="sdsec"><div class="sdl">今天有特殊狀況嗎</div>'+SITU[slot].concat(situ.filter(function(t){return SITU[slot].indexOf(t)<0})).map(function(t){return '<button type="button" class="chipt situ" data-act="'+act+'" data-v="'+esc(t)+'" aria-pressed="'+(situ.indexOf(t)>=0?'true':'false')+'">'+esc(t)+'</button>'}).join('')+'</div>'; }
+function noteHtml(d,act){ var sn=Object.keys(d.sn||{}).filter(function(k){return d.sn[k]&&String(d.sn[k]).trim()});
+  return '<div class="sdsec"><div class="sdl">備註</div>'+(sn.length?'<div class="hint">各步的備註會一起寫進去：'+esc(sn.map(function(k){return k+'：'+d.sn[k]}).join('；'))+'</div>':'')+'<textarea id="fnote" data-act="'+act+'" placeholder="整格的備註（選填）">'+esc(d.note||'')+'</textarea></div>'; }
+function flowHtml(){ var x=flowCtx(), cur=curK();
+  var h='<div class="card flow pk" id="flow"><div class="wzbar"><h3>'+md(x.date)+' 週'+WD[wd(x.date)]+' '+(x.slot==='M'?'早上':'晚上')+'<small>'+(x.local?'草稿，還沒送出':x.s&&x.s.flow?'日曆上的紀錄':'')+'</small></h3><button class="btn ghost" type="button" data-act="fclose" title="關掉面板，草稿會留著">關閉 ✕</button></div>';
+  h+=recBox(x);
+  var isDone=function(k){ var v=x.d.st[k]; return v==='略'||v==='聽'||stepDone(x,k); };
+  var def=flowSteps(x.slot,x.date,x.d.mode).map(function(o){return o.k});
+  var todo=def.filter(function(k){ return !isDone(k)&&k!==cur; }); todo=todo.filter(function(k){return !AFTER[k]}).concat(todo.filter(function(k){return AFTER[k]}));
+  var nxt=def.filter(function(k){ return !isDone(k)&&k!==cur&&!AFTER[k]; })[0]||null;
+  h+='<div class="pksec"><div class="pkl">還沒記（'+todo.length+'）</div><div class="pkgrid">'+todo.map(function(k){ return '<button type="button" class="pkopt'+(k===nxt?' nxt':'')+'" data-act="frec" data-k="'+esc(k)+'">'+esc(k)+'</button>'; }).join('')+'<button type="button" class="pkopt send'+(cur==='__send'?' on':'')+'" data-act="fsend">送出 ✓</button></div></div>';
+  var dn=x.ord.filter(function(k){ return isDone(k); });
+  if(dn.length)h+='<div class="pksec"><div class="pkl">已記（'+dn.length+'）</div><div class="pkdone">'+dn.map(function(k){ var v=x.d.st[k], mk=[]; if(x.d.call[k]===true)mk.push('來叫'); if(x.d.call[k]===false)mk.push('沒來叫'); if(x.d.bz[k])mk.push('大人沒空'); var t=v==='略'?(stepDef(x,k).story?'沒聽':'沒做'):v==='聽'?'有聽':v&&v!=='忘'?v:(x.d.mn[k]!=null?x.d.mn[k]+' 分':''); if((x.d.sn||{})[k])mk.push('✎'); return '<button type="button" class="pkdn'+(v==='略'?' sk':'')+(k===cur?' on':'')+(stepInfo(x,stepDef(x,k)).warn?' over':'')+'" data-act="fcur" data-k="'+esc(k)+'"><b>'+esc(k)+'</b><span>'+esc(t)+(mk.length?'｜'+esc(mk.join('、')):'')+'</span></button>'; }).join('')+'</div><div class="wzrow"><button class="btn" type="button" data-act="fsort">照時刻排序</button></div></div>';
+  return h+'</div>'; }
+/* 寫入 M+／N+：先更新畫面（樂觀更新），再寫日曆；失敗就退回草稿。新制格 title 跟著新算出的總星改（newN 有給時） */
+async function writeCell(key,n,lines,saved,isNewC){ var date=key.split('|')[0], slot=key.split('|')[1], s=M.byKey[key], oldEv=null, pid='pending-'+key;
+  var compose=function(desc){ var kp=parseNote(desc,slot,date).legacy.join('\n').trim(); return isNewC?lines.join('\n')+(kp?'\n'+kp:''):(kp?kp+(lines.length?'\n':''):'')+lines.join('\n'); };
+  var title=slot+'+'+n;
+  if(s){ for(var i=0;i<S.events.length;i++){ if(S.events[i].id===s.id){ oldEv=S.events[i]; var tmp=Object.assign({},oldEv); tmp.description=compose(oldEv.description); if(isNewC)tmp.summary=title; S.events[i]=tmp; break; } } }
+  else S.events.push({id:pid,summary:title,description:lines.join('\n'),start:{date:date},htmlLink:''});
+  busy=true; UI.writing=key; fdDel(key); UI.fkey=null; renderAll();
+  status('<span>寫入中…</span><span>'+md(date)+' '+esc(isNewC||!s?title:slot+'+'+s.n)+' 已先記在畫面上，正在寫進'+esc(CAL_LBL)+'</span>');
+  try{
+    if(s){ var fresh=await call('get_event',{calendarId:CAL,eventId:s.id}); var desc=compose(fresh.description);
+      var inp={calendarId:CAL,eventId:s.id,description:desc,notificationLevel:'NONE'}; if(isNewC)inp.summary=title;
+      var up=await call('update_event',inp);
+      replaceEv(up&&up.id?up:Object.assign({},fresh,{description:desc}));
+      done('<span class="ok">已更新</span><span>'+md(date)+' '+esc(isNewC?title:slot+'+'+s.n)+' 的流程與說明</span>');
+    } else {
+      var chk=await call('list_events',{calendarId:CAL,startTime:date+'T00:00:00+08:00',endTime:addDays(date,1)+'T00:00:00+08:00',pageSize:50,timeZone:'Asia/Taipei'});
+      var dup=((chk&&chk.events)||[]).filter(function(ev){var m=String(ev.summary||'').match(STAR_RE);return m&&m[1].toUpperCase()===slot&&evDate(ev)===date});
+      if(dup.length)throw {code:'exists',message:md(date)+' 已經有 '+dup[0].summary+'（可能是另一位大人剛登記）；草稿已退回，請按「重新掃描」後再送出，會改成更新說明'};
+      var ci={calendarId:CAL,summary:title,startTime:date+'T00:00:00Z',endTime:addDays(date,1)+'T00:00:00Z',allDay:true,availability:'AVAILABILITY_FREE',useDefaultReminders:false,notificationLevel:'NONE'};
+      if(lines.length)ci.description=lines.join('\n');
+      var cr=await call('create_event',ci); if(!cr||!cr.id)throw {message:'日曆沒有回傳新事件，請按「重新掃描」核對'};
+      S.events=S.events.filter(function(e){return e.id!==pid}); S.events.push(slim(cr));
+      done('<span class="ok">已送出</span><span>'+md(date)+' '+esc(title)+'＋流程</span>');
+    }
+    UI.writing=null; lsSet(S); busy=false; renderAll(); if(!s)remind(true).catch(function(){});
+  }catch(e){
+    if(s){ if(oldEv)replaceEv(oldEv); } else S.events=S.events.filter(function(q){return q.id!==pid});
+    fdSet(key,saved,true); UI.writing=null; UI.fkey=key; busy=false; renderAll();
+    status('<span class="err">寫入失敗，已退回草稿：'+esc(errText(e))+'</span>');
+  }
+  busy=false; }
+async function writeFlow(key,n){ var date=key.split('|')[0], slot=key.split('|')[1], d=curFD(); var F=flowFinal(slot,date,d,stepStats(M.stars,date,true),true);
+  var saved=JSON.parse(JSON.stringify(d)), lines=noteLines(F.st,slot), s=M.byKey[key];
+  return writeCell(key,s?s.n:n,lines,saved,false); }
+
+/* ---------- 新制逐步流程面板（v12：每步給星） ----------
+   選一步 → 大鈕「開始」（記 s）→「完成」（記 e）→ 顯示這步幾顆。正在進行的時段直接記現在，否則開時、分選單。
+   同一時間只能有一步在計時；開始另一步時先問要不要把正在計時的那步按完成。草稿每次變動寫 live.json（開始、完成立即寫）。 */
+function skey(st){ return st.k+'|'+E.repOf(st); }
+function newStep(k,rep){ return {k:k,rep:rep||1,s:null,e:null,came:'yes',redo:false,busy:false,who:null,'var':null,st:null,starsOverride:null,note:''}; }
+function ndFromStar(s){ return {sys:12,steps:s&&s.nsteps?JSON.parse(JSON.stringify(s.nsteps)):[],mode:(s&&s.time.mode)||'在家',whoDef:null,obs:Object.assign({},(s&&s.obsL)||{}),situ:s?s.situ.slice():[],note:s?s.note||'':'',from:'event'}; }
+function curND(){ var d=fdGet(UI.fkey); if(!d||d.sys!==12)d=ndFromStar(M.byKey[UI.fkey]); d.steps=d.steps||[]; d.obs=d.obs||{}; d.situ=d.situ||[]; d.mode=d.mode||'在家'; return d; }
+function saveND(d,now,soon){ d.from='local'; fdSet(UI.fkey,d,now); if(soon)renderRegSoon(); else renderReg(); }
+function findSt(d,sk){ for(var i=0;i<d.steps.length;i++)if(skey(d.steps[i])===sk)return d.steps[i]; return null; }
+function ensureSt(d,k,rep){ var st=findSt(d,k+'|'+(rep||1)); if(!st){ st=newStep(k,rep); d.steps.push(st); } return st; }
+function kindOf(slot,k){ var df=E.defOf(ST,slot,k); return df?df.kind:''; }
+function runningOf(d,slot){ for(var i=0;i<d.steps.length;i++){ var st=d.steps[i], kd=kindOf(slot,st.k); if((kd==='timed'||kd==='untimed')&&st.s&&!st.e&&!st.st)return st; } return null; }
+function isRecorded(st,slot){ if(!st)return false; return !!(st.s||st.e||st.st||st.heard); }
+function nowIso(){ return new Date().toISOString(); }
+function nctx(){ var date=UI.fkey.split('|')[0], slot=UI.fkey.split('|')[1], d=curND(), sc=E.cellScore(ST,slot,date,d,false), scF=E.cellScore(ST,slot,date,d,true);
+  return {date:date,slot:slot,s:M.byKey[UI.fkey],d:d,sc:sc,scF:scF,defs:E.daySteps(ST,slot,date,d.mode),live:liveNow(date,slot),local:!!fdGet(UI.fkey)}; }
+function ncur(){ return ((UI.ncur||{})[UI.fkey])||null; }
+function setNcur(v){ (UI.ncur=UI.ncur||{})[UI.fkey]=v; }
+function stStatus(x,st){ var df=E.defOf(ST,x.slot,st.k); if(!df)return ''; var r=E.stepStars(ST,df,st,false), kd=df.kind;
+  if(kd==='anchor'||kd==='point')return st.e||st.s||'';
+  if(kd==='story')return st.heard?'有聽':st.st==='skip'?'沒聽':'';
+  var stt={skip:'沒做',prev:'前晚做好',adult:'大人代做',early:'早醒先做'}[st.st]||'';
+  var t=stt||(st.s&&st.e?st.s+'–'+st.e+'（'+E.durOf(st)+' 分）':st.s?st.s+' 起，計時中':kd==='untimed'&&st.e?'完成':'');
+  return t+(r.stars!=null?' ★'+r.stars:'')+(r.overridden?' 改過':''); }
+function runClock(st){ return st.sAt?'<span class="runclk" data-s0="'+st.sAt+'" data-ref="'+(E.refOf(E.defOf(ST,UI.fkey.split('|')[1],st.k),st)||0)+'">0:00</span>':''; }
+function nRecBox(x){ var cur=ncur(), h='<div class="recbox">';
+  if(UI.nask&&UI.nask.key===UI.fkey){ var ra=runningOf(x.d,x.slot); if(ra){ h+='<div class="ask"><span>「'+esc(E.nameOf(ra))+'」還在計時。要先按完成，再開始「'+esc(UI.nask.k)+'」嗎？</span><button class="btn primary" type="button" data-act="naskyes">先完成再開始</button><button class="btn" type="button" data-act="naskno">取消</button></div>'; } else UI.nask=null; }
+  if(cur==='__send')return h+nSendInner(x)+'</div>';
+  if(cur==='__early')return h+nEarlyInner(x)+'</div>';
+  if(!cur)return h+'<div class="recempty">點他正要做的那一步</div></div>';
+  var pp=cur.split('|'), k=pp[0], rep=+pp[1]||1, df=E.defOf(ST,x.slot,k); if(!df)return h+'</div>';
+  var st=findSt(x.d,cur)||newStep(k,rep), kd=df.kind, r=E.stepStars(ST,df,st,false), ref=E.refOf(df,st), pick=(UI.npick||{})[UI.fkey]||{}, live=x.live, sk=esc(cur);
+  h+='<div class="rechd"><span class="recname">'+esc(E.nameOf(st))+'</span>'+(kd==='timed'&&ref!=null?'<span class="hint">參考 '+ref+' 分'+(df.refAlt!=null?'（'+esc(st['var']==='alt'?df.refAltLabel:df.refLabel||'一般')+'）':'')+'</span>':'')+(r.stars!=null?'<span class="rect stars">★ '+r.stars+(r.overridden?' <span class="badge ovr">改過</span>':'')+'</span>':'')+'</div>';
+  var tf=function(field,label){ return '<div class="wzrow"><span class="wzl">'+label+'</span>'+hmPick(x.slot,cur+'|'+field,st[field]||'','nt')+'<button class="btn" type="button" data-act="npickx">不改了</button></div>'; };
+  if(pick.sk===cur)h+=tf(pick.field,pick.field==='s'?'開始時刻':(kd==='anchor'||kd==='point')?'時刻':'完成時刻');
+  if(kd==='anchor'||kd==='point'){
+    h+='<div class="recbig">'+(st.e?'<span class="runclk">'+esc(st.e)+'</span>':'')+(live?'<button class="btn now big" type="button" data-act="nnow" data-k="'+sk+'" data-f="e">'+(st.e?'改成現在':'記現在')+'</button>':'')+'<button class="btn" type="button" data-act="nedit" data-k="'+sk+'" data-f="e">'+(st.e?'改時刻':'選時刻')+'</button></div>';
+    if(kd==='anchor'&&x.slot==='N')h+=modeRow(x.d.mode,'nmode');
+    if(kd==='anchor'&&x.slot==='M'){ h+=wakeRows(x.d.obs,'nwakeby','nmood','nmoodn'); h+='<div class="wzrow"><button class="btn" type="button" data-act="nearly">早醒先做…</button><span class="hint">'+x.d.steps.filter(function(q){return q.st==='early'}).length+' 步</span></div>'; }
+    if(kd==='anchor')h+=whoDefRow(x.d.whoDef,'nwhodef');
+  } else if(kd==='story'){
+    h+='<div class="recbig"><button type="button" class="chipt big" data-act="nheard" data-k="'+sk+'" data-v="y" aria-pressed="'+(st.heard?'true':'false')+'">有聽</button><button type="button" class="chipt big" data-act="nheard" data-k="'+sk+'" data-v="n" aria-pressed="'+(st.st==='skip'?'true':'false')+'">沒聽</button></div>';
+    if(st.st==='skip')h+='<div class="wzrow"><input class="obsin" type="text" autocomplete="off" maxlength="80" placeholder="他的反應（一句，選填）" data-act="nreact" value="'+esc(x.d.obs.react||'')+'" aria-label="故事沒聽時他的反應"></div>';
+  } else if(st.st){
+    h+='<div class="recbig"><span class="runclk">'+esc({skip:'沒做',prev:'前晚做好',adult:'大人代做',early:'早醒先做'}[st.st])+'</span><button class="btn" type="button" data-act="nstat" data-k="'+sk+'" data-v="">改成有做</button></div>';
+  } else if(kd==='timed'){
+    if(!st.s)h+='<div class="recbig"><button class="btn primary huge" type="button" data-act="nstart" data-k="'+sk+'">開始</button>'+(live?'':'<span class="hint">補記：點了選開始時刻</span>')+'</div>';
+    else if(!st.e)h+='<div class="recbig"><span class="hint">'+esc(st.s)+' 開始</span>'+runClock(st)+'<button class="btn primary huge" type="button" data-act="nfinish" data-k="'+sk+'">完成</button></div>';
+    else h+='<div class="recbig"><span class="runclk">'+esc(st.s)+'–'+esc(st.e)+'</span><span class="hint">'+E.durOf(st)+' 分'+(r.over?'，超過參考':'')+'</span>'+(E.repOf(st)<2?'<span class="stars">這步 '+r.stars+' 顆</span>':'<span class="hint">第 '+E.repOf(st)+' 次只記時間</span>')+'</div>';
+  } else { /* untimed：只有「完成」 */
+    if(!st.e)h+='<div class="recbig">'+(st.sAt?runClock(st):'')+'<button class="btn primary huge" type="button" data-act="nfinish" data-k="'+sk+'">完成</button></div>';
+    else h+='<div class="recbig"><span class="stars">完成，這步 '+r.stars+' 顆</span></div>';
+  }
+  /* 第二排：來叫／沒來叫、有漏補回、大人沒空、前晚做好、大人代做、改成沒做、改時刻、又一次、復原、備註、誰陪、大號小號、改星數 */
+  var b=[], step=kd==='timed'||kd==='untimed';
+  if(kd==='timed'&&!st.st&&E.repOf(st)<2){ b.push('<button type="button" class="chipt big cally" data-act="ncame" data-k="'+sk+'" data-v="yes" aria-pressed="'+(st.came!=='no'?'true':'false')+'">來叫</button><button type="button" class="chipt big calln" data-act="ncame" data-k="'+sk+'" data-v="no" aria-pressed="'+(st.came==='no'?'true':'false')+'">沒來叫</button>');
+    b.push('<button type="button" class="chipt big" data-act="nredo" data-k="'+sk+'" aria-pressed="'+(st.redo?'true':'false')+'">有漏補回</button><button type="button" class="chipt big bzb" data-act="nbusy" data-k="'+sk+'" aria-pressed="'+(st.busy?'true':'false')+'">大人沒空</button>'); }
+  if(step&&E.repOf(st)<2){ if(df.prevNight)b.push('<button type="button" class="btn" data-act="nstat" data-k="'+sk+'" data-v="prev">前晚做好</button>'); b.push('<button type="button" class="btn" data-act="nstat" data-k="'+sk+'" data-v="adult">大人代做</button>'); if(st.st!=='skip')b.push('<button type="button" class="btn" data-act="nstat" data-k="'+sk+'" data-v="skip">改成沒做</button>'); }
+  if(kd==='timed'&&!st.st){ if(st.s)b.push('<button type="button" class="btn" data-act="nedit" data-k="'+sk+'" data-f="s">改開始</button>'); if(st.e)b.push('<button type="button" class="btn" data-act="nedit" data-k="'+sk+'" data-f="e">改完成</button>'); if(live&&st.e)b.push('<button type="button" class="btn now" data-act="nnow" data-k="'+sk+'" data-f="e">完成改成現在</button>'); }
+  if(kd==='untimed'&&st.e&&!st.st)b.push('<button type="button" class="btn" data-act="nedit" data-k="'+sk+'" data-f="e">改完成</button>');
+  if(kd==='timed'&&st.e&&!st.st)b.push('<button type="button" class="btn" data-act="nagain" data-k="'+sk+'">又一次</button>');
+  if(isRecorded(st,x.slot)||findSt(x.d,cur))b.push('<button type="button" class="btn" data-act="nundo" data-k="'+sk+'">復原</button>');
+  if(kd!=='anchor'&&kd!=='point')b.push('<button type="button" class="btn'+(st.note?' set':'')+'" data-act="nnote" data-k="'+sk+'">'+(st.note?'備註 ✎':'備註')+'</button>');
+  if(step&&!st.st)b.push('<button type="button" class="btn whob'+(st.who?' set own':'')+'" data-act="nwho" data-k="'+sk+'">'+(st.who?WHO_LBL[st.who]:x.d.whoDef?WHO_LBL[x.d.whoDef]+'（主要）':'誰陪？')+'</button>');
+  if(kd==='timed'&&df.refAlt!=null)b.push('<button type="button" class="btn'+(st['var']==='alt'?' set':'')+'" data-act="nvar" data-k="'+sk+'">'+esc(st['var']==='alt'?df.refAltLabel+' → 改'+(df.refLabel||'一般'):(df.refLabel||'一般')+' → 改'+df.refAltLabel)+'</button>');
+  if(r.counts&&r.stars!=null)b.push('<button type="button" class="btn" data-act="novr" data-k="'+sk+'">改星數</button>');
+  b.push('<button class="btn primary" type="button" data-act="nfin2">'+(kd==='anchor'?'開始記步驟':'這步好了')+'</button>');
+  h+='<div class="wzrow">'+b.join('')+'</div>';
+  if((UI.novr||{})[UI.fkey]===cur&&r.counts)h+='<div class="wzrow"><span class="wzl">改星數</span><div class="starpick">'+[0,1,2,3].map(function(q){return '<button type="button" class="chipt star" data-act="nstar" data-k="'+sk+'" data-n="'+q+'" aria-pressed="'+(st.starsOverride===q?'true':'false')+'">'+q+'</button>'}).join('')+'<button type="button" class="chipt" data-act="nstar" data-k="'+sk+'" data-n="">照規則</button></div></div>';
+  if((UI.nnote||{})[UI.fkey]===cur||st.note)h+='<div class="wzrow"><input class="obsin wide" type="text" autocomplete="off" maxlength="120" placeholder="這一步的備註（選填）" data-act="nsntext" data-k="'+sk+'" value="'+esc(st.note||'')+'" aria-label="'+esc(k)+' 的備註"></div>';
+  if(df.hint)h+='<div class="fd">'+esc(df.hint)+'</div>';
+  return h+'</div>'; }
+function nEarlyInner(x){ var list=x.defs.filter(function(df){return df.kind==='timed'||df.kind==='untimed'});
+  return '<div class="rechd"><span class="recname">早醒先做</span></div><div class="hint">勾已經先做好的步驟（每步 '+ST.earlyStar+' 顆）</div><div class="earlyl">'+list.map(function(df){ var st=findSt(x.d,df.k+'|1'); return '<label><input type="checkbox" data-act="nearlyt" data-k="'+esc(df.k)+'"'+(st&&st.st==='early'?' checked':'')+'>'+esc(df.k)+'</label>'; }).join('')+'</div><div class="wzrow"><button class="btn primary" type="button" data-act="nfin2">好了</button></div>'; }
+function nNoteJoin(d){ var a=[]; if(d.note&&d.note.trim())a.push(d.note.trim()); d.steps.forEach(function(st){ if(st.note&&st.note.trim())a.push(E.nameOf(st)+'：'+st.note.trim().replace(/[\n；]+/g,' ')); }); return a.join('；'); }
+function nLines(slot,date,d){ var a=E.cellLines(ST,slot,date,d); var stry=E.firstOf(d,slot==='N'?R_NEW.story:''); var ob=obsFinal(slot,d,!!(stry&&stry.st==='skip'));
+  return a.concat(noteLines({situ:d.situ,obs:ob,note:nNoteJoin(d)},slot)); }
+function nSendInner(x){ var c=x.scF.cnt, sc=x.scF, h='<div class="rechd"><span class="recname">送出這一格</span><span class="rect stars">★ '+sc.total+' / '+sc.full+'</span></div>';
+  var empty=sc.per.filter(function(p){return p.r.state==='forgot'}).map(function(p){return p.def.k});
+  h+='<table class="sdtab"><tr><td>給星</td><td class="n">'+c.star+' 步</td></tr><tr><td>沒做</td><td class="n">'+c.skip+' 步</td></tr><tr><td>忘了記</td><td class="n">'+c.forgot+' 步</td></tr><tr><td>前晚做好／大人代做</td><td class="n">'+c.prev+'／'+c.adult+' 步</td></tr><tr><td>總星／滿分</td><td class="n">'+sc.total+'／'+sc.full+'</td></tr></table>';
+  if(empty.length)h+='<div class="hint">還空著的會記成「忘了記」：'+esc(empty.join('、'))+'</div>';
+  if(x.s)h+='<div class="hint">已登記 '+x.slot+'+'+x.s.n+'，送出後改成 '+x.slot+'+'+sc.total+'</div>';
+  h+=situHtml(x.slot,x.d.situ,'nsitu');
+  h+=noteHtml({note:x.d.note,sn:x.d.steps.reduce(function(o,st){ if(st.note)o[E.nameOf(st)]=st.note; return o; },{})},'nnotec');
+  h+='<div class="wzrow"><button class="btn primary big" type="button" data-act="nsubmit">確認送出</button><button class="btn" type="button" data-act="nback">返回</button>'+(x.local?'<button class="btn ghost" type="button" data-act="fclear">'+(x.s?'放棄這次修改':'清除草稿')+'</button>':'')+'</div>';
+  return h; }
+function nFlowHtml(){ var x=nctx(), cur=ncur();
+  var h='<div class="card flow pk" id="flow" data-new="1"><div class="wzbar"><h3>'+md(x.date)+' 週'+WD[wd(x.date)]+' '+(x.slot==='M'?'早上':'晚上')+'<small>'+(x.local?'草稿，還沒送出':x.s?'日曆上的紀錄':'')+'｜目前 ★ '+x.sc.total+'</small></h3><button class="btn ghost" type="button" data-act="fclose" title="關掉面板，草稿會留著">關閉 ✕</button></div>';
+  h+=nRecBox(x);
+  var after=function(df){ return df.kind==='story'||df.kind==='point'; };
+  var todo=x.defs.filter(function(df){ var st=findSt(x.d,df.k+'|1'); return !isRecorded(st,x.slot)&&cur!==df.k+'|1'; });
+  todo=todo.filter(function(df){return !after(df)}).concat(todo.filter(after));
+  var nxt=todo.filter(function(df){return !after(df)})[0];
+  h+='<div class="pksec"><div class="pkl">還沒記（'+todo.length+'）</div><div class="pkgrid">'+todo.map(function(df){ return '<button type="button" class="pkopt'+(df===nxt?' nxt':'')+'" data-act="nrec" data-k="'+esc(df.k)+'">'+esc(df.k)+'</button>'; }).join('')+'<button type="button" class="pkopt send'+(cur==='__send'?' on':'')+'" data-act="nsend">送出 ✓</button></div></div>';
+  var dn=x.d.steps.filter(function(st){ return isRecorded(st,x.slot)&&E.defOf(ST,x.slot,st.k)&&x.defs.indexOf(E.defOf(ST,x.slot,st.k))>=0; });
+  if(dn.length)h+='<div class="pksec"><div class="pkl">已記（'+dn.length+'）</div><div class="pkdone">'+dn.map(function(st){ var k=skey(st); return '<button type="button" class="pkdn'+(st.st==='skip'?' sk':'')+(k===cur?' on':'')+'" data-act="ncur" data-k="'+esc(k)+'"><b>'+esc(E.nameOf(st))+'</b><span>'+esc(stStatus(x,st))+(st.note?'｜✎':'')+'</span></button>'; }).join('')+'</div></div>';
+  return h+'</div>'; }
+/* 計時中的 mm:ss 每秒更新 */
+setInterval(function(){ document.querySelectorAll('.runclk[data-s0]').forEach(function(el){ var s=Math.max(0,Math.floor((Date.now()-(+el.dataset.s0))/1000)), ref=+el.dataset.ref||0; el.textContent=Math.floor(s/60)+':'+pad(s%60); el.classList.toggle('over',!!ref&&s>ref*60); }); },1000);
+/* 開始：記 s（正在進行的時段才直接記現在）；同時寫 live.json 的 running */
+function nDoStart(x,d,k,rep){ var st=ensureSt(d,k,rep), df=E.defOf(ST,x.slot,k);
+  st.s=nowTP().hm; st.sAt=Date.now(); st.e=null; st.st=null;
+  RUN.running={date:x.date,slot:x.slot,k:k,rep:rep||1,s:nowIso(),ref:df.kind==='timed'?E.refOf(df,st):null,untimed:df.kind==='untimed'}; }
+function nDoFinish(x,d,st){ var df=E.defOf(ST,x.slot,st.k); st.e=nowTP().hm;
+  var r=E.stepStars(ST,df,st,false);
+  if(RUN.running&&RUN.running.date===x.date&&RUN.running.slot===x.slot&&RUN.running.k===st.k&&(RUN.running.rep||1)===E.repOf(st))RUN.running=null;
+  RUN.lastDone={date:x.date,slot:x.slot,k:E.nameOf(st),stars:r.stars,at:nowIso()}; }
+function clearRunIf(x,st){ if(RUN.running&&RUN.running.date===x.date&&RUN.running.slot===x.slot&&RUN.running.k===st.k&&(RUN.running.rep||1)===E.repOf(st))RUN.running=null; }
+function nClick(a,t){ var x=nctx(), d=x.d, sk=t.dataset.k||'', st=sk?findSt(d,sk):null, pp=sk.split('|'), k=pp[0], rep=+pp[1]||1, now=false;
+  UI.npick=UI.npick||{};
+  if(a==='nrec'){ var df=E.defOf(ST,x.slot,k); setNcur(k+'|1'); UI.npick[UI.fkey]=null;
+    if(df.kind==='anchor'||df.kind==='point'){ var s0=ensureSt(d,k,1); if(x.live&&!s0.e)s0.e=nowTP().hm; else if(!s0.e)UI.npick[UI.fkey]={sk:k+'|1',field:'e'}; }
+    else if(df.kind==='story'){ ensureSt(d,k,1).heard=true; }
+    else if(df.kind==='untimed'&&x.live){ var ru=runningOf(d,x.slot); if(ru&&skey(ru)!==k+'|1'){ UI.nask={key:UI.fkey,k:k,rep:1}; saveND(d); return; } nDoStart(x,d,k,1); now=true; }
+    saveND(d,now); return; }
+  if(a==='ncur'){ setNcur(sk); UI.npick[UI.fkey]=null; renderReg(); return; }
+  if(a==='nstart'){ if(!x.live){ ensureSt(d,k,rep); UI.npick[UI.fkey]={sk:sk,field:'s'}; saveND(d); return; }
+    var ru2=runningOf(d,x.slot); if(ru2&&skey(ru2)!==sk){ UI.nask={key:UI.fkey,k:k,rep:rep}; renderReg(); return; }
+    nDoStart(x,d,k,rep); saveND(d,true); return; }
+  if(a==='naskyes'){ var q=UI.nask; UI.nask=null; var ru3=runningOf(d,x.slot); if(ru3)nDoFinish(x,d,ru3); if(q){ nDoStart(x,d,q.k,q.rep); setNcur(q.k+'|'+q.rep); } saveND(d,true); return; }
+  if(a==='naskno'){ UI.nask=null; renderReg(); return; }
+  if(a==='nfinish'){ st=st||ensureSt(d,k,rep); if(!x.live){ UI.npick[UI.fkey]={sk:sk,field:'e'}; saveND(d); return; } nDoFinish(x,d,st); saveND(d,true); return; }
+  if(a==='nnow'){ st=st||ensureSt(d,k,rep); st[t.dataset.f]=nowTP().hm; if(t.dataset.f==='e'){ var dfn=E.defOf(ST,x.slot,k); if(dfn.kind==='timed'||dfn.kind==='untimed'){ nDoFinish(x,d,st); now=true; } } UI.npick[UI.fkey]=null; saveND(d,now); return; }
+  if(a==='nedit'){ ensureSt(d,k,rep); UI.npick[UI.fkey]={sk:sk,field:t.dataset.f}; renderReg(); return; }
+  if(a==='npickx'){ UI.npick[UI.fkey]=null; renderReg(); return; }
+  if(!st&&['ncame','nredo','nbusy','nstat','nwho','nvar','nstar','nheard'].indexOf(a)>=0)st=ensureSt(d,k,rep);
+  if(a==='ncame')st.came=t.dataset.v==='no'?'no':'yes';
+  if(a==='nredo')st.redo=!st.redo;
+  if(a==='nbusy')st.busy=!st.busy;
+  if(a==='nstat'){ var v=t.dataset.v||null; st.st=st.st===v?null:v; if(st.st){ clearRunIf(x,st); if(st.st!=='early'){ st.s=st.s&&st.e?st.s:null; } } now=true; }
+  if(a==='nwho'){ var cw=st.who||'', ni=(WHO.indexOf(cw)+1)%(WHO.length+1); st.who=ni===WHO.length?null:WHO[ni]; }
+  if(a==='nvar')st['var']=st['var']==='alt'?null:'alt';
+  if(a==='novr'){ UI.novr=UI.novr||{}; UI.novr[UI.fkey]=UI.novr[UI.fkey]===sk?null:sk; renderReg(); return; }
+  if(a==='nstar'){ st.starsOverride=t.dataset.n===''?null:+t.dataset.n; (UI.novr||{})[UI.fkey]=null; }
+  if(a==='nheard'){ if(t.dataset.v==='y'){ st.heard=true; st.st=null; } else { st.heard=false; st.st='skip'; } }
+  if(a==='nagain'){ var mx=1; d.steps.forEach(function(q){ if(q.k===k&&E.repOf(q)>mx)mx=E.repOf(q); }); var nst=newStep(k,mx+1); d.steps.push(nst); setNcur(skey(nst)); }
+  if(a==='nundo'){ if(st){ clearRunIf(x,st); d.steps.splice(d.steps.indexOf(st),1); now=true; } setNcur(null); UI.npick[UI.fkey]=null; }
+  if(a==='nnote'){ UI.nnote=UI.nnote||{}; UI.nnote[UI.fkey]=UI.nnote[UI.fkey]===sk?null:sk; renderReg(); return; }
+  if(a==='nmode')d.mode=t.dataset.v;
+  if(a==='nwhodef')d.whoDef=d.whoDef===t.dataset.v?null:t.dataset.v;
+  if(a==='nwakeby'){ if(t.dataset.v==='self'){ d.obs.selfWake=true; d.obs.wakeBy='self'; } else { delete d.obs.wake; delete d.obs.selfWake; d.obs.wakeBy='call'; } }
+  if(a==='nmood'){ d.obs.mood=d.obs.mood===t.dataset.v?'':t.dataset.v; if(!d.obs.mood)delete d.obs.mood; }
+  if(a==='nearly'){ setNcur('__early'); renderReg(); return; }
+  if(a==='nsend'){ setNcur('__send'); renderReg(); return; }
+  if(a==='nback'||a==='nfin2'){ setNcur(null); UI.npick[UI.fkey]=null; renderReg(); return; }
+  if(a==='nsitu'){ var v3=t.dataset.v, si=d.situ.indexOf(v3); if(si>=0)d.situ.splice(si,1); else d.situ.push(v3); }
+  if(a==='nsubmit'){ if(busy)return; var key=UI.fkey, sc=E.cellScore(ST,x.slot,x.date,d,true), saved=JSON.parse(JSON.stringify(d));
+    var rs=runningOf(d,x.slot); if(rs)clearRunIf(x,rs);
+    writeCell(key,sc.total,nLines(x.slot,x.date,d),saved,true); return; }
+  saveND(d,now); }
+function nChange(a,t){ var d=curND();
+  if(a==='nth'||a==='ntm'){ var parts=t.dataset.k.split('|'), sk=parts[0]+'|'+parts[1], field=parts[2], st=ensureSt(d,parts[0],+parts[1]||1), pk=UI.fkey+'|'+t.dataset.k, cur=st[field]||'', pp=(UI.part=UI.part||{})[pk]||{h:cur?+cur.slice(0,2):null,m:cur?+cur.slice(3,5):null};
+    if(a==='nth')pp.h=t.value===''?null:+t.value; else pp.m=t.value===''?null:+t.value;
+    if(pp.h!=null&&pp.m!=null){ st[field]=pad(pp.h)+':'+pad(pp.m); if(field==='s')delete st.sAt; delete UI.part[pk]; if(a==='ntm')(UI.npick||{})[UI.fkey]=null; } else UI.part[pk]=pp;
+    saveND(d,false,true); return; }
+  if(a==='nwh'||a==='nwm'){ var wp=(UI.wpart=UI.wpart||{})[UI.fkey]||{h:d.obs.wake?+d.obs.wake.slice(0,2):null,m:d.obs.wake?+d.obs.wake.slice(3,5):null}; if(a==='nwh')wp.h=t.value===''?null:+t.value; else wp.m=t.value===''?null:+t.value; UI.wpart[UI.fkey]=wp; if(wp.h!=null&&wp.m!=null){ d.obs.wake=pad(wp.h)+':'+pad(wp.m); d.obs.selfWake=true; d.obs.wakeBy='self'; delete UI.wpart[UI.fkey]; } saveND(d,false,true); return; }
+  if(a==='nearlyt'){ var k=t.dataset.k, st2=findSt(d,k+'|1'); if(t.checked){ st2=st2||ensureSt(d,k,1); st2.st='early'; st2.s=null; st2.e=null; } else if(st2){ if(st2.st==='early'){ st2.st=null; if(!st2.s&&!st2.e)d.steps.splice(d.steps.indexOf(st2),1); } } saveND(d); return; } }
+function nInput(a,t){ var d=curND();
+  if(a==='nsntext'){ var st=findSt(d,t.dataset.k); if(!st){ var p=t.dataset.k.split('|'); st=ensureSt(d,p[0],+p[1]||1); } st.note=t.value; }
+  else if(a==='nnotec')d.note=t.value;
+  else if(a==='nreact')d.obs.react=t.value;
+  else if(a==='nmoodn')d.obs.moodNote=t.value;
+  else return false;
+  d.from='local'; fdSet(UI.fkey,d); return true; }
+
+var regTimer=null;
+function renderReg(){ clearTimeout(regTimer); regTimer=null; var ae=document.activeElement, fa=ae&&ae.dataset?ae.dataset.act:null, fk=ae&&ae.dataset?ae.dataset.k:null; renderReg0();
+  if(fa==='ftime'||fa==='fmin'||fa==='fhh'||fa==='fmm'||fa==='nth'||fa==='ntm'||fa==='nsntext'){ var el=document.querySelector('#flow [data-act="'+fa+'"][data-k="'+fk+'"]'); if(el){ el.focus(); try{ if(el.setSelectionRange&&el.tagName==='INPUT')el.setSelectionRange(el.value.length,el.value.length); }catch(e){} } } }
+function renderRegSoon(){ clearTimeout(regTimer); regTimer=setTimeout(renderReg,350); }
+function panelHtml(){ return isNewCell(UI.fkey.split('|')[0],(M.byKey[UI.fkey]||{}).desc)?nFlowHtml():flowHtml(); }
+function renderReg0(){ var p=$('pane-reg'); if(!M.regDays.length){p.innerHTML='<p class="hint">'+md(SINCE)+' 以前沒有紀錄。</p>';return;}
+  if(UI.fkey&&!M.regDays.some(function(x){return x.date===UI.fkey.split('|')[0]&&!x.off}))UI.fkey=null;
+  if(UI.fauto==null){ UI.fauto=1; ['M','N'].forEach(function(z){ var k=M.today+'|'+z; if(!UI.fkey&&fdGet(k)&&slotOpen(M.today,z))UI.fkey=k; }); }
+  p.innerHTML=M.regDays.map(function(x){
+    return '<article class="day" data-date="'+x.date+'"><div class="dh"><span class="dd">'+md(x.date)+'</span><span class="wd">週'+WD[x.w]+(x.off?'｜'+esc(x.off):'')+(x.rehearsal?'｜演練':'')+'</span>'+(x.M&&x.N?'<span class="wd">共 '+(x.M.n+x.N.n)+' 顆</span>':'')+'</div><div class="slots">'+slotHtml(x,'M')+slotHtml(x,'N')+'</div>'+(UI.fkey&&UI.fkey.split('|')[0]===x.date?panelHtml():'')+'</article>'}).join(''); }
+
+/* ---------- 結算 ---------- */
+function newSt(s){ return {mode:'',items:[],note:'',ask:'',date:s.defDate}; }
+function dateLabel(d){ return md(d)+' 週'+WD[wd(d)]; }
+/* 冒險圖卡：新帳本用兌換庫上架中的項目、價格＝該層價格；舊帳本用舊價目 */
+function cardsFor(isNew){ if(!isNew)return ST.oldPrices.map(function(q,i){ return {id:'old-'+i,name:q.name,icon:q.icon,n:q.n,screen:q.screen,tier:''}; });
+  return shelfItems().map(function(it){ var pr=ST.prices[it.tier]||{}; return {id:it.id,name:it.name,icon:pr.icon||'',n:pr.price,screen:it.screen,tier:it.tier,lib:true}; }); }
+function tagHtml(){ return ST.priceTag?' <small class="hint">'+esc(ST.priceTag)+'</small>':''; }
+function cardHtml(q,attrs,why,on){ return '<'+(attrs?'button type="button"':'div')+' class="card-r'+(on?' on':'')+(why?' off':'')+'"'+(attrs||'')+'><span class="ci" aria-hidden="true">'+q.icon+'</span><span class="cn">'+esc(q.name)+'</span><span class="cs">★ '+q.n+tagHtml()+'</span>'+(why?'<span class="cw">'+why+'</span>':'')+(on?'<span class="ck" aria-hidden="true">✓</span>':'')+'</'+(attrs?'button':'div')+'>'; }
+function cardGroups(cards,isNew,fn){ if(!isNew)return '<div class="cards">'+cards.map(fn).join('')+'</div>';
+  if(!cards.length)return '<div class="empty">兌換庫目前沒有上架的項目，請到「兌換庫」頁籤上架。</div>';
+  return ST.tiers.map(function(t){ var cs=cards.filter(function(q){return q.tier===t}); if(!cs.length)return ''; var pr=ST.prices[t]; return '<div class="tierh"><b>'+esc(pr.icon+' '+pr.label)+'</b><span class="hint">★ '+pr.price+(ST.priceTag?'（'+esc(ST.priceTag)+'）':'')+'</span></div><div class="cards">'+cs.map(fn).join('')+'</div>'; }).join(''); }
+/* ---------- 試算：如果到週六前再拿 N 顆，週六換得到什麼（只算不寫）；新制格的「全拿滿」照當天步驟算滿分 ---------- */
+function simTarget(){ var td=M.today, d=td; for(var i=0;i<14;i++){ d=addDays(td,i); if(wd(d)!==6)continue; var s=M.sats.filter(function(x){return x.date===d})[0]; if(s&&s.rec.length)continue; return {sat:d,s:s}; } return null; }
+function simSlots(sat){ var out=[]; for(var d=addDays(sat,-5);d<sat;d=addDays(d,1)){ var w=wd(d); if(w===0||w===6||M.off[d]||d<SINCE)continue;
+    ['M','N'].forEach(function(sl){ if(M.byKey[d+'|'+sl]||M.exempt[d+'|'+sl])return; out.push({d:d,sl:sl,full:isNewCell(d)?newFull(sl,d):ST.old.slotFull}); }); } return out; }
+function simHtml(){ var tg=simTarget(); if(!tg)return ''; var sl=simSlots(tg.sat), max=sl.reduce(function(n,x){return n+x.full},0), n=Math.max(0,Math.min(UI.simN||0,max)); UI.simN=n;
+  var have=M.availAt(tg.sat,tg.sat).avail+M.bonusFor(tg.sat).left, tot=have+n, isNew=tg.sat>=NLS;
+  var h='<article class="sat sim"><div class="sh"><span class="sd">試算到 '+md(tg.sat)+' 週六（不寫日曆）</span></div>';
+  h+='<div class="figs"><span>現在有 <b>'+have+'</b> 顆</span><span>這週還沒登記的有 <b>'+sl.length+'</b> 格（全拿滿 '+max+' 顆）</span></div>';
+  h+='<div class="simrow" role="group" aria-label="試算再拿幾顆"><button class="btn mv" type="button" data-act="simd" aria-label="少一顆"'+(n<=0?' disabled':'')+'>−</button><span class="kidbar">如果再拿 <b>'+n+'</b> 顆，週六就有 <b>'+tot+'</b> 顆</span><button class="btn mv" type="button" data-act="simu" aria-label="多一顆"'+(n>=max?' disabled':'')+'>＋</button>'+(max?'<button class="btn" type="button" data-act="simmax">全拿滿</button><button class="btn" type="button" data-act="sim0">歸零</button>':'')+'</div>';
+  h+=cardGroups(cardsFor(isNew),isNew,function(q){ var ok=q.n<=tot, never=q.n>have+max; var why=ok?'週六換得到':never?'這週全拿滿也還差 '+(q.n-have-max)+' 顆':'還差 '+(q.n-tot)+' 顆'; return cardHtml(q,'',why,ok).replace('class="card-r on"','class="card-r on"'); });
+  return h+'</article>'; }
+function ledgerBlock(L,title){ var c=L.months[L.lastMk]||{earned:0,carryIn:0,redeemed:0,remain:0}, b=L.bonus;
+  var rows=Object.keys(L.months).sort().map(function(mk){ var r=L.months[mk]; return '<tr><td>'+mk+'</td><td class="n">'+r.earned+'</td><td class="n">'+r.carryIn+'</td><td class="n">'+r.redeemed+'</td><td class="n">'+r.remain+'</td></tr>'; }).join('');
+  return '<details class="card" id="oldledger"><summary><b>'+esc(title)+'</b>　剩 '+c.remain+(b.left?'（另有補回 '+b.left+'）':'')+'</summary><table class="mini"><thead><tr><th>月份</th><th class="n">累計</th><th class="n">上月結轉</th><th class="n">已兌換</th><th class="n">剩餘</th></tr></thead><tbody>'+rows+'</tbody></table>'+(b.total?'<p class="hint">補回 '+b.total+'，已用 '+b.used+'，剩 '+b.left+'</p>':'')+'<p class="hint">新帳本從 '+md(NLS)+' 起算'+(ST.oldLedgerCarry?'，舊帳本剩餘 × '+ST.oldLedgerCarry+' 帶入新帳本第一個月的上月結轉':'，舊帳本剩餘不帶入')+'。</p></details>'; }
+function renderSet(){ if(!M)return; var p=$('pane-set'); var h='';
+  h+=simHtml();
+  var futShown=false; M.sats.forEach(function(s){ var rec=s.rec[0], st=UI.set[s.date]||newSt(s), B=M.bonusFor(s.date);
+    if(s.future&&!rec){ if(!futShown)h+='<div class="sat1"><span class="sd">'+md(s.date)+' 週六</span><span class="badge future">還沒到</span></div>'; futShown=true; return; }
+    var badge=rec?'<span class="badge done">已結算</span>':s.future?'<span class="badge future">還沒到</span>':'<span class="badge todo">未記錄</span>';
+    var av=M.availAt(rec?rec.date:(st.date||s.defDate||s.date),s.date), cap=av.avail+B.left;
+    if(rec)h+='<details class="sat done satd" data-satd="'+s.date+'"><summary class="sat1"><span class="sd">'+md(s.date)+' 週六</span><span class="s1r">S-'+rec.r+' '+esc(rec.items.join('＋'))+(rec.q?'（補回 '+rec.q+'）':'')+'</span><span class="wd">剩 '+(rec.after!=null?rec.after:'—')+'</span></summary><div class="sh">'+(s.ws<s.date?'<span class="wd">可提早自 '+md(s.ws)+' 結算</span>':'')+(s.firstOfMonth?'<span class="badge first">本月第一次結算</span>':'')+'</div>';
+    else h+='<article class="sat" data-satc="'+s.date+'"><div class="sh"><span class="sd">'+md(s.date)+' 週六這週</span>'+(s.ws<s.date?'<span class="wd">可提早自 '+md(s.ws)+' 結算</span>':'')+badge+(s.firstOfMonth?'<span class="badge first">本月第一次結算</span>':'')+(s.isNew?'<span class="badge first">新帳本</span>':'')+'</div>';
+    h+='<div class="figs"><span>本週 <b>'+s.week+'</b>（早 '+s.wm+'／晚 '+s.wn+'）</span><span>結算前可用 <b>'+(rec&&rec.avail!=null?rec.avail:av.avail)+'</b>'+(!rec&&B.left?'（另有補回 '+B.left+'）':'')+(av.carryOpen&&av.carryLeft&&!rec?'（含上月結轉 '+av.carryLeft+'）':'')+'</span>'+(rec?'<span>兌換 <b>'+rec.r+'</b>'+(rec.q?'（本月 '+(rec.r-rec.q)+'＋補回 '+rec.q+'）':'')+'</span><span>結算後剩 <b>'+(rec.after!=null?rec.after:'—')+'</b>'+(rec.q?'（補回剩 '+rec.bAfter+'）':'')+'</span>':'')+'</div>';
+    if(rec){ var rp=rec.items.map(itemInfo).filter(Boolean);
+      h+='<div class="recrow"><span class="recdate">'+dateLabel(rec.date)+' 結算'+(rec.date!==s.date?'（'+(rec.date<s.date?'提早':'晚 '+((new Date(rec.date)-new Date(s.date))/864e5)+' 天')+'）':'')+'</span>'+(rp.length?'<span class="recicons">'+rp.map(function(q){return '<span title="'+esc(q.name)+'">'+q.icon+'</span>'}).join('')+'</span>':'')+'<a class="score" style="font-size:16px;color:var(--gold)" href="'+esc(rec.url)+'" target="_blank" rel="noopener">S-'+rec.r+' '+esc(rec.items.join('＋'))+(rec.q?'（補回 '+rec.q+'）':'')+'</a></div>'+(rec.obs&&rec.obs.ask?'<div class="timeline obsl">觀測｜提存：'+esc(rec.obs.ask)+(rec.obs.src&&rec.obs.src.ask==='備註'?'<small>（取自備註）</small>':'')+'</div>':'')+(rec.note?'<div class="note">'+esc(rec.note)+'</div>':''); }
+    else if(!s.future){
+      h+='<div class="picks" data-sat="'+s.date+'">';
+      h+='<div class="modes" role="group" aria-label="結算方式">'+[['redeem','🎁','換冒險'],['save','🐷','存起來'],['delay','☔','延後兌換']].map(function(m){return '<button type="button" class="modebtn" data-act="mode" data-v="'+m[0]+'" aria-pressed="'+(st.mode===m[0]?'true':'false')+'"><span class="mi" aria-hidden="true">'+m[1]+'</span>'+m[2]+'</button>'}).join('')+'</div>';
+      if(st.mode==='redeem'){ var cards=cardsFor(s.isNew), byId={}; cards.forEach(function(q){byId[q.id]=q}); st.items=st.items.filter(function(i){return byId[i]});
+        var chosen=st.items.map(function(i){return byId[i]}), used=chosen.reduce(function(n,q){return n+q.n},0), left=cap-used, scr=chosen.filter(function(q){return q.screen}).length;
+        h+='<div class="kidbar">你有 <b>'+cap+'</b> 顆星星'+(used?'，選了 <b>'+used+'</b> 顆，還剩 <b>'+left+'</b> 顆':'')+'</div>';
+        h+=cardGroups(cards,s.isNew,function(q){ var on=st.items.indexOf(q.id)>=0; var why=on?'':st.items.length>=ST.maxItems?'最多選 '+ST.maxItems+' 個':q.n>left?'還差 '+(q.n-left)+' 顆':(q.screen&&scr>=ST.screenPerWeek)?'螢幕一週 '+ST.screenPerWeek+' 次':'';
+          return cardHtml(q,' data-act="pick" data-i="'+esc(q.id)+'" aria-pressed="'+on+'"'+(why&&!on?' aria-disabled="true"':''),why,on); }); }
+      var chk=checkSet(s,st,av); if(chk.msg)h+='<div class="warnline">'+esc(chk.msg)+'</div>';
+      h+='<div class="row2"><span class="hint">結算日</span>'+s.opts.map(function(d){return '<button type="button" class="chipt" data-act="sdate" data-v="'+d+'" aria-pressed="'+((st.date||s.defDate)===d?'true':'false')+'">'+dateLabel(d)+'</button>'}).join('')+'</div>';
+      h+='<div class="row2"><span class="hint">他有沒有自己提起要存星星</span>'+ASKS.map(function(v){return '<button type="button" class="chipt" data-act="sask" data-v="'+v+'" aria-pressed="'+(st.ask===v?'true':'false')+'">'+v+'</button>'}).join('')+'</div>';
+      h+='<label class="hint" for="snote-'+s.date+'">備註（選填）</label><input type="text" id="snote-'+s.date+'" data-act="snote" value="'+esc(st.note)+'" placeholder="'+esc(T('note_placeholder'))+'">';
+      h+='<div class="pickrow"><button class="btn primary" type="button" data-act="writeset"'+(chk.ok?'':' disabled')+'>寫入結算'+(chk.ok&&st.mode==='redeem'?'（-'+chk.total+'）':'')+'</button></div><div class="confirm" data-role="confirm" hidden></div></div>';
+    }
+    h+=rec?'</details>':'</article>'; });
+  if(M.NEWL)h+=ledgerBlock(M.OLDL,'舊制帳本（到 '+md(addDays(NLS,-1))+'）');
+  p.innerHTML=h; }
+function checkSet(s,st,av){ if(!st.mode)return {ok:false};
+  /* 結轉歸零：當月第一次非延後結算後，沒用到的上月結轉清零（延後不清零）；exp＝這次會歸零的顆數，after＝結算後本月剩餘（不含補回） */
+  var cOpen=av.carryOpen&&av.carryLeft>0, B=M.bonusFor(s.date);
+  if(st.mode==='delay')return {ok:true,total:0,exp:0,after:av.avail};
+  if(st.mode==='save'){ var ex0=cOpen?av.carryLeft:0; return {ok:true,total:0,exp:ex0,after:av.avail-ex0,msg:ex0?'上月結轉 '+ex0+' 顆這次沒用到，存起來後會歸零，留下本月的 '+(av.avail-ex0)+' 顆。想留住結轉，改選「延後兌換」（延後不會清零，留到下次結算再用）。':''}; }
+  var byId={}; cardsFor(s.isNew).forEach(function(q){byId[q.id]=q}); var picks=st.items.map(function(i){return byId[i]}).filter(Boolean); if(!picks.length)return {ok:false};
+  var total=picks.reduce(function(n,p){return n+p.n},0);
+  if(picks.length>ST.maxItems)return {ok:false,msg:'一次最多換 '+ST.maxItems+' 項。'};
+  if(picks.filter(function(p){return p.screen}).length>ST.screenPerWeek)return {ok:false,msg:'螢幕類每週最多兌換 '+ST.screenPerWeek+' 項。'};
+  var cap=av.avail+B.left; if(total>cap)return {ok:false,msg:'共 '+total+' 顆，超過可用的 '+cap+' 顆（本月 '+av.avail+(B.left?'＋補回 '+B.left:'')+'）。'};
+  var fromC=cOpen?Math.min(total,av.carryLeft):0; var fromB=Math.min(total-fromC,B.left); var exp=cOpen?av.carryLeft-fromC:0, after=av.avail-(total-fromB)-exp;
+  var msg=fromB?(fromC?'先用上月結轉 '+fromC+' 顆，再':'先')+'扣補回 '+fromB+' 顆'+(total>fromC+fromB?'，不夠的 '+(total-fromC-fromB)+' 顆扣本月':'，本月星星不動')+'。':'';
+  if(exp)msg+=(msg?' ':'')+'上月結轉還有 '+exp+' 顆這次沒用到，寫入後歸零。';
+  return {ok:true,total:total,picks:picks,fromB:fromB,exp:exp,after:after,msg:msg}; }
+
+/* ---------- 兌換庫（頁面建立的試算表；還沒建立時只顯示設定試算表的種子） ---------- */
+var WHO_OPTS=['爸爸單獨','全家','爸爸單獨或全家'];
+function libRow(it,ro){ var pr=ST.prices[it.tier]||{}, del=it.status==='刪除', red=it.status==='已兌換';
+  return '<div class="libi'+(it.onShelf&&!del&&!red?' on':'')+'" data-lib="'+esc(it.id)+'"><div><span class="ln">'+esc(it.name)+'</span>'+(it.onShelf&&!del&&!red?' <span class="badge done">上架中</span>':'')+(it.screen?' <span class="tag">螢幕</span>':'')+(it.status?' <span class="badge future">'+esc(it.status)+'</span>':'')+((UI.libPend||{})[it.id]||String(it.id).indexOf('tmp-')===0?' <span class="miss wr">寫入中…</span>':'')+'</div><div class="ld">'+esc([it.detail,it.who].filter(Boolean).join('｜'))+'</div>'+
+    (ro?'':'<div class="la">'+(del?'<button class="btn" type="button" data-act="librestore" data-id="'+esc(it.id)+'">復原</button>':red?'':'<button class="btn'+(it.onShelf?' set':'')+'" type="button" data-act="libshelf" data-id="'+esc(it.id)+'">'+(it.onShelf?'下架':'上架')+'</button><button class="btn ghost" type="button" data-act="libdel" data-id="'+esc(it.id)+'">標刪除</button>')+'</div>')+'</div>'; }
+function renderLib(){ var p=$('pane-lib'); if(!p)return; var Ls=LIB.state, h='';
+  if(!Ls.loaded){ p.innerHTML='<p class="hint">'+(UI.libLoadErr?'<span class="warnline">兌換庫讀取失敗：'+esc(UI.libLoadErr)+'</span>':'讀取兌換庫中…')+'</p>'; return; }
+  if(Ls.warn)h+='<div class="warnline">'+esc(Ls.warn)+'</div>';
+  if(UI.libErr)h+='<div class="warnline" id="liberr">'+esc(UI.libErr)+'</div>';
+  var items=libItems(), ro=!Ls.exists;
+  if(ro)h+='<div class="card"><p class="hint">兌換庫還沒建立。下面是設定試算表 library 分頁的內容（只讀）；建立後改由兌換庫試算表存放，可上架、下架與新增。</p><button class="btn primary" type="button" data-act="libcreate"'+(UI.libBusy?' disabled':'')+'>建立兌換庫（從設定試算表匯入 '+Ls.seedCount+' 項）</button></div>';
+  else h+='<div class="card"><button class="btn" type="button" data-act="libaddopen">'+(UI.libForm?'收起新增':'新增項目')+'</button>'+(UI.libForm?'<div class="libform" id="libform"><label>層級<select data-lf="tier">'+ST.tiers.map(function(t){return '<option value="'+t+'">'+esc(ST.prices[t].icon+' '+ST.prices[t].label)+'</option>'}).join('')+'</select></label><label>名稱（必填）<input type="text" data-lf="name" maxlength="40"></label><label>內容<input type="text" data-lf="detail" maxlength="120"></label><label>誰陪<select data-lf="who">'+WHO_OPTS.map(function(w){return '<option>'+esc(w)+'</option>'}).join('')+'</select></label><label class="chk"><input type="checkbox" data-lf="screen">螢幕類</label><div class="row2"><button class="btn primary" type="button" data-act="libadd">加入兌換庫</button></div></div>':'')+'</div>';
+  ST.tiers.forEach(function(t){ var pr=ST.prices[t], list=items.filter(function(it){return it.tier===t&&it.status!=='刪除'&&it.status!=='已兌換'}), on=list.filter(function(it){return it.onShelf}).length;
+    h+='<section class="card" data-tier="'+t+'"><div class="tierh"><h3>'+esc(pr.icon+' '+pr.label)+'</h3><span class="hint">★ '+pr.price+(ST.priceTag?'（'+esc(ST.priceTag)+'）':'')+'｜上架 '+on+'／'+ST.shelfPerTier+'</span></div>'+(on>ST.shelfPerTier?'<div class="warnline">這一層上架 '+on+' 項，超過每層 '+ST.shelfPerTier+' 項的建議</div>':'')+'<div class="libt">'+(list.length?list.map(function(it){return libRow(it,ro)}).join(''):'<div class="empty">沒有項目。</div>')+'</div></section>'; });
+  var red=items.filter(function(it){return it.status==='已兌換'}), del=items.filter(function(it){return it.status==='刪除'});
+  if(red.length)h+='<details class="card" id="lib-red"><summary>已兌換（'+red.length+'）</summary><div class="libt">'+red.map(function(it){return libRow(it,ro)}).join('')+'</div></details>';
+  if(del.length)h+='<details class="card" id="lib-del"><summary>已刪除（'+del.length+'）</summary><div class="libt">'+del.map(function(it){return libRow(it,ro)}).join('')+'</div></details>';
+  p.innerHTML=h; }
+/* 樂觀更新：先改畫面（libPend），寫入成功才清掉；失敗退回並寫出原因 */
+function libPatch(id,patch,fn){ UI.libPend=UI.libPend||{}; UI.libPend[id]=Object.assign({},UI.libPend[id]||{},patch); UI.libErr=''; renderLib();
+  fn().then(function(){ delete UI.libPend[id]; renderLib(); renderSet(); },function(e){ delete UI.libPend[id]; UI.libErr='兌換庫沒寫成，已退回：'+errText(e); renderLib(); }); }
+async function libLoad(){ try{ await LIB.load(); UI.libLoadErr=''; }catch(e){ UI.libLoadErr=errText(e); } renderLib(); renderSet(); }
+
+/* ---------- 卡關分析（新制格的卡關＝花的時間超過參考的步驟；舊制照 v1.23） ---------- */
+function rateOf(s){ return s.full?s.n/s.full:0; }
+function pct(x){ return Math.round(x*100)+'%'; }
+function hbars(list,max,cls){ if(!list.length)return '<div class="empty">還沒有資料。</div>'; return '<div class="hbars">'+list.map(function(x){var sub=[]; if(x.avg!=null)sub.push('那格平均得星率 '+x.avg); if(x.mavg!=null)sub.push('平均卡 '+x.mavg+' 分（記了 '+x.mn+' 次）'); return '<div class="hb" title="'+esc(x.k+'：'+x.c+' 次')+'"><span class="hl">'+esc(x.k)+'</span><span class="ht"><span class="hf '+cls+'" style="width:'+Math.max(4,Math.round(x.c/max*100))+'%"></span></span><span class="hv">'+x.c+'</span>'+(sub.length?'<span class="hx">'+sub.join('｜')+'</span>':'')+'</div>'}).join('')+'</div>'; }
+function count(arr,key,withAvg){ var m={}; arr.forEach(function(s){ s[key].forEach(function(k){ if(!m[k])m[k]={k:k,c:0,sum:0,ms:0,mn:0}; m[k].c++; m[k].sum+=rateOf(s); if(key==='tags'&&s.tmin[k]){m[k].ms+=s.tmin[k];m[k].mn++;} }); });
+  return Object.keys(m).map(function(k){var x=m[k];return {k:k,c:x.c,avg:withAvg?pct(x.sum/x.c):null,mavg:x.mn?Math.round(x.ms/x.mn):null,mn:x.mn}}).sort(function(a,b){return b.c-a.c||(b.mavg||0)-(a.mavg||0)}); }
+function renderAna(){ var p=$('pane-ana'); var sm=M.stars.filter(function(s){return s.slot==='M'}), sn=M.stars.filter(function(s){return s.slot==='N'});
+  var tm=count(sm,'tags',true), tn=count(sn,'tags',true), si=count(M.stars,'situ',true);
+  var tagged=M.stars.filter(function(s){return s.tags.length||s.situ.length}).length, legacy=M.stars.filter(function(s){return s.legacy&&!s.tags.length}).length;
+  var low=M.stars.filter(function(s){return s.n<s.full}), lowTagged=low.filter(function(s){return s.tags.length||s.situ.length}).length;
+  var mx=Math.max.apply(null,[1].concat(tm.map(function(x){return x.c}),tn.map(function(x){return x.c}),si.map(function(x){return x.c})));
+  var h='<p class="hint">全部 '+M.stars.length+' 格紀錄裡，'+tagged+' 格有標卡關或情況；沒拿滿的 '+low.length+' 格中，'+lowTagged+' 格有標原因。'+(legacy?'另有 '+legacy+' 格是舊格式文字，沒有計入。':'')+'</p>';
+  h+='<div class="two"><div class="card"><h3>早上最常卡的步驟</h3>'+hbars(tm,mx,'fm')+'</div><div class="card"><h3>晚上最常卡的步驟</h3>'+hbars(tn,mx,'fn')+'</div></div>';
+  h+='<div class="card"><h3>特殊情況</h3>'+hbars(si,mx,'fw')+'</div>';
+  p.innerHTML=h; }
+
+/* ---------- 趨勢：一律用得星率＝星數 ÷ 該格滿分（舊格 old_slot_full，新格照當天步驟） ---------- */
+function monday(d){ var w=wd(d); return addDays(d,-((w+6)%7)); }
+function r1(x){ return (Math.round(x*10)/10).toFixed(1); }
+function trendData(){ var days={'4w':28,'3m':91,'all':100000}[UI.range]; var start=addDays(M.today,-days+1); if(start<SINCE)start=SINCE; start=monday(start);
+  var weeks=[]; for(var w=start;w<=M.today;w=addDays(w,7))weeks.push({w:w,M:{s:0,f:0,n:0,full:0},N:{s:0,f:0,n:0,full:0},tags:{}});
+  var idx={}; weeks.forEach(function(x,i){idx[x.w]=i});
+  var cells={}, inR=M.stars.filter(function(s){ return s.date>=start&&((wd(s.date)>=1&&wd(s.date)<=5)||REHEARSAL[s.date]); });
+  inR.forEach(function(s){ var x=weeks[idx[monday(s.date)]]; if(!x)return; var c=x[s.slot]; c.s+=s.n; c.f+=s.full; c.n++; if(s.n>=s.full)c.full++;
+    s.tags.forEach(function(k){ x.tags[k]=(x.tags[k]||0)+1; });
+    var key=s.slot+wd(s.date); (cells[key]=cells[key]||{s:0,f:0,n:0}); cells[key].s+=s.n; cells[key].f+=s.full; cells[key].n++; });
+  return {start:start,weeks:weeks,cells:cells,stars:inR}; }
+function tile(lab,val,sub){ return '<div class="tile"><div class="lab">'+lab+'</div><div class="tv">'+val+'</div><div class="sub">'+sub+'</div></div>'; }
+function renderTrend(){ var p=$('pane-trend'); var D=trendData(), W=D.weeks.filter(function(x){return x.M.n||x.N.n});
+  var h='<div class="rangeb" role="group" aria-label="期間">'+[['4w','近 4 週'],['3m','近 3 個月'],['all','全部']].map(function(r){return '<button class="tab" type="button" data-act="range" data-v="'+r[0]+'" aria-selected="'+(UI.range===r[0]?'true':'false')+'">'+r[1]+'</button>'}).join('')+'</div>';
+  if(!D.stars.length){ p.innerHTML=h+'<div class="empty">這段期間還沒有紀錄。</div>'; return; }
+  var cw=W[W.length-1], pw=W[W.length-2];
+  function rt(c){return c.f?c.s/c.f:null}
+  function delta(sl){ var a=rt(cw[sl]), b=pw?rt(pw[sl]):null; if(a==null)return '—'; return pct(a)+(b==null?'':'<small>（前一週 '+pct(b)+'，'+(a>b?'▲ '+Math.round((a-b)*100)+' 點':a<b?'▼ '+Math.round((b-a)*100)+' 點':'持平')+'）</small>'); }
+  var tot={M:{n:0,full:0},N:{n:0,full:0}}; D.stars.forEach(function(s){ var c=tot[s.slot]; c.n++; if(s.n>=s.full)c.full++; });
+  var hard=null; Object.keys(D.cells).forEach(function(k){ var c=D.cells[k]; if(c.n<2||!c.f)return; var a=c.s/c.f; if(!hard||a<hard.a)hard={k:k,a:a,n:c.n}; });
+  var tg=count(D.stars,'tags',true)[0];
+  var rate=(function(){ var last=W.slice(-4); if(!last.length)return 0; return last.reduce(function(n,x){return n+x.M.s+x.N.s},0)/last.length; })();
+  var have=(M.months[M.cur]?M.months[M.cur].remain:0)+M.bonus.left; var nxt=cardsFor(M.LG.name==='new').filter(function(q){return q.n>have}).sort(function(a,b){return a.n-b.n})[0];
+  h+='<div class="tiles">'+tile('最近一週 早上（得星率）',delta('M'),md(cw.w)+' 那週，'+cw.M.n+' 格')+tile('最近一週 晚上（得星率）',delta('N'),md(cw.w)+' 那週，'+cw.N.n+' 格')
+    +tile('滿分率（拿滿）',(tot.M.n?pct(tot.M.full/tot.M.n):'—')+' / '+(tot.N.n?pct(tot.N.full/tot.N.n):'—'),'早上 / 晚上，期間內')
+    +tile('最難的一格',hard?'週'+WD[+hard.k.slice(1)]+(hard.k[0]==='M'?'早上':'晚上'):'—',hard?'得星率 '+pct(hard.a)+'（'+hard.n+' 次）':'同一格至少兩次才比較')
+    +tile('最常卡的步驟',tg?esc(tg.k):'—',tg?tg.c+' 次'+(tg.mavg!=null?'，平均卡 '+tg.mavg+' 分':'，還沒記卡多久'):'還沒有卡關紀錄')
+    +tile('下一個冒險',nxt?esc(nxt.icon+' '+nxt.name):'都換得到',nxt?(rate?'還差 '+(nxt.n-have)+' 顆，照每週 '+r1(rate)+' 顆約 '+Math.ceil((nxt.n-have)/rate)+' 週':'還差 '+(nxt.n-have)+' 顆'):'目前可用 '+have+' 顆')+'</div>';
+  var Wd=640,H=260,L=48,R=72,Tp=16,B=34, iw=Wd-L-R, ih=H-Tp-B, n=D.weeks.length, step=n>1?iw/(n-1):0;
+  var X=function(i){return n>1?L+step*i:L+iw/2}, Y=function(v){return Tp+ih-v*ih};
+  var g=''; [0,0.5,1].forEach(function(v){ g+='<line class="'+(v?'grid':'base')+'" x1="'+L+'" x2="'+(Wd-R)+'" y1="'+Y(v)+'" y2="'+Y(v)+'"'+(v===1?' stroke-dasharray="4 4"':'')+'/><text x="'+(L-8)+'" y="'+(Y(v)+6)+'" text-anchor="end">'+Math.round(v*100)+'%</text>'; });
+  var every=Math.max(1,Math.ceil(n/7)), lines='';
+  ['M','N'].forEach(function(sl){ var col=sl==='M'?'var(--m)':'var(--n)', pts=[], last=null;
+    D.weeks.forEach(function(x,i){ if(x[sl].f){ var v=x[sl].s/x[sl].f; pts.push([X(i),Y(v)]); last={i:i,v:v}; } });
+    if(pts.length>1)lines+='<polyline fill="none" stroke="'+col+'" stroke-width="2" stroke-linejoin="round" points="'+pts.map(function(q){return q.join(',')}).join(' ')+'"/>';
+    pts.forEach(function(q){ lines+='<circle cx="'+q[0]+'" cy="'+q[1]+'" r="4.5" fill="'+col+'" stroke="var(--surface)" stroke-width="2"/>'; });
+    if(last)lines+='<text class="dl" x="'+(X(last.i)+10)+'" y="'+(Y(last.v)+(sl==='M'?-4:16))+'">'+(sl==='M'?'早 ':'晚 ')+pct(last.v)+'</text>'; });
+  D.weeks.forEach(function(x,i){ if(i%every===0)lines+='<text x="'+X(i)+'" y="'+(H-8)+'" text-anchor="middle">'+md(x.w)+'</text>';
+    lines+='<rect class="hit" data-i="'+i+'" x="'+(X(i)-Math.max(step,40)/2)+'" y="'+Tp+'" width="'+Math.max(step,40)+'" height="'+ih+'" style="fill:transparent"/>'; });
+  h+='<div class="card"><h3>1. 有沒有在進步：每週得星率</h3><div class="chartwrap"><svg class="chart" viewBox="0 0 '+Wd+' '+H+'" role="img" aria-label="每週早晚得星率折線圖">'+g+lines+'</svg><div class="tip" hidden></div></div><div class="legend"><span><i style="background:var(--m)"></i>早上 M</span><span><i style="background:var(--n)"></i>晚上 N</span><span>得星率＝星數 ÷ 該格滿分；週一起算，只算有登記的格</span></div></div>';
+  h+='<div class="card tw"><h3>2. 哪一格最難：星期 × 早晚的得星率</h3><table class="heat"><thead><tr><th></th>'+[1,2,3,4,5].map(function(d){return '<th>週'+WD[d]+'</th>'}).join('')+'</tr></thead><tbody>'+['M','N'].map(function(sl){ return '<tr><th>'+(sl==='M'?'早上':'晚上')+'</th>'+[1,2,3,4,5].map(function(d){ var c=D.cells[sl+d]; if(!c||!c.f)return '<td class="na">—</td>'; var a=c.s/c.f, pc=Math.round(6+a*34); return '<td style="background:color-mix(in srgb,var(--accent) '+pc+'%,var(--surface))" title="'+c.n+' 次">'+pct(a)+'<small>'+c.n+' 次</small></td>'; }).join('')+'</tr>'; }).join('')+'</tbody></table></div>';
+  var top=count(D.stars,'tags',true).slice(0,6), wk=D.weeks.slice(-8);
+  h+='<div class="card tw"><h3>3. 卡在哪一步：最常卡的步驟逐週次數</h3>'+(top.length?'<table class="mini"><thead><tr><th>步驟</th>'+wk.map(function(x){return '<th class="n">'+md(x.w)+'</th>'}).join('')+'<th class="n">合計</th><th class="n">平均卡</th></tr></thead><tbody>'+top.map(function(t){ return '<tr><td>'+esc(t.k)+'</td>'+wk.map(function(x){return '<td class="n">'+(x.tags[t.k]||'·')+'</td>'}).join('')+'<td class="n">'+t.c+'</td><td class="n">'+(t.mavg!=null?t.mavg+' 分':'—')+'</td></tr>'; }).join('')+'</tbody></table>':'<div class="empty">還沒有卡關紀錄。</div>')+'</div>';
+  var tr=D.stars.filter(function(s){return s.ev}).sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:a.slot<b.slot?-1:1}).slice(0,14);
+  var ov=D.stars.filter(function(s){return s.ev&&s.slot==='N'}), ovAvg=ov.length?Math.round(ov.reduce(function(n,s){return n+Math.max(0,s.ev.over)},0)/ov.length):null;
+  h+='<div class="card tw"><h3>4. 卡多久：v11 看的時刻（舊制格）</h3>'+(ovAvg!=null?'<p class="hint">晚上平均超時 '+ovAvg+' 分（'+ov.length+' 次）</p>':'')+(tr.length?'<table class="mini"><thead><tr><th>日期</th><th>格</th><th>紀錄</th><th class="n">依時間</th><th class="n">實際</th></tr></thead><tbody>'+tr.map(function(s){return '<tr><td>'+md(s.date)+' 週'+WD[wd(s.date)]+'</td><td>'+(s.slot==='M'?'早':'晚')+'</td><td>'+(s.time.mode?esc(s.time.mode)+'｜':'')+esc(s.ev.text)+'</td><td class="n">'+s.ev.stars+'</td><td class="n">'+s.n+'</td></tr>'}).join('')+'</tbody></table>':'<div class="empty">還沒有時間紀錄。</div>')+'</div>';
+  var ss=stepStats(D.stars,null,UI.exSitu), nflow=D.stars.filter(function(s){return s.dur}).length, nsit=D.stars.filter(function(s){return s.dur&&s.situ.length}).length;
+  h+='<div class="card tw" id="steptable"><h3>5. 每一步花多久</h3><p class="hint">共 '+nflow+' 格有流程紀錄；新制步驟的基準是參考分鐘</p><div class="rangeb"><button class="chipt" type="button" data-act="exsitu" aria-pressed="'+(UI.exSitu?'true':'false')+'">排除有標情況的日子（'+nsit+' 格）</button></div>';
+  var fcm={}, wcm={};
+  D.stars.forEach(function(s){ if(UI.exSitu&&s.situ.length)return;
+    if(s.isNew){ s.score.per.forEach(function(x){ var ty=x.r.state==='skip'?'skip':x.r.state==='forgot'?'forgot':''; if(ty){ var kk=s.slot+'|'+x.def.k+'|'+ty; fcm[kk]=(fcm[kk]||0)+1; } });
+      (s.nsteps||[]).forEach(function(st){ var du=E.durOf(st); if(!st.who||du==null||E.repOf(st)>1)return; var kk=s.slot+'|'+st.k+'|'+st.who; (wcm[kk]=wcm[kk]||[]).push(du); }); return; }
+    if(!s.flow)return; s.flow.forEach(function(f){ var kk=s.slot+'|'+f.k+'|'+(f.skip?'skip':f.forgot?'forgot':''); fcm[kk]=(fcm[kk]||0)+1; });
+    if(s.dur)s.flow.forEach(function(f){ if(!f.who||s.dur[f.k]==null)return; var kk=s.slot+'|'+f.k+'|'+f.who; (wcm[kk]=wcm[kk]||[]).push(s.dur[f.k]); }); });
+  function fc(sl,k,ty){ return fcm[sl+'|'+k+'|'+ty]||'·'; }
+  function wc(sl,k){ var out=WHO.map(function(w){ var a=wcm[sl+'|'+k+'|'+w]; return a?w.slice(0,1)+' '+r1(a.reduce(function(n,x){return n+x},0)/a.length)+'（'+a.length+'）':''; }).filter(Boolean); return out.length?out.join(' '):'·'; }
+  ['M','N'].forEach(function(sl){ var ks=ST.steps['new'][sl].filter(function(o){return o.kind==='timed'||o.kind==='untimed'}).map(function(o){return o.k}); STEPS[sl].filter(function(o){return !o.anchor}).forEach(function(o){ if(ks.indexOf(o.k)<0)ks.push(o.k); }); Object.keys(ss[sl]).forEach(function(k){ if(ks.indexOf(k)<0)ks.push(k); }); ks=ks.filter(function(k){return ss[sl][k]||fcm[sl+'|'+k+'|skip']||fcm[sl+'|'+k+'|forgot']});
+    h+='<h3 style="margin-top:10px">'+(sl==='M'?'早上':'晚上')+'</h3>'+(ks.length?'<table class="mini"><thead><tr><th>步驟</th><th class="n">次數</th><th class="n">平均</th><th class="n">中位數</th><th class="n">最短–最長</th><th class="n">基準</th><th class="n">超過</th><th class="n">沒做</th><th class="n">忘了記</th><th>依陪伴平均</th></tr></thead><tbody>'+ks.map(function(k){ var a=ss[sl][k]||[], sd=baseFor(sl,k,ss), av=a.length?a.reduce(function(n,x){return n+x},0)/a.length:null, oc=sd?a.filter(function(x){return x>sd.line}).length:null;
+      return '<tr><td>'+esc(k)+'</td><td class="n">'+a.length+'</td><td class="n">'+(a.length?r1(av):'—')+'</td><td class="n">'+(a.length?median(a):'—')+'</td><td class="n">'+(a.length?Math.min.apply(null,a)+'–'+Math.max.apply(null,a):'—')+'</td><td class="n">'+(sd?sd.src+' '+sd.min:'—')+'</td><td class="n">'+(oc==null?'—':oc)+'</td><td class="n">'+fc(sl,k,'skip')+'</td><td class="n">'+fc(sl,k,'forgot')+'</td><td>'+wc(sl,k)+'</td></tr>'; }).join('')+'</tbody></table>':'<div class="empty">還沒有'+(sl==='M'?'早上':'晚上')+'的流程紀錄。</div>'); });
+  h+='</div>';
+  h+=obsCard(D);
+  p.innerHTML=h;
+  var wrap=p.querySelector('.chartwrap'), tip=p.querySelector('.tip'), svg=p.querySelector('svg.chart');
+  svg.addEventListener('mousemove',function(e){ var t=e.target; if(!t.classList.contains('hit')){tip.hidden=true;return;} var x=D.weeks[+t.dataset.i]; var r=wrap.getBoundingClientRect(); tip.hidden=false; tip.textContent=md(x.w)+' 那週：早 '+(x.M.f?pct(x.M.s/x.M.f)+'（'+x.M.n+' 格）':'—')+'｜晚 '+(x.N.f?pct(x.N.s/x.N.f)+'（'+x.N.n+' 格）':'—'); tip.style.left=(e.clientX-r.left)+'px'; tip.style.top=(e.clientY-r.top)+'px'; });
+  svg.addEventListener('mouseleave',function(){tip.hidden=true}); }
+/* 6. 觀測紀錄（v1.17）：逐日列出；只呈現，不判讀 */
+function storyOf(s){ if(s.isNew){ var st=(s.nsteps||[]).filter(function(q){return STORY[q.k]})[0]; return st?{skip:st.st==='skip',heard:!!st.heard}:null; } return (s.flow||[]).filter(function(f){return STORY[f.k]})[0]||null; }
+function obsCard(D){ var st=D.stars.filter(function(s){ return obsText(s.obs)||obsSteps(s).n||obsSteps(s).bz||(s.slot==='N'&&storyOf(s)); }), sets=M.sets.filter(function(x){ return x.obs&&x.obs.ask&&(!D.start||x.date>=D.start); });
+  var h='<div class="card tw"><h3>6. 觀測紀錄</h3>';
+  if(!st.length&&!sets.length)return h+'<div class="empty">這段期間還沒有觀測紀錄。</div></div>';
+  var tot={n:0,yes:0,bz:0,steps:0};
+  var rows=st.slice().sort(function(a,b){return a.date<b.date?1:a.date>b.date?-1:(a.slot<b.slot?-1:1)}).map(function(s){ var c=obsSteps(s), o=s.obs||{}, sy=storyOf(s), ns=s.isNew?(s.nsteps||[]).filter(function(q){return q.s&&q.e}).length:(s.flow||[]).filter(function(f){return !ANCHOR[f.k]&&!AFTER[f.k]&&!f.skip&&!f.forgot}).length; tot.n+=c.n; tot.yes+=c.yes; tot.bz+=c.bz; tot.steps+=ns;
+    var a=s.slot==='M'?[o.wake?'自己醒 '+o.wake:o.wakeBy==='self'?'自己醒':o.wakeBy==='call'?'叫醒':'',(o.mood||o.moodNote)?'精神 '+(o.mood||'')+(o.moodNote?(o.mood?'（'+o.moodNote+'）':o.moodNote):''):'']:[sy?(sy.skip?R_OLD.story+' 沒聽':sy.heard?R_OLD.story+' 有聽':''):'',o.react?'反應：'+o.react:''];
+    return '<tr><td>'+md(s.date)+' 週'+WD[wd(s.date)]+'</td><td>'+(s.slot==='M'?'早':'晚')+'</td><td>'+esc(a.filter(Boolean).join('｜')||'—')+'</td><td class="n">'+(c.n?c.yes+'／'+c.n:'—')+'</td><td class="n">'+(c.bz||'—')+'</td></tr>'; }).join('');
+  h+='<p class="hint">這段期間：記了來叫的 '+tot.n+' 步中，他來叫 '+tot.yes+' 步；大人沒空 '+tot.bz+' 步（共 '+tot.steps+' 步有記到做完）。</p>';
+  h+='<table class="mini"><thead><tr><th>日期</th><th>格</th><th>醒來、精神／故事、反應</th><th class="n">來叫／記了</th><th class="n">大人沒空</th></tr></thead><tbody>'+rows+'</tbody></table>';
+  if(sets.length)h+='<h3 style="margin-top:10px">週六提存</h3><table class="mini"><thead><tr><th>結算日</th><th>提存</th></tr></thead><tbody>'+sets.map(function(x){return '<tr><td>'+md(x.date)+' 週'+WD[wd(x.date)]+'</td><td>'+esc(x.obs.ask)+'</td></tr>'}).join('')+'</tbody></table>';
+  return h+'</div>'; }
+/* 兌換排名：新舊項目名都統計 */
+function renderRank(){ if(!M)return; var p=$('pane-rank'); var m={}, saves=0, delays=0, total=0;
+  M.sets.forEach(function(x){ if(x.save)saves++; if(x.delay)delays++; x.items.forEach(function(it){ if(/儲存|延後/.test(it))return; var pr=itemInfo(it); if(!m[it])m[it]={k:it,c:0,n:pr?pr.n:null,old:!!(pr&&pr.old)}; m[it].c++; total++; }); });
+  var list=Object.keys(m).map(function(k){return m[k]}).sort(function(a,b){return b.c-a.c});
+  var never=shelfItems().filter(function(q){return !m[q.name]});
+  var mx=Math.max.apply(null,[1].concat(list.map(function(x){return x.c})));
+  var h='<p class="hint">共 '+M.sets.length+' 次結算：兌換 '+total+' 項、儲存累計 '+saves+' 次、延後 '+delays+' 次</p>';
+  h+='<div class="card"><h3>兌換次數</h3>'+(list.length?'<div class="hbars">'+list.map(function(x){return '<div class="hb"><span class="hl">'+esc(x.k)+(x.n!=null?'（'+x.n+'）':'')+(x.old?' <small>舊</small>':'')+'</span><span class="ht"><span class="hf fg" style="width:'+Math.max(4,Math.round(x.c/mx*100))+'%"></span></span><span class="hv">'+x.c+'</span></div>'}).join('')+'</div>':'<div class="empty">還沒有兌換紀錄。</div>')+'</div>';
+  h+='<div class="card"><h3>上架中還沒被選過</h3>'+(never.length?'<div class="tags">'+never.map(function(q){return '<span class="tag">'+(ST.prices[q.tier]||{}).price+'｜'+esc(q.name)+'</span>'}).join('')+'</div>':'<div class="empty">上架中的每一項都有人選過，或還沒有上架項目。</div>')+'</div>';
+  p.innerHTML=h; }
+function renderBonus(){ $('bonus').hidden=true; }
+document.addEventListener('toggle',function(e){ var el=e.target; if(el&&el.dataset&&el.dataset.det){ UI.det=UI.det||{}; if(el.open)UI.det[el.dataset.det]=1; else delete UI.det[el.dataset.det]; } },true);
+function renderAll(){ M=model(); renderLedger(); renderBonus(); renderReg(); renderSet(); renderLib(); renderAna(); renderTrend(); renderRank(); var mt=$('meta'); mt.textContent=S.at?(S.at.slice(0,10)===nowTP().date?'截至 '+S.at.slice(11):'截至 '+S.at+'（台北）'):'資料 —'; mt.title=S.msg||''; }
+
+/* ---------- 漏登與結算提醒（規格第九章；提醒文字用設定 texts，網址用 meta.url_self） ---------- */
+function winStart(sat,off){ var st=sat, d=addDays(sat,-1); while(off[d]){ st=d; d=addDays(d,-1); } return st; }
+function tpAt(ms){ var p={}; new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(ms)).forEach(function(x){p[x.type]=x.value}); return p.year+'-'+p.month+'-'+p.day+'T'+p.hour+':'+p.minute+':00'; }
+function remText(kind,d,slot){ if(kind==='set')return T('reminder_settle',{md:md(d),url:PAGE_URL+'#set'});
+  return T('reminder_slot',{md:md(d),slotname:slot==='M'?'早上':'晚上',tag:slot+'+',url:PAGE_URL}); }
+function remTitle(kind,d,slot){ return (kind==='set'?'補記結算 ':'補登星數 ')+md(d)+' '+(kind==='set'?'週':slot==='M'?'早':'晚'); }
+var REM={warn:''};
+async function remind(quiet){
+  var t=nowTP(), today=t.date, from=addDays(today,-6), to=addDays(today,1);
+  var both=await Promise.all([listAll(CAL,addDays(from,-7),to),listAll(HOL,addDays(today,-20),addDays(today,9))]); var evs=both[0], off={};
+  both[1].forEach(function(h){ if(/國定假日/.test(h.description||''))off[evDate(h)]=1; });
+  var has={}, setDays=[], rems=[];
+  evs.forEach(function(ev){ var sm=String(ev.summary||''), d=evDate(ev), m;
+    if((m=sm.match(STAR_RE)))has[d+'|'+m[1].toUpperCase()]=1;
+    else if((m=sm.match(EXEMPT_RE))){ if(m[1])has[d+'|'+m[1].toUpperCase()]=1; else {has[d+'|M']=1;has[d+'|N']=1;} }
+    else if(SET_RE.test(sm))setDays.push(d);
+    else if((m=sm.match(REM_RE)))rems.push({id:ev.id,title:sm.replace(/^\s*✓\s*(重複\s*)?/,'').trim(),closed:!!m[1],timed:!!(ev.start&&ev.start.dateTime),start:(ev.start&&(ev.start.dateTime||ev.start.date))||'',mmdd:m[4]+'/'+m[5],kind:m[3]==='補記結算'?'set':'star',slot:m[6]==='早'?'M':m[6]==='晚'?'N':''}); });
+  /* 工作日：非週六日、非國定假日、since 起；演練日不建提醒 */
+  function workday(d){ var w=wd(d); return w!==0&&w!==6&&!off[d]&&d>=SINCE&&!REHEARSAL[d]; }
+  var need={}, inRange={};
+  for(var d=from;d<=today;d=addDays(d,1)){
+    if(workday(d))['M','N'].forEach(function(sl){ var ti=remTitle('star',d,sl); inRange[ti]=1; if((d<today||t.hm>=DUE[sl])&&!has[d+'|'+sl])need[ti]={kind:'star',d:d,slot:sl}; });
+    if(wd(d)===6&&d>=SINCE){ var ws=winStart(d,off), ti2=remTitle('set',d,''); inRange[ti2]=1; var nws=winStart(addDays(d,7),off), dn=setDays.some(function(x){return x>=ws&&x<nws}); if((d<today||t.hm>=SET_AT)&&!dn)need[ti2]={kind:'set',d:d,slot:''}; } }
+  var created=0, closed=0, dupN=0;
+  for(var ti in need){ if(rems.some(function(r){return r.title===ti&&!r.closed}))continue; var n=need[ti];
+    var st=Math.ceil((Date.now()+1000)/60000)*60000;
+    await call('create_event',{calendarId:CAL,summary:ti,startTime:tpAt(st),endTime:tpAt(st+15*60000),timeZone:'Asia/Taipei',description:remText(n.kind,n.d,n.slot),availability:'AVAILABILITY_FREE',overrideReminders:[{method:'popup',minutes:0}],notificationLevel:'NONE'}); created++; }
+  var gone={};
+  for(var i=0;i<rems.length;i++){ var r=rems[i]; if(!r.timed||!inRange[r.title])continue; if(!r.closed&&need[r.title])continue;
+    await call('delete_event',{calendarId:CAL,eventId:r.id,notificationLevel:'NONE'}); gone[r.id]=1; closed++; }
+  { var again=(created?await listAll(CAL,from,to):evs).filter(function(ev){return !gone[ev.id]}), groups={};
+    again.forEach(function(ev){ var sm=String(ev.summary||''), m=sm.match(REM_RE); if(!m||m[1]||!(ev.start&&ev.start.dateTime))return; (groups[sm.trim()]=groups[sm.trim()]||[]).push(ev); });
+    for(var g in groups){ var arr=groups[g]; if(arr.length<2)continue; arr.sort(function(a,b){var x=(a.start&&a.start.dateTime)||'',y=(b.start&&b.start.dateTime)||'';return x<y?-1:x>y?1:String(a.id)<String(b.id)?-1:1});
+      for(var k=1;k<arr.length;k++){ await call('delete_event',{calendarId:CAL,eventId:arr[k].id,notificationLevel:'NONE'}); dupN++; } } }
+  var open=Object.keys(need).length;
+  REM.warn=dupN?'已刪除 '+dupN+' 筆重複提醒':'';
+  var msg='<span>星星提醒 '+REM_VER+'：'+(open?'待補 '+open+' 項':'沒有待補')+(created?'，新建 '+created:'')+(closed?'，刪除 '+closed:'')+'</span>'+(dupN?'<span class="err">'+REM.warn+'</span>':'');
+  if(quiet&&(created||closed||dupN)){ var stEl=$('status'); if(stEl)stEl.insertAdjacentHTML('beforeend',msg); }
+  return msg; }
+
+/* ---------- 讀取 ---------- */
+async function load(){ if(busy)return; busy=true; $('btn-reload').disabled=true; status('<span>先檢查漏登與結算提醒…</span>');
+  var rmsg=''; try{ rmsg=await remind(false); }catch(e){ rmsg='<span class="err">提醒檢查失敗：'+esc(errText(e))+'</span>'; }
+  status('<span>讀取'+esc(CAL_LBL)+'…</span>');
+  try{ var t=nowTP(); var r=await Promise.all([listAll(CAL,addDays(t.date,-365),addDays(t.date,8)),listAll(HOL,addDays(t.date,-20),addDays(t.date,16))]);
+    S.events=r[0].map(slim); S.holidays=r[1].map(function(h){return {summary:h.summary,description:h.description||'',start:h.start}}); S.at=t.date+' '+t.hm; lsSet(S);
+    S.msg=S.events.length+' 筆'+CAL_LBL+'事件｜'+rmsg.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim(); renderAll(); if(/class="err"/.test(rmsg))status(rmsg); else { status(''); if(/新建|刪除/.test(rmsg))toast(rmsg); }
+  }catch(e){ status('<span class="err">讀取失敗：'+esc(errText(e))+'</span><span>確認已登入、'+esc(CAL_LBL)+'有分享給這個帳號後按「重新掃描」</span>'); }
+  busy=false; $('btn-reload').disabled=false; }
+
+/* ---------- 寫入 ---------- */
+function noteLines(st,slot){ var a=[], tags=st.tags||[], tmin=st.tmin||{}, tm=st.time||{};
+  if(tags.length)a.push('卡關：'+tags.map(function(k){return k+(tmin[k]?' '+tmin[k]+' 分':'')}).join('、'));
+  var tp=[]; if(slot==='N'){ if(tm.arrive||tm.done){ tp.push(tm.mode||'在家'); if(tm.arrive)tp.push(R_OLD.arrive+' '+tm.arrive); if(tm.done)tp.push('完成 '+tm.done); } }
+  else { if(tm.wake)tp.push(R_OLD.wake+' '+tm.wake); if(tm.hw)tp.push('開始'+HWL+' '+tm.hw); if(tm.hwMin!=null)tp.push(HWL+' '+tm.hwMin+' 分'); if(tm.ready)tp.push('準備好 '+tm.ready); if(tm.out)tp.push(R_OLD.out+' '+tm.out); }
+  if(tp.length)a.push('時間：'+tp.join('｜'));
+  if(st.flow&&st.flow.length){ var fl=flowLine(st.flow); if(fl)a.push(fl); }
+  if(st.situ&&st.situ.length)a.push('情況：'+st.situ.join('、'));
+  var ol=obsLine(st.obs); if(ol)a.push(ol);
+  if(st.note&&st.note.trim())a.push('備註：'+st.note.trim().replace(/\n+/g,' '));
+  return a; }
+async function writeExempt(d,slot,reason){ var sum='免登 '+(slot?slot+' ':'')+reason, pid='pending-ex-'+d+'-'+slot, k0=UI.exKey, d0=UI.exDraft;
+  S.events.push({id:pid,summary:sum,description:'',start:{date:d},htmlLink:''}); UI.exKey=null; UI.exDraft=null; busy=true; renderAll();
+  status('<span>寫入中…</span><span>'+md(d)+' '+esc(sum)+' 已先記在畫面上，正在寫進'+esc(CAL_LBL)+'</span>');
+  try{ var chk=await call('list_events',{calendarId:CAL,startTime:d+'T00:00:00+08:00',endTime:addDays(d,1)+'T00:00:00+08:00',pageSize:50,timeZone:'Asia/Taipei'});
+    var dup=((chk&&chk.events)||[]).filter(function(ev){var m=String(ev.summary||'').match(EXEMPT_RE); return m&&evDate(ev)===d&&(!m[1]||!slot||m[1].toUpperCase()===slot)});
+    if(dup.length){ var dm=String(dup[0].summary||'').match(EXEMPT_RE); throw {code:'exists',message:md(d)+' 已經有 '+dup[0].summary+((!slot&&dm&&dm[1])?'，'+(dm[1].toUpperCase()==='M'?'早上':'晚上')+'已免登，請改選「只這格」':'，請按「重新掃描」')}; }
+    var cr=await call('create_event',{calendarId:CAL,summary:sum,startTime:d+'T00:00:00Z',endTime:addDays(d,1)+'T00:00:00Z',allDay:true,availability:'AVAILABILITY_FREE',useDefaultReminders:false,notificationLevel:'NONE'});
+    if(!cr||!cr.id)throw {message:'日曆沒有回傳新事件，請按「重新掃描」核對'};
+    S.events=S.events.filter(function(e){return e.id!==pid}); S.events.push(slim(cr)); lsSet(S); busy=false; renderAll(); remind(true).catch(function(){}); done('<span class="ok">已寫入免登</span><span>'+md(d)+' '+esc(cr.summary)+'</span>');
+  }catch(e){ S.events=S.events.filter(function(x){return x.id!==pid}); UI.exKey=k0; UI.exDraft=d0; busy=false; renderAll(); status('<span class="err">寫入失敗，已退回：'+esc(errText(e))+'</span>'); }
+  busy=false; }
+function replaceEv(ev){ var s=slim(ev); for(var i=0;i<S.events.length;i++){ if(S.events[i].id===s.id){S.events[i]=s;return;} } S.events.push(s); }
+async function writeSet(sd){ var st=UI.set[sd]; var sat=M.sats.filter(function(x){return x.date===sd})[0]; var d=st.date||sat.defDate; if(sat.opts.indexOf(d)<0)return; var av=M.availAt(d,sd); var chk=checkSet(sat,st,av); if(!chk.ok)return; var B=M.bonusFor(sd);
+  var r=chk.total||0, label=st.mode==='save'?'儲存累計':st.mode==='delay'?'延後兌換':chk.picks.map(function(p){return p.name}).join('＋');
+  var libIds=st.mode==='redeem'?chk.picks.filter(function(p){return p.lib}).map(function(p){return p.id}):[];
+  var q=chk.fromB||0, useB=q>0, rm=r-q, exp=chk.exp||0, after=av.avail-rm-exp; var lines=['本週 +'+sat.week+'｜可用 '+av.avail+(B.left?'（另有補回 '+B.left+'）':'')+'｜兌換 '+r+(useB?'（本月 '+rm+'＋補回 '+q+'）':'')+'｜剩餘 '+after+(B.left?'（補回剩 '+(B.left-q)+'）':'')];
+  var t=nowTP(); lines.push('結算日 '+d+'（週'+WD[wd(d)]+'）｜所屬週六 '+sd+'｜登記 '+t.date+' '+t.hm);
+  if(st.mode!=='delay'&&av.carryOpen&&av.carryLeft){ var cu=st.mode==='redeem'?Math.min(av.carryLeft,rm):0;
+    lines.push(!cu?'上月結轉 '+av.carryLeft+' 顆本次未使用，已歸零':exp?'上月結轉 '+av.carryLeft+' 顆於本次 '+cu+' 顆使用，其餘 '+exp+' 顆歸零':'上月結轉 '+av.carryLeft+' 顆於本次全數使用'); }
+  lines.push('數字為登記當下帳本；之後補登結算日前的星數，以頁面帳本為準');
+  if(st.ask)lines.push(obsLine({ask:st.ask}));
+  if(st.note&&st.note.trim())lines.push('備註：'+st.note.trim());
+  var sum='S-'+r+' '+label+(useB?'（補回 '+q+'）':''), pid='pending-set-'+sd, st0=st;
+  S.events.push({id:pid,summary:sum,description:lines.join('\n'),start:{date:d},htmlLink:''}); delete UI.set[sd]; busy=true; renderAll();
+  status('<span>寫入中…</span><span>'+dateLabel(d)+' '+esc(sum)+' 已先記在畫面上，正在寫進'+esc(CAL_LBL)+'</span>');
+  try{
+    var ex=await call('list_events',{calendarId:CAL,startTime:sat.ws+'T00:00:00+08:00',endTime:sat.nws+'T00:00:00+08:00',pageSize:50,timeZone:'Asia/Taipei'});
+    if(((ex&&ex.events)||[]).some(function(ev){return SET_RE.test(String(ev.summary||''))}))throw {code:'exists',message:md(sd)+' 這週已經有結算紀錄，請按「重新掃描」'};
+    var cr=await call('create_event',{calendarId:CAL,summary:sum,startTime:d+'T00:00:00Z',endTime:addDays(d,1)+'T00:00:00Z',allDay:true,availability:'AVAILABILITY_FREE',useDefaultReminders:false,description:lines.join('\n'),notificationLevel:'NONE'});
+    if(!cr||!cr.id)throw {message:'日曆沒有回傳新事件，請按「重新掃描」核對'};
+    S.events=S.events.filter(function(e){return e.id!==pid}); S.events.push(slim(cr)); lsSet(S); busy=false; renderAll(); remind(true).catch(function(){}); done('<span class="ok">已寫入結算</span><span>'+dateLabel(d)+' '+esc(sum)+'</span>');
+  }catch(e){ S.events=S.events.filter(function(x){return x.id!==pid}); UI.set[sd]=st0; busy=false; renderAll(); status('<span class="err">寫入失敗，已退回：'+esc(errText(e))+'</span>'); return; }
+  busy=false;
+  /* 換到的兌換庫項目自動下架（標已兌換）；失敗只警示，日曆事件保留 */
+  if(libIds.length){ if(!LIB.state.exists){ status('<span class="err">兌換庫還沒建立，沒有自動下架；建立後請到兌換庫手動下架</span>'); return; }
+    libIds.forEach(function(id){ UI.libPend=UI.libPend||{}; UI.libPend[id]={status:'已兌換',onShelf:false}; }); renderLib();
+    try{ await LIB.markRedeemed(libIds); libIds.forEach(function(id){ delete UI.libPend[id]; }); renderLib(); renderSet(); renderRank(); }
+    catch(e){ libIds.forEach(function(id){ delete UI.libPend[id]; }); renderLib(); renderSet(); status('<span class="err">兌換庫沒更新，請到兌換庫手動下架（'+esc(errText(e))+'）</span>'); } } }
+function confirmBox(root,label,cb){ var box=root.querySelector('[data-role="confirm"]'); if(!box){cb();return;} box.hidden=false; box.innerHTML='<span>'+esc(label)+'</span><button class="btn primary" type="button">確定</button><button class="btn" type="button">取消</button>';
+  var b=box.querySelectorAll('button'); b[0].onclick=function(){box.hidden=true;cb()}; b[1].onclick=function(){box.hidden=true}; }
+function setSt(d){ var sat=M.sats.filter(function(x){return x.date===d})[0]; return UI.set[d]||(UI.set[d]=newSt(sat)); }
+
+document.addEventListener('click',function(ev){ var t=ev.target.closest('[data-act]'); if(!t)return; var a=t.dataset.act;
+  /* 回報問題：複製一段給維護對話的文字（頁面、版本、規格、當下開著哪一格），問題寫在最後一行 */
+  if(a==='report'){ var mp=$('mpop'); if(mp){ mp.hidden=true; $('btn-menu').setAttribute('aria-expanded','false'); } var nt=nowTP(), fk=UI.fkey?UI.fkey.split('|'):null;
+    var txt='星星管理室要修\n頁面：'+PAGE_URL+'（GitHub 版 v'+VER+'）\n規格：星星管理室 規格 v'+SPEC_VER+' '+SPEC_URL+'\n當下：'+nt.date+' '+nt.hm+'，'+(fk?'開著 '+md(fk[0])+' '+(fk[1]==='M'?'早上':'晚上')+' 的面板':'沒開面板')+'\n先讀規格與頁面現行版；改頁面前先用白話說明要改什麼，我確認後再發布。\n問題：';
+    var fb=function(){ status('<span>沒辦法自動複製，請長按下面的框全選複製，貼到 '+esc(ST.reportProject)+' 新對話，在最後一行寫問題</span><textarea class="repbox" readonly>'+esc(txt)+'</textarea>'); var bx=document.querySelector('.repbox'); if(bx){ bx.focus(); bx.select(); } };
+    try{ navigator.clipboard.writeText(txt).then(function(){ toast('<span class="ok">已複製</span><span>貼到 '+esc(ST.reportProject)+' 新對話，在最後一行寫問題</span>'); },fb); }catch(e2){ fb(); }
+    return; }
+  if(a==='exopen'){ UI.exKey=t.dataset.key; UI.exDraft={reason:'',scope:'day'}; renderReg(); return; }
+  if(a==='excancel'){ UI.exKey=null; UI.exDraft=null; renderReg(); return; }
+  if(a==='exr'){ UI.exDraft.reason=t.dataset.v; renderReg(); return; }
+  if(a==='exs'){ UI.exDraft.scope=t.dataset.v; renderReg(); return; }
+  if(a==='simu'||a==='simd'||a==='simmax'||a==='sim0'){ UI.simN=a==='simu'?(UI.simN||0)+1:a==='simd'?(UI.simN||0)-1:a==='simmax'?9999:0; renderSet(); return; }
+  if(a==='exsave'){ if(busy)return; var k3=UI.exKey, dr=UI.exDraft; if(!dr.reason){ status('<span class="err">先選或填免登原因</span>'); return; } var d3=k3.split('|')[0], sl3=k3.split('|')[1];
+    confirmBox(t.closest('.editor'),'寫入 '+md(d3)+(dr.scope==='slot'?' '+(sl3==='M'?'早上':'晚上'):' 整天')+' 免登（'+dr.reason+'）？',function(){writeExempt(d3,dr.scope==='slot'?sl3:'',dr.reason)}); return; }
+  /* 兌換庫 */
+  if(a==='libcreate'){ if(UI.libBusy)return; UI.libBusy=true; UI.libErr=''; renderLib(); LIB.create().then(function(){ UI.libBusy=false; renderLib(); renderSet(); toast('<span class="ok">已建立兌換庫</span>'); },function(e){ UI.libBusy=false; UI.libErr='建立兌換庫失敗：'+errText(e); renderLib(); }); return; }
+  if(a==='libaddopen'){ UI.libForm=!UI.libForm; renderLib(); return; }
+  if(a==='libadd'){ var fm=$('libform'), g=function(n){ return fm.querySelector('[data-lf="'+n+'"]'); }, item={tier:g('tier').value,name:g('name').value.trim(),detail:g('detail').value.trim(),who:g('who').value,screen:g('screen').checked,onShelf:false,status:''};
+    if(!item.name){ UI.libErr='名稱必填'; renderLib(); return; }
+    var tmp=Object.assign({id:'tmp-'+Date.now()},item); UI.libAdd=(UI.libAdd||[]).concat([tmp]); UI.libForm=false; UI.libErr=''; renderLib();
+    LIB.saveItem(item).then(function(){ UI.libAdd=UI.libAdd.filter(function(x){return x!==tmp}); renderLib(); },function(e){ UI.libAdd=UI.libAdd.filter(function(x){return x!==tmp}); UI.libErr='新增沒寫成，已退回：'+errText(e); renderLib(); }); return; }
+  if(a==='libshelf'||a==='libdel'||a==='librestore'){ var id=t.dataset.id, it=libItems().filter(function(x){return x.id===id})[0]; if(!it||String(id).indexOf('tmp-')===0)return;
+    if(a==='libshelf')libPatch(id,{onShelf:!it.onShelf},function(){ return LIB.setShelf(id,!it.onShelf); });
+    if(a==='libdel')libPatch(id,{status:'刪除',onShelf:false},function(){ return LIB.markStatus(id,'刪除'); });
+    if(a==='librestore')libPatch(id,{status:''},function(){ return LIB.markStatus(id,''); });
+    return; }
+  var box=t.closest('[data-sat]');
+  if(box&&(a==='mode'||a==='pick'||a==='sdate'||a==='writeset'||a==='sask')){ var d2=box.dataset.sat, st=setSt(d2);
+    if(a==='sask'){ st.ask=st.ask===t.dataset.v?'':t.dataset.v; renderSet(); return; }
+    if(a==='mode'){ st.mode=t.dataset.v; renderSet(); return; }
+    if(a==='sdate'){ st.date=t.dataset.v; renderSet(); return; }
+    if(a==='pick'){ var pi=t.dataset.i, pos=st.items.indexOf(pi); if(pos>=0){ st.items.splice(pos,1); renderSet(); return; } if(t.getAttribute('aria-disabled')==='true')return; st.items.push(pi); renderSet(); return; }
+    if(busy)return; var sat2=M.sats.filter(function(x){return x.date===d2})[0], dd2=st.date||sat2.defDate, ck2=checkSet(sat2,st,M.availAt(dd2,d2));
+    var lab=st.mode==='save'?'儲存累計':st.mode==='delay'?'延後兌換':(ck2.picks||[]).map(function(p){return p.name}).join('＋');
+    confirmBox(box,'寫入 '+dateLabel(dd2)+' 結算：'+lab+'？'+(ck2.exp?'上月結轉 '+ck2.exp+' 顆將歸零，剩 '+ck2.after+' 顆。':''),function(){writeSet(d2)}); return; }
+  if(a==='range'){ UI.range=t.dataset.v; renderTrend(); return; }
+  if(a==='exsitu'){ UI.exSitu=!UI.exSitu; renderTrend(); return; }
+  if(a==='fopen'){ var ok0=t.dataset.key; if(!slotOpen(ok0.split('|')[0],ok0.split('|')[1]))return; UI.fkey=UI.fkey===ok0?null:ok0; UI.exKey=null; if(UI.fcur)delete UI.fcur[ok0]; if(UI.ffix)delete UI.ffix[ok0]; if(UI.ncur)delete UI.ncur[ok0]; $('tab-reg').click(); renderReg(); var fe=$('flow'); if(fe&&fe.scrollIntoView)fe.scrollIntoView({block:'start'}); return; }
+  if(a==='fclose'){ UI.fkey=null; renderReg(); return; }
+  if(a==='fclear'){ fdDel(UI.fkey); if(UI.ncur)delete UI.ncur[UI.fkey]; renderReg(); return; }
+  /* 新制面板 */
+  if(a[0]==='n'&&UI.fkey&&!/^(nt[hm]|nw[hm]|nearlyt)$/.test(a)){ nClick(a,t); return; }
+  /* 舊制面板（v1.23） */
+  if(a==='fedit'&&UI.fkey){ var fe0=curFD(); if(fe0.st[t.dataset.k]==='略'){ delete fe0.st[t.dataset.k]; saveFD(fe0); } (UI.fedit=UI.fedit||{})[UI.fkey+'|'+t.dataset.k]=1; renderReg(); return; }
+  if(a==='fdone'&&UI.fkey){ if(UI.fedit)delete UI.fedit[UI.fkey+'|'+t.dataset.k]; renderReg(); return; }
+  if(a==='fclr'&&UI.fkey){ var fdc=curFD(); delete fdc.st[t.dataset.k]; if(UI.part)delete UI.part[UI.fkey+'|'+t.dataset.k]; if(UI.fedit)delete UI.fedit[UI.fkey+'|'+t.dataset.k]; saveFD(fdc); renderReg(); return; }
+  if(a==='fsort'&&UI.fkey){ var fo=curFD(), dk=UI.fkey.split('|'), od=fdOrder(dk[1],dk[0],fo), anc=od.filter(function(k){return ANCHOR[k]}), tail=od.filter(function(k){return LAST[k]}), rest=od.filter(function(k){return !ANCHOR[k]&&!LAST[k]});
+    /* 照時刻排序：有時刻的照時刻；沒時刻的黏在它後面第一個有時刻的步驟前面，後面都沒有就留在最後 */
+    var nx=1e6, keyed=rest.map(function(k,i){return {k:k,i:i}}); for(var q=keyed.length-1;q>=0;q--){ var v=fo.st[keyed[q].k]; if(v&&v!=='略'&&v!=='忘'&&v!=='聽'){ keyed[q].v=hm2m(v); nx=keyed[q].v; } else keyed[q].v=nx-0.001*(keyed.length-q); } keyed.sort(function(x,y){return x.v-y.v||x.i-y.i}); rest=keyed.map(function(x){return x.k});
+    fo.order=anc.concat(rest,tail); saveFD(fo); renderReg(); return; }
+  if(UI.fkey&&['fnow','fmode','fpickn','fsug','fsitu','fwho','fwhodef','fbusy','fmood'].indexOf(a)>=0){ var fd=curFD(), fk=t.dataset.k;
+    if(a==='fbusy'){ if(fd.bz[fk])delete fd.bz[fk]; else fd.bz[fk]=true; }
+    if(a==='fmood'){ fd.obs.mood=fd.obs.mood===t.dataset.v?'':t.dataset.v; if(!fd.obs.mood)delete fd.obs.mood; }
+    if(a==='fnow'){ fd.st[fk]=nowTP().hm; if(UI.part)delete UI.part[UI.fkey+'|'+fk]; if(UI.fedit)delete UI.fedit[UI.fkey+'|'+fk]; }
+    if(a==='fmode')fd.mode=t.dataset.v;
+    if(a==='fwhodef')fd.whoDef=fd.whoDef===t.dataset.v?null:t.dataset.v;
+    if(a==='fwho'){ var cw=fd.who[fk]||fd.whoDef||'', ni=(WHO.indexOf(cw)+1)%(WHO.length+1); if(ni===WHO.length)delete fd.who[fk]; else fd.who[fk]=WHO[ni]; }
+    if(a==='fpickn')fd.n=+t.dataset.n;
+    if(a==='fsug'){ if(fd.sugOff[fk])delete fd.sugOff[fk]; else fd.sugOff[fk]=1; }
+    if(a==='fsitu'){ var v3=t.dataset.v, si=fd.situ.indexOf(v3); if(si>=0)fd.situ.splice(si,1); else fd.situ.push(v3); }
+    saveFD(fd); renderReg(); return; }
+  if(['frec','fcur','fundo','fskipset','fmore','fcallt','fstory','fsend','fback','fwakeby','fsnote','fdone2','fagain'].indexOf(a)>=0&&UI.fkey){ var fx=curFD(), kx=t.dataset.k, dkx=UI.fkey.split('|'); UI.fcur=UI.fcur||{}; UI.ffix=UI.ffix||{}; UI.fedit=UI.fedit||{};
+    var isD=function(k){ var v=fx.st[k]; return v==='略'||v==='聽'||(v&&v!=='忘')||fx.mn[k]!=null; };
+    var place=function(k){ if(ANCHOR[k]||AFTER[k])return; var op=fdOrder(dkx[1],dkx[0],fx), anc=op.filter(function(q){return ANCHOR[q]}), tail=op.filter(function(q){return LAST[q]}), rest=op.filter(function(q){return !ANCHOR[q]&&!LAST[q]&&q!==k}), last=-1; rest.forEach(function(q,i){ if(isD(q)&&!AFTER[q])last=i; }); var fa=rest.findIndex(function(q){return AFTER[q]}); if(fa>=0&&last+1>fa)last=fa-1; rest.splice(last+1,0,k); fx.order=anc.concat(rest,tail); };
+    if(a==='frec'){ var od=STEPS[dkx[1]].filter(function(o){return o.k===kx})[0]||{}; place(kx); UI.ffix[UI.fkey]=false;
+      if(od.story){ fx.st[kx]='聽'; delete fx.mn[kx]; }
+      else if(liveNow(dkx[0],dkx[1])){ fx.st[kx]=nowTP().hm; if(UI.part)delete UI.part[UI.fkey+'|'+kx]; }
+      else { UI.fedit[UI.fkey+'|'+kx]=1; var lh=lastHour(fx,dkx[1]); if(lh!=null){ (UI.part=UI.part||{})[UI.fkey+'|'+kx]={h:lh,m:null}; } }
+      UI.fcur[UI.fkey]=kx; }
+    if(a==='fcur'){ UI.fcur[UI.fkey]=kx; UI.ffix[UI.fkey]=true; }
+    if(a==='fagain'){ var bm=kx.match(REP_RE), base=bm?bm[1]:kx, nn=2; while(fx.st[base+'（第'+nn+'次）']!=null||fx.mn[base+'（第'+nn+'次）']!=null)nn++; var nk=base+'（第'+nn+'次）';
+      if(liveNow(dkx[0],dkx[1]))fx.st[nk]=nowTP().hm; else { fx.st[nk]='忘'; UI.fedit[UI.fkey+'|'+nk]=1; var lh2=lastHour(fx,dkx[1]); if(lh2!=null)(UI.part=UI.part||{})[UI.fkey+'|'+nk]={h:lh2,m:null}; }
+      place(nk); UI.fcur[UI.fkey]=nk; UI.ffix[UI.fkey]=false; }
+    if(a==='fundo'){ if(fx.sn)delete fx.sn[kx]; delete fx.st[kx]; delete fx.mn[kx]; delete fx.call[kx]; delete fx.bz[kx]; delete fx.who[kx]; if(STORY[kx]&&fx.obs)delete fx.obs.react; delete UI.fedit[UI.fkey+'|'+kx]; UI.fcur[UI.fkey]=null; UI.ffix[UI.fkey]=false; }
+    if(a==='fskipset'){ fx.st[kx]='略'; delete fx.mn[kx]; delete fx.call[kx]; delete fx.bz[kx]; delete UI.fedit[UI.fkey+'|'+kx]; }
+    if(a==='fstory'){ fx.st[kx]=fx.st[kx]==='略'?'聽':'略'; }
+    if(a==='fcallt'){ var want=t.dataset.v==='y'; if(fx.call[kx]===want)delete fx.call[kx]; else fx.call[kx]=want; }
+    if(a==='fmore'){ (UI.fmore=UI.fmore||{})[UI.fkey]=!(UI.fmore||{})[UI.fkey]; }
+    if(a==='fsend'){ UI.fcur[UI.fkey]='__send'; UI.ffix[UI.fkey]=false; }
+    if(a==='fwakeby'){ fx.obs=fx.obs||{}; if(t.dataset.v==='self'){ fx.obs.selfWake=true; fx.obs.wakeBy='self'; } else { delete fx.obs.wake; delete fx.obs.selfWake; fx.obs.wakeBy='call'; } }
+    if(a==='fsnote'){ UI.fsn=UI.fsn||{}; UI.fsn[UI.fkey]=UI.fsn[UI.fkey]===kx?null:kx; }
+    if(a==='fdone2'){ UI.fcur[UI.fkey]=null; UI.ffix[UI.fkey]=false; }
+    if(a==='fback'){ UI.fcur[UI.fkey]=null; }
+    saveFD(fx); renderReg(); return; }
+  if(a==='fsubmit'){ if(busy)return; var fk2=UI.fkey, fd2=curFD(), s4=M.byKey[fk2], dt=fk2.split('|')[0], sl4=fk2.split('|')[1];
+    var F2=flowFinal(sl4,dt,fd2,stepStats(M.stars,dt,true),true);
+    var ref2=timeEval(sl4,dt,F2.st.time), n4=fd2.n!=null?fd2.n:ref2?ref2.stars:null;
+    if(!s4&&n4==null){ status('<span class="err">先選星數再送出</span>'); return; }
+    writeFlow(fk2,n4); return; }
+});
+document.addEventListener('change',function(ev){ var t=ev.target; var a=t.dataset&&t.dataset.act;
+  if((a==='nth'||a==='ntm'||a==='nwh'||a==='nwm'||a==='nearlyt')&&UI.fkey){ nChange(a,t); return; }
+  if((a==='fhh'||a==='fmm')&&UI.fkey){ var fdp=curFD(), kk=t.dataset.k, pk=UI.fkey+'|'+kk, cur=fdp.st[kk]&&/^\d/.test(fdp.st[kk])?fdp.st[kk]:'', pp=(UI.part=UI.part||{})[pk]||{h:cur?+cur.slice(0,2):null,m:cur?+cur.slice(3,5):null};
+    if(a==='fhh')pp.h=t.value===''?null:+t.value; else pp.m=t.value===''?null:+t.value;
+    if(pp.h!=null&&pp.m!=null){ fdp.st[kk]=pad(pp.h)+':'+pad(pp.m); delete UI.part[pk]; if(UI.fedit&&a==='fmm')delete UI.fedit[pk]; } else { UI.part[pk]=pp; if(cur)delete fdp.st[kk]; }
+    saveFD(fdp); renderRegSoon(); return; }
+  if((a==='fwh'||a==='fwm')&&UI.fkey){ var fw=curFD(), wp=(UI.wpart=UI.wpart||{})[UI.fkey]||{h:fw.obs.wake?+fw.obs.wake.slice(0,2):null,m:fw.obs.wake?+fw.obs.wake.slice(3,5):null}; if(a==='fwh')wp.h=t.value===''?null:+t.value; else wp.m=t.value===''?null:+t.value; UI.wpart[UI.fkey]=wp; if(wp.h!=null&&wp.m!=null){ fw.obs.wake=pad(wp.h)+':'+pad(wp.m); fw.obs.selfWake=true; fw.obs.wakeBy='self'; delete UI.wpart[UI.fkey]; } saveFD(fw); renderRegSoon(); return; }
+  if(a==='fmin'&&UI.fkey){ var fd2=curFD(), raw=String(t.value).trim(); if(raw===''){ delete fd2.mn[t.dataset.k]; } else if(/^\d{1,3}$/.test(raw)&&+raw<=240){ fd2.mn[t.dataset.k]=+raw; } else { status('<span class="err">分鐘請填 0–240 的整數</span>'); t.value=fd2.mn[t.dataset.k]!=null?fd2.mn[t.dataset.k]:''; return; } saveFD(fd2); renderRegSoon(); } });
+document.addEventListener('keydown',function(ev){ var t=ev.target; if(ev.key==='Enter'&&t.dataset&&t.dataset.act==='fmin'){ ev.preventDefault(); t.blur(); } });
+document.addEventListener('input',function(ev){ var t=ev.target; var a=t.dataset&&t.dataset.act;
+  if(UI.fkey&&a&&a[0]==='n'&&nInput(a,t))return;
+  if(a==='exfree'&&UI.exDraft){ UI.exDraft.reason=t.value.trim(); return; }
+  if(a==='fnote'&&UI.fkey){ var fd=curFD(); fd.note=t.value; saveFD(fd); } if(a==='freact'&&UI.fkey){ var fr=curFD(); fr.obs.react=t.value; saveFD(fr); } if(a==='fsntext'&&UI.fkey){ var fs=curFD(); if(t.value.trim())fs.sn[t.dataset.k]=t.value; else delete fs.sn[t.dataset.k]; saveFD(fs); } if(a==='fmoodn'&&UI.fkey){ var fm=curFD(); fm.obs.moodNote=t.value; saveFD(fm); } if(a==='snote'){ var d=t.closest('[data-sat]').dataset.sat; setSt(d).note=t.value; } });
+document.querySelectorAll('#tabs .tab').forEach(function(b){ b.addEventListener('click',function(){ document.querySelectorAll('#tabs .tab').forEach(function(x){ var on=x===b; x.setAttribute('aria-selected',on?'true':'false'); $(x.getAttribute('aria-controls')).hidden=!on; }); try{localStorage.setItem(TAB_KEY,b.id)}catch(e){} }); });
+try{ var tb=localStorage.getItem(TAB_KEY); if(tb&&$(tb))$(tb).click(); }catch(e){}
+if(location.hash==='#set'&&$('tab-set'))$('tab-set').click();
+$('btn-reload').addEventListener('click',function(){ load(); libLoad(); });
+$('btn-reload').title='重讀'+CAL_LBL+'與假日日曆，並檢查漏登與結算提醒';
+$('btn-menu').addEventListener('click',function(e){ e.stopPropagation(); var p=$('mpop'), op=p.hidden; p.hidden=!op; this.setAttribute('aria-expanded',op?'true':'false'); });
+document.addEventListener('click',function(e){ var p=$('mpop'); if(p&&!p.hidden&&(!e.target.closest('.mpop')||e.target.closest('a'))){ p.hidden=true; $('btn-menu').setAttribute('aria-expanded','false'); } });
+/* 開頁：先顯示快取；讀兩台同步檔還原草稿；再查提醒與讀日曆；兌換庫另外讀 */
+var c=lsGet(); if(c&&c.events){ S=c; try{renderAll(); status('<span>先顯示上次讀取的資料（'+esc(S.at)+'）</span>');}catch(e){} }
+window.STAR_APP={ renderAll:function(){ renderAll(); }, ui:UI, run:RUN };
+syncRestore().then(function(ch){ if(ch&&M)renderReg(); }).finally(function(){ load(); libLoad(); });
+})();
