@@ -1,4 +1,4 @@
-/* 星星管理室 v12 平板模式（網址 star/#tablet）：只顯示正在計時的那一步、往上數的 mm:ss 與「參考 N 分」；
+/* 星星管理室 v12 平板畫面（星星駕駛艙 star/kid/ 載入）：只顯示正在計時的那一步、往上數的 mm:ss 與「參考 N 分」；
    沒在計時時顯示 texts.tablet_idle；一步完成時顯示 texts.tablet_done 10 秒。不顯示當天累計星數。
    每 meta.tablet_poll_sec 秒讀一次 live.json（手機寫的）。語音用 speechSynthesis（zh-TW）：開始、過一半、到參考時間各講一次。
    計時以 running.s 與本機時鐘算，兩台時鐘差不處理。 */

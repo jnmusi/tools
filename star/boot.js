@@ -1,6 +1,6 @@
 // 星星管理室 GitHub 版的啟動：登入 → 讀設定試算表（驗 schema_version）→ 整理成 window.STAR（凍結）
 // → 接上 Google 日曆轉接層 window.GAPI、兩台同步 window.SYNC、兌換庫 window.LIBRARY → 才載入頁面程式。
-// 網址帶 #tablet 時載入平板畫面（tablet.js），否則載入手機／大人畫面（app.js）。
+// 平板畫面已獨立成「星星駕駛艙」（star/kid/）；舊網址 star/#tablet 顯示一行說明後轉過去。
 // 權杖只在 shared/auth.js 的記憶體裡；這裡與頁面程式都不把權杖寫進任何 storage。
 import { isConfigured, STAR_SETTINGS_SHEET_ID } from '../shared/config.js';
 import { signIn, signOut, getState, onChange, googleFetch, AuthError } from '../shared/auth.js';
@@ -13,7 +13,8 @@ import { makeLibrary, DRIVE_FILE_SCOPE } from './library.js';
 const SCOPES = [CAL_SCOPE, SHEETS_SCOPE, APPDATA_SCOPE, DRIVE_FILE_SCOPE];
 const V = '?v=' + VERSION;
 const $ = id => document.getElementById(id);
-const TABLET = location.hash === '#tablet';
+const MOVED = location.hash === '#tablet';
+if (MOVED) { $('gate-msg').textContent = '平板畫面已搬到「星星駕駛艙」，正在轉過去…'; $('gate-signin').hidden = true; location.replace('./kid/'); }
 let appLoaded = false;
 
 function gateMsg(text, isErr) {
@@ -38,7 +39,6 @@ function fillLinks(S) {
   });
 }
 function showRelogin(text) {
-  if (TABLET) return; // 平板用全螢幕「點一下繼續」（tablet.js）
   $('relogin-msg').textContent = text;
   $('relogin').hidden = false;
 }
@@ -61,16 +61,10 @@ async function start() {
     window.LIBRARY = makeLibrary({ googleFetch, seed: S.library, owner: S.libraryOwner });
     window.STAR_AUTH = Object.freeze({ relogin: () => signIn(SCOPES), isAuthLost, getState, onChange });
     $('gate').hidden = true;
-    if (TABLET) {
-      document.body.classList.add('tablet-mode');
-      $('tablet').hidden = false;
-      await loadScript('./tablet.js' + V);
-    } else {
-      fillLinks(S);
-      $('wrap').classList.remove('pre-auth');
-      await loadScript('./engine.js' + V);
-      await loadScript('./app.js' + V);
-    }
+    fillLinks(S);
+    $('wrap').classList.remove('pre-auth');
+    await loadScript('./engine.js' + V);
+    await loadScript('./app.js' + V);
     appLoaded = true;
   } catch (e) {
     let msg;
@@ -80,7 +74,7 @@ async function start() {
     else msg = '啟動失敗：' + (e && e.message ? e.message : String(e));
     console.error(e);
     $('gate').hidden = false;
-    if (!TABLET) $('wrap').classList.add('pre-auth');
+    $('wrap').classList.add('pre-auth');
     gateMsg(msg, true);
     if (appLoaded) showRelogin(msg);
   } finally {
@@ -88,8 +82,8 @@ async function start() {
   }
 }
 
-$('gate-signin').addEventListener('click', start);
-$('gate-ver').textContent = 'v' + VERSION + '｜規格 v' + SPEC_VERSION + (TABLET ? '｜平板' : '');
+if (!MOVED) $('gate-signin').addEventListener('click', start);
+$('gate-ver').textContent = 'v' + VERSION + '｜規格 v' + SPEC_VERSION;
 
 // 重新登入：權杖過期或 401 後，背景續期沒有使用者點擊會被瀏覽器擋，改請使用者點一下
 $('relogin-btn').addEventListener('click', async () => {
@@ -107,7 +101,7 @@ if (so) so.addEventListener('click', async () => { await signOut(); location.rel
 let was = false;
 function watch() {
   const st = getState();
-  if (appLoaded && !TABLET) {
+  if (appLoaded) {
     if (was && !st.signedIn) showRelogin('Google 登入已過期，按這裡重新登入');
     else if (st.signedIn && st.minutesLeft <= 4) showRelogin('登入快到期（剩 ' + st.minutesLeft + ' 分），按這裡續期，不必重新整理');
     else if (st.signedIn) $('relogin').hidden = true;

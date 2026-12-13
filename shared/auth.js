@@ -11,6 +11,8 @@ let expiresAt = 0;
 const granted = new Set();
 let gisPromise = null;
 let refreshTimer = null;
+// 預設 true（漸進授權：保留先前已同意的範圍）；signIn(scopes, { includeGrantedScopes:false }) 可只要這次指定的範圍（平板用）
+let includeGranted = true;
 const listeners = new Set();
 
 export class AuthError extends Error {
@@ -52,7 +54,7 @@ function requestToken(scopes, prompt) {
     const client = window.google.accounts.oauth2.initTokenClient({
       client_id: CLIENT_ID,
       scope: want.join(' '),
-      include_granted_scopes: true, // 漸進授權：保留先前已同意的範圍
+      include_granted_scopes: includeGranted, // 預設 true：漸進授權，保留先前已同意的範圍
       callback: resp => {
         if (resp.error) { reject(new AuthError(`Google 拒絕授權：${resp.error}${resp.error_description ? '（' + resp.error_description + '）' : ''}`, resp.error)); return; }
         // 使用者可能在細項同意畫面取消勾選部分權限
@@ -87,7 +89,9 @@ function scheduleRefresh() {
 
 /** 使用者按「用 Google 登入」時呼叫（必須在點擊事件裡呼叫，才不會被擋彈出視窗）。 */
 // 第一次登入用 GIS 預設（select_account），有多個 Google 帳號時讓使用者選對帳號。
-export function signIn(scopes) {
+// opts.includeGrantedScopes:false＝權杖只含這次指定的範圍（之後的續期也照這個設定）；不給 opts 時行為與原本相同。
+export function signIn(scopes, opts) {
+  if (opts && opts.includeGrantedScopes === false) includeGranted = false;
   return requestToken(scopes, accessToken ? '' : undefined);
 }
 
