@@ -2,7 +2,7 @@
 // 純函式、不碰畫面與網路，可在 node 測試。缺鍵或格式錯一律丟出 SettingsMapError，列出全部問題，不默默用預設值。
 // 程式碼不含任何家庭資料：名字、日曆、步驟、價目、提醒文字與家規時刻全部來自擁有者私人的設定試算表。
 
-export const VERSION = '12.4.4';
+export const VERSION = '12.4.5';
 export const SPEC_VERSION = '1.24';
 export const TABS = ['steps', 'prices', 'library', 'old_prices', 'situations', 'texts'];
 export const TIERS = ['home', 'half', 'day'];
@@ -193,6 +193,8 @@ export function buildStar(raw) {
     tz: m.timezone, kidName: m.kid_name, kidCal: m.kid_calendar_id, kidCalLabel: m.kid_calendar_label, holCal: m.holiday_calendar_id,
     since: m.since, effective: m.effective_date, rehearsal, newLedgerStart: m.new_ledger_start, oldLedgerCarry: m.old_ledger_carry,
     due: { M: m.due_m, N: m.due_n }, settleAt: m.settle_at, open: { M: m.open_m, N: m.open_n },
+    // v12.4.5（選填）：等待畫面音樂從幾點開始放（music_from_m／music_from_n，H:MM）；沒填照 open_m／open_n
+    musicFrom: { M: normTime(meta.music_from_m) || m.open_m, N: normTime(meta.music_from_n) || m.open_n },
     firstSettle: m.first_settle, flowTimeSince: m.flow_time_since,
     starFull: m.star_full, untimedStar: m.untimed_star, earlyStar: m.early_star, overTol: m.over_tolerance_min,
     screenPerWeek: m.screen_per_week, maxItems: m.max_items_per_settle, shelfPerTier: m.shelf_per_tier, priceTag: String(meta.price_tag ?? '').trim(), libraryOwner: String(meta.library_owner ?? '').trim(),

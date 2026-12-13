@@ -11,7 +11,8 @@
    手機套用的進度看 running.kpo（套用中）／kpd（已扣完），平板只在手機還沒扣時自己扣，不重複。
    v12.4.2：等待畫面時鐘連點三下試播音樂 30 秒（不看時段與靜音）。
    v12.4.3：試播時先嗶一聲、講一句語音，底部顯示診斷行（只有英數字）；他點圖卡選一步時唸出來（texts voice_picked，預設只唸步驟名稱）。
-   v12.4.4：試播改成連點三下開始、再連點三下停止，沒停最多 10 分鐘（同平常上限）。 */
+   v12.4.4：試播改成連點三下開始、再連點三下停止，沒停最多 10 分鐘（同平常上限）。
+   v12.4.5：等待畫面音樂的開始時刻改看 meta music_from_m／music_from_n（沒填照開放時刻）；平板放一整夜、登入過期跳出「點一下繼續」時音樂照樣放。 */
 (function(){
 'use strict';
 var ST=window.STAR, SY=window.SYNC, KF=window.KIDFILE, AUTH=window.STAR_AUTH, fillT=window.STAR_TEXT, E=window.STAR_ENGINE, ZY=window.ZY, MU=window.KIDMUSIC||null;
@@ -162,11 +163,11 @@ function ringDraw(r,now){ var ring=$('tb-ring'), fg=$('tb-rfg'), on=!r.untimed&&
   var sig=(on?1:0)+'|'+Math.round(p*1000)+'|'+(over?1:0)+'|'+(pz?1:0); if(S.ringSig===sig)return; S.ringSig=sig;
   ring.classList.toggle('nor',!on); ring.classList.toggle('over',over); ring.classList.toggle('paused',pz); fg.setAttribute('stroke-dasharray',(p*100).toFixed(1)+' 100'); }
 /* ---------- 等待畫面音樂（v12.4.1） ---------- */
-function afterOpen(slot){ var o=ST.open&&ST.open[slot]; return !o||hmTP()>=o; }
+function afterOpen(slot){ var o=(ST.musicFrom&&ST.musicFrom[slot])||(ST.open&&ST.open[slot]); return !o||hmTP()>=o; }
 function musicTick(now){ if(!MU)return;
   if(S.preview>now&&S.view==='wait'){ if(!MU.playing){ MU.start(); S.mus.at=now; } return; } /* 試播中：不看時段與靜音 */
   if(S.preview){ S.preview=0; MU.stop(); S.mus.at=0; return; }
-  var ok=S.view==='wait'&&S.unlocked&&!S.authLost&&S.waitN>0&&afterOpen(S.waitSlot)&&document.visibilityState==='visible';
+  var ok=S.view==='wait'&&S.unlocked&&S.waitN>0&&afterOpen(S.waitSlot)&&document.visibilityState==='visible'; /* v12.4.5：登入過期（點一下繼續）時照樣放，音樂不需要網路 */
   if(!ok){ if(MU.playing)MU.stop(); S.mus.capped=false; return; }
   if(S.mute){ if(MU.playing)MU.stop(); return; }
   if(MU.playing){ if(now-S.mus.at>MUSIC_MAX){ MU.stop(); S.mus.capped=true; } return; }
