@@ -10,6 +10,7 @@ export const LIB_TAB = 'library';
 export const COLS = ['id', 'tier', 'name', 'detail', 'who', 'screen', 'on_shelf', 'status', 'added_at', 'updated_at'];
 export const STATUS = { stock: '', redeemed: '已兌換', deleted: '刪除' };
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
+const ABOUT = 'https://www.googleapis.com/drive/v3/about?fields=' + encodeURIComponent('user(emailAddress)');
 const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
 const enc = encodeURIComponent;
 const LAST_COL = String.fromCharCode(64 + COLS.length); // J
@@ -39,12 +40,15 @@ export function newId(tier, ms) { return tier + '-' + (ms == null ? Date.now() :
 export class LibraryError extends Error { constructor(m) { super(m); this.name = 'LibraryError'; } }
 
 /**
- * @param {{googleFetch:Function, seed:object[], now?:Function}} deps
+ * @param {{googleFetch:Function, seed:object[], owner?:string, now?:Function}} deps  owner＝設定試算表 library_owner（只有這個帳號能建立兌換庫）
  */
 export function makeLibrary(deps) {
   const gf = deps.googleFetch, now = deps.now || (() => Date.now());
   const S = [DRIVE_FILE_SCOPE];
-  const state = { loaded: false, exists: false, fileId: null, items: [], warn: '', seedCount: (deps.seed || []).length, source: 'seed' };
+  const state = { loaded: false, exists: false, fileId: null, items: [], warn: '', seedCount: (deps.seed || []).length, source: 'seed', email: '' };
+  /** 登入帳號的 email（Drive about.get；drive.appdata／drive.file 範圍就能讀，不另要權限）。 */
+  async function whoAmI() { const r = await gf(ABOUT, S); state.email = String((r.user && r.user.emailAddress) || ''); return state.email; }
+  const isOwner = () => !!deps.owner && state.email.toLowerCase() === String(deps.owner).toLowerCase();
   const json = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
   async function find() {
@@ -62,6 +66,7 @@ export function makeLibrary(deps) {
     const f = await find();
     state.warn = f.count > 1 ? `雲端硬碟裡有 ${f.count} 份「${LIB_TITLE}」，用最早建立的那份；其餘請到雲端硬碟確認後刪除` : '';
     if (!f.file) {
+      try { await whoAmI(); } catch (e) { state.email = ''; }
       Object.assign(state, { loaded: true, exists: false, fileId: null, source: 'seed', items: seedItems(deps.seed, '') });
       return state;
     }
@@ -71,6 +76,9 @@ export function makeLibrary(deps) {
   }
   /** 只在使用者按「建立兌換庫」時呼叫：建檔、寫表頭與種子。 */
   async function create() {
+    if (!deps.owner) throw new LibraryError('設定試算表沒有 library_owner，不能建立兌換庫');
+    await whoAmI();
+    if (!isOwner()) throw new LibraryError('兌換庫要由設定試算表指定的帳號建立；這個帳號看不到兌換庫');
     const f = await find();
     if (f.file) throw new LibraryError('兌換庫已經存在，請重新整理');
     const r = await gf(SHEETS, S, json('POST', { properties: { title: LIB_TITLE }, sheets: [{ properties: { title: LIB_TAB } }] }));
@@ -114,5 +122,5 @@ export function makeLibrary(deps) {
   const markStatus = (id, status) => patchRow(id, it => Object.assign(it, { status: status || '', onShelf: status ? false : it.onShelf }));
   async function markRedeemed(ids) { for (const id of ids || []) await markStatus(id, STATUS.redeemed); }
 
-  return { state, load, loadLibrary: load, create, saveItem, setShelf, markStatus, markRedeemed, newId: t => newId(t, now()) };
+  return { state, isOwner, whoAmI, load, loadLibrary: load, create, saveItem, setShelf, markStatus, markRedeemed, newId: t => newId(t, now()) };
 }

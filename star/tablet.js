@@ -43,6 +43,7 @@ function render(){ var now=Date.now(), r=S.running, step=$('tb-step'), clk=$('tb
     clk.hidden=false; clk.textContent=Math.floor(el/60)+':'+pad(el%60); clk.classList.toggle('over',!r.untimed&&!!r.ref&&el>r.ref*60);
     ref.hidden=!(!r.untimed&&r.ref); ref.textContent=!r.untimed&&r.ref?'參考 '+r.ref+' 分':''; }
   else { step.className='tb-step idle'; step.textContent=showDone?'':T('tablet_idle'); clk.hidden=true; clk.textContent=''; ref.hidden=true; }
+  $('tb-try').hidden=!((r&&r['try'])||(showDone&&S.doneTry));
   $('tb-foot').textContent=(S.unlocked?'':'點一下畫面啟用語音｜')+'平板｜每 '+(POLL/1000)+' 秒更新'+(S.lastRead?'｜'+S.lastRead:'')+(S.err?'｜'+S.err:''); }
 function tick(){ voiceTick(Date.now()); render(); }
 setInterval(tick,250);
@@ -54,7 +55,8 @@ async function poll(){ clearTimeout(S.timer); if(S.authLost)return;
     S.running=f&&f.running?f.running:null;
     if(S.running&&S.running.date!==todayTP())S.running=null; /* 前一天沒按完成留下的，不顯示 */
     var ld=f&&f.lastDone?f.lastDone:null, lk=ld?JSON.stringify(ld):null;
-    if(!S.first&&lk&&lk!==S.lastDoneKey){ S.doneText=T('tablet_done',{step:ld.k,stars:ld.stars==null?'—':ld.stars}); S.doneUntil=Date.now()+DONE_MS; }
+    if(!S.first&&lk&&lk!==S.lastDoneKey){ S.doneText=T('tablet_done',{step:ld.k,stars:ld.stars==null?'—':ld.stars}); S.doneTry=!!ld['try']; S.doneUntil=Date.now()+DONE_MS; }
+    if(!ld&&S.doneTry){ S.doneUntil=0; S.doneTry=false; } /* 結束試跑清掉了，平板也不再顯示試跑的完成 */
     S.lastDoneKey=lk; S.first=false; tick();
   }catch(e){
     if(AUTH.isAuthLost(e)){ authLost(); return; }

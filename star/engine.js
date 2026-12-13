@@ -13,9 +13,9 @@
   function wdOf(date) { return new Date(date + 'T00:00:00Z').getUTCDay(); }
   function isNew(STAR, date, desc) { return date >= STAR.effective || /^\s*制度[：:]\s*v12\s*$/m.test(String(desc || '')); }
 
-  /** 當天這一格的步驟（週三才有 days=wed；外食沒有 days=home）。 */
-  function daySteps(STAR, slot, date, mode) {
-    var w = wdOf(date);
+  /** 當天這一格的步驟（週三才有 days=wed，試跑可「當作週三」；外食沒有 days=home）。 */
+  function daySteps(STAR, slot, date, mode, asWed) {
+    var w = asWed ? 3 : wdOf(date);
     return STAR.steps['new'][slot].filter(function (o) { return (o.days !== 'wed' || w === 3) && (o.days !== 'home' || mode !== '外食'); });
   }
   function defOf(STAR, slot, k) { var a = STAR.steps['new'][slot]; for (var i = 0; i < a.length; i++) if (a[i].k === k) return a[i]; return null; }
@@ -58,7 +58,7 @@
 
   /** 整格：各步星數、總星、滿分（給星的步數 × star_full；不含 prev、adult、rep≥2、不在當天的步驟）。 */
   function cellScore(STAR, slot, date, draft, final) {
-    var defs = daySteps(STAR, slot, date, draft && draft.mode), total = 0, n = 0, per = [];
+    var defs = daySteps(STAR, slot, date, draft && draft.mode, draft && draft.asWed), total = 0, n = 0, per = [];
     defs.forEach(function (d) {
       var st = firstOf(draft, d.k), r = stepStars(STAR, d, st, final);
       per.push({ def: d, step: st, r: r });
@@ -71,7 +71,7 @@
 
   /** 送出用的步驟順序：起點第一；記過的照記錄先後；沒記的插回它在步驟表上前一步的後面；故事、終點固定最後。 */
   function lineOrder(STAR, slot, date, draft) {
-    var defs = daySteps(STAR, slot, date, draft && draft.mode), byK = {};
+    var defs = daySteps(STAR, slot, date, draft && draft.mode, draft && draft.asWed), byK = {};
     defs.forEach(function (d) { byK[d.k] = d; });
     var steps = ((draft && draft.steps) || []).filter(function (s) { return byK[s.k]; });
     var anc = defs.filter(function (d) { return d.kind === 'anchor'; }), tail = defs.filter(function (d) { return d.kind === 'story' || d.kind === 'point'; });
