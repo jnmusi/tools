@@ -1,0 +1,189 @@
+// 星星管理室：把設定試算表各分頁的列（rowsToObjects 的結果）整理成 STAR 物件。
+// 純函式、不碰畫面與網路，可在 node 測試。缺鍵或格式錯一律丟出 SettingsMapError，列出全部問題，不默默用預設值。
+// 程式碼不含任何家庭資料：名字、日曆、步驟、價目、提醒文字與家規時刻全部來自擁有者私人的設定試算表。
+
+export const VERSION = '12.0.0';
+export const SPEC_VERSION = '1.24';
+export const TABS = ['steps', 'prices', 'library', 'old_prices', 'situations', 'texts'];
+export const TIERS = ['home', 'half', 'day'];
+export const KINDS = { new: ['anchor', 'point', 'story', 'timed', 'untimed'], old: ['anchor', 'point', 'story', 'step', 'legacy'] };
+export const TEXT_KEYS = ['voice_start', 'voice_start_untimed', 'voice_half', 'voice_ref', 'tablet_idle', 'tablet_done', 'reminder_slot', 'reminder_settle', 'note_placeholder'];
+
+export class SettingsMapError extends Error {
+  constructor(problems) { super('星星管理室設定試算表缺少或寫錯：' + problems.join('；')); this.name = 'SettingsMapError'; this.problems = problems; }
+}
+
+const toBool = v => /^(true|yes|y|1|是|v|✓)$/i.test(String(v ?? '').trim());
+const split = v => String(v ?? '').split(/[、,，]/).map(s => s.trim()).filter(Boolean);
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** 'H:MM' 或 'HH:MM' → 'HH:MM'；格式不對回 null。 */
+export function normTime(s) {
+  const m = String(s ?? '').trim().match(/^(\d{1,2})[:：](\d{2})$/);
+  if (!m || +m[1] > 23 || +m[2] > 59) return null;
+  return String(+m[1]).padStart(2, '0') + ':' + m[2];
+}
+function validDate(s) {
+  if (!DATE_RE.test(s)) return false;
+  const d = new Date(s + 'T00:00:00Z');
+  return !isNaN(d) && d.toISOString().slice(0, 10) === s;
+}
+
+/** 文字範本代換：{step}{min}{stars}{kid}{md}{slotname}{tag}{url} 等，沒給的鍵原樣留著。 */
+export function fillText(tpl, vars) {
+  return String(tpl ?? '').replace(/\{(\w+)\}/g, (all, k) => (vars && vars[k] != null ? String(vars[k]) : all));
+}
+
+const META_DATES = ['since', 'effective_date', 'new_ledger_start', 'first_settle', 'flow_time_since', 'old_wed_new'];
+const META_TIMES = ['due_m', 'due_n', 'settle_at', 'open_m', 'open_n', 'old_line3', 'old_line2', 'old_wed_line3', 'old_wed_line2'];
+const META_NUMS = ['old_ledger_carry', 'star_full', 'untimed_star', 'early_star', 'over_tolerance_min', 'screen_per_week', 'max_items_per_settle', 'shelf_per_tier', 'old_target_home', 'old_target_out', 'old_over2', 'old_slot_full', 'tablet_poll_sec'];
+const META_TEXT = ['timezone', 'kid_name', 'kid_calendar_id', 'kid_calendar_label', 'holiday_calendar_id', 'spec_doc_id', 'url_dashboard', 'url_schedule', 'url_self', 'report_project'];
+// 可以留白的鍵（rehearsal_days 留白＝沒有演練日；price_tag 留白＝不顯示標記）
+const META_OPTIONAL = ['rehearsal_days', 'price_tag'];
+export const META_KEYS = [...META_TEXT, ...META_DATES, ...META_TIMES, ...META_NUMS, ...META_OPTIONAL];
+
+function mapStep(r, P) {
+  const mode = String(r.mode || '').trim(), slot = String(r.slot || '').trim().toUpperCase(), kind = String(r.kind || '').trim();
+  const where = `steps 分頁 ${mode || '?'}/${slot || '?'} 第 ${r.order || '?'} 列「${r.name || ''}」`;
+  if (mode !== 'new' && mode !== 'old') { P.push(`${where} mode 要是 new 或 old`); return null; }
+  if (slot !== 'M' && slot !== 'N') { P.push(`${where} slot 要是 M 或 N`); return null; }
+  if (!r.name) { P.push(`${where} 沒有 name`); return null; }
+  if (KINDS[mode].indexOf(kind) < 0) { P.push(`${where} kind「${kind}」不認得（${mode} 只能是 ${KINDS[mode].join('/')}）`); return null; }
+  const num = (v, label, need) => {
+    const t = String(v ?? '').trim();
+    if (!t) { if (need) P.push(`${where} 缺 ${label}`); return null; }
+    if (!/^\d+(\.\d+)?$/.test(t)) { P.push(`${where} ${label}「${t}」不是數字`); return null; }
+    return +t;
+  };
+  const order = num(r.order, 'order', true);
+  const days = String(r.days || '').trim();
+  if (days && days !== 'wed' && days !== 'home') P.push(`${where} days「${days}」只能留白、wed 或 home`);
+  const o = {
+    mode, slot, order: order == null ? 0 : order, k: String(r.name).trim(), kind,
+    ref: num(r.ref_min, 'ref_min', mode === 'new' && kind === 'timed'),
+    refLabel: String(r.ref_label || '').trim(),
+    refAlt: num(r.ref_alt_min, 'ref_alt_min', false),
+    refAltLabel: String(r.ref_alt_label || '').trim(),
+    days, prevNight: toBool(r.prev_night), hint: String(r.hint || '').trim(),
+    oldSkipMin: num(r.old_skip_min, 'old_skip_min', false),
+    aliases: split(r.aliases).filter(a => a !== String(r.name).trim()),
+  };
+  if (o.refAlt != null && !o.refAltLabel) P.push(`${where} 有 ref_alt_min 但沒有 ref_alt_label`);
+  // 舊制旗標（v1.23 的 anchor/point/story/last/noskip/wed/home 由 kind 與 days 推出）
+  o.anchor = kind === 'anchor'; o.point = kind === 'point'; o.story = kind === 'story';
+  o.last = o.point; o.noskip = o.point; o.wed = days === 'wed'; o.home = days === 'home';
+  o.legacy = kind === 'legacy';
+  o.min = mode === 'old' ? o.ref : null; // 舊制「牆上標準分鐘」
+  return o;
+}
+
+/**
+ * @param {object} raw { meta:{key:value}, steps:[...], prices:[...], library:[...], old_prices:[...], situations:[...], texts:[...] }
+ */
+export function buildStar(raw) {
+  const P = [];
+  const meta = Object.assign({}, raw.meta || {});
+  const m = {};
+  META_KEYS.forEach(k => { if (!(k in meta) && META_OPTIONAL.indexOf(k) < 0) P.push(`meta 分頁沒有 ${k}`); });
+  META_TEXT.forEach(k => { if (k in meta && !String(meta[k]).trim()) P.push(`meta 分頁 ${k} 是空的`); m[k] = String(meta[k] ?? '').trim(); });
+  META_DATES.forEach(k => { const v = String(meta[k] ?? '').trim(); if (k in meta && !validDate(v)) P.push(`meta 分頁 ${k}「${v}」不是 YYYY-MM-DD 日期`); m[k] = v; });
+  META_TIMES.forEach(k => { const v = normTime(meta[k]); if (k in meta && !v) P.push(`meta 分頁 ${k}「${meta[k]}」不是 H:MM 時刻`); m[k] = v; });
+  META_NUMS.forEach(k => { const t = String(meta[k] ?? '').trim(); if (k in meta && !/^\d+(\.\d+)?$/.test(t)) P.push(`meta 分頁 ${k}「${t}」不是數字`); m[k] = +t; });
+  const rehearsal = split(meta.rehearsal_days);
+  rehearsal.forEach(d => { if (!validDate(d)) P.push(`meta 分頁 rehearsal_days 的「${d}」不是 YYYY-MM-DD 日期`); });
+  if (m.timezone && m.timezone !== 'Asia/Taipei') P.push('meta 分頁 timezone 目前只支援 Asia/Taipei');
+  ['url_dashboard', 'url_schedule', 'url_self'].forEach(k => { if (m[k] && !/^https:\/\//.test(m[k])) P.push(`meta 分頁 ${k} 要是 https:// 開頭的網址`); });
+  if (m.tablet_poll_sec != null && !(m.tablet_poll_sec >= 1)) P.push('meta 分頁 tablet_poll_sec 至少 1 秒');
+
+  // ---- steps ----
+  const steps = { new: { M: [], N: [] }, old: { M: [], N: [], legacyM: [], legacyN: [] } };
+  const aliases = { new: { M: {}, N: {} }, old: { M: {}, N: {} } };
+  (raw.steps || []).forEach(r => {
+    const o = mapStep(r, P); if (!o) return;
+    if (o.legacy) steps.old['legacy' + o.slot].push(o);
+    else {
+      const list = steps[o.mode][o.slot];
+      if (list.some(x => x.k === o.k)) P.push(`steps 分頁 ${o.mode}/${o.slot} 的「${o.k}」重複`);
+      list.push(o);
+    }
+    o.aliases.forEach(a => { aliases[o.mode][o.slot][a] = o.k; });
+  });
+  ['new', 'old'].forEach(md => ['M', 'N'].forEach(sl => {
+    const list = steps[md][sl].sort((a, b) => a.order - b.order);
+    if (!list.length) { P.push(`steps 分頁沒有 ${md}/${sl} 的步驟`); return; }
+    const anc = list.filter(o => o.anchor), pts = list.filter(o => o.point), sts = list.filter(o => o.story);
+    if (anc.length !== 1) P.push(`steps 分頁 ${md}/${sl} 要剛好一個 anchor（現在 ${anc.length} 個）`);
+    else if (list[0] !== anc[0]) P.push(`steps 分頁 ${md}/${sl} 的 anchor 要排第一`);
+    if (pts.length !== 1) P.push(`steps 分頁 ${md}/${sl} 要剛好一個 point（現在 ${pts.length} 個）`);
+    else if (list[list.length - 1] !== pts[0]) P.push(`steps 分頁 ${md}/${sl} 的 point 要排最後`);
+    if (sts.length > 1) P.push(`steps 分頁 ${md}/${sl} 最多一個 story`);
+    if (sl === 'M' && list.some(o => o.home)) P.push(`steps 分頁 ${md}/M 不能有 days=home（只有晚上分在家／外食）`);
+    if (sl === 'N' && list.some(o => o.wed)) P.push(`steps 分頁 ${md}/N 不能有 days=wed`);
+  }));
+  ['M', 'N'].forEach(sl => steps.old['legacy' + sl].sort((a, b) => a.order - b.order));
+
+  // ---- prices ----
+  const prices = {};
+  (raw.prices || []).forEach(r => {
+    const t = String(r.tier || '').trim();
+    if (TIERS.indexOf(t) < 0) { P.push(`prices 分頁 tier「${t}」只能是 ${TIERS.join('/')}`); return; }
+    if (prices[t]) { P.push(`prices 分頁 tier「${t}」重複`); return; }
+    if (!/^\d+$/.test(String(r.price || '').trim())) P.push(`prices 分頁 ${t} 的 price 不是整數`);
+    if (!String(r.label || '').trim()) P.push(`prices 分頁 ${t} 沒有 label`);
+    prices[t] = { tier: t, label: String(r.label || '').trim(), price: +r.price, icon: String(r.icon || '').trim() };
+  });
+  TIERS.forEach(t => { if (!prices[t]) P.push(`prices 分頁沒有 tier ${t}`); });
+
+  // ---- library（項目 id＝tier-no，給之後可編輯的兌換庫用）----
+  const library = [];
+  (raw.library || []).forEach(r => {
+    const t = String(r.tier || '').trim(), no = String(r.no || '').trim(), name = String(r.name || '').trim();
+    if (TIERS.indexOf(t) < 0) { P.push(`library 分頁「${name}」tier「${t}」只能是 ${TIERS.join('/')}`); return; }
+    if (!name) { P.push(`library 分頁 ${t} 第 ${no} 項沒有 name`); return; }
+    const id = t + '-' + no;
+    if (library.some(x => x.id === id)) { P.push(`library 分頁 ${id} 重複`); return; }
+    library.push({ id, tier: t, no: +no || 0, name, detail: String(r.detail || '').trim(), who: String(r.who || '').trim(), onShelf: toBool(r.on_shelf), status: String(r.status || '').trim(), screen: toBool(r.screen) });
+  });
+
+  // ---- old_prices ----
+  const oldPrices = (raw.old_prices || []).map(r => ({ n: +r.price, name: String(r.name || '').trim(), icon: String(r.icon || '').trim(), screen: toBool(r.screen) })).filter(q => q.name);
+  oldPrices.forEach(q => { if (!(q.n >= 0)) P.push(`old_prices 分頁「${q.name}」price 不是數字`); });
+
+  // ---- situations ----
+  const situations = { M: [], N: [] };
+  (raw.situations || []).forEach(r => {
+    const sl = String(r.slot || '').trim().toUpperCase(), lb = String(r.label || '').trim();
+    if (!situations[sl]) { P.push(`situations 分頁 slot「${r.slot}」只能是 M 或 N`); return; }
+    if (lb && situations[sl].indexOf(lb) < 0) situations[sl].push(lb);
+  });
+  if (!situations.M.length || !situations.N.length) P.push('situations 分頁早上、晚上都要至少一個選項');
+
+  // ---- texts ----
+  const texts = {};
+  (raw.texts || []).forEach(r => { if (r.key) texts[String(r.key).trim()] = String(r.text ?? ''); });
+  TEXT_KEYS.forEach(k => { if (!texts[k]) P.push(`texts 分頁沒有 ${k}`); });
+
+  if (P.length) throw new SettingsMapError(P);
+
+  return {
+    version: VERSION, specVersion: SPEC_VERSION, schemaVersion: Number(meta.schema_version),
+    tz: m.timezone, kidName: m.kid_name, kidCal: m.kid_calendar_id, kidCalLabel: m.kid_calendar_label, holCal: m.holiday_calendar_id,
+    since: m.since, effective: m.effective_date, rehearsal, newLedgerStart: m.new_ledger_start, oldLedgerCarry: m.old_ledger_carry,
+    due: { M: m.due_m, N: m.due_n }, settleAt: m.settle_at, open: { M: m.open_m, N: m.open_n },
+    firstSettle: m.first_settle, flowTimeSince: m.flow_time_since,
+    starFull: m.star_full, untimedStar: m.untimed_star, earlyStar: m.early_star, overTol: m.over_tolerance_min,
+    screenPerWeek: m.screen_per_week, maxItems: m.max_items_per_settle, shelfPerTier: m.shelf_per_tier, priceTag: String(meta.price_tag ?? '').trim(),
+    old: { wedNew: m.old_wed_new, line3: m.old_line3, line2: m.old_line2, wedLine3: m.old_wed_line3, wedLine2: m.old_wed_line2, targetHome: m.old_target_home, targetOut: m.old_target_out, over2: m.old_over2, slotFull: m.old_slot_full },
+    tabletPollSec: m.tablet_poll_sec, specDocId: m.spec_doc_id,
+    urls: { dashboard: m.url_dashboard, schedule: m.url_schedule, self: m.url_self },
+    reportProject: m.report_project,
+    steps, aliases, tiers: TIERS.slice(), prices, library, oldPrices, situations, texts,
+    meta,
+  };
+}
+
+/** 深凍結（window.STAR 用）。 */
+export function deepFreeze(o) {
+  if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); Object.keys(o).forEach(k => deepFreeze(o[k])); }
+  return o;
+}

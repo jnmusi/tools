@@ -1,0 +1,118 @@
+// 兌換庫：頁面自己建立的試算表「星星管理室｜兌換庫」（drive.file 範圍：只看得到本網站建立的檔案）。
+// 設定試算表的 library 分頁只當「種子」：兌換庫還沒建立時顯示種子並提供「建立兌換庫」鈕（只在使用者按下時才建立，絕不自動建）；
+// 建立之後一律只讀寫兌換庫。app.js 只透過這裡的介面讀寫，之後要換存放位置只改這個檔。
+// 欄位：id, tier, name, detail, who, screen, on_shelf, status, added_at, updated_at
+//   id：種子＝tier-no（例 home-3）；新增＝tier-<時間戳 36 進位>；status：空（庫存）、已兌換、刪除；on_shelf、screen：是／空
+
+export const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+export const LIB_TITLE = '星星管理室｜兌換庫';
+export const LIB_TAB = 'library';
+export const COLS = ['id', 'tier', 'name', 'detail', 'who', 'screen', 'on_shelf', 'status', 'added_at', 'updated_at'];
+export const STATUS = { stock: '', redeemed: '已兌換', deleted: '刪除' };
+const DRIVE = 'https://www.googleapis.com/drive/v3/files';
+const SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets';
+const enc = encodeURIComponent;
+const LAST_COL = String.fromCharCode(64 + COLS.length); // J
+
+/** 台北時間到分：2026-12-13T15:30+08:00 */
+export function taipeiMinute(ms) {
+  const p = {};
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(new Date(ms == null ? Date.now() : ms)).forEach(x => { p[x.type] = x.value; });
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}+08:00`;
+}
+const yes = v => /^(是|true|yes|1|v|✓)$/i.test(String(v ?? '').trim());
+
+export function itemToRow(it) {
+  return [it.id, it.tier, it.name, it.detail || '', it.who || '', it.screen ? '是' : '', it.onShelf ? '是' : '', it.status || '', it.addedAt || '', it.updatedAt || ''];
+}
+export function rowToItem(r) {
+  const g = i => String((r || [])[i] ?? '').trim();
+  return { id: g(0), tier: g(1), name: g(2), detail: g(3), who: g(4), screen: yes(g(5)), onShelf: yes(g(6)), status: g(7), addedAt: g(8), updatedAt: g(9) };
+}
+/** 種子（設定試算表 library 分頁，已由 settings-map 整理）→ 兌換庫項目 */
+export function seedItems(seed, at) {
+  return (seed || []).map(s => ({ id: s.id, tier: s.tier, name: s.name, detail: s.detail || '', who: s.who || '', screen: !!s.screen, onShelf: !!s.onShelf, status: s.status || '', addedAt: at, updatedAt: at }));
+}
+export function newId(tier, ms) { return tier + '-' + (ms == null ? Date.now() : ms).toString(36); }
+
+export class LibraryError extends Error { constructor(m) { super(m); this.name = 'LibraryError'; } }
+
+/**
+ * @param {{googleFetch:Function, seed:object[], now?:Function}} deps
+ */
+export function makeLibrary(deps) {
+  const gf = deps.googleFetch, now = deps.now || (() => Date.now());
+  const S = [DRIVE_FILE_SCOPE];
+  const state = { loaded: false, exists: false, fileId: null, items: [], warn: '', seedCount: (deps.seed || []).length, source: 'seed' };
+  const json = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+  async function find() {
+    const q = `name='${LIB_TITLE}' and mimeType='application/vnd.google-apps.spreadsheet' and trashed=false`;
+    const r = await gf(`${DRIVE}?q=${enc(q)}&fields=${enc('files(id,name,createdTime)')}&orderBy=createdTime&pageSize=20`, S);
+    const files = (r.files || []).slice().sort((a, b) => String(a.createdTime).localeCompare(String(b.createdTime)));
+    return { file: files[0] || null, count: files.length };
+  }
+  async function readRows(id) {
+    const r = await gf(`${SHEETS}/${enc(id)}/values/${enc(LIB_TAB + '!A1:' + LAST_COL)}?majorDimension=ROWS`, S);
+    const rows = r.values || [];
+    return rows.slice(1).filter(x => String((x || [])[0] ?? '').trim());
+  }
+  async function load() {
+    const f = await find();
+    state.warn = f.count > 1 ? `雲端硬碟裡有 ${f.count} 份「${LIB_TITLE}」，用最早建立的那份；其餘請到雲端硬碟確認後刪除` : '';
+    if (!f.file) {
+      Object.assign(state, { loaded: true, exists: false, fileId: null, source: 'seed', items: seedItems(deps.seed, '') });
+      return state;
+    }
+    const rows = await readRows(f.file.id);
+    Object.assign(state, { loaded: true, exists: true, fileId: f.file.id, source: 'sheet', items: rows.map(rowToItem) });
+    return state;
+  }
+  /** 只在使用者按「建立兌換庫」時呼叫：建檔、寫表頭與種子。 */
+  async function create() {
+    const f = await find();
+    if (f.file) throw new LibraryError('兌換庫已經存在，請重新整理');
+    const r = await gf(SHEETS, S, json('POST', { properties: { title: LIB_TITLE }, sheets: [{ properties: { title: LIB_TAB } }] }));
+    if (!r.spreadsheetId) throw new LibraryError('建立兌換庫失敗：Google 沒有回傳試算表 id');
+    const at = taipeiMinute(now());
+    const items = seedItems(deps.seed, at);
+    const values = [COLS].concat(items.map(itemToRow));
+    await gf(`${SHEETS}/${enc(r.spreadsheetId)}/values/${enc(LIB_TAB + '!A1:' + LAST_COL + values.length)}?valueInputOption=RAW`, S, json('PUT', { range: `${LIB_TAB}!A1:${LAST_COL}${values.length}`, majorDimension: 'ROWS', values }));
+    Object.assign(state, { loaded: true, exists: true, fileId: r.spreadsheetId, source: 'sheet', items, warn: '' });
+    return state;
+  }
+  function need() { if (!state.exists || !state.fileId) throw new LibraryError('兌換庫還沒建立'); }
+  /** 依 id 找列：寫入前重讀整張表，只改這一列，避免蓋掉別處的修改。 */
+  async function patchRow(id, fn) {
+    need();
+    const rows = await readRows(state.fileId);
+    const idx = rows.findIndex(x => String(x[0]).trim() === id);
+    if (idx < 0) throw new LibraryError(`兌換庫裡找不到 ${id}（可能被別處改過），請重新整理`);
+    const fresh = rowToItem(rows[idx]);
+    const next = fn(Object.assign({}, fresh));
+    next.updatedAt = taipeiMinute(now());
+    const rowNo = idx + 2;
+    const range = `${LIB_TAB}!A${rowNo}:${LAST_COL}${rowNo}`;
+    await gf(`${SHEETS}/${enc(state.fileId)}/values/${enc(range)}?valueInputOption=RAW`, S, json('PUT', { range, majorDimension: 'ROWS', values: [itemToRow(next)] }));
+    const li = state.items.findIndex(x => x.id === id);
+    if (li >= 0) state.items[li] = next; else state.items.push(next);
+    return next;
+  }
+  /** 新增（沒有 id 或 id 不在庫裡）或整筆更新。 */
+  async function saveItem(item) {
+    need();
+    if (!item.name || !String(item.name).trim()) throw new LibraryError('名稱必填');
+    if (item.id && state.items.some(x => x.id === item.id)) return patchRow(item.id, cur => Object.assign(cur, item, { id: cur.id }));
+    const at = taipeiMinute(now());
+    const it = { id: item.id || newId(item.tier, now()), tier: item.tier, name: String(item.name).trim(), detail: item.detail || '', who: item.who || '', screen: !!item.screen, onShelf: !!item.onShelf, status: item.status || '', addedAt: at, updatedAt: at };
+    await gf(`${SHEETS}/${enc(state.fileId)}/values/${enc(LIB_TAB + '!A1:' + LAST_COL)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, S, json('POST', { majorDimension: 'ROWS', values: [itemToRow(it)] }));
+    state.items.push(it);
+    return it;
+  }
+  const setShelf = (id, on) => patchRow(id, it => Object.assign(it, { onShelf: !!on }));
+  const markStatus = (id, status) => patchRow(id, it => Object.assign(it, { status: status || '', onShelf: status ? false : it.onShelf }));
+  async function markRedeemed(ids) { for (const id of ids || []) await markStatus(id, STATUS.redeemed); }
+
+  return { state, load, loadLibrary: load, create, saveItem, setShelf, markStatus, markRedeemed, newId: t => newId(t, now()) };
+}

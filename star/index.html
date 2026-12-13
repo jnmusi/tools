@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src https://fonts.gstatic.com; frame-src https://accounts.google.com; connect-src https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com https://sheets.googleapis.com; img-src 'self' data:">
+<title>星星管理室</title>
+<!-- 星星管理室 GitHub 版 v12.0.0（規格 v1.24）：由 Claude 版 v1.23 移植，新制每步給星、兩台同步（Drive 應用程式資料區）、平板模式（#tablet）、兌換庫。
+     所有家庭資料（名字、日曆、步驟、價目、提醒文字、家規時刻）都在擁有者私人的設定試算表，登入後才讀。改版歷程見 git log。 -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="theme-color" content="#3d6b5a">
+<link rel="icon" href="./icons/icon-192.png">
+<link rel="apple-touch-icon" href="./icons/apple-180.png">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="./style.css?v=12.0.0">
+</head><body>
+<section id="gate" aria-live="polite">
+<h1><span class="star" aria-hidden="true">★</span> 星星管理室</h1>
+<p>用 Google 帳號登入後，讀取設定試算表與日曆。權杖只放在這個分頁的記憶體裡，重新整理就要重新登入。</p>
+<p class="gmsg" id="gate-msg"></p>
+<button type="button" id="gate-signin">用 Google 登入</button>
+<p class="gver" id="gate-ver"></p>
+</section>
+<div class="wrap pre-auth" id="wrap">
+  <div class="top"><div class="topr"><span class="meta" id="meta">資料 —</span><button class="btn" id="btn-reload" type="button">重新掃描</button><div class="menu"><button class="btn mbtn" id="btn-menu" type="button" aria-haspopup="true" aria-expanded="false" aria-label="更多">⋯</button><div class="mpop" id="mpop" hidden><div class="mhead"><span class="star" aria-hidden="true">★</span> 星星管理室 v12.0.0｜規格 v1.24</div><a href="#" data-url="dashboard" hidden target="_blank" rel="noopener">任務儀表板 ↗</a><a href="#" data-url="schedule" hidden target="_blank" rel="noopener">行程管理器 ↗</a><a href="#" data-url="spec" hidden target="_blank" rel="noopener">規格 ↗</a><a href="#tablet" target="_blank" rel="noopener">平板畫面 ↗</a><hr><button type="button" class="mrep" data-act="report">回報問題（複製）</button><button type="button" class="mrep" id="btn-signout">登出</button></div></div></div></div>
+  <div class="status" id="status" role="status"></div><div class="toast" id="toast" role="status" hidden></div>
+  <section class="ledger" id="ledger" aria-label="本月星星帳">
+    <div class="cell"><div class="lab">本月累計</div><div class="val">—</div><div class="sub"></div></div>
+    <div class="cell"><div class="lab">上月結轉</div><div class="val">—</div><div class="sub">—</div></div>
+    <div class="cell"><div class="lab">已兌換</div><div class="val">—</div><div class="sub"></div></div>
+    <div class="cell remain"><div class="lab">剩餘</div><div class="val">—</div><div class="sub"></div></div>
+  </section>
+  <section class="bonus" id="bonus" hidden></section>
+  <div class="tabs" role="tablist" id="tabs">
+    <button class="tab" role="tab" id="tab-reg" aria-controls="pane-reg" aria-selected="true">登記</button>
+    <button class="tab" role="tab" id="tab-set" aria-controls="pane-set" aria-selected="false">結算</button>
+    <button class="tab" role="tab" id="tab-lib" aria-controls="pane-lib" aria-selected="false">兌換庫</button>
+    <button class="tab" role="tab" id="tab-ana" aria-controls="pane-ana" aria-selected="false">卡關分析</button>
+    <button class="tab" role="tab" id="tab-trend" aria-controls="pane-trend" aria-selected="false">趨勢</button>
+    <button class="tab" role="tab" id="tab-rank" aria-controls="pane-rank" aria-selected="false">兌換排名</button>
+  </div>
+  <section class="panel" id="pane-reg" role="tabpanel" aria-labelledby="tab-reg"><p class="hint">讀取日曆中…</p></section>
+  <section class="panel" id="pane-set" role="tabpanel" aria-labelledby="tab-set" hidden></section>
+  <section class="panel" id="pane-lib" role="tabpanel" aria-labelledby="tab-lib" hidden></section>
+  <section class="panel" id="pane-ana" role="tabpanel" aria-labelledby="tab-ana" hidden></section>
+  <section class="panel" id="pane-trend" role="tabpanel" aria-labelledby="tab-trend" hidden></section>
+  <section class="panel" id="pane-rank" role="tabpanel" aria-labelledby="tab-rank" hidden></section>
+  <footer>說明與規則見 <a href="#" data-url="spec" target="_blank" rel="noopener">星星管理室 規格 ↗</a>｜GitHub 版 v12.0.0</footer>
+</div>
+<section id="tablet" class="tablet" hidden aria-live="polite">
+  <div class="tb-main"><div class="tb-step" id="tb-step"></div><div class="tb-clock" id="tb-clock"></div><div class="tb-ref" id="tb-ref"></div><div class="tb-done" id="tb-done" hidden></div></div>
+  <div class="tb-foot" id="tb-foot"></div>
+  <button type="button" class="tb-cover" id="tb-cover" hidden>點一下繼續</button>
+</section>
+<div id="relogin" hidden><span id="relogin-msg">登入已過期</span><button type="button" id="relogin-btn">重新登入</button></div>
+<script type="module" src="./boot.js?v=12.0.0"></script>
+</body></html>
