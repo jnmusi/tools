@@ -1,6 +1,6 @@
 // 星星管理室 GitHub 版的啟動：登入 → 讀設定試算表（驗 schema_version）→ 整理成 window.STAR（凍結）
 // → 接上 Google 日曆轉接層 window.GAPI、兩台同步 window.SYNC、兌換庫 window.LIBRARY → 才載入頁面程式。
-// 平板畫面已獨立成「星星駕駛艙」（star/kid/）；舊網址 star/#tablet 顯示一行說明後轉過去。
+// 平板畫面已獨立成「星星駕駛艙」（v12.4.3 起在 /tools/cockpit/）；舊網址 star/#tablet 顯示一行說明後轉過去。
 // 權杖只在 shared/auth.js 的記憶體裡；這裡與頁面程式都不把權杖寫進任何 storage。
 import { isConfigured, STAR_SETTINGS_SHEET_ID } from '../shared/config.js';
 import { signIn, signOut, getState, onChange, googleFetch, getToken, AuthError } from '../shared/auth.js';
@@ -15,7 +15,7 @@ const SCOPES = [CAL_SCOPE, SHEETS_SCOPE, APPDATA_SCOPE, DRIVE_FILE_SCOPE];
 const V = '?v=' + VERSION;
 const $ = id => document.getElementById(id);
 const MOVED = location.hash === '#tablet';
-if (MOVED) { $('gate-msg').textContent = '平板畫面已搬到「星星駕駛艙」，正在轉過去…'; $('gate-signin').hidden = true; location.replace('./kid/'); }
+if (MOVED) { $('gate-msg').textContent = '平板畫面已搬到「星星駕駛艙」，正在轉過去…'; $('gate-signin').hidden = true; location.replace('../cockpit/'); }
 let appLoaded = false;
 
 function gateMsg(text, isErr) {

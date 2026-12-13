@@ -3,12 +3,12 @@
 // 不載入 app.js、兌換庫、提醒或任何日曆模組；engine.js 只用來算圖卡（哪幾步可選、已好幾顆）。權杖只在 shared/auth.js 的記憶體裡。
 // v12.4.0：畫面上的字都帶注音（window.ZY，../zhuyin.js）；錯誤只顯示「打不開，請找爸爸媽媽」與代碼，原文只寫到主控台。
 // 代碼：E1 沒設定 CLIENT_ID、E2 登入沒有完成、E3 設定試算表讀不到、E4 設定試算表缺欄或寫錯、E5 程式檔載入失敗、E9 其他。
-import { isConfigured, STAR_SETTINGS_SHEET_ID } from '../../shared/config.js';
-import { signIn, signOut, getState, onChange, googleFetch, getToken, AuthError } from '../../shared/auth.js';
-import { loadSettings, SettingsError, SHEETS_READONLY } from '../../shared/settings.js';
-import { buildStar, deepFreeze, fillText, TABS, SettingsMapError, VERSION } from '../settings-map.js';
-import { makeSync, APPDATA_SCOPE, KID_NAME } from '../sync.js';
-import { makeMusicFile } from '../music-file.js';
+import { isConfigured, STAR_SETTINGS_SHEET_ID } from '../shared/config.js';
+import { signIn, signOut, getState, onChange, googleFetch, getToken, AuthError } from '../shared/auth.js';
+import { loadSettings, SettingsError, SHEETS_READONLY } from '../shared/settings.js';
+import { buildStar, deepFreeze, fillText, TABS, SettingsMapError, VERSION } from '../star/settings-map.js';
+import { makeSync, APPDATA_SCOPE, KID_NAME } from '../star/sync.js';
+import { makeMusicFile } from '../star/music-file.js';
 
 const SCOPES = [SHEETS_READONLY, APPDATA_SCOPE];
 const ONLY = { includeGrantedScopes: false };
@@ -44,8 +44,8 @@ async function start() {
     $('gate').hidden = true;
     document.body.classList.add('tablet-mode');
     $('tablet').hidden = false;
-    await loadScript('../engine.js?v=' + VERSION);
-    await loadScript('../tablet.js?v=' + VERSION);
+    await loadScript('../star/engine.js?v=' + VERSION);
+    await loadScript('../star/tablet.js?v=' + VERSION);
   } catch (e) {
     const code = e && e.kidCode ? e.kidCode : e instanceof AuthError ? 'E2' : e instanceof SettingsMapError ? 'E4' : (e instanceof SettingsError || (e && e.name === 'ApiError')) ? 'E3' : 'E9';
     console.error('星星駕駛艙啟動失敗（' + code + '）', e);

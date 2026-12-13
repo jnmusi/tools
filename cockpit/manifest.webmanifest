@@ -1,4 +1,5 @@
 {
+  "id": "/tools/cockpit/",
   "name": "星星駕駛艙",
   "short_name": "駕駛艙",
   "start_url": "./",
@@ -6,8 +7,8 @@
   "display": "fullscreen",
   "display_override": ["fullscreen", "standalone"],
   "orientation": "any",
-  "background_color": "#111111",
-  "theme_color": "#e0b453",
+  "background_color": "#0b1030",
+  "theme_color": "#0b1030",
   "lang": "zh-Hant",
   "icons": [
     {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},

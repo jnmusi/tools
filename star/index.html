@@ -5,7 +5,7 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src https://fonts.gstatic.com; frame-src https://accounts.google.com; connect-src https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com https://sheets.googleapis.com; img-src 'self' data:">
 <title>星星管理室</title>
-<!-- 星星管理室 GitHub 版 v12.4.2（規格 v1.24）：由 Claude 版 v1.23 移植，新制每步給星、兩台同步（Drive 應用程式資料區）、兌換庫；平板畫面獨立在 ./kid/（星星駕駛艙）。
+<!-- 星星管理室 GitHub 版 v12.4.3（規格 v1.24）：由 Claude 版 v1.23 移植，新制每步給星、兩台同步（Drive 應用程式資料區）、兌換庫；平板畫面獨立在 ../cockpit/（星星駕駛艙）。
      所有家庭資料（名字、日曆、步驟、價目、提醒文字、家規時刻）都在擁有者私人的設定試算表，登入後才讀。改版歷程見 git log。 -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
 <link rel="manifest" href="./manifest.webmanifest">
@@ -14,7 +14,7 @@
 <link rel="icon" href="./icons/icon-192.png">
 <link rel="apple-touch-icon" href="./icons/apple-180.png">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="./style.css?v=12.4.2">
+<link rel="stylesheet" href="./style.css?v=12.4.3">
 </head><body>
 <section id="gate" aria-live="polite">
 <h1><span class="star" aria-hidden="true">★</span> 星星管理室</h1>
@@ -25,7 +25,7 @@
 </section>
 <div id="trybar" hidden role="status"><span>試跑中：不會寫進日曆</span><button type="button" class="btn" data-act="tryend">結束試跑</button></div>
 <div class="wrap pre-auth" id="wrap">
-<header class="top pin" id="pin"><div class="r1"><span class="hdr-l"><button class="btn primary" id="btn-reload" type="button" aria-label="重新讀取" title="重新讀取"><span class="htx">重新讀取</span><svg class="hic" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M12.6 9.2A4.8 4.8 0 1 1 11.3 4.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M12.2 1.9v3.1H9.1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" class="stamp" id="stamp" aria-expanded="false" title="看最近一次讀取與提醒結果"><span class="lg">截至 </span>—</button></span><span class="hdr-r"><button class="btn" id="btn-try" type="button" data-act="tryopen" title="用今天試跑新制每步給星，不寫日曆">試跑</button><details class="more" id="more"><summary class="btn" title="別的頁面、回報問題、登出" aria-label="更多"><span class="htx">⋯</span><svg class="hic" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="3" cy="8" r="1.4" fill="currentColor"/><circle cx="8" cy="8" r="1.4" fill="currentColor"/><circle cx="13" cy="8" r="1.4" fill="currentColor"/></svg></summary><div class="more-m"><nav class="quick" aria-label="別的頁面"><a href="#" data-url="dashboard" hidden target="_blank" rel="noopener">任務儀表板 ↗</a><a href="#" data-url="schedule" hidden target="_blank" rel="noopener">行程管理器 ↗</a><a href="#" data-url="spec" hidden target="_blank" rel="noopener">規格 ↗</a><a href="./kid/" target="_blank" rel="noopener">星星駕駛艙（平板） ↗</a></nav><button type="button" class="btn" data-act="report">回報問題（複製）</button><button type="button" class="btn" id="btn-signout">登出</button><p class="mver">星星管理室 v12.4.2｜規格 v1.24</p></div></details></span></div><div class="stline quiet"><div class="scan" id="status" role="status"></div></div></header>
+<header class="top pin" id="pin"><div class="r1"><span class="hdr-l"><button class="btn primary" id="btn-reload" type="button" aria-label="重新讀取" title="重新讀取"><span class="htx">重新讀取</span><svg class="hic" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M12.6 9.2A4.8 4.8 0 1 1 11.3 4.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M12.2 1.9v3.1H9.1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" class="stamp" id="stamp" aria-expanded="false" title="看最近一次讀取與提醒結果"><span class="lg">截至 </span>—</button></span><span class="hdr-r"><button class="btn" id="btn-try" type="button" data-act="tryopen" title="用今天試跑新制每步給星，不寫日曆">試跑</button><details class="more" id="more"><summary class="btn" title="別的頁面、回報問題、登出" aria-label="更多"><span class="htx">⋯</span><svg class="hic" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="3" cy="8" r="1.4" fill="currentColor"/><circle cx="8" cy="8" r="1.4" fill="currentColor"/><circle cx="13" cy="8" r="1.4" fill="currentColor"/></svg></summary><div class="more-m"><nav class="quick" aria-label="別的頁面"><a href="#" data-url="dashboard" hidden target="_blank" rel="noopener">任務儀表板 ↗</a><a href="#" data-url="schedule" hidden target="_blank" rel="noopener">行程管理器 ↗</a><a href="#" data-url="spec" hidden target="_blank" rel="noopener">規格 ↗</a><a href="../cockpit/" target="_blank" rel="noopener">星星駕駛艙（平板） ↗</a></nav><button type="button" class="btn" data-act="report">回報問題（複製）</button><button type="button" class="btn" id="btn-signout">登出</button><p class="mver">星星管理室 v12.4.3｜規格 v1.24</p></div></details></span></div><div class="stline quiet"><div class="scan" id="status" role="status"></div></div></header>
 <div id="toast" role="status" hidden></div>
 <nav class="tabs" role="tablist" id="tabs" aria-label="頁面">
   <button class="tab" role="tab" id="tab-today" aria-controls="pane-today" aria-selected="true">今天</button>
@@ -49,8 +49,8 @@
   <h2 class="sec">平板等待音樂</h2>
   <div id="pane-music"></div>
 </section>
-<footer>說明與規則見 <a href="#" data-url="spec" target="_blank" rel="noopener">星星管理室 規格 ↗</a>｜GitHub 版 v12.4.2</footer>
+<footer>說明與規則見 <a href="#" data-url="spec" target="_blank" rel="noopener">星星管理室 規格 ↗</a>｜GitHub 版 v12.4.3</footer>
 </div>
 <div id="relogin" hidden><span id="relogin-msg">登入已過期</span><button type="button" id="relogin-btn">重新登入</button></div>
-<script type="module" src="./boot.js?v=12.4.2"></script>
+<script type="module" src="./boot.js?v=12.4.3"></script>
 </body></html>

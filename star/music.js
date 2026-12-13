@@ -114,5 +114,8 @@ function stop() {
   try { var t = ctx.currentTime; master.gain.cancelScheduledValues(t); master.gain.setValueAtTime(Math.max(0.0001, master.gain.value), t); master.gain.exponentialRampToValueAtTime(0.0001, t + 0.8); } catch (e) {}
 }
 function duck(on) { ducked = !!on; if (playing && mode === 'file') { fadeTo(ducked ? FDUCK : FVOL, 0.25); return; } if (!playing || !ctx) return; try { var t = ctx.currentTime; master.gain.cancelScheduledValues(t); master.gain.setValueAtTime(Math.max(0.0001, master.gain.value), t); master.gain.exponentialRampToValueAtTime(target(), t + 0.25); } catch (e) {} }
-root.KIDMUSIC = { unlock: unlock, start: start, stop: stop, duck: duck, setFile: setFile, get playing() { return playing; }, get source() { return mode; } };
+/* v12.4.3 試播時先嗶一聲（直接接到喇叭，不經淡入），確認聲音通道是通的 */
+function beep() { if (!unlock()) return false; try { var t = ctx.currentTime + 0.02, o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = 880; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3); o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.35); return true; } catch (e) { return false; } }
+function diag() { return { ctx: ctx ? ctx.state : 'none', mode: mode || (fileOk ? 'file-ready' : 'synth-ready'), file: fileEl ? (fileOk ? (fileEl.readyState >= 2 ? 'ok' : 'loading') : 'error') : 'none' }; }
+root.KIDMUSIC = { unlock: unlock, start: start, stop: stop, duck: duck, setFile: setFile, beep: beep, diag: diag, get playing() { return playing; }, get source() { return mode; } };
 })(this);

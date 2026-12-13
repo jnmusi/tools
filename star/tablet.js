@@ -1,4 +1,4 @@
-/* 星星管理室 v12 平板畫面（星星駕駛艙 star/kid/ 載入）。四種畫面：
+/* 星星管理室 v12 平板畫面（星星駕駛艙 /tools/cockpit/ 載入）。四種畫面：
    等待（大人還沒開格：下一格還沒做的步驟像小星球在星空裡慢慢飄）→ 圖卡（大人開了今天的格、沒在計時：他選下一步）
    → 計時（大圖、注音名稱、mm:ss 與「參考 N 分」，暫停時停住）→ 完成（tablet_done 10 秒）。
    每 meta.tablet_poll_sec 秒讀 live.json（只讀）；他選的下一步只寫 kid.json，不碰 live.json。不顯示當天累計星數。
@@ -9,7 +9,8 @@
    v12.4.1：等待畫面音樂（window.KIDMUSIC）：等待畫面、下一格還有沒做的步驟、過了該格開放時刻（meta open_m／open_n）才放，每次最多 10 分鐘，點畫面再放，右下靜音鈕；
    他自己暫停（meta kid_pause_max_min／kid_pause_per_step、texts kid_pause_reasons）：平板先停住並寫 kid.json 的 kpause，手機頁面讀到才真的扣時間；
    手機套用的進度看 running.kpo（套用中）／kpd（已扣完），平板只在手機還沒扣時自己扣，不重複。
-   v12.4.2：等待畫面時鐘連點三下試播音樂 30 秒（不看時段與靜音）。 */
+   v12.4.2：等待畫面時鐘連點三下試播音樂 30 秒（不看時段與靜音）。
+   v12.4.3：試播時先嗶一聲、講一句語音，底部顯示診斷行（只有英數字）；他點圖卡選一步時唸出來（texts voice_picked，預設只唸步驟名稱）。 */
 (function(){
 'use strict';
 var ST=window.STAR, SY=window.SYNC, KF=window.KIDFILE, AUTH=window.STAR_AUTH, fillT=window.STAR_TEXT, E=window.STAR_ENGINE, ZY=window.ZY, MU=window.KIDMUSIC||null;
@@ -18,7 +19,8 @@ var $=function(id){return document.getElementById(id)};
 var POLL=Math.max(1,+ST.tabletPollSec||2)*1000, DONE_MS=10000;
 var S={running:null,cell:null,live:null,pick:null,pickCell:null,lastDoneKey:null,slotDoneKey:null,lastDone:null,first:true,spoken:{},doneUntil:0,doneTry:false,authLost:false,unlocked:false,lastRead:'',err:'',timer:null,tilesSig:'',floatSig:'',mainSig:'',doneSig:'',view:'',refSig:'',hintSig:'',waitSig:'',footSig:'',ringSig:'',kpick:null,kerr:null,kerrSent:0,kp:null,kpUsed:{},kpPicking:null,kpSig:'',mute:false,mus:{at:0,capped:false},waitN:0,waitSlot:''};
 try{ S.mute=localStorage.getItem(MUTE_KEY)==='1'; }catch(e){}
-function T(key,vars){ return fillT(ST.texts[key]||'',Object.assign({kid:ST.kidName},vars||{})); }
+var T_DEFAULT={voice_picked:'{step}'};
+function T(key,vars){ return fillT(ST.texts[key]||T_DEFAULT[key]||'',Object.assign({kid:ST.kidName},vars||{})); }
 function pad(n){ return String(n).padStart(2,'0'); }
 function tpParts(){ var p={}; new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).forEach(function(x){p[x.type]=x.value}); return p; }
 function todayTP(){ var p=tpParts(); return p.year+'-'+p.month+'-'+p.day; }
@@ -153,7 +155,7 @@ function render(){ var now=Date.now(), r=S.running, showDone=S.doneUntil>now;
     if(fs!==S.floatSig){ S.floatSig=fs; $('tb-floats').innerHTML=floatsHtml(ns.steps); }
     S.waitN=ns.steps.length; S.waitSlot=ns.slot; }
   var mb=$('kid-mute'), canMusic=!!MU&&S.view==='wait'&&S.waitN>0&&afterOpen(S.waitSlot); mb.hidden=!canMusic; mb.textContent=S.mute?'🔇':'🔊'; mb.classList.toggle('off',S.mute);
-  setHtml($('tb-foot'),'footSig',(S.unlocked?'':ZY.fixed('點一下畫面，就有聲音')+'<span class="fsep"></span>')+(S.lastRead?'<span class="fnum">↻ '+S.lastRead+'</span>':'')+(S.err?'<span class="fsep"></span>'+ZY.fixed('連不上，請找爸爸媽媽')+'<span class="fnum">（'+S.err+'）</span>':'')); }
+  setHtml($('tb-foot'),'footSig',(S.preview>now?'<span class="fnum">'+esc(diagLine())+'</span><span class="fsep"></span>':'')+(S.unlocked?'':ZY.fixed('點一下畫面，就有聲音')+'<span class="fsep"></span>')+(S.lastRead?'<span class="fnum">↻ '+S.lastRead+'</span>':'')+(S.err?'<span class="fsep"></span>'+ZY.fixed('連不上，請找爸爸媽媽')+'<span class="fnum">（'+S.err+'）</span>':'')); }
 /* 進度環：扣掉暫停的經過時間／參考時間，到參考時間剛好填滿；超過停在滿格換顏色；不計時或沒有參考時間的步驟不顯示 */
 function ringDraw(r,now){ var ring=$('tb-ring'), fg=$('tb-rfg'), on=!r.untimed&&!!r.ref, ms=elMs(r,now), pz=pausedEff(r,now), p=on?Math.min(1,ms/(r.ref*60000)):0, over=on&&ms>r.ref*60000;
   var sig=(on?1:0)+'|'+Math.round(p*1000)+'|'+(over?1:0)+'|'+(pz?1:0); if(S.ringSig===sig)return; S.ringSig=sig;
@@ -172,7 +174,10 @@ $('kid-mute').addEventListener('click',function(e){ e.stopPropagation(); S.mute=
 $('tb-wait').addEventListener('click',function(){ if(S.mus.capped){ S.mus.capped=false; } });
 /* v12.4.2 試播：等待畫面的時鐘連點三下，不管時段先放 30 秒（大人測試用，平板上不顯示任何字） */
 var tapN=0, tapT=0;
-$('tb-wclock').addEventListener('click',function(){ var now=Date.now(); tapN=now-tapT<700?tapN+1:1; tapT=now; if(tapN<3||!MU)return; tapN=0; MU.unlock(); S.preview=now+30000; S.mus.capped=false; if(!MU.playing)MU.start(); S.mus.at=now; });
+$('tb-wclock').addEventListener('click',function(){ var now=Date.now(); tapN=now-tapT<700?tapN+1:1; tapT=now; if(tapN<3||!MU)return; tapN=0; MU.unlock(); MU.beep(); speak('語音測試'); S.preview=now+30000; S.mus.capped=false; if(!MU.playing)MU.start(); S.mus.at=now; });
+/* v12.4.3 試播期間底部多一行診斷（只有英數字）：版本、音樂來源、聲音通道狀態、平板有沒有中文語音 */
+function diagLine(){ var d=MU?MU.diag():{ctx:'-',mode:'-',file:'-'}, vs=[]; try{ vs=window.speechSynthesis?window.speechSynthesis.getVoices():[]; }catch(e){} var zh=vs.filter(function(v){return /^zh/i.test(String(v.lang||'').replace('_','-'))}).length;
+  return '♪ v'+(ST.version||'')+' · '+d.mode+' · audio '+d.ctx+' · file '+d.file+' · tts zh '+zh+'/'+vs.length+(window.speechSynthesis?'':' · no tts'); }
 function tick(){ var now=Date.now(); kpTick(now); voiceTick(now); render(); musicTick(now); }
 setInterval(tick,250);
 /* 他點圖卡：選下一步（大人按開始前都可以換）；只寫 kid.json */
@@ -183,7 +188,7 @@ $('tb-kp').addEventListener('click',function(e){ var b=e.target.closest('[data-k
   else if(a==='go'&&S.kpPicking===rk&&!r.paused){ S.kpPicking=null; S.kpUsed[rk]=(S.kpUsed[rk]||0)+1; S.kp={id:now.toString(36)+Math.random().toString(36).slice(2,6),date:r.date,slot:r.slot,'try':!!r['try'],k:r.k,rep:r.rep||1,rs:r.s,reason:b.dataset.v,s:now,e:null}; writeKid(); }
   else if(a==='resume'){ var k=kpActive(r,now); if(k){ k.e=now; writeKid(); } }
   tick(); });
-$('tb-tiles').addEventListener('click',function(e){ var b=e.target.closest('.tile'); if(!b||b.disabled||!S.cell)return; S.pick=b.dataset.k; S.pickCell=S.cell.key; writePick(S.pick); render(); });
+$('tb-tiles').addEventListener('click',function(e){ var b=e.target.closest('.tile'); if(!b||b.disabled||!S.cell)return; S.pick=b.dataset.k; S.pickCell=S.cell.key; writePick(S.pick); speak(T('voice_picked',{step:S.pick})); render(); });
 
 /* ---------- 讀 live.json ---------- */
 async function poll(){ clearTimeout(S.timer); if(S.authLost)return;
