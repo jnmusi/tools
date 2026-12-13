@@ -1,11 +1,11 @@
 // 星星駕駛艙（平板）的啟動：只要「讀設定試算表」與「兩台同步檔」兩個範圍（include_granted_scopes=false，
 // 權杖不帶日曆等別的權限）→ 讀設定 → window.STAR → window.SYNC → 載入 ../tablet.js。
-// 不載入 app.js、兌換庫、提醒或任何日曆模組。權杖只在 shared/auth.js 的記憶體裡。
+// 不載入 app.js、兌換庫、提醒或任何日曆模組；engine.js 只用來算圖卡（哪幾步可選、已好幾顆）。權杖只在 shared/auth.js 的記憶體裡。
 import { isConfigured, STAR_SETTINGS_SHEET_ID } from '../../shared/config.js';
 import { signIn, signOut, getState, onChange, googleFetch, AuthError } from '../../shared/auth.js';
 import { loadSettings, SettingsError, SHEETS_READONLY } from '../../shared/settings.js';
 import { buildStar, deepFreeze, fillText, TABS, SettingsMapError, VERSION } from '../settings-map.js';
-import { makeSync, APPDATA_SCOPE } from '../sync.js';
+import { makeSync, APPDATA_SCOPE, KID_NAME } from '../sync.js';
 
 const SCOPES = [SHEETS_READONLY, APPDATA_SCOPE];
 const ONLY = { includeGrantedScopes: false };
@@ -30,11 +30,13 @@ async function start() {
     const S = deepFreeze(buildStar(await loadSettings(TABS, STAR_SETTINGS_SHEET_ID)));
     window.STAR = S;
     window.STAR_TEXT = fillText;
-    window.SYNC = makeSync({ googleFetch });
+    window.SYNC = makeSync({ googleFetch }); // live.json：只讀
+    window.KIDFILE = makeSync({ googleFetch, name: KID_NAME }); // kid.json：駕駛艙只寫這個
     window.STAR_AUTH = Object.freeze({ relogin: () => signIn(SCOPES, ONLY), isAuthLost, getState, onChange });
     $('gate').hidden = true;
     document.body.classList.add('tablet-mode');
     $('tablet').hidden = false;
+    await loadScript('../engine.js?v=' + VERSION);
     await loadScript('../tablet.js?v=' + VERSION);
   } catch (e) {
     let msg;

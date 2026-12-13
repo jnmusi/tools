@@ -5,6 +5,8 @@
 
 export const APPDATA_SCOPE = 'https://www.googleapis.com/auth/drive.appdata';
 export const LIVE_NAME = 'live.json';
+// v12.2：駕駛艙只寫自己的 kid.json（{v:1, date, slot, try, pick, at, device}），不碰 live.json
+export const KID_NAME = 'kid.json';
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 const DEVICE_KEY = 'star12-device';
@@ -21,15 +23,15 @@ export function deviceId() {
 export function emptyLive() { return { v: 1, updatedAt: '', device: '', drafts: {}, running: null, lastDone: null }; }
 
 /**
- * @param {{googleFetch:Function, onError?:Function}} deps
+ * @param {{googleFetch:Function, onError?:Function, name?:string}} deps  name：檔名，預設 live.json
  */
 export function makeSync(deps) {
   const gf = deps.googleFetch, S = [APPDATA_SCOPE];
   let fileId = null, timer = null, pending = null, chain = Promise.resolve();
-  const dev = deviceId();
+  const dev = deviceId(), NAME = deps.name || LIVE_NAME, isLive = NAME === LIVE_NAME;
 
   async function findId() {
-    const q = `name='${LIVE_NAME}'`;
+    const q = `name='${NAME}'`;
     const r = await gf(`${DRIVE}?spaces=appDataFolder&q=${enc(q)}&fields=${enc('files(id,name,modifiedTime)')}&pageSize=10`, S);
     const f = (r.files || [])[0];
     fileId = f ? f.id : null;
@@ -48,11 +50,11 @@ export function makeSync(deps) {
     }
   }
   async function writeNow(obj) {
-    const body = Object.assign(emptyLive(), obj, { v: 1, updatedAt: new Date().toISOString(), device: dev });
+    const body = Object.assign(isLive ? emptyLive() : {}, obj, { v: 1, updatedAt: new Date().toISOString(), device: dev });
     if (!fileId) await findId();
     if (!fileId) {
       const b = 'star' + Math.random().toString(36).slice(2);
-      const meta = { name: LIVE_NAME, parents: ['appDataFolder'], mimeType: 'application/json' };
+      const meta = { name: NAME, parents: ['appDataFolder'], mimeType: 'application/json' };
       const payload = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(body)}\r\n--${b}--`;
       const r = await gf(`${UPLOAD}?uploadType=multipart&fields=id`, S, { method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${b}` }, body: payload });
       fileId = r.id || null;
@@ -80,5 +82,5 @@ export function makeSync(deps) {
   function now(getObj) { clearTimeout(timer); pending = null; return enqueue(getObj); }
   function flush() { if (pending) { const g = pending; pending = null; clearTimeout(timer); return enqueue(g); } return chain; }
 
-  return { read, write: writeNow, schedule, now, flush, device: dev, get fileId() { return fileId; } };
+  return { name: NAME, read, write: writeNow, schedule, now, flush, device: dev, get fileId() { return fileId; } };
 }

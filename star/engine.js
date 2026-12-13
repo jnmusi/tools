@@ -1,6 +1,7 @@
 /* 星星管理室 v12 新制引擎（純函式，不碰畫面與網路；瀏覽器掛在 window.STAR_ENGINE，node 用 require 測試）。
    新制＝格的日期 >= meta.effective_date（或說明有「制度：v12」）。每步資料：
-   {k 名稱, rep 第幾次, s 開始, e 完成, came 'yes'|'no', redo, busy, who, var 'alt', st null|'skip'|'prev'|'early'|'adult', starsOverride null|0-3, note, heard（故事）}
+   {k 名稱, rep 第幾次, s 開始, e 完成, came 'yes'|'no', redo, busy, who, var 'alt', st null|'skip'|'prev'|'early'|'adult', starsOverride null|0-3, note, heard（故事）,
+    pausedMs 已結束的暫停毫秒合計, pausedAt 正在暫停的開始（毫秒）, reasons 暫停原因（不重複）}
    步驟名稱、參考分鐘、星數規則的數字全部來自設定（STAR），這裡只有通用邏輯。 */
 (function (root) {
   'use strict';
@@ -20,7 +21,12 @@
   }
   function defOf(STAR, slot, k) { var a = STAR.steps['new'][slot]; for (var i = 0; i < a.length; i++) if (a[i].k === k) return a[i]; return null; }
   function refOf(def, step) { return step && step['var'] === 'alt' && def.refAlt != null ? def.refAlt : def.ref; }
-  function durOf(step) { if (!step || !step.s || !step.e) return null; var d = hm2m(step.e) - hm2m(step.s); if (d < 0) d += 1440; return d; }
+  /** 暫停合計（分，四捨五入）。 */
+  function pauseMin(step) { return step ? Math.round((+step.pausedMs || 0) / 60000) : 0; }
+  /** 開始到完成的分鐘（跨午夜加 1440）。 */
+  function rawDur(step) { if (!step || !step.s || !step.e) return null; var d = hm2m(step.e) - hm2m(step.s); if (d < 0) d += 1440; return d; }
+  /** 算星用的分鐘＝(完成 − 開始) − 暫停合計，最少 0。 */
+  function durOf(step) { var d = rawDur(step); return d == null ? null : Math.max(0, d - pauseMin(step)); }
   function repOf(step) { return step && step.rep ? +step.rep : 1; }
   function nameOf(step) { return step.k + (repOf(step) > 1 ? '（第' + repOf(step) + '次）' : ''); }
 
@@ -97,15 +103,16 @@
     var ovr = r && r.overridden ? ' ' + r.stars + '顆 改過' : '';
     if (kind === 'anchor' || kind === 'point') return nm + ' ' + (step.e || step.s || '忘了記');
     if (kind === 'story') return nm + ' ' + (step.heard ? '有聽' : step.st === 'skip' ? '沒聽' : '忘了記');
-    var range = step.s && step.e ? step.s + DASH + step.e + '（' + durOf(step) + '分）' : '';
-    if (repOf(step) >= 2) return nm + ' ' + (range ? range + alt + w : '忘了記');
+    var pm = pauseMin(step), pz = pm > 0 && step.reasons && step.reasons.length ? ' 暫停 ' + step.reasons.join('、') : '';
+    var range = step.s && step.e ? step.s + DASH + step.e + (pm > 0 ? '（暫停' + pm + '分，實際' + durOf(step) + '分）' : '（' + durOf(step) + '分）') : '';
+    if (repOf(step) >= 2) return nm + ' ' + (range ? range + alt + pz + w : '忘了記');
     if (step.st === 'prev') return nm + ' 前晚做好';
     if (step.st === 'adult') return nm + ' 大人代做';
     if (step.st === 'skip') return nm + ' 沒做' + ovr;
     if (step.st === 'early') return nm + ' 早醒先做 ' + r.stars + '顆' + (r.overridden ? ' 改過' : '');
     if (!r || r.state === 'forgot' || r.state === 'empty' || r.state === 'running') return nm + ' 忘了記' + ovr;
     if (kind === 'untimed') return nm + ' ' + r.stars + '顆' + w + (r.overridden ? ' 改過' : '');
-    return nm + ' ' + range + r.stars + '顆 ' + (step.came === 'no' ? '沒來叫' : '來叫') + (step.redo ? ' 有漏補回' : '') + (step.busy ? ' 大人沒空' : '') + alt + w + (r.overridden ? ' 改過' : '');
+    return nm + ' ' + range + r.stars + '顆 ' + (step.came === 'no' ? '沒來叫' : '來叫') + (step.redo ? ' 有漏補回' : '') + (step.busy ? ' 大人沒空' : '') + alt + pz + w + (r.overridden ? ' 改過' : '');
   }
 
   /** 新制格的步驟行：第一行「制度：v12」，之後每步一行（送出時，沒記的寫「忘了記」）。一步都沒記就只寫制度行。 */
@@ -138,6 +145,8 @@
     var o = { k: def.k, rep: 1, s: null, e: null, came: 'yes', redo: false, busy: false, who: null, 'var': null, st: null, starsOverride: null, note: '' };
     if ((m = rest.match(/^（第(\d+)次）/))) { o.rep = +m[1]; rest = rest.slice(m[0].length); }
     rest = rest.trim();
+    if ((m = rest.match(/（暫停(\d+)分，實際\d+分）/))) { o.pausedMs = +m[1] * 60000; rest = rest.replace(m[0], ' '); }
+    if ((m = rest.match(/(^|\s)暫停\s+([^＠\s]+)/))) { o.reasons = m[2].split('、').filter(Boolean); rest = rest.replace(m[0], ' '); }
     if ((m = rest.match(/(\d{1,2}:\d{2})\s*[–\-~]\s*(\d{1,2}:\d{2})/))) { o.s = normHM(m[1]); o.e = normHM(m[2]); }
     else if ((m = rest.match(/^(\d{1,2}:\d{2})\b/))) { o.e = normHM(m[1]); }
     if (/沒來叫/.test(rest)) o.came = 'no';
@@ -179,7 +188,34 @@
     return { steps: steps, legacy: legacy, mode: mode };
   }
 
-  var api = { SYS_LINE: SYS_LINE, WHO: WHO, isNew: isNew, daySteps: daySteps, defOf: defOf, refOf: refOf, durOf: durOf, nameOf: nameOf, repOf: repOf,
+  /** 這一步算「好了」：完成，或沒做、前晚做好、大人代做、早醒先做（給 after 規則與駕駛艙用）。 */
+  function settled(st) { return !!st && (!!st.e || ['skip', 'prev', 'adult', 'early'].indexOf(st.st) >= 0); }
+  /** after 規則：這一步的 after 步驟當天有、而且還沒好 → 回傳那一步的名稱；否則回 null。 */
+  function blockedBy(STAR, slot, date, draft, def) {
+    if (!def || !def.after) return null;
+    var day = daySteps(STAR, slot, date, draft && draft.mode, draft && draft.asWed);
+    if (!day.some(function (d) { return d.k === def.after; })) return null;
+    return settled(firstOf(draft, def.after)) ? null : def.after;
+  }
+  /** 駕駛艙的圖卡：pick 可選、locked 要等（after）、done 已好（照記錄先後）、running 正在做。 */
+  function kidTiles(STAR, slot, date, draft) {
+    var defs = daySteps(STAR, slot, date, draft && draft.mode, draft && draft.asWed).filter(function (d) { return d.kind === 'timed' || d.kind === 'untimed'; });
+    var out = { pick: [], locked: [], done: [], running: null };
+    defs.forEach(function (d) {
+      var st = firstOf(draft, d.k);
+      if (settled(st)) return;
+      if (st && st.s && !st.e && !st.st) { out.running = d; return; }
+      var b = blockedBy(STAR, slot, date, draft, d);
+      if (b) out.locked.push({ def: d, after: b }); else out.pick.push(d);
+    });
+    ((draft && draft.steps) || []).forEach(function (st) {
+      if (repOf(st) !== 1 || !settled(st)) return;
+      var d = defs.filter(function (x) { return x.k === st.k; })[0]; if (!d) return;
+      out.done.push({ def: d, step: st, r: stepStars(STAR, d, st, false) });
+    });
+    return out;
+  }
+  var api = { SYS_LINE: SYS_LINE, pauseMin: pauseMin, rawDur: rawDur, settled: settled, blockedBy: blockedBy, kidTiles: kidTiles, WHO: WHO, isNew: isNew, daySteps: daySteps, defOf: defOf, refOf: refOf, durOf: durOf, nameOf: nameOf, repOf: repOf,
     stepStars: stepStars, cellScore: cellScore, firstOf: firstOf, lineOrder: lineOrder, stepLine: stepLine, cellLines: cellLines, parseStepLine: parseStepLine, parseCell: parseCell, hm2m: hm2m, wdOf: wdOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.STAR_ENGINE = api;
 })(this);

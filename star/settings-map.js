@@ -2,12 +2,14 @@
 // 純函式、不碰畫面與網路，可在 node 測試。缺鍵或格式錯一律丟出 SettingsMapError，列出全部問題，不默默用預設值。
 // 程式碼不含任何家庭資料：名字、日曆、步驟、價目、提醒文字與家規時刻全部來自擁有者私人的設定試算表。
 
-export const VERSION = '12.1.0';
+export const VERSION = '12.2.0';
 export const SPEC_VERSION = '1.24';
 export const TABS = ['steps', 'prices', 'library', 'old_prices', 'situations', 'texts'];
 export const TIERS = ['home', 'half', 'day'];
 export const KINDS = { new: ['anchor', 'point', 'story', 'timed', 'untimed'], old: ['anchor', 'point', 'story', 'step', 'legacy'] };
-export const TEXT_KEYS = ['voice_start', 'voice_start_untimed', 'voice_half', 'voice_ref', 'tablet_idle', 'tablet_done', 'reminder_slot', 'reminder_settle', 'note_placeholder'];
+export const TEXT_KEYS = ['voice_start', 'voice_start_untimed', 'voice_half', 'voice_ref', 'tablet_idle', 'tablet_done', 'reminder_slot', 'reminder_settle', 'note_placeholder',
+  // v12.2：暫停、駕駛艙語音與選步驟
+  'pause_reasons', 'voice_pause', 'voice_resume', 'voice_done', 'voice_slot_done', 'kid_pick_hint', 'kid_picked', 'kid_wait_title'];
 
 export class SettingsMapError extends Error {
   constructor(problems) { super('星星管理室設定試算表缺少或寫錯：' + problems.join('；')); this.name = 'SettingsMapError'; this.problems = problems; }
@@ -67,6 +69,8 @@ function mapStep(r, P) {
     days, prevNight: toBool(r.prev_night), hint: String(r.hint || '').trim(),
     oldSkipMin: num(r.old_skip_min, 'old_skip_min', false),
     aliases: split(r.aliases).filter(a => a !== String(r.name).trim()),
+    // v12.2（選填）：駕駛艙圖卡的圖示；after＝要等這一步做完（或沒做、前晚做好、大人代做、早醒先做）才輪到
+    icon: String(r.icon || '').trim(), after: String(r.after || '').trim(),
   };
   if (o.refAlt != null && !o.refAltLabel) P.push(`${where} 有 ref_alt_min 但沒有 ref_alt_label`);
   // 舊制旗標（v1.23 的 anchor/point/story/last/noskip/wed/home 由 kind 與 days 推出）
@@ -119,6 +123,7 @@ export function buildStar(raw) {
     if (sts.length > 1) P.push(`steps 分頁 ${md}/${sl} 最多一個 story`);
     if (sl === 'M' && list.some(o => o.home)) P.push(`steps 分頁 ${md}/M 不能有 days=home（只有晚上分在家／外食）`);
     if (sl === 'N' && list.some(o => o.wed)) P.push(`steps 分頁 ${md}/N 不能有 days=wed`);
+    list.forEach(o => { if (o.after && (o.after === o.k || !list.some(x => x.k === o.after))) P.push(`steps 分頁 ${md}/${sl} 的「${o.k}」after「${o.after}」不是同一格的步驟`); });
   }));
   ['M', 'N'].forEach(sl => steps.old['legacy' + sl].sort((a, b) => a.order - b.order));
 

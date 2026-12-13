@@ -7,7 +7,7 @@ import { signIn, signOut, getState, onChange, googleFetch, AuthError } from '../
 import { loadSettings, SettingsError } from '../shared/settings.js';
 import { buildStar, deepFreeze, fillText, TABS, SettingsMapError, VERSION, SPEC_VERSION } from './settings-map.js';
 import { makeGapi, CAL_SCOPE, SHEETS_SCOPE } from '../schedule/gapi.js';
-import { makeSync, APPDATA_SCOPE } from './sync.js';
+import { makeSync, APPDATA_SCOPE, KID_NAME } from './sync.js';
 import { makeLibrary, DRIVE_FILE_SCOPE } from './library.js';
 
 const SCOPES = [CAL_SCOPE, SHEETS_SCOPE, APPDATA_SCOPE, DRIVE_FILE_SCOPE];
@@ -58,6 +58,7 @@ async function start() {
     window.STAR_TEXT = fillText;
     window.GAPI = makeGapi({ googleFetch, tz: S.tz, onAuthLost: () => showRelogin('Google 登入已失效，按這裡重新登入後再按「重新掃描」') });
     window.SYNC = makeSync({ googleFetch, onError: e => { if (window.STAR_ON_SYNC_ERROR) window.STAR_ON_SYNC_ERROR(e); } });
+    window.KIDFILE = makeSync({ googleFetch, name: KID_NAME }); // 大人頁只讀：駕駛艙上他選的下一步
     window.LIBRARY = makeLibrary({ googleFetch, seed: S.library, owner: S.libraryOwner });
     window.STAR_AUTH = Object.freeze({ relogin: () => signIn(SCOPES), isAuthLost, getState, onChange });
     $('gate').hidden = true;
