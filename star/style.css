@@ -482,3 +482,10 @@ footer{border-top:1px solid var(--line);color:var(--muted)} footer a{color:var(-
 details.satd>summary.sat1{border:0;margin:0;padding:0}
 .btn.primary,.btn.primary:hover,.pkopt.send{color:var(--surface)}
 header.top .stamp .lg{margin-right:.3em}
+/* v12.1.0 追加：今天卡片高度跟著內容；庫存與更早的週收成一行 */
+.tcard{min-height:0}
+details.stock,details.olderw{margin-top:10px}
+details.stock>summary,details.olderw>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;color:var(--muted);font-size:14px;list-style:none}
+details.stock>summary::-webkit-details-marker,details.olderw>summary::-webkit-details-marker{display:none}
+details.stock>summary::after,details.olderw>summary::after{content:' ▸';margin-left:4px} details.stock[open]>summary::after,details.olderw[open]>summary::after{content:' ▾'}
+details.olderw{display:grid;gap:8px}
