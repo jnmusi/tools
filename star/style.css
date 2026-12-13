@@ -1,4 +1,4 @@
-/* 星星管理室 GitHub 版 v12.2.0 樣式：Claude 版 v1.23 移植（手機優先單欄；週六結算用金色星標強調），加登入閘門、新制每步、兌換庫與平板模式 */
+/* 星星管理室 GitHub 版 v12.3.0 樣式：Claude 版 v1.23 移植（手機優先單欄；週六結算用金色星標強調），加登入閘門、新制每步、兌換庫與平板模式 */
 html{scroll-padding-top:env(safe-area-inset-top,0px)}img{max-width:100%}
 :root{
   --bg:#f6f4ef; --surface:#ffffff; --sunk:#f1eee8; --fg:#2b2a27; --muted:#6f6b63; --line:#e2ddd3; --line-soft:#ece8e0;
@@ -526,3 +526,93 @@ details.olderw{display:grid;gap:8px}
 .tb-icon{font-size:min(10vw,13vh);line-height:1}
 .tb-clock.paused{color:#bdb6a8}
 @media (prefers-reduced-motion:reduce){ .sky i,.tile{animation:none!important} .sky i{opacity:.5} .tile.picked{transition:none} }
+/* ===== v12.3.0 星星駕駛艙：深太空探險（只套在 body.kid，大人頁不受影響） ===== */
+body.kid{--sp1:#0b1030;--sp2:#2a1d6b;--sp3:#3b1360;--nc:#3ee8ff;--nm:#ff4fd8;--ny:#ffd23f;--ink:#f4f6ff;--dim:#9aa0d6;--port:#eef0ff;
+ --kf:ui-rounded,"SF Pro Rounded","Arial Rounded MT Bold","Noto Sans TC","Noto Sans CJK TC",system-ui,sans-serif;
+ font-family:var(--kf);color:var(--ink);min-height:100vh;
+ background:radial-gradient(1100px 760px at 18% 8%,var(--sp2) 0,transparent 62%),radial-gradient(900px 700px at 92% 96%,var(--sp3) 0,transparent 60%),linear-gradient(165deg,var(--sp1),#120c38)}
+body.kid::before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.7;
+ background-image:radial-gradient(1.5px 1.5px at 12% 22%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 33% 78%,#fff 50%,transparent 51%),radial-gradient(1.5px 1.5px at 58% 14%,#cfe9ff 50%,transparent 51%),radial-gradient(1px 1px at 81% 41%,#fff 50%,transparent 51%),radial-gradient(2px 2px at 69% 88%,#ffe9a8 50%,transparent 51%),radial-gradient(1px 1px at 7% 63%,#fff 50%,transparent 51%),radial-gradient(1.5px 1.5px at 45% 52%,#f6c8ff 50%,transparent 51%),radial-gradient(1px 1px at 93% 9%,#fff 50%,transparent 51%);
+ background-size:420px 420px}
+body.kid.tablet-mode{background:radial-gradient(1100px 760px at 18% 8%,var(--sp2) 0,transparent 62%),radial-gradient(900px 700px at 92% 96%,var(--sp3) 0,transparent 60%),linear-gradient(165deg,var(--sp1),#120c38);color:var(--ink)}
+/* 首頁（登入） */
+body.kid #gate{position:relative;max-width:520px;margin:14vh auto 0;padding:32px 28px 26px;text-align:center;background:rgba(14,16,52,.72);border:3px solid var(--nc);border-radius:28px;box-shadow:0 0 0 6px rgba(62,232,255,.12),0 0 40px rgba(62,232,255,.25);color:var(--ink)}
+body.kid #gate .gstar{font-size:64px;line-height:1;color:var(--ny);text-shadow:0 0 18px rgba(255,210,63,.7)}
+body.kid #gate h1{font-size:40px;font-weight:900;margin:6px 0 10px;letter-spacing:.06em;color:var(--ink);text-shadow:0 0 14px rgba(255,79,216,.55)}
+body.kid #gate p{color:var(--dim);font-size:15px}
+body.kid #gate button{min-height:56px;padding:0 34px;margin-top:10px;border-radius:999px;border:3px solid var(--ny);background:var(--ny);color:#14103a;font:900 20px var(--kf);letter-spacing:.04em;box-shadow:0 0 22px rgba(255,210,63,.45)}
+body.kid #gate .gerr{color:#ff9ad9}
+/* 共用：插圖放在亮色的圓窗裡，深色外框才看得清楚 */
+body.kid .port{display:grid;place-items:center;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff 0,var(--port) 55%,#cfd3ff 100%);box-shadow:inset 0 -6px 0 rgba(20,16,58,.18),0 0 0 4px rgba(255,255,255,.08)}
+body.kid .port .art{width:84%;height:84%;object-fit:contain}
+body.kid .art.emo{display:grid;place-items:center;font-size:min(9vw,11vh);line-height:1}
+/* 注音：每個字右邊直排，聲調在右、輕聲點在上 */
+.zname{display:inline-flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:0 .08em;line-height:1}
+.zc{display:inline-flex;align-items:center}
+.zch{font-weight:900}
+.zy{display:inline-flex;align-items:center;margin-left:.04em;font-size:.3em;font-weight:700;line-height:1.02}
+.zyb{display:flex;flex-direction:column;align-items:center}
+.zyd{line-height:.6}
+.zyt{align-self:flex-end;margin-left:.06em;margin-bottom:.15em;font-size:1.05em}
+.zrep{font-size:.55em;margin-left:.2em;color:var(--dim)}
+/* 等待：還沒做的步驟像小星球慢慢飄 */
+body.kid .tb-wait{background:none}
+body.kid .tb-floats{position:absolute;inset:0;pointer-events:none}
+body.kid .fl{position:absolute;left:var(--x);top:var(--y);width:min(15vh,13vw);animation:drift var(--d) ease-in-out infinite alternate;animation-delay:calc(var(--i) * -2.3s);opacity:.92;filter:drop-shadow(0 0 10px rgba(62,232,255,.35))}
+body.kid .fl:nth-child(3n+1){filter:drop-shadow(0 0 10px rgba(255,79,216,.35))} body.kid .fl:nth-child(3n+2){filter:drop-shadow(0 0 10px rgba(255,210,63,.35))}
+@keyframes drift{0%{transform:translate(0,0) rotate(-8deg)}50%{transform:translate(22px,-26px) rotate(4deg)}100%{transform:translate(-18px,14px) rotate(9deg)}}
+body.kid .tb-wtitle{font-family:var(--kf);color:var(--ink);text-shadow:0 0 18px rgba(62,232,255,.6),0 0 2px #000}
+body.kid .tb-wclock{color:var(--ny);text-shadow:0 0 24px rgba(255,210,63,.45)}
+body.kid .tb-wsub{color:var(--dim)}
+body.kid .tb-wtitle,body.kid .tb-wclock,body.kid .tb-wsub{position:relative;z-index:1}
+/* 圖卡：圖佔六成；最多一頁 6 張不縮，7–8 張四欄，再多三排 */
+body.kid .tb-tiles{padding:3vh 3vw 2vh}
+body.kid .tb-hint{font-size:min(4.2vw,5.2vh);font-weight:900;color:var(--ink);text-shadow:0 0 12px rgba(255,79,216,.5)}
+body.kid #tb-tilebox{flex:1;min-height:0}
+body.kid .tgrid{flex:1;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,minmax(0,1fr));height:68vh;gap:2.2vh 2vw}
+body.kid .tgrid.many{grid-template-columns:repeat(4,1fr)}
+body.kid .tgrid.many:has(.tile:nth-child(9)){grid-template-rows:repeat(3,minmax(0,1fr))}
+body.kid .tile{--nc2:var(--nc);min-height:0;padding:1.4vh 1vw;gap:1vh;border-radius:30px;border:3px solid var(--nc2);background:rgba(18,20,64,.78);box-shadow:0 0 18px color-mix(in srgb,var(--nc2) 30%,transparent);color:var(--ink)}
+body.kid .tile:nth-child(3n+2){--nc2:var(--nm)} body.kid .tile:nth-child(3n){--nc2:var(--ny)}
+body.kid .tile .port{height:63%;width:auto}
+body.kid .tile .zname{font-size:min(3.3vw,4.4vh)}
+body.kid .tgrid.many .tile .zname{font-size:min(2.6vw,3.4vh)}
+body.kid .tile.picked{transform:scale(1.1);border-width:5px;border-color:var(--ny);box-shadow:0 0 0 8px rgba(255,210,63,.22),0 0 40px rgba(255,210,63,.55)}
+body.kid .tile.locked{opacity:.35;filter:saturate(.3)}
+body.kid .tile .tl{font-size:min(2.2vw,2.8vh);color:var(--dim)}
+body.kid #tb-tilebox.settle .tile{animation:settle .7s cubic-bezier(.2,1.3,.4,1) both,bob 4.6s ease-in-out .7s infinite;animation-delay:calc(var(--i) * 45ms),calc(var(--i) * -.7s + .7s)}
+@keyframes settle{from{opacity:0;transform:translate(0,-40px) scale(.55) rotate(-10deg)}to{opacity:1;transform:none}}
+body.kid .tdone{gap:14px;padding-top:2vh}
+body.kid .tdone .dn{background:rgba(18,20,64,.8);border:2px solid rgba(255,210,63,.5);padding:4px 14px 4px 4px}
+body.kid .tdone .port.sm{width:min(6vh,5vw)}
+body.kid .tdone .ds{color:var(--ny);font-size:min(3vw,3.8vh)}
+/* 計時、完成、暫停：大圖在左，名字與時間在右 */
+body.kid .tb-main{grid-template-columns:auto auto;grid-template-areas:"art name" "art clock" "art ref" "art done";align-items:center;column-gap:5vw;row-gap:1.4vh;justify-content:center}
+body.kid .tb-icon{grid-area:art;width:min(56vh,44vw)}
+body.kid .tb-icon .art{display:grid;place-items:center;width:100%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff 0,var(--port) 55%,#cfd3ff 100%);box-shadow:0 0 0 8px rgba(62,232,255,.25),0 0 60px rgba(62,232,255,.35);padding:7%;box-sizing:border-box;object-fit:contain}
+body.kid .tb-icon .art.emo{font-size:min(30vh,24vw)}
+body.kid .tb-step{grid-area:name;font-size:min(7.4vw,10vh);font-weight:900;color:var(--ink)}
+body.kid .tb-clock{grid-area:clock;font-family:var(--kf);color:var(--ny);text-shadow:0 0 26px rgba(255,210,63,.45);font-size:min(13vw,19vh)}
+body.kid .tb-clock.over{color:var(--nm);text-shadow:0 0 26px rgba(255,79,216,.5)}
+body.kid .tb-ref{grid-area:ref;color:var(--dim);font-size:min(3.4vw,4.4vh)}
+body.kid .tb-main.paused .tb-clock{color:var(--dim);text-shadow:none}
+body.kid .tb-main.paused .tb-ref{color:var(--nm);font-weight:900;font-size:min(4.4vw,5.8vh)}
+body.kid .tb-done{grid-area:done;display:grid;gap:1vh;color:var(--nc);font-size:min(4.6vw,6vh);text-shadow:0 0 16px rgba(62,232,255,.5)}
+body.kid .tb-done .dstars{color:var(--ny);font-size:1.6em;letter-spacing:.1em;text-shadow:0 0 22px rgba(255,210,63,.6)}
+@media (orientation:portrait){ body.kid .tb-main{grid-template-columns:auto;grid-template-areas:"art" "name" "clock" "ref" "done";justify-items:center} body.kid .tb-icon{width:min(40vh,70vw)} body.kid .tgrid{grid-template-columns:repeat(2,1fr);grid-template-rows:repeat(3,minmax(0,1fr))} }
+/* 重新登入、試跑標記、頁尾 */
+body.kid .tb-cover{background:rgba(11,16,48,.94);color:var(--ink);font-family:var(--kf);border:0;box-shadow:inset 0 0 0 6px var(--nm)}
+body.kid .tb-try{background:var(--nm);color:#14103a;border-radius:999px;padding:4px 14px;font-weight:900}
+body.kid .tb-foot,body.kid .kid-ver{color:#6d72a8}
+body.kid .kid-out{color:#9aa0d6;border-color:#3a3f7a}
+@media (prefers-reduced-motion:reduce){ body.kid .fl,body.kid .tile,body.kid #tb-tilebox.settle .tile{animation:none!important} body.kid .tile.picked{transition:none} }
+/* v12.3.0 修正：直排注音用 vertical 寫法（ㄧ 才會是直的）；首頁標題置中；等待畫面標題後面一圈暗光，飄的星球不搶字 */
+.zyb{display:flex;flex-direction:column;align-items:center;line-height:1.02}
+.zyb>span{display:block}
+.zyb>.zi{transform:rotate(90deg)} /* 直排時 ㄧ 寫成直的（不靠字型的直排字形，各裝置一致） */
+.zyd{line-height:.6}
+.zy{font-size:.36em}
+body.kid #gate h1{display:block}
+body.kid .tb-floats{z-index:0}
+body.kid .tb-wait::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;background:radial-gradient(ellipse 46% 34% at 50% 50%,rgba(11,16,48,.82) 0,rgba(11,16,48,.55) 45%,transparent 75%)}
+body.kid .tb-wtitle,body.kid .tb-wclock,body.kid .tb-wsub{z-index:2}

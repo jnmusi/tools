@@ -5,7 +5,7 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src https://fonts.gstatic.com; frame-src https://accounts.google.com; connect-src https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com https://sheets.googleapis.com; img-src 'self' data:">
 <title>星星駕駛艙</title>
-<!-- 星星駕駛艙 v12.2.0：星星管理室的平板畫面獨立成可安裝的 App。只讀設定試算表與兩台同步檔（drive.appdata），不碰日曆、沒有大人操作。 -->
+<!-- 星星駕駛艙 v12.3.0：星星管理室的平板畫面獨立成可安裝的 App。只讀設定試算表與兩台同步檔（drive.appdata），不碰日曆、沒有大人操作。 -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap">
 <link rel="manifest" href="./manifest.webmanifest">
 <meta name="theme-color" content="#e0b453">
@@ -15,24 +15,24 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="星星駕駛艙">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="../style.css?v=12.2.0">
+<link rel="stylesheet" href="../style.css?v=12.3.0">
 </head><body class="kid">
 <section id="gate" aria-live="polite">
-<h1><span class="star" aria-hidden="true">★</span> 星星駕駛艙</h1>
+<div class="gstar" aria-hidden="true">★</div><h1>星星駕駛艙</h1>
 <p>用 Google 帳號登入後，只讀取設定試算表與兩台同步檔，不碰日曆。權杖只放在這個分頁的記憶體裡，重新整理就要重新登入。</p>
 <p class="gmsg" id="gate-msg"></p>
 <button type="button" id="gate-signin">用 Google 登入</button>
 <p class="gver" id="gate-ver"></p>
 </section>
 <section id="tablet" class="tablet" hidden aria-live="polite">
-  <div class="tb-wait" id="tb-wait" hidden><div class="sky" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><h1 class="tb-wtitle" id="tb-wtitle"></h1><div class="tb-wclock" id="tb-wclock"></div><p class="tb-wsub" id="tb-wsub"></p></div>
+  <div class="tb-wait" id="tb-wait" hidden><div class="tb-floats" id="tb-floats" aria-hidden="true"></div><div class="sky" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><h1 class="tb-wtitle" id="tb-wtitle"></h1><div class="tb-wclock" id="tb-wclock"></div><p class="tb-wsub" id="tb-wsub"></p></div>
   <div class="tb-tiles" id="tb-tiles" hidden><p class="tb-hint" id="tb-hint"></p><div id="tb-tilebox"></div></div>
   <div class="tb-main" id="tb-main" hidden><div class="tb-icon" id="tb-icon" aria-hidden="true"></div><div class="tb-step" id="tb-step"></div><div class="tb-clock" id="tb-clock"></div><div class="tb-ref" id="tb-ref"></div><div class="tb-done" id="tb-done" hidden></div></div>
   <div class="tb-try" id="tb-try" hidden>試跑</div>
   <div class="tb-foot" id="tb-foot"></div>
-  <div class="kid-ver" id="kid-ver">星星駕駛艙 v12.2.0</div>
+  <div class="kid-ver" id="kid-ver">星星駕駛艙 v12.3.0</div>
   <button type="button" class="kid-out" id="btn-signout">登出</button>
   <button type="button" class="tb-cover" id="tb-cover" hidden>點一下繼續</button>
 </section>
-<script type="module" src="./boot.js?v=12.2.0"></script>
+<script type="module" src="./boot.js?v=12.3.0"></script>
 </body></html>

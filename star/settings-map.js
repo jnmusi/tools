@@ -2,7 +2,7 @@
 // 純函式、不碰畫面與網路，可在 node 測試。缺鍵或格式錯一律丟出 SettingsMapError，列出全部問題，不默默用預設值。
 // 程式碼不含任何家庭資料：名字、日曆、步驟、價目、提醒文字與家規時刻全部來自擁有者私人的設定試算表。
 
-export const VERSION = '12.2.0';
+export const VERSION = '12.3.0';
 export const SPEC_VERSION = '1.24';
 export const TABS = ['steps', 'prices', 'library', 'old_prices', 'situations', 'texts'];
 export const TIERS = ['home', 'half', 'day'];
@@ -71,6 +71,8 @@ function mapStep(r, P) {
     aliases: split(r.aliases).filter(a => a !== String(r.name).trim()),
     // v12.2（選填）：駕駛艙圖卡的圖示；after＝要等這一步做完（或沒做、前晚做好、大人代做、早醒先做）才輪到
     icon: String(r.icon || '').trim(), after: String(r.after || '').trim(),
+    // v12.3（選填）：art＝駕駛艙插圖的 SVG 原始碼（只當 data: 圖片顯示，不插進頁面）；zhuyin＝每個字一個音節、空白分隔
+    art: String(r.art || '').trim(), zhuyin: String(r.zhuyin || '').trim().replace(/\s+/g, ' '),
   };
   if (o.refAlt != null && !o.refAltLabel) P.push(`${where} 有 ref_alt_min 但沒有 ref_alt_label`);
   // 舊制旗標（v1.23 的 anchor/point/story/last/noskip/wed/home 由 kind 與 days 推出）
