@@ -734,3 +734,19 @@ body.kid .sm-over{color:#c9cdf5}
 @media (prefers-reduced-motion:reduce){ body.kid .sm-cheer{animation:none} }
 /* 管理室：平板等待音樂開關 */
 .kmusic{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0 12px;font-size:14px;color:var(--muted)}
+
+/* ---------- v12.6.1 ---------- */
+/* 計時畫面：兩欄左右各留白，碼表在左欄置中（12/14 試用：碼表太靠左） */
+body.kid .tb-main{padding-inline:4vw;box-sizing:border-box}
+body.kid .tb-main .tb-ring{justify-self:center;width:min(70vh,40vw)}
+body.kid .tb-main.isdone{padding-inline:0}
+@media (orientation:portrait){ body.kid .tb-main{padding-inline:0} body.kid .tb-main .tb-ring{width:min(42vh,80vw)} }
+/* 圖卡畫面也有流星：流星在最底層，提示、圖卡、已完成列在上面 */
+body.kid .tb-tiles>*:not(.tb-meteors){position:relative;z-index:1}
+body.kid .tb-tiles>.tb-meteors{position:fixed}
+/* 要等的圖卡：「🔒 某某之後」貼在卡片上緣，不另佔一行 */
+body.kid .tile.locked{overflow:visible}
+body.kid .tile .tl{position:absolute;top:0;left:50%;transform:translate(-50%,-55%);white-space:nowrap;padding:.15em .7em;border-radius:999px;background:#1a1d4d;border:2px solid #3a4a8a;color:var(--ink);font-size:min(2vw,2.6vh)}
+body.kid .tile.locked .tl{opacity:1}
+body.kid .tile .tl{display:inline-flex;align-items:center;gap:.3em}
+body.kid .tile .tl .zt{flex-wrap:nowrap;white-space:nowrap;max-width:none}

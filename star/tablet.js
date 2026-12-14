@@ -16,6 +16,7 @@
    v12.5.0：音樂不再等點畫面才放（瀏覽器不准才顯示「點一下畫面」），圖卡畫面也放；計時畫面左半邊是碼表、插圖移到右邊；
    完成時講「N 顆星」後接歡呼與煙火聲（KIDMUSIC.celebrate）和煙火動畫；手機撤銷完成時回到計時畫面；
    平日早上出門倒數（meta leave_m／leave_bar_min／leave_voice_min）：每個畫面底部一條倒數條、背景越來越紅、到點各講一次，手機記了「出門」就收起來。
+   v12.6.1：計時畫面碼表往中間靠（兩欄左右留白、碼表在左欄置中）；參考時間顯示「分鐘」；圖卡畫面背景也有流星；要等的圖卡把「🔒 某某之後」改成貼在卡片上緣的小標，不再多佔一行（出門倒數條出現、卡片變矮時不會擠出框）。
    v12.6.0：等待畫面拿掉飄浮的步驟圖，改成鮮豔流星不定時劃過；音樂開關改由管理室控制（live.json 的 musicOff），平板不放靜音鈕；
    他按暫停時語音提示（texts voice_kid_pause）；晚上聽故事倒數（meta leave_n 等，記了聽故事或入睡就收起來）；
    整格送出時顯示總結頁（lastSlotDone.sum：幾顆星、準時幾步、哪幾步下次可以快一點、連續達標幾天），語音與歡呼，點一下或 60 秒後收起。 */
@@ -153,7 +154,7 @@ function render(){ var now=Date.now(), r=S.running, showDone=S.doneUntil>now;
       ringDraw(r,now);
       ref.hidden=!(pz||(!r.untimed&&r.ref));
       var left=kidPz?Math.max(0,Math.ceil((kk.s+CAP-now)/1000)):0;
-      setHtml(ref,'refSig',kidPz?ZY.join(['暫停中','（',kidReasonSeg(kk.reason),'）',' ','還有',' '+Math.floor(left/60)+':'+pad(left%60)]):pz?ZY.join(['暫停中'].concat(r.reason?['（',reasonSeg(r.reason),'）']:[])):(!r.untimed&&r.ref?ZY.join(['參考 ',r.ref+' ','分']):'')); $('tb-main').classList.toggle('paused',pz);
+      setHtml(ref,'refSig',kidPz?ZY.join(['暫停中','（',kidReasonSeg(kk.reason),'）',' ','還有',' '+Math.floor(left/60)+':'+pad(left%60)]):pz?ZY.join(['暫停中'].concat(r.reason?['（',reasonSeg(r.reason),'）']:[])):(!r.untimed&&r.ref?ZY.join(['參考 ',r.ref+' ','分鐘']):'')); $('tb-main').classList.toggle('paused',pz);
       setHtml($('tb-kp'),'kpSig',kpHtml(r,now)); } }
   else if(S.cell){ show('tiles'); var tl=tilesHtml(S.cell);
     if(S.pick&&!tl.pick.some(function(df){return df.k===S.pick}))S.pick=null;
@@ -234,7 +235,7 @@ function sumHtml(x){ var m=x.sum, sl=x.slot==='M'?'早上':'晚上', h='<div cla
 $('tb-sum').addEventListener('click',function(){ S.sumUntil=0; S.slotSum=null; S.sumSig=''; tick(); });
 /* ---------- v12.6.0 等待畫面的流星 ---------- */
 var MET_NEXT=0;
-function meteorTick(now){ if(S.view!=='wait'||now<MET_NEXT)return; MET_NEXT=now+700+Math.random()*1600; var box=$('tb-meteors'); if(!box)return;
+function meteorTick(now){ if((S.view!=='wait'&&S.view!=='tiles')||now<MET_NEXT)return; MET_NEXT=now+700+Math.random()*1600; var box=$(S.view==='tiles'?'tb-meteors2':'tb-meteors'); if(!box)return; /* v12.6.1 圖卡畫面也有流星 */
   if(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
   var m=document.createElement('i'), hue=[48,190,28,300,130,0][Math.floor(Math.random()*6)];
   m.className='met'; m.style.cssText='left:'+(35+Math.random()*70)+'%;top:'+(-8+Math.random()*40)+'%;--h:'+hue+';--d:'+(1.1+Math.random()*1.2).toFixed(2)+'s;--len:'+(90+Math.random()*160|0)+'px';
