@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; frame-src https://accounts.google.com; connect-src https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com https://sheets.googleapis.com; img-src 'self' data:">
+<title>會議筆記（GitHub 版・建置中）</title>
+<style>
+body{margin:0;font:16px/1.6 system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif;color:#1f2328;background:#fff}
+@media (prefers-color-scheme:dark){body{color:#e6edf3;background:#0d1117}}
+main,#gate{max-width:640px;margin:0 auto;padding:24px 16px}
+h1{font-size:1.25rem} h2{font-size:1.05rem;margin-top:1.6em}
+button{font:inherit;padding:10px 16px;border-radius:8px;border:1px solid #8c959f;background:#f6f8fa;color:inherit;margin:4px 8px 4px 0}
+@media (prefers-color-scheme:dark){button{background:#21262d}}
+.msg{color:#656d76;font-size:.95rem}.bad{color:#cf222e}
+code{font-size:.9em}
+</style>
+</head><body>
+<section id="gate" aria-live="polite">
+<h1>會議筆記（GitHub 版・建置中）</h1>
+<p>第 1 步：登入與權限測試頁。功能移植後才會換成正式畫面。</p>
+<button type="button" id="gate-signin">用 Google 登入</button>
+<p class="msg" id="gate-msg"></p>
+</section>
+<main id="main" hidden>
+<h1>會議筆記（GitHub 版・建置中）</h1>
+<p>權杖範圍：<code id="scopes"></code></p>
+<h2>讀取七個分頁</h2>
+<p class="msg" id="tabs-msg"></p>
+<ul id="tabs"></ul>
+<h2>寫入測試</h2>
+<p>把「設定」分頁 A1 的原值原樣寫回再讀出來，不改任何資料。</p>
+<button type="button" id="btn-write">寫一格並讀回</button>
+<p class="msg" id="write-msg" aria-live="polite"></p>
+<button type="button" id="btn-block">測試擋下別的試算表</button>
+<p class="msg" id="block-msg" aria-live="polite"></p>
+<h2>登入</h2>
+<button type="button" id="btn-relogin">續期</button><button type="button" id="btn-out">登出</button>
+</main>
+<p class="msg" style="text-align:center"><span id="ver"></span>｜<a href="../privacy.html">隱私權說明</a></p>
+<script type="module" src="./boot.js"></script>
+</body></html>

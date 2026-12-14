@@ -7,6 +7,8 @@ import { buildSettings, TABS, SettingsMapError } from './settings-map.js';
 import { makeGapi, CAL_SCOPE, SHEETS_SCOPE } from './gapi.js';
 
 const SCOPES = [CAL_SCOPE, SHEETS_SCOPE];
+// 只拿本頁要的權限（include_granted_scopes=false），不帶同一用戶端在別頁同意過的範圍（會議頁的可寫試算表、星星的雲端硬碟等）
+const ONLY = { includeGrantedScopes: false };
 const $ = id => document.getElementById(id);
 let appLoaded = false;
 
@@ -45,7 +47,7 @@ async function start() {
   btn.disabled = true;
   try {
     gateMsg('開啟 Google 登入…');
-    await signIn(SCOPES);
+    await signIn(SCOPES, ONLY);
     gateMsg('讀取設定試算表…');
     const raw = await loadSettings(TABS);
     const S = buildSettings(raw);
@@ -78,7 +80,7 @@ $('gate-signin').addEventListener('click', start);
 // 重新登入：權杖過期或 401 後，背景續期沒有使用者點擊會被瀏覽器擋，改請使用者點一下
 $('relogin-btn').addEventListener('click', async () => {
   try {
-    await signIn(SCOPES);
+    await signIn(SCOPES, ONLY);
     $('relogin').hidden = true;
     const b = $('btn-rescan'); if (b && !b.disabled) b.click();
   } catch (e) {

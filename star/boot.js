@@ -12,6 +12,8 @@ import { makeLibrary, DRIVE_FILE_SCOPE } from './library.js';
 import { makeMusicFile } from './music-file.js';
 
 const SCOPES = [CAL_SCOPE, SHEETS_SCOPE, APPDATA_SCOPE, DRIVE_FILE_SCOPE];
+// 只拿本頁要的權限（include_granted_scopes=false），不帶同一用戶端在別頁同意過的範圍（會議頁的可寫試算表、星星的雲端硬碟等）
+const ONLY = { includeGrantedScopes: false };
 const V = '?v=' + VERSION;
 const $ = id => document.getElementById(id);
 const MOVED = location.hash === '#tablet';
@@ -51,7 +53,7 @@ async function start() {
   btn.disabled = true;
   try {
     gateMsg('開啟 Google 登入…');
-    await signIn(SCOPES);
+    await signIn(SCOPES, ONLY);
     gateMsg('讀取設定試算表…');
     const raw = await loadSettings(TABS, STAR_SETTINGS_SHEET_ID);
     const S = deepFreeze(buildStar(raw));
@@ -62,7 +64,7 @@ async function start() {
     window.KIDFILE = makeSync({ googleFetch, name: KID_NAME }); // 大人頁只讀：駕駛艙上他選的下一步
     window.LIBRARY = makeLibrary({ googleFetch, seed: S.library, owner: S.libraryOwner });
     window.MUSICFILE = makeMusicFile({ googleFetch, getToken }); // v12.4.1：平板等待音樂（應用程式資料區）
-    window.STAR_AUTH = Object.freeze({ relogin: () => signIn(SCOPES), isAuthLost, getState, onChange });
+    window.STAR_AUTH = Object.freeze({ relogin: () => signIn(SCOPES, ONLY), isAuthLost, getState, onChange });
     $('gate').hidden = true;
     fillLinks(S);
     $('wrap').classList.remove('pre-auth');
@@ -91,7 +93,7 @@ $('gate-ver').textContent = 'v' + VERSION + '｜規格 v' + SPEC_VERSION;
 // 重新登入：權杖過期或 401 後，背景續期沒有使用者點擊會被瀏覽器擋，改請使用者點一下
 $('relogin-btn').addEventListener('click', async () => {
   try {
-    await signIn(SCOPES);
+    await signIn(SCOPES, ONLY);
     $('relogin').hidden = true;
     const b = $('btn-reload'); if (b && !b.disabled) b.click();
   } catch (e) {

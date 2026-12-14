@@ -4,6 +4,8 @@ import { SETTINGS_SHEET_ID, SCHEMA_VERSION } from './config.js';
 import { googleFetch } from './auth.js';
 
 export const SHEETS_READONLY = 'https://www.googleapis.com/auth/spreadsheets.readonly';
+// 可寫試算表：只有會議頁使用（寫入一律經 meeting/write.js 的單一出口）
+export const SHEETS_RW = 'https://www.googleapis.com/auth/spreadsheets';
 
 export class SettingsError extends Error {
   constructor(message) { super(message); this.name = 'SettingsError'; }
@@ -41,8 +43,9 @@ export function toBool(v) {
  * @param {string[]} tabs 要讀的分頁（meta 一定會先讀）
  * @returns {Promise<{meta:object, schemaVersion:number, [tab]:object[]}>}
  */
-export async function loadSettings(tabs = [], sheetId = SETTINGS_SHEET_ID) {
-  const metaRes = await googleFetch(batchGetUrl(sheetId, ['meta']), [SHEETS_READONLY]);
+// scope：讀設定用的權限；預設唯讀。會議頁的權杖只有 spreadsheets（可寫），傳 SHEETS_RW 才不會為了唯讀範圍再跳授權。
+export async function loadSettings(tabs = [], sheetId = SETTINGS_SHEET_ID, scope = SHEETS_READONLY) {
+  const metaRes = await googleFetch(batchGetUrl(sheetId, ['meta']), [scope]);
   const meta = metaToObject(metaRes.valueRanges?.[0]?.values);
   const raw = meta.schema_version;
   if (raw === undefined || raw === '') {
@@ -54,7 +57,7 @@ export async function loadSettings(tabs = [], sheetId = SETTINGS_SHEET_ID) {
   const out = { meta, schemaVersion: Number(raw) };
   const rest = tabs.filter(t => t !== 'meta');
   if (rest.length) {
-    const res = await googleFetch(batchGetUrl(sheetId, rest), [SHEETS_READONLY]);
+    const res = await googleFetch(batchGetUrl(sheetId, rest), [scope]);
     rest.forEach((t, i) => { out[t] = rowsToObjects(res.valueRanges?.[i]?.values); });
   }
   return out;
