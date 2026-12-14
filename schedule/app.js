@@ -1,4 +1,4 @@
-/* 行程管理器 GitHub 版 v1.1.1 試用（領先 Claude 版 v3.89：可重疊類同一時刻最多 3 件，尚未寫入規格，規格仍為 v4.35；Claude 版暫不同步，2026-12-14 Anders 指示）；改版歷程見 git log 與 Drive 機制變更紀錄 */
+/* 行程管理器 GitHub 版 v1.1.2 試用（領先 Claude 版 v3.89：可重疊類同一時刻最多 3 件、工作日白天只排 CTX 與 NDESS，尚未寫入規格，規格仍為 v4.35；Claude 版暫不同步，2026-12-14 Anders 指示）；改版歷程見 git log 與 Drive 機制變更紀錄 */
 /* 畫面與呼叫層；一般 script，載入前 window.SETTINGS、window.GAPI 與 sm.js 必須已備好 */
 /* ========== 行程管理器：畫面與呼叫層 ========== */
 (function(){
@@ -1226,7 +1226,7 @@ function tdayLayout(day){ var par=!!(plan.ans&&plan.ans.par), out=[], ids={}; (p
     var rows=occ.map(function(o){return {fixed:true,ev:o.ev,s:o.s,e:o.e}}), busy=occ.map(function(o){return [o.s,o.e,o.ev.cls==='ovl']}); /* v2.98：z[2]＝可重疊類 */
     function free(a,b,ev){ if(!(a>=lo&&b<=hi))return false; if(!par)return busy.every(function(z){return b<=z[0]||a>=z[1]}); if(ev&&ev.cls==='ovl'){ return RS.ivMaxOvl(busy.map(function(z){return {s:z[0],e:z[1],ovl:z[2]}}),a,b)<Math.min(PLAN==='Max'?RS.MAX.par:Infinity,SM.PAR_MAX); } /* GitHub v1.1.1 試用：今日排程核對同一時刻最多 SM.PAR_MAX 件可重疊類 */ return busy.every(function(z){return z[2]||b<=z[0]||a>=z[1]}); } /* v3.86 規格 v4.28【三】第 16 條 (13) ②：方案為 Max 時同一時刻最多 5 件可重疊類 */ /* v2.98 規格 v3.32【十四】第 14 條：允許並行時，可重疊類可疊在任何事上（件數不設限）；獨立類只能疊在可重疊類上，不疊獨立類 */
     ts.slice().sort(function(a,b){return a.cs-b.cs}).forEach(function(t){ var e=EVX[t.id]; if(!e||e.finished)return; var est=Math.round((e.allday?(e.est!=null?e.est:(e.rule&&e.rule.est?e.rule.est[0]:SM.EST_GUESS)):e.dur/60)*60), d=(t.ce-t.cs>=5&&t.ce-t.cs<=240)?t.ce-t.cs:est, s=t.cs, over=false;
-      if(!(s>=0&&free(s,s+d,e))){ s=-1; var c=lo; busy.slice().sort(function(a,b){return a[0]-b[0]}).concat([[hi,hi]]).forEach(function(z){ if(s<0&&z[0]-c>=d&&free(c,c+d,e))s=c; if(z[1]>c)c=Math.max(c,z[1]); }); if(s<0&&free(c,c+d,e))s=c; }
+      if(!(s>=0&&free(s,s+d,e))){ s=-1; var c=lo, c5=function(){return Math.ceil(c/5)*5}; busy.slice().sort(function(a,b){return a[0]-b[0]}).concat([[hi,hi]]).forEach(function(z){ if(s<0&&z[0]-c5()>=d&&free(c5(),c5()+d,e))s=c5(); if(z[1]>c)c=Math.max(c,z[1]); }); if(s<0&&free(c5(),c5()+d,e))s=c5(); } /* GitHub v1.1.2 試用：往後找空檔時起點對齊到 5 分 */
       if(s<0){ over=true; s=lo; } else if(t.on)busy.push([s,s+d,e.cls==='ovl']);
       var done=!e.allday&&!e.overdue&&!e.stale&&e.date===day.date&&e.s===s&&e.e===s+d;
       rows.push({t:t,ev:e,s:s,e:s+d,over:over,done:done}); });
@@ -1318,7 +1318,7 @@ document.addEventListener('click',function(ev){ var t=ev.target; if(!t||!t.close
 document.addEventListener('keydown',function(ev){ var b=ev.target&&ev.target.closest&&ev.target.closest('[data-sb],[data-sr]'); if(!b||ev.target!==b)return; if(ev.key==='Enter'||ev.key===' '){ ev.preventDefault(); slotPick(b.dataset.sb||b.dataset.sr); } });
 /* 今日排程套用格子（規格【十三】第 8 條、【十五】） */
 function whyLine(id){ var w=plan&&plan.why&&plan.why[id]; return w?'<small class="td-why">'+esc(w)+'</small>':''; } /* v3.86 規格 v4.28【十三】第 18 條 (5)：每列一句灰字理由 */
-function whyList(L){ var rows=[]; L.forEach(function(g){ g.rows.forEach(function(r){ if(!r.fixed&&!r.over)rows.push(r); }); }); rows.sort(function(a,b){return a.s-b.s}); if(!rows.length)return ''; return '<ol class="td-whyl" aria-label="為什麼這樣排">'+rows.map(function(r){ return '<li><b>'+hm(r.s)+'</b> '+esc(dsum(r.ev))+whyLine(r.ev.id)+'</li>'; }).join('')+'</ol>'; } /* 格子版面：時間表下逐列寫理由 */
+function whyList(L){ var rows=[]; L.forEach(function(g){ g.rows.forEach(function(r){ if(!r.fixed&&!r.over)rows.push(r); }); }); rows.sort(function(a,b){return a.s-b.s}); if(!rows.length)return ''; return '<details class="td-whyd"'+(WHY_OPEN?' open':'')+'><summary>每件為什麼這樣排（'+rows.length+' 件）</summary><ol class="td-whyl" aria-label="為什麼這樣排">'+rows.map(function(r){ return '<li><b>'+hm(r.s)+'</b> '+esc(dsum(r.ev))+whyLine(r.ev.id)+'</li>'; }).join('')+'</ol></details>'; } var WHY_OPEN=false; document.addEventListener('toggle',function(ev){ var t=ev.target; if(t&&t.classList&&t.classList.contains('td-whyd'))WHY_OPEN=t.open; },true); /* GitHub v1.1.2 試用：理由清單預設收起，點開後重畫仍保持展開 */ /* 格子版面：時間表下逐列寫理由 */
 function tdayItems(day,L){ var all=[]; L.forEach(function(g){ g.items=[]; g.rows.forEach(function(r){ if(r.over)return; var e=r.ev, st='', bad=false;
       if(!r.fixed&&r.t.req)st='你要：'+reqText(r.t.req,day); else if(!r.fixed&&plan.noteEd&&Object.prototype.hasOwnProperty.call(plan.noteEd,e.id))st='你要：'+(plan.noteEd[e.id]?'依這則備註調整':'已撤銷備註');
       else if(e.fmtBad){ st='格式異常'; bad=true; } else if(e.live&&!e.intr)st='進行中 '+liveSince(e)+' 起'; else if(e.live&&e.intr){ st='可能已中斷'; bad=true; } else if(r.fixed&&!e.appt&&(e.kind==='claude'||e.oldRev||e.legacy)&&!e.finished){ st='已排好的對話事件，這輪不重排'; }

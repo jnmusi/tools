@@ -553,8 +553,8 @@ function noteKind(text,on,day){ var t=String(text||'').trim(), o={raw:t,on:on||'
   return o; }
 function noteLabel(n){ return !n||!n.raw?'':n.raw; }
 /* 時段偏好（第 18 條 (2)）：公司、品牌 只排上午下午；家庭、小孩排晨間與晚上；其他照 prefSlots（工作日：等人回覆的先下午；非工作日上午、下午、晚上） */
-function prefOf(it,work){ var c=it.cal, P; if(c==='ctx'||c==='ndess')P=['am','pm']; else if(c==='family'||c==='kid')P=['morn','eve']; else if(!work)P=['am','pm','eve']; else P=it.wait?['pm','am']:['am','pm'];
-  if(it.rcK&&!(c==='ctx'||c==='ndess'||c==='family'||c==='kid')&&P.indexOf(it.rcK)<0)P=[it.rcK].concat(P); return P; } /* 今天已排的定時事件（非公司、非家庭）先留在原本的時段，再照偏好 */
+function prefOf(it,work){ var c=it.cal, wk=c==='ctx'||c==='ndess'||c==='company', P; if(work)P=wk?['am','pm']:['morn','eve']; else P=['morn','am','pm','eve'];
+  if(it.rcK&&P.indexOf(it.rcK)>0)P=[it.rcK].concat(P.filter(function(k){return k!==it.rcK})); return P; } /* GitHub v1.1.2 試用（Anders 2026-12-14 定，規格未寫入）：工作日白天（上午、下午）只排 CTX、NDESS 的事；個人、家庭、兒子日曆的事只排晨間與晚上，排滿就改期、不回頭佔白天。非工作日 CTX 不排（前面已擋），其餘全天可排。今天已排的定時事件只在原時段合乎規則時先留原時段 */
 function isWork(it){ return it.cal==='ctx'||it.cal==='ndess'; } /* it.cal＝日曆 role（toIt 帶 e.crole） */
 function isFam(it){ return it.cal==='family'||it.cal==='kid'; }
 /* 同任務前後棒：同一步依 N 執行→各子棒 N-M（逐層比數字）→N 審查；不同主序號依數字比（同【十三】第 9 條 (9)） */
@@ -584,7 +584,7 @@ function plan(inp){
   function allowed(it,k){ var sl=SL[k]; if(!sl)return false; if(sl.dir==='排工作'&&!isWork(it))return false; if(sl.dir==='排家庭與孩子'&&!isFam(it))return false; return true; }
   function find(it,keys,floor,maxS){ var d=it.min||30; for(var pass=0;pass<(par?2:1);pass++){ for(var i=0;i<keys.length;i++){ var k=keys[i]; if(!allowed(it,k))continue; var sl=SL[k], a=Math.max(sl.w[0],lo,floor||0), b=sl.w[1];
       var cs=[a].concat(busy.map(function(z){return z.e}).filter(function(t){return t>a&&t<b})).sort(function(x,y){return x-y});
-      for(var j=0;j<cs.length;j++){ var s=cs[j]; if(maxS!=null&&s>=maxS)break; if(s+d<=b&&fitsAt(busy,s,s+d,it,pass===1,parMax))return {k:k,s:s,e:s+d,ki:i,par:pass===1&&!busy.every(function(z){return s+d<=z.s||s>=z.e})}; } } } return null; }
+      for(var j=0;j<cs.length;j++){ var s=Math.ceil(cs[j]/5)*5; /* GitHub v1.1.2 試用：起點對齊到 5 分 */ if(maxS!=null&&s>=maxS)break; if(s+d<=b&&fitsAt(busy,s,s+d,it,pass===1,parMax))return {k:k,s:s,e:s+d,ki:i,par:pass===1&&!busy.every(function(z){return s+d<=z.s||s>=z.e})}; } } } return null; }
   function freeMin(){ var f=0; slots.forEach(function(sl){ if(sl.dir==='留白不排')return; var a=Math.max(sl.w[0],lo), b=sl.w[1]; if(b<=a)return; var iv=busy.filter(function(z){return z.e>a&&z.s<b}).map(function(z){return [Math.max(a,z.s),Math.min(b,z.e)]}).sort(function(x,y){return x[0]-y[0]}), used=0, c=a; iv.forEach(function(v){ if(v[1]<=c)return; used+=v[1]-Math.max(c,v[0]); c=v[1]; }); f+=b-a-used; }); return f; }
   function slotTxt(k){ var s=SL[k]; return s?(s.t||SLOTN[k]||k):(SLOTN[k]||k); }
   function toRest(it,code,why,x){ var r={id:it.id,code:code,why:why}; if(x)for(var q in x)r[q]=x[q]; rest.push(r); restBy[it.id]=r; }
@@ -606,7 +606,7 @@ function plan(inp){
     if(it.blockedBy&&!lk){ toRest(it,'step','前一棒「'+it.blockedBy+'」排在之後，這棒不排今天'); if(it.stepK)stepOut[it.stepK]=stepOut[it.stepK]||it.title; return; }
     if(isMax&&it.claude&&quota!=null&&bars+1>quota&&!it.must){ toRest(it,'quota','今天 Claude 對話已到配額 '+quota+' 棒'); if(it.stepK)stepOut[it.stepK]=it.title; return; }
     var keys=prefOf(it,work), floor=Math.max(it.minStart||0,it.stepK&&stepEnd[it.stepK]||0,minS[it.id]||0), maxS=null, lead='';
-    if(it.rc&&dir==='照原本的排'&&!lk){ keys=slots.map(function(x){return x.k}).filter(function(k){ return prefOf(it,work).indexOf(k)>=0||!isWork(it)&&!isFam(it); }); floor=Math.max(floor,stepEnd.__rc||0); lead='照原本順序 '; }
+    if(it.rc&&dir==='照原本的排'&&!lk){ keys=slots.map(function(x){return x.k}).filter(function(k){ return prefOf(it,work).indexOf(k)>=0; }); floor=Math.max(floor,stepEnd.__rc||0); lead='照原本順序 '; }
     if(n&&(n.k==='am'||n.k==='pm'||n.k==='eve')&&!lk){ keys=[n.k]; lead='備註：'+n.raw+' '; }
     if(lk&&lk.kind==='slot'){ keys=[lk.slot]; lead='你要：排到'+slotTxt(lk.slot)+' '; }
     if(lk&&lk.kind==='earlier'){ var ix=slots.map(function(x){return x.k}).indexOf(lk.slot); keys=slots.slice(0,ix+1).map(function(x){return x.k}).reverse(); maxS=lk.ps; lead='你要：排早一點 '; }
