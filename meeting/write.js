@@ -4,12 +4,16 @@
 // 規則：會議頁任何寫入（values.update、values.append、batchUpdate）只准經過本檔的 sheetWrite；
 // 提交前檢查：Sheets 的寫入網址（:append、:batchUpdate、values PUT）只准出現在本檔。
 // 寫入方式用 USER_ENTERED（照使用者輸入），與 Claude 版連接器相同：頁面程式在文字前加單引號，讓「12/5」這類字存成文字而不是日期
-// （依據：試算表裡日期、時刻欄讀回沒有單引號）。加列不指定 insertDataOption，用 Google 預設，與連接器一致。
+// （依據：試算表裡日期、時刻欄讀回沒有單引號）。
+// 加列用 insertDataOption=INSERT_ROWS：Google 從範圍起點找到第一段連續有值的列當表格，遇到整列空白就停；
+// 預設的 OVERWRITE 會寫進空白列並蓋掉下面別場的列，INSERT_ROWS 則插入新列、把下面的列往下推，
+// 與 Claude 版連接器相同（規格第七節第 30 條、U04 測試副本實測，2026-12-14 第 2 步重做）。
 import { googleFetch } from '../shared/auth.js';
 import { SHEETS_RW } from '../shared/settings.js?v=0.1.1';
 
 const API = 'https://sheets.googleapis.com/v4/spreadsheets/';
 const INPUT = 'USER_ENTERED';
+const INSERT = 'INSERT_ROWS';
 let allowedId = null;
 const errors = [];
 
@@ -43,7 +47,7 @@ export async function sheetWrite(op, spreadsheetId, body, range) {
   const base = API + encodeURIComponent(spreadsheetId);
   let url, method;
   if (op === 'update') { url = base + '/values/' + encodeURIComponent(range) + '?valueInputOption=' + INPUT; method = 'PUT'; }
-  else if (op === 'append') { url = base + '/values/' + encodeURIComponent(range) + ':append?valueInputOption=' + INPUT; method = 'POST'; }
+  else if (op === 'append') { url = base + '/values/' + encodeURIComponent(range) + ':append?valueInputOption=' + INPUT + '&insertDataOption=' + INSERT; method = 'POST'; }
   else if (op === 'batchUpdate') { url = base + ':batchUpdate'; method = 'POST'; }
   else throw new WriteBlockedError('不認得的寫入種類：' + op);
   return googleFetch(url, [SHEETS_RW], { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });

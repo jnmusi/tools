@@ -8,9 +8,11 @@
 import { isConfigured } from '../shared/config.js';
 import { signIn, signOut, onChange, getState, googleFetch, AuthError, ApiError } from '../shared/auth.js';
 import { loadSettings, SettingsError, SHEETS_RW } from '../shared/settings.js?v=0.1.1';
-import { sheetWrite, setAllowedSheet, WriteBlockedError } from './write.js?v=2.80';
+import { sheetWrite, setAllowedSheet, WriteBlockedError } from './write.js?v=2.80-2';
 
 export const VERSION = '2.80';
+// GitHub 版手寫檔（boot.js、write.js）與轉換工具的修正次數；頁面程式版本仍跟 Claude 版（VERSION）。
+export const BUILD = '2';
 const CAL_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
 const SCOPES = [SHEETS_RW, CAL_SCOPE];
 const ONLY = { includeGrantedScopes: false };
@@ -71,7 +73,8 @@ export function makeMcp(fetcher = googleFetch, writer = sheetWrite) {
     async callTool(server, tool, a = {}) {
       try {
         if (server === 'Google Sheets' && tool === 'get_values') {
-          const r = await fetcher(SHEETS + encodeURIComponent(a.spreadsheetId) + '/values/' + encodeURIComponent(a.range), [SHEETS_RW]);
+          // 不吃瀏覽器快取：寫前比對要拿試算表現值（同 Claude 版連接器的 {cache:false}，對照表 P02、F105）
+          const r = await fetcher(SHEETS + encodeURIComponent(a.spreadsheetId) + '/values/' + encodeURIComponent(a.range), [SHEETS_RW], { cache: 'no-store' });
           return { payload: { range: r.range, values: r.values || [] } };
         }
         if (server === 'Google Sheets' && (tool === 'update_values' || tool === 'append_values')) {
@@ -132,6 +135,6 @@ if (typeof document !== 'undefined' && $('gh-gate')) {
   $('gh-signin').addEventListener('click', start);
   $('gh-relogin').addEventListener('click', relogin);
   $('gh-out').addEventListener('click', async () => { await signOut(); location.reload(); });
-  $('gh-ver').textContent = 'GitHub 版 v' + VERSION;
+  $('gh-ver').textContent = 'GitHub 版 v' + VERSION + '-' + BUILD;
   onChange(() => { /* 第 3 步接「續期」提示；這裡先不動畫面 */ void getState(); });
 }

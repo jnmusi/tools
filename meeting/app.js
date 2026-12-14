@@ -480,6 +480,7 @@
     if (c === "http_403") return "沒有權限寫入會議試算表（Google 回 403），按「⋯」裡的「重新登入」";
     if (c === "gh_blocked") return "寫入被擋下（對象不是會議試算表）";
     if (/^http_5/.test(c)) return "Google 暫時沒回應（" + c.slice(5) + "）";
+    if (c === "http_429") return "Google 暫時忙不過來（429）";
     if (/^http_/.test(c)) return "寫入失敗（Google 回 " + c.slice(5) + (e.message ? "：" + e.message : "") + "）";
     if (c === "approval_required" || c === "not_in_manifest" || c === "consent_required") return "沒有取得 Google Sheets 授權，按「重試」後選允許";
     if (c === "server_not_connected") return "這個帳號沒有連上 Google Sheets 連接器";
@@ -2851,7 +2852,7 @@ ${addPool2().length ? `<div class="zone qk qr"><span class="zl">要誰在場</sp
   }, calWhy2 = function(e) {
     const c = e && e.code || "";
     if (c === "gh_auth") return "Google 登入過期，按「⋯」裡的「重新登入」";
-    if (c === "gh_network") return "網路斷了，日曆沒建成";
+    if (c === "gh_network") return "網路斷了，不確定日曆有沒有建成，先到日曆看一下再重開";
     if (/^http_/.test(c)) return "Google 日曆回 " + c.slice(5) + (e.message ? "：" + String(e.message).slice(0, 60) : "");
     return c === "server_not_connected" ? "這個帳號沒有連上 Google 日曆" : c === "needs_reauth" ? "Google 日曆連線失效" : c === "consent_required" || c === "not_in_manifest" ? "沒有允許使用 Google 日曆" : c === "preview_nowrite" ? "預覽版不寫入" : (c || "錯誤") + (e && e.message ? "：" + String(e.message).slice(0, 60) : "");
   }, newOpen2 = function(proj) {
@@ -5095,7 +5096,7 @@ ${addPool2().length ? `<div class="zone qk qr"><span class="zl">要誰在場</sp
     } catch (e) {
       nm.pkBusy = false;
       if (newM === nm && nm.pk === id) {
-        nm.pkMsg = "讀不到登記頁（" + (e && e.code || "錯誤") + (e && e.message ? "：" + String(e.message).slice(0, 60) : "") + "），沒撤；等一下再試。";
+        nm.pkMsg = "讀不到登記頁（" + (e && /^(gh_|http_)/.test(e.code || "") ? why2(e).replace("寫入失敗", "讀取失敗").replace("，恢復後會自動補寫", "") : (e && e.code || "錯誤") + (e && e.message ? "：" + String(e.message).slice(0, 60) : "")) + "），沒撤；等一下再試。";
         render2();
       }
       return;
