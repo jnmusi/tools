@@ -1,10 +1,11 @@
 /* 星星駕駛艙 v12.4.1 等待畫面音樂（太空冒險版）：用 Web Audio 即時合成，不用音樂檔、沒有授權問題。
    原創小曲：老派線上冒險遊戲的部落味（木琴、太鼓、木鼓、木魚、沙鈴）加上科幻感（合成器琶音、長音墊底、回聲、星光叮聲、雷射掃音、合成主奏）；E 小調五聲為主，每分 118 拍，16 小節一輪（約 33 秒）。
    有上傳自己的音樂檔時（setFile，blob: 網址）改播那個檔、循環；檔播不了就退回合成版。
-   只提供開始、停止、壓低（講話時）；什麼時候放由 tablet.js 決定。瀏覽器規定要先有使用者點擊，unlock() 在第一次點畫面時呼叫。 */
+   只提供開始、停止、壓低（講話時）；什麼時候放由 tablet.js 決定。瀏覽器規定要先有使用者點擊，unlock() 在第一次點畫面時呼叫。
+   v12.5.0：不再等點畫面才試著放；瀏覽器不准時 blocked＝true（tablet.js 顯示「點一下畫面」），點了再放。完成一步的歡呼與煙火聲（celebrate，程式合成）。 */
 (function (root) {
 'use strict';
-var ctx = null, master = null, comp = null, echo = null, noiseBuf = null, timer = null, playing = false, step = 0, nextT = 0, ducked = false;
+var blocked = false, ctx = null, master = null, comp = null, echo = null, noiseBuf = null, timer = null, playing = false, step = 0, nextT = 0, ducked = false;
 var BPM = 118, STEP = 60 / BPM / 2, LOOK = 0.15, VOL = 0.2, DUCK = 0.05;
 var mtof = function (m) { return 440 * Math.pow(2, (m - 69) / 12); };
 /* 和弦（每小節一個）：根音與分解和弦；E 小調五聲為主，i–VII–VI–VII 的冒險進行 */
@@ -90,7 +91,7 @@ function unlock() {
       echo.connect(dl); dl.connect(lpf); lpf.connect(fb); fb.connect(dl); lpf.connect(master);
       noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); var d = noiseBuf.getChannelData(0); for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     }
-    if (ctx.state === 'suspended') ctx.resume();
+    if (ctx.state === 'suspended') { var pr = ctx.resume(); if (pr && pr.then) pr.then(function () { if (ctx.state === 'running') blocked = false; }).catch(function () {}); }
     return true;
   } catch (e) { return false; }
 }
@@ -102,8 +103,8 @@ function fadeTo(v, sec, done) { clearInterval(fadeT); var from = fileEl.volume, 
   fadeT = setInterval(function () { i++; try { fileEl.volume = Math.max(0, Math.min(1, from + (v - from) * i / n)); } catch (e) {} if (i >= n) { clearInterval(fadeT); if (done) done(); } }, 50); }
 function start() {
   if (playing) return;
-  if (fileOk && fileEl) { playing = true; mode = 'file'; var pr = fileEl.play(); if (pr && pr.catch) pr.catch(function () { fileOk = false; playing = false; mode = ''; start(); }); fadeTo(ducked ? FDUCK : FVOL, 1.2); return; }
-  if (!unlock()) return; playing = true; mode = 'synth'; step = 0; nextT = ctx.currentTime + 0.1;
+  if (fileOk && fileEl) { playing = true; mode = 'file'; blocked = false; var pr = fileEl.play(); if (pr && pr.catch) pr.catch(function (e) { playing = false; mode = ''; if (e && e.name === 'NotAllowedError') { blocked = true; return; } fileOk = false; start(); }); fadeTo(ducked ? FDUCK : FVOL, 1.2); return; }
+  if (!unlock()) return; if (ctx.state === 'suspended') blocked = true; playing = true; mode = 'synth'; step = 0; nextT = ctx.currentTime + 0.1;
   master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setValueAtTime(0.0001, ctx.currentTime); master.gain.exponentialRampToValueAtTime(target(), ctx.currentTime + 1.2);
   sched(); timer = setInterval(sched, 25);
 }
@@ -116,6 +117,25 @@ function stop() {
 function duck(on) { ducked = !!on; if (playing && mode === 'file') { fadeTo(ducked ? FDUCK : FVOL, 0.25); return; } if (!playing || !ctx) return; try { var t = ctx.currentTime; master.gain.cancelScheduledValues(t); master.gain.setValueAtTime(Math.max(0.0001, master.gain.value), t); master.gain.exponentialRampToValueAtTime(target(), t + 0.25); } catch (e) {} }
 /* v12.4.3 試播時先嗶一聲（直接接到喇叭，不經淡入），確認聲音通道是通的 */
 function beep() { if (!unlock()) return false; try { var t = ctx.currentTime + 0.02, o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = 880; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.3); o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.35); return true; } catch (e) { return false; } }
+/* v12.5.0 完成一步：煙火（咻—碰—劈哩啪啦）＋歡呼（多層濾波雜訊模擬人群），全長約 3.5 秒；直接接喇叭，不受等待音樂音量影響 */
+function nz(t, dur, type, f, q, peak, att, out) { var s = ctx.createBufferSource(), b = ctx.createBiquadFilter(), g = ctx.createGain(); s.buffer = noiseBuf; s.loop = true;
+  b.type = type; b.frequency.value = f; b.Q.value = q; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + att); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  s.connect(b); b.connect(g); g.connect(out); s.start(t, Math.random()); s.stop(t + dur + 0.05); return b; }
+function celebrate() { if (!unlock() || ctx.state !== 'running') return false; try {
+  var t0 = ctx.currentTime + 0.05, out = ctx.createGain(); out.gain.value = 0.9; out.connect(ctx.destination);
+  [0, 0.55, 1.05].forEach(function (d, i) { var t = t0 + d, pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null, o2 = pan || out; if (pan) { pan.pan.value = [-0.5, 0.5, 0][i]; pan.connect(out); }
+    var o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(700, t); o.frequency.exponentialRampToValueAtTime(2400 + i * 300, t + 0.45); /* 咻 */
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.08, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.48); o.connect(g); g.connect(o2); o.start(t); o.stop(t + 0.5);
+    var tb = t + 0.5; nz(tb, 0.9, 'lowpass', 900, 0.7, 0.9, 0.01, o2); /* 碰 */
+    var k = ctx.createOscillator(), kg = ctx.createGain(); k.type = 'sine'; k.frequency.setValueAtTime(120, tb); k.frequency.exponentialRampToValueAtTime(40, tb + 0.4); kg.gain.setValueAtTime(0.6, tb); kg.gain.exponentialRampToValueAtTime(0.0001, tb + 0.5); k.connect(kg); kg.connect(o2); k.start(tb); k.stop(tb + 0.55);
+    for (var c = 0; c < 26; c++) nz(tb + 0.25 + Math.random() * 1.3, 0.04, 'highpass', 3000 + Math.random() * 4000, 1, 0.12 + Math.random() * 0.15, 0.003, o2); /* 劈哩啪啦 */ });
+  var tc = t0 + 0.4; [[500, 0.22], [900, 0.2], [1400, 0.16], [2300, 0.1], [3200, 0.06]].forEach(function (f) { /* 歡呼：幾層人聲頻帶的雜訊，起伏像一群人喊 */
+    var b = nz(tc, 3.0, 'bandpass', f[0], 2.5, f[1], 0.35, out); var l = ctx.createOscillator(), lg = ctx.createGain(); l.frequency.value = 3 + Math.random() * 4; lg.gain.value = f[0] * 0.18; l.connect(lg); lg.connect(b.frequency); l.start(tc); l.stop(tc + 3.1); });
+  for (var w = 0; w < 6; w++) { var tw = tc + 0.1 + Math.random() * 1.6, wo = ctx.createOscillator(), wg = ctx.createGain(), f0 = 600 + Math.random() * 500; /* 零星幾聲「喔～」 */
+    wo.type = 'sawtooth'; wo.frequency.setValueAtTime(f0, tw); wo.frequency.linearRampToValueAtTime(f0 * 1.35, tw + 0.18); wo.frequency.linearRampToValueAtTime(f0 * 1.1, tw + 0.6);
+    var wf = ctx.createBiquadFilter(); wf.type = 'bandpass'; wf.frequency.value = 1100; wf.Q.value = 1.5; wg.gain.setValueAtTime(0.0001, tw); wg.gain.exponentialRampToValueAtTime(0.035, tw + 0.08); wg.gain.exponentialRampToValueAtTime(0.0001, tw + 0.7);
+    wo.connect(wf); wf.connect(wg); wg.connect(out); wo.start(tw); wo.stop(tw + 0.75); }
+  return true; } catch (e) { return false; } }
 function diag() { return { ctx: ctx ? ctx.state : 'none', mode: mode || (fileOk ? 'file-ready' : 'synth-ready'), file: fileEl ? (fileOk ? (fileEl.readyState >= 2 ? 'ok' : 'loading') : 'error') : 'none' }; }
-root.KIDMUSIC = { unlock: unlock, start: start, stop: stop, duck: duck, setFile: setFile, beep: beep, diag: diag, get playing() { return playing; }, get source() { return mode; } };
+root.KIDMUSIC = { unlock: function () { blocked = false; return unlock(); }, start: start, stop: stop, duck: duck, setFile: setFile, beep: beep, celebrate: celebrate, diag: diag, get playing() { return playing; }, get source() { return mode; }, get blocked() { return blocked || (mode === 'synth' && !!ctx && ctx.state === 'suspended'); } };
 })(this);

@@ -2,7 +2,7 @@
 // 純函式、不碰畫面與網路，可在 node 測試。缺鍵或格式錯一律丟出 SettingsMapError，列出全部問題，不默默用預設值。
 // 程式碼不含任何家庭資料：名字、日曆、步驟、價目、提醒文字與家規時刻全部來自擁有者私人的設定試算表。
 
-export const VERSION = '12.4.5';
+export const VERSION = '12.5.0';
 export const SPEC_VERSION = '1.24';
 export const TABS = ['steps', 'prices', 'library', 'old_prices', 'situations', 'texts'];
 export const TIERS = ['home', 'half', 'day'];
@@ -84,6 +84,8 @@ function mapStep(r, P) {
     art: String(r.art || '').trim(), zhuyin: String(r.zhuyin || '').trim().replace(/\s+/g, ' '),
     // v12.4.1（選填）：art_hue＝把插圖裡粉紅、紫的部分換成這個色相（0–1，例如 0.6 藍），形狀與明暗不變；空的不換
     artHue: /^(0(\.\d+)?|1(\.0+)?)$/.test(String(r.art_hue ?? '').trim()) ? +String(r.art_hue).trim() : null,
+    // v12.5.0（選填）：checks＝驗收項目（「、」分隔）；手機頁面全部打勾才按得下完成
+    checks: split(r.checks),
   };
   if (o.refAlt != null && !o.refAltLabel) P.push(`${where} 有 ref_alt_min 但沒有 ref_alt_label`);
   // 舊制旗標（v1.23 的 anchor/point/story/last/noskip/wed/home 由 kind 與 days 推出）
@@ -195,6 +197,10 @@ export function buildStar(raw) {
     due: { M: m.due_m, N: m.due_n }, settleAt: m.settle_at, open: { M: m.open_m, N: m.open_n },
     // v12.4.5（選填）：等待畫面音樂從幾點開始放（music_from_m／music_from_n，H:MM）；沒填照 open_m／open_n
     musicFrom: { M: normTime(meta.music_from_m) || m.open_m, N: normTime(meta.music_from_n) || m.open_n },
+    // v12.5.0（選填）：平日早上出門倒數。leave_m＝出門時刻（H:MM，空白＝不顯示）；leave_bar_min＝提前幾分開始顯示（預設 30）；
+    // leave_voice_min＝倒數開始後第幾分各講一次（「、」分隔，預設 15、20、25、27、29、30）
+    leave: (() => { const at = normTime(meta.leave_m); if (!at) return null; const bar = /^\d+$/.test(String(meta.leave_bar_min ?? '').trim()) ? +String(meta.leave_bar_min).trim() : 30;
+      const vs = split(meta.leave_voice_min).filter(v => /^\d+$/.test(v)).map(Number); return { at, barMin: bar || 30, voiceMin: vs.length ? vs : [15, 20, 25, 27, 29, 30] }; })(),
     firstSettle: m.first_settle, flowTimeSince: m.flow_time_since,
     starFull: m.star_full, untimedStar: m.untimed_star, earlyStar: m.early_star, overTol: m.over_tolerance_min,
     screenPerWeek: m.screen_per_week, maxItems: m.max_items_per_settle, shelfPerTier: m.shelf_per_tier, priceTag: String(meta.price_tag ?? '').trim(), libraryOwner: String(meta.library_owner ?? '').trim(),

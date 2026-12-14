@@ -1,4 +1,4 @@
-/* 星星管理室 GitHub 版 v12.4.5 樣式：Claude 版 v1.23 移植（手機優先單欄；週六結算用金色星標強調），加登入閘門、新制每步、兌換庫與平板模式 */
+/* 星星管理室 GitHub 版 v12.5.0 樣式：Claude 版 v1.23 移植（手機優先單欄；週六結算用金色星標強調），加登入閘門、新制每步、兌換庫與平板模式 */
 html{scroll-padding-top:env(safe-area-inset-top,0px)}img{max-width:100%}
 :root{
   --bg:#f6f4ef; --surface:#ffffff; --sunk:#f1eee8; --fg:#2b2a27; --muted:#6f6b63; --line:#e2ddd3; --line-soft:#ece8e0;
@@ -662,3 +662,53 @@ body.kid .tb-main{grid-template-areas:"art name" "art clock" "art ref" "art done
 /* ===== v12.4.3：他選中的圖卡底色換成暖金色（白字對比約 6:1），黃框照舊 ===== */
 body.kid .tile.picked{background:linear-gradient(160deg,#8a6418,#5c420c)}
 body.kid .tile.picked .tl{color:#f4e9c8}
+
+/* ---------- v12.5.0 ---------- */
+/* 計時畫面：左半邊碼表，右邊插圖、名稱、參考時間；完成畫面照舊插圖在左 */
+body.kid .tb-main{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"clock art" "clock name" "clock ref" "clock kp";width:100%;max-width:100vw;column-gap:4vw}
+body.kid .tb-main .tb-ring{width:min(74vh,44vw)}
+body.kid .tb-main .tb-ring .tb-clock{font-size:min(12vw,17vh)}
+body.kid .tb-main .tb-ring.nor{width:auto}
+body.kid .tb-main .tb-ring.nor .tb-clock{font-size:min(14vw,22vh)}
+body.kid .tb-main .tb-icon{width:min(30vh,22vw)}
+body.kid .tb-main .tb-icon .art.emo{font-size:min(18vh,14vw)}
+body.kid .tb-main.isdone{grid-template-columns:auto auto;grid-template-areas:"art name" "art done" "art kp";width:auto}
+body.kid .tb-main.isdone .tb-icon{width:min(56vh,44vw)}
+@media (orientation:portrait){ body.kid .tb-main{grid-template-columns:auto;grid-template-areas:"clock" "art" "name" "ref" "kp"} body.kid .tb-main .tb-ring{width:min(42vh,80vw)} body.kid .tb-main .tb-icon{width:min(18vh,36vw)} body.kid .tb-main.isdone{grid-template-areas:"art" "name" "done" "kp"} }
+/* 注音放大（約四成） */
+body.kid .zy{font-size:.5em}
+body.kid .zt .zy{font-size:.55em}
+body.kid .zrep .zt .zy{font-size:.6em}
+/* 出門倒數：底部一條、背景越來越紅 */
+body.kid .tb-red{position:fixed;inset:0;background:radial-gradient(circle at 50% 60%,rgba(255,40,40,.55),rgba(200,0,20,.95));opacity:0;pointer-events:none;transition:opacity 1s linear;z-index:-1}
+body.kid .tb-leave{position:fixed;left:max(2vw,60px);right:max(2vw,96px);bottom:calc(8px + env(safe-area-inset-bottom,0px));height:min(9vh,64px);display:grid;grid-template-columns:auto 1fr;align-items:center;gap:2vw;z-index:3;pointer-events:none;padding:0 1.5vw;border-radius:999px;background:rgba(11,16,48,.72);box-shadow:inset 0 0 0 2px rgba(255,255,255,.18)}
+body.kid .tb-lbar{height:42%;border-radius:999px;background:rgba(255,255,255,.14);overflow:hidden}
+body.kid .tb-lfill{height:100%;width:100%;margin-left:auto;border-radius:999px;background:linear-gradient(90deg,#ffd23f,#ff8a1f);transition:width 1s linear}
+body.kid .tb-leave.warn .tb-lfill{background:linear-gradient(90deg,#ff8a1f,#ff3b3b)}
+body.kid .tb-ltxt{order:-1;font-size:min(3.4vw,4.6vh);font-weight:900;color:#fff;white-space:nowrap}
+body.kid .tb-leave.late{grid-template-columns:1fr;justify-items:center;background:rgba(160,0,20,.8)}
+body.kid .tb-leave.late .tb-lbar{display:none}
+body.kid .tb-leave.late .tb-ltxt{animation:lv 1s ease-in-out infinite}
+@keyframes lv{50%{transform:scale(1.08)}}
+body.kid .tablet.hasleave{padding-bottom:calc(min(9vh,64px) + 56px)}
+body.kid .tablet.hasleave .tb-foot{bottom:calc(min(9vh,64px) + 14px + env(safe-area-inset-bottom,0px));font-size:18px}
+body.kid .tablet.hasleave .tb-tiles{bottom:calc(min(9vh,64px) + 40px)}
+body.kid .tablet.hasleave .tgrid{height:55vh}
+body.kid .tablet.hasleave .kid-mute{bottom:calc(min(9vh,64px) + 20px + env(safe-area-inset-bottom,0px))}
+body.kid .tb-fw{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:4}
+@media (prefers-reduced-motion:reduce){ body.kid .tb-leave.late .tb-ltxt{animation:none} }
+/* 手機：驗收勾選 */
+.nchk{display:grid;gap:8px;margin-top:12px}
+.chkb{display:flex;align-items:center;gap:10px;text-align:left;font-size:17px;padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:var(--card,transparent);color:inherit;cursor:pointer}
+.chkb .cb{font-size:22px;line-height:1}
+.chkb.on{border-color:var(--ok,#4a9);background:rgba(68,170,153,.12)}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+/* v12.5.0 注音放大後不斷字：圖卡名稱、提示、計時與完成畫面的步驟名稱都排一行；放不下時 tablet.js 的 fitOne 依寬度縮字 */
+body.kid .zy{font-size:.46em}
+body.kid .zt .zy{font-size:.5em}
+body.kid .tile .zname{flex-wrap:nowrap;white-space:nowrap}
+body.kid .tb-hint{width:100%;box-sizing:border-box;padding:0 2vw}
+body.kid .tb-hint .zt{flex-wrap:nowrap;white-space:nowrap}
+body.kid .tb-main .tb-step{justify-self:stretch;width:100%;min-width:0;font-size:min(6vw,9vh)}
+body.kid .tb-main .tb-step .zname{flex-wrap:nowrap;white-space:nowrap}
+@media (orientation:portrait){ body.kid .tb-hint .zt{flex-wrap:wrap;white-space:normal} body.kid .tb-main .tb-step{font-size:min(9vw,6vh)} }
