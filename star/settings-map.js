@@ -2,7 +2,7 @@
 // 純函式、不碰畫面與網路，可在 node 測試。缺鍵或格式錯一律丟出 SettingsMapError，列出全部問題，不默默用預設值。
 // 程式碼不含任何家庭資料：名字、日曆、步驟、價目、提醒文字與家規時刻全部來自擁有者私人的設定試算表。
 
-export const VERSION = '12.6.1';
+export const VERSION = '12.7.0';
 export const SPEC_VERSION = '1.24';
 export const TABS = ['steps', 'prices', 'library', 'old_prices', 'situations', 'texts'];
 export const TIERS = ['home', 'half', 'day'];
@@ -43,14 +43,15 @@ export function fillText(tpl, vars) {
   return String(tpl ?? '').replace(/\{(\w+)\}/g, (all, k) => (vars && vars[k] != null ? String(vars[k]) : all));
 }
 
-const META_DATES = ['since', 'effective_date', 'new_ledger_start', 'first_settle', 'flow_time_since', 'old_wed_new'];
+const META_DATES = ['since', 'effective_date', 'new_ledger_start', 'first_settle', 'flow_time_since', 'old_wed_new', 'old_ledger_until'];
 const META_TIMES = ['due_m', 'due_n', 'settle_at', 'open_m', 'open_n', 'old_line3', 'old_line2', 'old_wed_line3', 'old_wed_line2'];
 const META_NUMS = ['old_ledger_carry', 'star_full', 'untimed_star', 'early_star', 'over_tolerance_min', 'screen_per_week', 'max_items_per_settle', 'shelf_per_tier', 'old_target_home', 'old_target_out', 'old_over2', 'old_slot_full', 'tablet_poll_sec',
   // v12.4.1（選填）：他自己在駕駛艙暫停，最長幾分（時間到自動繼續）、每一步幾次；沒填或 0＝不開放
   'kid_pause_max_min', 'kid_pause_per_step'];
 const META_TEXT = ['timezone', 'kid_name', 'kid_calendar_id', 'kid_calendar_label', 'holiday_calendar_id', 'spec_doc_id', 'url_dashboard', 'url_schedule', 'url_self', 'report_project'];
 // 可以留白或沒有的鍵（rehearsal_days 留白＝沒有演練日；price_tag 留白＝不顯示標記；library_owner 沒有＝誰都不能建立兌換庫）
-const META_OPTIONAL = ['rehearsal_days', 'price_tag', 'library_owner', 'kid_pause_max_min', 'kid_pause_per_step'];
+// old_ledger_until（v12.7，選填）：新帳本開始後，舊星用舊價目留到這一天；沒填＝舊星在新帳本開始時結束
+const META_OPTIONAL = ['rehearsal_days', 'price_tag', 'library_owner', 'kid_pause_max_min', 'kid_pause_per_step', 'old_ledger_until'];
 export const META_KEYS = [...META_TEXT, ...META_DATES, ...META_TIMES, ...META_NUMS, ...META_OPTIONAL];
 
 function mapStep(r, P) {
@@ -193,7 +194,7 @@ export function buildStar(raw) {
   return {
     version: VERSION, specVersion: SPEC_VERSION, schemaVersion: Number(meta.schema_version),
     tz: m.timezone, kidName: m.kid_name, kidCal: m.kid_calendar_id, kidCalLabel: m.kid_calendar_label, holCal: m.holiday_calendar_id,
-    since: m.since, effective: m.effective_date, rehearsal, newLedgerStart: m.new_ledger_start, oldLedgerCarry: m.old_ledger_carry,
+    since: m.since, effective: m.effective_date, rehearsal, newLedgerStart: m.new_ledger_start, oldLedgerCarry: m.old_ledger_carry, oldLedgerUntil: m.old_ledger_until,
     due: { M: m.due_m, N: m.due_n }, settleAt: m.settle_at, open: { M: m.open_m, N: m.open_n },
     // v12.4.5（選填）：等待畫面音樂從幾點開始放（music_from_m／music_from_n，H:MM）；沒填照 open_m／open_n
     musicFrom: { M: normTime(meta.music_from_m) || m.open_m, N: normTime(meta.music_from_n) || m.open_n },

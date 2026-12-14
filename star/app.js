@@ -1,4 +1,4 @@
-/* 星星管理室 GitHub 版 v12.6.1（規格 v1.24）頁面程式：Claude 版 v1.23 的 IIFE 移植＋新制。
+/* 星星管理室 GitHub 版 v12.7.0（規格 v1.24）頁面程式：Claude 版 v1.23 的 IIFE 移植＋新制。
    設定一律讀 window.STAR（boot.js 由私人設定試算表建好、已凍結）；這個檔只有通用邏輯，不含名字、步驟、價目、家規時刻。
    日曆讀寫走 window.GAPI（Calendar REST 轉接層），兩台同步走 window.SYNC（Drive 應用程式資料區），兌換庫走 window.LIBRARY。
    舊制格（日期 < effective_date）的記錄、解析與參考星數照 v1.23；新制格每步給星（star/engine.js）。 */
@@ -211,7 +211,9 @@ function newCellStats(slot,date,steps,mode){ var dr={steps:steps||[],mode:mode||
 /* 新制格的滿分（試算用：照當天步驟、在家，沒有前晚做好與大人代做） */
 function newFull(slot,date){ return E.cellScore(ST,slot,date,{steps:[],mode:'在家'},true).full; }
 /* 結算屬於哪個帳本：說明有「所屬週六」照它，否則照事件日期 */
-function setLedger(x){ return (x.sat||x.date)>=NLS?'new':'old'; }
+function setLedger(x){ return x.book==='old'?'old':((x.sat||x.date)>=NLS?'new':'old'); }
+/* 舊星（v12.7）：meta old_ledger_until 有填時，新帳本開始後舊帳本留到那天，結算可選用舊星或新星；一個結算只用一本帳 */
+function bookOf(s,st){ return (s&&s.isNew&&M&&M.keepOpen&&st&&st.book==='old')?'old':(s&&s.isNew?'new':'old'); }
 function itemInfo(name){ var it=libItems().filter(function(q){return q.name===name})[0]; if(it){ var pr=ST.prices[it.tier]; return {name:name,n:pr?pr.price:null,icon:pr?pr.icon:'',lib:it}; }
   var op=ST.oldPrices.filter(function(q){return q.name===name})[0]; if(op)return {name:name,n:op.n,icon:op.icon,old:op}; return null; }
 function libItems(){ return (LIB&&LIB.state&&LIB.state.items||[]).map(function(it){ var p=(UI.libPend||{})[it.id]; return p?Object.assign({},it,p):it; }).concat((UI.libAdd||[])); }
@@ -233,7 +235,7 @@ function model(){
     else if((m=ev.summary.match(BONUS_RE))){ bonuses.push({id:ev.id,date:d,n:+m[1],name:m[2].trim()||'補回',url:ev.htmlLink}); }
     else if((m=ev.summary.match(SET_RE))){ var rest=m[2].trim(); var bm=rest.match(BONUS_TAG); var q=bm?(bm[1]?+bm[1]:+m[1]):0; rest=rest.replace(BONUS_TAG,'').trim(); var items=rest?rest.split(/[＋+]/).map(function(x){return x.trim()}).filter(Boolean):[];
       var p2=parseNote(ev.description), sm=String(ev.description||'').match(/所屬週六\s*(\d{4}-\d{2}-\d{2})/);
-      sets.push({id:ev.id,date:d,sat:sm?sm[1]:'',q:q,bonus:q>0,r:+m[1],items:items,delay:/延後/.test(rest),save:/儲存/.test(rest),url:ev.htmlLink,note:p2.note,obs:p2.obs}); } });
+      sets.push({id:ev.id,book:/帳本：舊星/.test(ev.description||'')?'old':'',date:d,sat:sm?sm[1]:'',q:q,bonus:q>0,r:+m[1],items:items,delay:/延後/.test(rest),save:/儲存/.test(rest),url:ev.htmlLink,note:p2.note,obs:p2.obs}); } });
   var byKey={}; stars.forEach(function(s){ var k=s.date+'|'+s.slot; if(!byKey[k])byKey[k]=s; });
   /* 帳本：逐月模擬，上月剩餘只在本月第一次（非延後）結算可用。舊帳本＝new_ledger_start 以前；新帳本從那天起算 */
   function sim(L,mk,carryIn,until){ var ev=[];
@@ -241,21 +243,23 @@ function model(){
     L.sets.forEach(function(x){ if(x.date.slice(0,7)===mk&&(!until||x.date<until))ev.push({d:x.date,t:1,x:x}); });
     ev.sort(function(a,b){return a.d<b.d?-1:a.d>b.d?1:a.t-b.t});
     var bal=0,carry=carryIn,open=carryIn>0,used=0,expired=0,earned=0,red=0;
+    if(L.keepFrom&&mk>=L.keepFrom){ bal=carryIn; carry=0; open=false; } /* 舊星保留期間：上月結轉併入本月，不歸零 */
     ev.forEach(function(e){ if(!e.t){bal+=e.v;earned+=e.v;return;}
       var x=e.x; x.avail=bal+(open?carry:0); var rm=x.r-(x.q||0); var use=open?Math.min(carry,rm):0; carry-=use; used+=use; bal-=(rm-use); red+=rm; x.firstUse=open;
       if(open&&!x.delay){ expired=carry; carry=0; open=false; } x.after=bal+(open?carry:0); });
     return {earned:earned,carryIn:carryIn,used:used,expired:expired,open:open,carryLeft:open?carry:0,redeemed:red,remain:bal+(open?carry:0),bal:bal}; }
   function bonusOf(list,setsL){ var bTotal=list.reduce(function(n,b){return n+b.n},0), bUsed=0; setsL.filter(function(x){return x.q>0}).sort(function(a,b){return a.date<b.date?-1:1}).forEach(function(x){ x.bAvail=bTotal-bUsed; bUsed+=x.q; x.bAfter=bTotal-bUsed; });
     return {list:list,total:bTotal,used:bUsed,left:Math.max(0,bTotal-bUsed),state:!bTotal?'':!bUsed?'待處理':bUsed>=bTotal?'已兌換完':'部分兌換'}; }
-  function ledger(name,startMk,endMk,carry0,stL,seL,boL,until){ var L={name:name,stars:stL,sets:seL,months:{},bonus:bonusOf(boL,seL)}, carry=carry0, mk=startMk;
+  function ledger(name,startMk,endMk,carry0,stL,seL,boL,until,keepFrom){ var L={name:name,stars:stL,sets:seL,months:{},bonus:bonusOf(boL,seL),keepFrom:keepFrom||''}, carry=carry0, mk=startMk;
     while(mk<=endMk){ var r=sim(L,mk,carry,until); L.months[mk]=r; carry=Math.max(0,r.remain); mk=nextMonth(mk); }
     L.last=L.months[endMk]||null; L.lastMk=endMk;
     L.availAt=function(d){ var k=d.slice(0,7); var ci=L.months[k]?L.months[k].carryIn:0; var r=sim(L,k,ci,d); return {avail:r.bal+(r.open?r.carryLeft:0),carryOpen:r.open,carryLeft:r.carryLeft,bal:r.bal}; };
     return L; }
-  var cur=today.slice(0,7), nlsMk=NLS.slice(0,7), oldEnd=today<NLS?cur:addDays(NLS,-1).slice(0,7);
-  var OLDL=ledger('old',SINCE.slice(0,7),oldEnd,0,stars.filter(function(s){return s.date<NLS}),sets.filter(function(x){return setLedger(x)==='old'}),bonuses.filter(function(b){return b.date<NLS}),NLS);
+  var cur=today.slice(0,7), nlsMk=NLS.slice(0,7), OLDU=ST.oldLedgerUntil||'', keep=!!OLDU&&today>=NLS, untilMk=OLDU.slice(0,7), oldEnd=today<NLS?cur:(keep?(cur<untilMk?cur:untilMk):addDays(NLS,-1).slice(0,7));
+  var OLDL=ledger('old',SINCE.slice(0,7),oldEnd,0,stars.filter(function(s){return s.date<NLS}),sets.filter(function(x){return setLedger(x)==='old'}),bonuses.filter(function(b){return b.date<NLS}),keep?null:NLS,keep?nlsMk:'');
   var oldRemain=OLDL.last?OLDL.last.remain+OLDL.bonus.left:0;
   var NEWL=today>=NLS?ledger('new',nlsMk,cur,Math.max(0,Math.round(oldRemain*ST.oldLedgerCarry)),stars.filter(function(s){return s.date>=NLS}),sets.filter(function(x){return setLedger(x)==='new'}),bonuses.filter(function(b){return b.date>=NLS}),null):null;
+  var oldLeft=OLDL.last?OLDL.last.remain+OLDL.bonus.left:0, keepOpen=keep&&today<=OLDU&&oldLeft>0;
   var LG=NEWL||OLDL;
   function ledgerFor(d){ return d>=NLS&&NEWL?NEWL:OLDL; }
   /* 應登記日：平日、非國定假日、since 起；今天早上格過 due_m、晚上格過 due_n 才算；演練日開放登記但不算漏登 */
@@ -269,7 +273,7 @@ function model(){
     var opts=[]; for(var od=ws;od<nws&&od<=today;od=addDays(od,1))opts.push(od);
     sats.push({date:s,ws:ws,nws:nws,opts:opts,defDate:opts.indexOf(today)>=0&&today<=s?today:(opts.indexOf(s)>=0?s:opts[opts.length-1]),week:wk,wm:wm,wn:wn,rec:rec,future:today<ws,firstOfMonth:firstOfMonth,isNew:s>=NLS}); }
   return {exempt:exempt,bonus:LG.bonus,stepStat:stepStats(stars,null,true),today:today,hm:t.hm,stars:stars,sets:sets,byKey:byKey,months:LG.months,cur:cur,regDays:regDays,miss:miss,sats:sats,off:off,
-    OLDL:OLDL,NEWL:NEWL,LG:LG,ledgerFor:ledgerFor,availAt:function(d,sat){ return ledgerFor(sat||d).availAt(d); },bonusFor:function(sat){ return ledgerFor(sat).bonus; }};
+    OLDL:OLDL,NEWL:NEWL,LG:LG,ledgerFor:ledgerFor,keep:keep,keepOpen:keepOpen,oldLeft:oldLeft,oldUntil:OLDU,availAt:function(d,sat,book){ return (book==='old'?OLDL:ledgerFor(sat||d)).availAt(d); },bonusFor:function(sat,book){ return (book==='old'?OLDL:ledgerFor(sat)).bonus; }};
 }
 
 function obsSteps(s){ var r={n:0,yes:0,no:0,bz:0}; if(s.isNew){ (s.nsteps||[]).forEach(function(st){ var d=E.defOf(ST,s.slot,st.k); if(!d||(d.kind!=='timed')||!(st.s&&st.e))return; r.n++; if(st.came==='no')r.no++; else r.yes++; if(st.busy)r.bz++; }); return r; }
@@ -280,6 +284,7 @@ function renderLedger(){ var el=$('ledger'); if(!el)return; var L=M.LG, c=ledger
   var h='<p class="avail">可用 <b id="avail-n">'+(c.remain+b.left)+'</b> 顆</p><p class="avs">本月 '+c.earned+'｜已換 '+c.redeemed+'</p>';
   if(c.carryIn)h+='<p class="avx">上月結轉 '+c.carryIn+'：'+(c.open?'第一次結算前可用，剩 '+c.carryLeft:'已用 '+c.used+(c.expired?'，歸零 '+c.expired:''))+'</p>';
   if(b.total&&b.left)h+='<p class="avx">'+esc(b.list.map(function(x){return x.name}).join('、'))+' 剩 '+b.left+'（不歸零'+(b.state?'，'+b.state:'')+'）</p>';
+  if(M.keepOpen)h+='<p class="avx">舊星 '+M.oldLeft+' 顆（舊價目，用到 '+md(M.oldUntil)+'）</p>'; else if(M.keep&&M.oldLeft>0&&M.today>M.oldUntil)h+='<p class="avx">舊星已到期，歸零 '+M.oldLeft+' 顆</p>';
   el.innerHTML=h; el.setAttribute('data-ledger',L.name); }
 
 /* ---------- 登記 ---------- */
@@ -758,7 +763,7 @@ function renderLog0(){ var p=$('log-days'); if(!p||!M)return; if(!M.regDays.leng
     return '<article class="day dayl'+(open?' open':'')+'" data-date="'+x.date+'"><button type="button" class="dline" data-act="dayx" data-v="'+x.date+'" aria-expanded="'+open+'"><span class="dd">'+md(x.date)+' 週'+WD[x.w]+(x.rehearsal?' 演練':'')+'</span><span class="dc">'+cellShort(x,'M')+'</span><span class="dc">'+cellShort(x,'N')+'</span></button>'+(open?'<div class="slots">'+slotHtml(x,'M')+slotHtml(x,'N')+'</div>'+(panelIn('log')&&UI.fkey.split('|')[0]===x.date?panelHtml():''):'')+'</article>'; }).join(''); }
 
 /* ---------- 結算 ---------- */
-function newSt(s){ return {mode:'',items:[],note:'',ask:'',date:s.defDate}; }
+function newSt(s){ return {mode:'',items:[],note:'',ask:'',date:s.defDate,book:(s.isNew&&M&&M.keepOpen)?'old':'new'}; }
 function dateLabel(d){ return md(d)+' 週'+WD[wd(d)]; }
 /* 冒險圖卡：新帳本用兌換庫上架中的項目、價格＝該層價格；舊帳本用舊價目 */
 function cardsFor(isNew){ if(!isNew)return ST.oldPrices.map(function(q,i){ return {id:'old-'+i,name:q.name,icon:q.icon,n:q.n,screen:q.screen,tier:''}; });
@@ -784,12 +789,12 @@ function ledgerBlock(L,title){ var c=L.months[L.lastMk]||{earned:0,carryIn:0,red
   return '<details class="card" id="oldledger"><summary><b>'+esc(title)+'</b>　剩 '+c.remain+(b.left?'（另有補回 '+b.left+'）':'')+'</summary><table class="mini"><thead><tr><th>月份</th><th class="n">累計</th><th class="n">上月結轉</th><th class="n">已兌換</th><th class="n">剩餘</th></tr></thead><tbody>'+rows+'</tbody></table>'+(b.total?'<p class="hint">補回 '+b.total+'，已用 '+b.used+'，剩 '+b.left+'</p>':'')+'<p class="hint">新帳本從 '+md(NLS)+' 起算'+(ST.oldLedgerCarry?'，舊帳本剩餘 × '+ST.oldLedgerCarry+' 帶入新帳本第一個月的上月結轉':'，舊帳本剩餘不帶入')+'。</p></details>'; }
 function renderSet(){ if(!M)return; var p=$('pane-set'); var h='';
   h+=simHtml();
-  var futShown=false, nf=0, older='', olderN=0; M.sats.forEach(function(s){ var rec=s.rec[0], st=UI.set[s.date]||newSt(s), B=M.bonusFor(s.date);
+  var futShown=false, nf=0, older='', olderN=0; M.sats.forEach(function(s){ var rec=s.rec[0], st=UI.set[s.date]||newSt(s), bk=rec?((rec.book==='old'||!s.isNew)?'old':'new'):bookOf(s,st), B=M.bonusFor(s.date,bk);
     if(s.future&&!rec){ if(!futShown)h+='<div class="sat1"><span class="sd">'+md(s.date)+' 週六</span><span class="badge future">還沒到</span></div>'; futShown=true; return; }
     var mark=h.length, nth=nf++; /* 這週（或最近一週）照常；之前 3 週各一行；更早的收進「更早的 N 週」 */
     var badge=rec?'<span class="badge done">已結算</span>':s.future?'<span class="badge future">還沒到</span>':'<span class="badge todo">未記錄</span>';
-    var av=M.availAt(rec?rec.date:(st.date||s.defDate||s.date),s.date), cap=av.avail+B.left;
-    if(rec)h+='<details class="sat done satd" data-satd="'+s.date+'"><summary class="sat1"><span class="sd">'+md(s.date)+' 週六</span><span class="s1r">S-'+rec.r+' '+esc(rec.items.join('＋'))+(rec.q?'（補回 '+rec.q+'）':'')+'</span><span class="wd">剩 '+(rec.after!=null?rec.after:'—')+'</span></summary><div class="sh">'+(s.ws<s.date?'<span class="wd">可提早自 '+md(s.ws)+' 結算</span>':'')+(s.firstOfMonth?'<span class="badge first">本月第一次結算</span>':'')+'</div>';
+    var av=M.availAt(rec?rec.date:(st.date||s.defDate||s.date),s.date,bk), cap=av.avail+B.left;
+    if(rec)h+='<details class="sat done satd" data-satd="'+s.date+'"><summary class="sat1"><span class="sd">'+md(s.date)+' 週六</span><span class="s1r">S-'+rec.r+' '+esc(rec.items.join('＋'))+(rec.book==='old'?'（舊星）':'')+(rec.q?'（補回 '+rec.q+'）':'')+'</span><span class="wd">剩 '+(rec.after!=null?rec.after:'—')+'</span></summary><div class="sh">'+(s.ws<s.date?'<span class="wd">可提早自 '+md(s.ws)+' 結算</span>':'')+(s.firstOfMonth?'<span class="badge first">本月第一次結算</span>':'')+'</div>';
     /* 只有最近一個還沒結算的週展開；更早沒記的週收成一行，點開才記 */
     var fold=!rec&&nth>0;
     if(fold)h+='<details class="sat satd" data-det="sat-'+s.date+'" data-satc="'+s.date+'"'+((UI.det||{})['sat-'+s.date]?' open':'')+'><summary class="sat1"><span class="sd">'+md(s.date)+' 週六</span>'+badge+'<span class="wd">本週 '+s.week+'</span></summary><div class="sh">'+(s.ws<s.date?'<span class="wd">可提早自 '+md(s.ws)+' 結算</span>':'')+'</div>';
@@ -799,11 +804,12 @@ function renderSet(){ if(!M)return; var p=$('pane-set'); var h='';
       h+='<div class="recrow"><span class="recdate">'+dateLabel(rec.date)+' 結算'+(rec.date!==s.date?'（'+(rec.date<s.date?'提早':'晚 '+((new Date(rec.date)-new Date(s.date))/864e5)+' 天')+'）':'')+'</span>'+(rp.length?'<span class="recicons">'+rp.map(function(q){return '<span title="'+esc(q.name)+'">'+q.icon+'</span>'}).join('')+'</span>':'')+'<a class="score" style="font-size:16px;color:var(--gold)" href="'+esc(rec.url)+'" target="_blank" rel="noopener">S-'+rec.r+' '+esc(rec.items.join('＋'))+(rec.q?'（補回 '+rec.q+'）':'')+'</a></div>'+(rec.obs&&rec.obs.ask?'<div class="timeline obsl">觀測｜提存：'+esc(rec.obs.ask)+(rec.obs.src&&rec.obs.src.ask==='備註'?'<small>（取自備註）</small>':'')+'</div>':'')+(rec.note?'<div class="note">'+esc(rec.note)+'</div>':''); }
     else if(!s.future){
       h+='<div class="picks" data-sat="'+s.date+'">';
+      if(s.isNew&&M.keepOpen){ var avN=M.availAt(st.date||s.defDate||s.date,s.date,'new'), nN=avN.avail+M.bonusFor(s.date,'new').left; h+='<div class="row2" role="group" aria-label="這次用哪種星"><span class="hint">這次用</span>'+[['old','舊星 '+M.oldLeft+' 顆'],['new','新星 '+nN+' 顆']].map(function(b){return '<button type="button" class="chipt" data-act="book" data-v="'+b[0]+'" aria-pressed="'+(bk===b[0]?'true':'false')+'">'+b[1]+'</button>'}).join('')+'</div>'; }
       h+='<div class="modes" role="group" aria-label="結算方式">'+[['redeem','🎁','換冒險'],['save','🐷','存起來'],['delay','☔','延後兌換']].map(function(m){return '<button type="button" class="modebtn" data-act="mode" data-v="'+m[0]+'" aria-pressed="'+(st.mode===m[0]?'true':'false')+'"><span class="mi" aria-hidden="true">'+m[1]+'</span>'+m[2]+'</button>'}).join('')+'</div>';
-      if(st.mode==='redeem'){ var cards=cardsFor(s.isNew), byId={}; cards.forEach(function(q){byId[q.id]=q}); st.items=st.items.filter(function(i){return byId[i]});
+      if(st.mode==='redeem'){ var cards=cardsFor(bk!=='old'), byId={}; cards.forEach(function(q){byId[q.id]=q}); st.items=st.items.filter(function(i){return byId[i]});
         var chosen=st.items.map(function(i){return byId[i]}), used=chosen.reduce(function(n,q){return n+q.n},0), left=cap-used, scr=chosen.filter(function(q){return q.screen}).length;
         h+='<div class="kidbar">你有 <b>'+cap+'</b> 顆星星'+(used?'，選了 <b>'+used+'</b> 顆，還剩 <b>'+left+'</b> 顆':'')+'</div>';
-        h+=cardGroups(cards,s.isNew,function(q){ var on=st.items.indexOf(q.id)>=0; var why=on?'':st.items.length>=ST.maxItems?'最多選 '+ST.maxItems+' 個':q.n>left?'還差 '+(q.n-left)+' 顆':(q.screen&&scr>=ST.screenPerWeek)?'螢幕一週 '+ST.screenPerWeek+' 次':'';
+        h+=cardGroups(cards,bk!=='old',function(q){ var on=st.items.indexOf(q.id)>=0; var why=on?'':st.items.length>=ST.maxItems?'最多選 '+ST.maxItems+' 個':q.n>left?'還差 '+(q.n-left)+' 顆':(q.screen&&scr>=ST.screenPerWeek)?'螢幕一週 '+ST.screenPerWeek+' 次':'';
           return cardHtml(q,' data-act="pick" data-i="'+esc(q.id)+'" aria-pressed="'+on+'"'+(why&&!on?' aria-disabled="true"':''),why,on); }); }
       var chk=checkSet(s,st,av); if(chk.msg)h+='<div class="warnline">'+esc(chk.msg)+'</div>';
       h+='<div class="row2"><span class="hint">結算日</span>'+s.opts.map(function(d){return '<button type="button" class="chipt" data-act="sdate" data-v="'+d+'" aria-pressed="'+((st.date||s.defDate)===d?'true':'false')+'">'+dateLabel(d)+'</button>'}).join('')+'</div>';
@@ -815,13 +821,14 @@ function renderSet(){ if(!M)return; var p=$('pane-set'); var h='';
     h+=(rec||fold)?'</details>':'</article>';
     if(nth>=4){ older+=h.slice(mark); h=h.slice(0,mark); olderN++; } });
   if(olderN)h+='<details class="olderw" data-det="older-weeks"'+((UI.det||{})['older-weeks']?' open':'')+'><summary class="sat1">更早的 '+olderN+' 週</summary>'+older+'</details>';
-  p.innerHTML=h; var bo=$('book-old'); if(bo)bo.innerHTML=M.NEWL?ledgerBlock(M.OLDL,'舊制帳本（到 '+md(addDays(NLS,-1))+'）'):''; }
+  p.innerHTML=h; var bo=$('book-old'); if(bo)bo.innerHTML=M.NEWL?ledgerBlock(M.OLDL,M.keep?'舊星帳本（舊價目，用到 '+md(M.oldUntil)+'）':'舊制帳本（到 '+md(addDays(NLS,-1))+'）'):''; }
 function checkSet(s,st,av){ if(!st.mode)return {ok:false};
+  var bk=bookOf(s,st); if(bk==='old'&&s.isNew&&M.oldUntil&&(st.date||s.defDate)>M.oldUntil)return {ok:false,msg:'舊星用到 '+md(M.oldUntil)+'，這個結算日已經過了。'};
   /* 結轉歸零：當月第一次非延後結算後，沒用到的上月結轉清零（延後不清零）；exp＝這次會歸零的顆數，after＝結算後本月剩餘（不含補回） */
-  var cOpen=av.carryOpen&&av.carryLeft>0, B=M.bonusFor(s.date);
+  var cOpen=av.carryOpen&&av.carryLeft>0, B=M.bonusFor(s.date,bk);
   if(st.mode==='delay')return {ok:true,total:0,exp:0,after:av.avail};
   if(st.mode==='save'){ var ex0=cOpen?av.carryLeft:0; return {ok:true,total:0,exp:ex0,after:av.avail-ex0,msg:ex0?'上月結轉 '+ex0+' 顆這次沒用到，存起來後會歸零，留下本月的 '+(av.avail-ex0)+' 顆。想留住結轉，改選「延後兌換」（延後不會清零，留到下次結算再用）。':''}; }
-  var byId={}; cardsFor(s.isNew).forEach(function(q){byId[q.id]=q}); var picks=st.items.map(function(i){return byId[i]}).filter(Boolean); if(!picks.length)return {ok:false};
+  var byId={}; cardsFor(bk!=='old').forEach(function(q){byId[q.id]=q}); var picks=st.items.map(function(i){return byId[i]}).filter(Boolean); if(!picks.length)return {ok:false};
   var total=picks.reduce(function(n,p){return n+p.n},0);
   if(picks.length>ST.maxItems)return {ok:false,msg:'一次最多換 '+ST.maxItems+' 項。'};
   if(picks.filter(function(p){return p.screen}).length>ST.screenPerWeek)return {ok:false,msg:'螢幕類每週最多兌換 '+ST.screenPerWeek+' 項。'};
@@ -984,11 +991,12 @@ async function writeExempt(d,slot,reason){ if(UI.try){ status('<span class="err"
   }catch(e){ S.events=S.events.filter(function(x){return x.id!==pid}); UI.exKey=k0; UI.exDraft=d0; busy=false; renderAll(); status('<span class="err">寫入失敗，已退回：'+esc(errText(e))+'</span>'); }
   busy=false; }
 function replaceEv(ev){ var s=slim(ev); for(var i=0;i<S.events.length;i++){ if(S.events[i].id===s.id){S.events[i]=s;return;} } S.events.push(s); }
-async function writeSet(sd){ if(UI.try){ status('<span class="err">試跑中，不寫日曆；先按「結束試跑」</span>'); return; } var st=UI.set[sd]; var sat=M.sats.filter(function(x){return x.date===sd})[0]; var d=st.date||sat.defDate; if(sat.opts.indexOf(d)<0)return; var av=M.availAt(d,sd); var chk=checkSet(sat,st,av); if(!chk.ok)return; var B=M.bonusFor(sd);
+async function writeSet(sd){ if(UI.try){ status('<span class="err">試跑中，不寫日曆；先按「結束試跑」</span>'); return; } var st=UI.set[sd]; var sat=M.sats.filter(function(x){return x.date===sd})[0]; var d=st.date||sat.defDate; if(sat.opts.indexOf(d)<0)return; var bk=bookOf(sat,st), av=M.availAt(d,sd,bk); var chk=checkSet(sat,st,av); if(!chk.ok)return; var B=M.bonusFor(sd,bk);
   var r=chk.total||0, label=st.mode==='save'?'儲存累計':st.mode==='delay'?'延後兌換':chk.picks.map(function(p){return p.name}).join('＋');
   var libIds=st.mode==='redeem'?chk.picks.filter(function(p){return p.lib}).map(function(p){return p.id}):[];
   var q=chk.fromB||0, useB=q>0, rm=r-q, exp=chk.exp||0, after=av.avail-rm-exp; var lines=['本週 +'+sat.week+'｜可用 '+av.avail+(B.left?'（另有補回 '+B.left+'）':'')+'｜兌換 '+r+(useB?'（本月 '+rm+'＋補回 '+q+'）':'')+'｜剩餘 '+after+(B.left?'（補回剩 '+(B.left-q)+'）':'')];
   var t=nowTP(); lines.push('結算日 '+d+'（週'+WD[wd(d)]+'）｜所屬週六 '+sd+'｜登記 '+t.date+' '+t.hm);
+  if(bk==='old'&&sat.isNew)lines.push('帳本：舊星（舊價目，用到 '+M.oldUntil+'）');
   if(st.mode!=='delay'&&av.carryOpen&&av.carryLeft){ var cu=st.mode==='redeem'?Math.min(av.carryLeft,rm):0;
     lines.push(!cu?'上月結轉 '+av.carryLeft+' 顆本次未使用，已歸零':exp?'上月結轉 '+av.carryLeft+' 顆於本次 '+cu+' 顆使用，其餘 '+exp+' 顆歸零':'上月結轉 '+av.carryLeft+' 顆於本次全數使用'); }
   lines.push('數字為登記當下帳本；之後補登結算日前的星數，以頁面帳本為準');
@@ -1055,12 +1063,13 @@ document.addEventListener('click',function(ev){ var t=ev.target.closest('[data-a
     if(a==='librestore')libPatch(id,{status:''},function(){ return LIB.markStatus(id,''); });
     return; }
   var box=t.closest('[data-sat]');
-  if(box&&(a==='mode'||a==='pick'||a==='sdate'||a==='writeset'||a==='sask')){ var d2=box.dataset.sat, st=setSt(d2);
+  if(box&&(a==='mode'||a==='pick'||a==='sdate'||a==='writeset'||a==='sask'||a==='book')){ var d2=box.dataset.sat, st=setSt(d2);
+    if(a==='book'){ st.book=t.dataset.v==='old'?'old':'new'; st.items=[]; renderSet(); return; }
     if(a==='sask'){ st.ask=st.ask===t.dataset.v?'':t.dataset.v; renderSet(); return; }
     if(a==='mode'){ st.mode=t.dataset.v; renderSet(); return; }
     if(a==='sdate'){ st.date=t.dataset.v; renderSet(); return; }
     if(a==='pick'){ var pi=t.dataset.i, pos=st.items.indexOf(pi); if(pos>=0){ st.items.splice(pos,1); renderSet(); return; } if(t.getAttribute('aria-disabled')==='true')return; st.items.push(pi); renderSet(); return; }
-    if(busy)return; var sat2=M.sats.filter(function(x){return x.date===d2})[0], dd2=st.date||sat2.defDate, ck2=checkSet(sat2,st,M.availAt(dd2,d2));
+    if(busy)return; var sat2=M.sats.filter(function(x){return x.date===d2})[0], dd2=st.date||sat2.defDate, ck2=checkSet(sat2,st,M.availAt(dd2,d2,bookOf(sat2,st)));
     var lab=st.mode==='save'?'儲存累計':st.mode==='delay'?'延後兌換':(ck2.picks||[]).map(function(p){return p.name}).join('＋');
     confirmBox(box,'寫入 '+dateLabel(dd2)+' 結算：'+lab+'？'+(ck2.exp?'上月結轉 '+ck2.exp+' 顆將歸零，剩 '+ck2.after+' 顆。':''),function(){writeSet(d2)}); return; }
   if(a==='range'){ UI.range=t.dataset.v; renderTrend(); return; }
