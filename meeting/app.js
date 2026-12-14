@@ -1,4 +1,4 @@
-// 會議筆記 GitHub 版頁面程式：由 Claude 版 v2.80 轉換產生，請勿手改；修錯改 Claude 版再轉換。
+// 會議筆記 GitHub 版頁面程式：由 Claude 版 v2.81 轉換產生，請勿手改；修錯改 Claude 版再轉換。
 // 平台讀寫經 boot.js 的轉接層；試算表寫入只經 write.js 的 sheetWrite。
 {
   let applyPending2 = function() {
@@ -2885,7 +2885,7 @@ ${addPool2().length ? `<div class="zone qk qr"><span class="zl">要誰在場</sp
         fin = true;
         clearTimeout(tm);
         my.id = id;
-        my.state = "ok";
+        my.state = my.dup ? "dup" : "ok";
         const s2 = ls.get(LSP + "calmade", {});
         Object.keys(s2).forEach((k) => {
           if (!k.startsWith(today() + "|")) delete s2[k];
@@ -4785,7 +4785,7 @@ ${addPool2().length ? `<div class="zone qk qr"><span class="zl">要誰在場</sp
   }, true);
   let rnSt = { on: false, who: "" };
   const srowOf = (m) => D.S.rows.find((s) => s["對象代號"] === m["對象代號"]);
-  const VER = "v2.80";
+  const VER = "v2.81";
   let PROJ = "", PROJID = "", OWNER = "";
   let errLog = (() => {
     const o = ls.get(LSP + "lasterr", null);
@@ -4846,10 +4846,24 @@ ${addPool2().length ? `<div class="zone qk qr"><span class="zl">要誰在場</sp
   const calOf = (p) => /^CTX /.test(p) ? "CTX" : /^NDESS /.test(p) ? "NDESS" : "個人";
   let calN = null;
   const calWait = () => !!(calN && calN.state === "wait" && !calN.left);
+  async function calFind(my, d) {
+    const want = "開：議題討論｜" + my.ti;
+    const go = mcp.callTool(CALSRV, "list_events", { calendarId: my.calId, startTime: d + "T00:00:00", endTime: addDays(d, 1) + "T00:00:00", fullText: "議題討論", pageSize: 50 }, { cache: false }).then((r) => {
+      const p = r && r.payload || {}, ev = p.events || p.items || p.content && p.content.events || [];
+      const e = ev.find((x) => x && x.summary === want && x.start && x.start.date === d && x.status !== "cancelled");
+      return e && e.id || "";
+    }, () => "");
+    return Promise.race([go, new Promise((ok) => setTimeout(() => ok(""), 5e3))]);
+  }
   async function calMake(my) {
     if (!mcp) throw { code: "no_mcp", message: "沒有連接器" };
     const d = today(), head = "① " + my.proj + "｜無\n② 開場白：\n";
     let desc = head + my.text;
+    const old = await calFind(my, d);
+    if (old) {
+      my.dup = true;
+      return old;
+    }
     if (desc.length > 7500) desc = head + my.text.split("\n").filter((l) => !l.startsWith("說明：")).join("\n");
     const r = await mcp.callTool(CALSRV, "create_event", { calendarId: my.calId, summary: "開：議題討論｜" + my.ti, description: desc, allDay: true, startTime: d + "T00:00:00Z", endTime: addDays(d, 1) + "T00:00:00Z", useDefaultReminders: false, notificationLevel: "NONE" }, { cache: false });
     const p = r && r.payload || {};

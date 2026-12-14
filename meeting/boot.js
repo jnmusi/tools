@@ -3,16 +3,17 @@
 // 不帶同一用戶端在別頁同意過的範圍。權杖只在 shared/auth.js 的記憶體裡。
 // 頁面程式原本呼叫 Claude 連接器 mcp.callTool(伺服器, 工具, 參數)；這裡提供同介面的轉接層：
 //   get_values → Sheets values.get；update_values／append_values → write.js 的 sheetWrite（唯一寫入出口）；
-//   create_event → Calendar events.insert。其他工具一律拒絕。
+//   create_event → Calendar events.insert；list_events → Calendar events.list（建議題討論事件前比對今天有沒有同一筆，
+//   會議網頁版第 2-1 步）。其他工具一律拒絕。
 // 個人資料（試算表 id、日曆 id、專案 id、擁有者名字、連結）全部從設定試算表讀，程式碼不放。
 import { isConfigured } from '../shared/config.js';
 import { signIn, signOut, onChange, getState, googleFetch, AuthError, ApiError } from '../shared/auth.js';
 import { loadSettings, SettingsError, SHEETS_RW } from '../shared/settings.js?v=0.1.1';
 import { sheetWrite, setAllowedSheet, WriteBlockedError } from './write.js?v=2.80-2';
 
-export const VERSION = '2.80';
+export const VERSION = '2.81';
 // GitHub 版手寫檔（boot.js、write.js）與轉換工具的修正次數；頁面程式版本仍跟 Claude 版（VERSION）。
-export const BUILD = '2';
+export const BUILD = '3';
 const CAL_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
 const SCOPES = [SHEETS_RW, CAL_SCOPE];
 const ONLY = { includeGrantedScopes: false };
@@ -67,7 +68,7 @@ export function buildCfg(raw) {
   };
 }
 
-/** Claude 連接器同介面的轉接層。回傳形狀照頁面程式讀的欄位：{ payload: { values } }、{ payload: { id } }。 */
+/** Claude 連接器同介面的轉接層。回傳形狀照頁面程式讀的欄位：{ payload: { values } }、{ payload: { id } }、{ payload: { events } }。 */
 export function makeMcp(fetcher = googleFetch, writer = sheetWrite) {
   return {
     async callTool(server, tool, a = {}) {
@@ -89,6 +90,15 @@ export function makeMcp(fetcher = googleFetch, writer = sheetWrite) {
           const r = await fetcher(CAL + encodeURIComponent(a.calendarId) + '/events?sendUpdates=none', [CAL_SCOPE],
             { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
           return { payload: { id: r.id, htmlLink: r.htmlLink } };
+        }
+        if (server === 'Google Calendar' && tool === 'list_events') {
+          // 只讀：建議題討論事件前比對今天有沒有同標題的一筆（規格第四節第 14 條）。連接器的時間不帶時區時照使用者時區，
+          // API 要 RFC 3339，補 +08:00；權限仍是 calendar.events。不吃瀏覽器快取。
+          const tz = t => /(Z|[+-]\d\d:\d\d)$/.test(String(t)) ? String(t) : String(t) + '+08:00';
+          const qs = new URLSearchParams({ timeMin: tz(a.startTime), timeMax: tz(a.endTime), singleEvents: 'true', maxResults: String(a.pageSize || 50) });
+          if (a.fullText) qs.set('q', a.fullText);
+          const r = await fetcher(CAL + encodeURIComponent(a.calendarId) + '/events?' + qs.toString(), [CAL_SCOPE], { cache: 'no-store' });
+          return { payload: { events: r.items || [] } };
         }
       } catch (e) { throw tag(e); }
       throw Object.assign(new Error('GitHub 版沒有這個工具：' + server + '／' + tool), { code: 'gh_no_tool' });
