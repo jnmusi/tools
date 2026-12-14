@@ -15,7 +15,10 @@
    v12.4.5：等待畫面音樂的開始時刻改看 meta music_from_m／music_from_n（沒填照開放時刻）；平板放一整夜、登入過期跳出「點一下繼續」時音樂照樣放。
    v12.5.0：音樂不再等點畫面才放（瀏覽器不准才顯示「點一下畫面」），圖卡畫面也放；計時畫面左半邊是碼表、插圖移到右邊；
    完成時講「N 顆星」後接歡呼與煙火聲（KIDMUSIC.celebrate）和煙火動畫；手機撤銷完成時回到計時畫面；
-   平日早上出門倒數（meta leave_m／leave_bar_min／leave_voice_min）：每個畫面底部一條倒數條、背景越來越紅、到點各講一次，手機記了「出門」就收起來。 */
+   平日早上出門倒數（meta leave_m／leave_bar_min／leave_voice_min）：每個畫面底部一條倒數條、背景越來越紅、到點各講一次，手機記了「出門」就收起來。
+   v12.6.0：等待畫面拿掉飄浮的步驟圖，改成鮮豔流星不定時劃過；音樂開關改由管理室控制（live.json 的 musicOff），平板不放靜音鈕；
+   他按暫停時語音提示（texts voice_kid_pause）；晚上聽故事倒數（meta leave_n 等，記了聽故事或入睡就收起來）；
+   整格送出時顯示總結頁（lastSlotDone.sum：幾顆星、準時幾步、哪幾步下次可以快一點、連續達標幾天），語音與歡呼，點一下或 60 秒後收起。 */
 (function(){
 'use strict';
 var ST=window.STAR, SY=window.SYNC, KF=window.KIDFILE, AUTH=window.STAR_AUTH, fillT=window.STAR_TEXT, E=window.STAR_ENGINE, ZY=window.ZY, MU=window.KIDMUSIC||null;
@@ -23,8 +26,8 @@ var KP=ST.kidPause||{maxMin:0,perStep:0,reasons:[]}, KP_ON=KP.maxMin>0&&KP.perSt
 var $=function(id){return document.getElementById(id)};
 var POLL=Math.max(1,+ST.tabletPollSec||2)*1000, DONE_MS=10000;
 var S={running:null,cell:null,live:null,pick:null,pickCell:null,lastDoneKey:null,slotDoneKey:null,lastDone:null,first:true,spoken:{},doneUntil:0,doneTry:false,authLost:false,unlocked:false,lastRead:'',err:'',timer:null,tilesSig:'',floatSig:'',mainSig:'',doneSig:'',view:'',refSig:'',hintSig:'',waitSig:'',footSig:'',ringSig:'',kpick:null,kerr:null,kerrSent:0,kp:null,kpUsed:{},kpPicking:null,kpSig:'',mute:false,mus:{at:0,capped:false},waitN:0,waitSlot:''};
-try{ S.mute=localStorage.getItem(MUTE_KEY)==='1'; }catch(e){}
-var T_DEFAULT={voice_picked:'{step}',voice_leave:'還有 {min} 分鐘就要出門了。',voice_leave_now:'出門時間到了！'};
+S.mute=false; /* v12.6.0 由管理室控制（live.json musicOff） */
+var T_DEFAULT={voice_picked:'{step}',voice_leave:'還有 {min} 分鐘就要出門了。',voice_leave_now:'出門時間到了！',voice_story_leave:'還有 {min} 分鐘就要聽故事了。',voice_story_now:'聽故事時間到了！',voice_kid_pause:'要暫停嗎？喝水還是上廁所，一次只能選一個喔。',voice_slot_sum:'你拿到 {stars} 顆星！',voice_streak:'連續 {days} 天達標，太厲害了！',voice_try_more:'明天再加油！'};
 function T(key,vars){ return fillT(ST.texts[key]||T_DEFAULT[key]||'',Object.assign({kid:ST.kidName},vars||{})); }
 function pad(n){ return String(n).padStart(2,'0'); }
 function tpParts(){ var p={}; new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).forEach(function(x){p[x.type]=x.value}); return p; }
@@ -129,7 +132,7 @@ function writeKid(){ if(!KF)return; var o=Object.assign({date:null,slot:null,'tr
 function reportErr(code,msg){ var now=Date.now(), same=S.kerr&&S.kerr.code===code&&S.kerr.msg===msg; S.kerr={code:code,msg:String(msg).slice(0,300),at:same?S.kerr.at:new Date(now).toISOString()}; if(same&&now-S.kerrSent<60000)return; S.kerrSent=now; writeKid(); }
 
 /* ---------- 畫面 ---------- */
-function show(view){ if(S.view===view)return; var from=S.view; S.view=view; ['wait','tiles','main'].forEach(function(v){ var el=$('tb-'+v); if(el)el.hidden=v!==view; });
+function show(view){ if(S.view===view)return; var from=S.view; S.view=view; ['wait','tiles','main','sum'].forEach(function(v){ var el=$('tb-'+v); if(el)el.hidden=v!==view; });
   if(view==='tiles'&&from==='wait'){ var g=$('tb-tilebox'); g.classList.remove('settle'); void g.offsetWidth; g.classList.add('settle'); } /* 從飄著的星球落進圖卡 */ }
 function tilesHtml(c){ var t=E.kidTiles(ST,c.slot,c.date,c.d), i=0, n=t.pick.length+t.locked.length;
   var tile=function(df,cls,extra){ return '<button type="button" class="tile'+cls+'" data-k="'+esc(df.k)+'" style="--i:'+(i++)+'"'+(cls.indexOf('locked')>=0?' disabled aria-disabled="true"':'')+'><span class="port">'+artHtml(df)+'</span>'+nameHtml(df.k,df,1)+(extra||'')+'</button>'; };
@@ -138,6 +141,7 @@ function tilesHtml(c){ var t=E.kidTiles(ST,c.slot,c.date,c.d), i=0, n=t.pick.len
   return {html:h,pick:t.pick}; }
 function floatsHtml(list){ return list.map(function(df,i){ return '<span class="fl" style="--i:'+i+';--x:'+((i*37+11)%84+4)+'%;--y:'+((i*53+23)%68+12)+'%;--d:'+(16+(i*7)%11)+'s" data-k="'+esc(df.k)+'"><span class="port">'+artHtml(df)+'</span></span>'; }).join(''); }
 function render(){ var now=Date.now(), r=S.running, showDone=S.doneUntil>now;
+  if(!r&&!showDone&&S.sumUntil>now&&S.slotSum){ show('sum'); setHtml($('tb-sum'),'sumSig',sumHtml(S.slotSum)); setHtml($('tb-kp'),'kpSig',''); renderFoot(now); return; }
   $('tb-try').hidden=!((r&&r['try'])||(showDone&&S.doneTry)||(!r&&S.cell&&S.cell['try']));
   if(showDone||r){ show('main'); var step=$('tb-step'), clk=$('tb-clock'), ref=$('tb-ref'), dn=$('tb-done'), ic=$('tb-icon'), sig;
     if(showDone){ var ld=S.lastDone, dd=defOf(ld.slot,ld.k); sig='d|'+JSON.stringify(ld);
@@ -160,9 +164,11 @@ function render(){ var now=Date.now(), r=S.running, showDone=S.doneUntil>now;
   if(showDone||r||S.cell){ S.waitN=0; }
   else { show('wait'); setHtml($('tb-wtitle'),'waitSig',TZ('kid_wait_title')); $('tb-wclock').textContent=hmTP(); if(!S.wsubSet){ S.wsubSet=1; $('tb-wsub').innerHTML=TZ('tablet_idle'); }
     var ns=nextSlotSteps(S.live), fs=ns.slot+'|'+ns.steps.map(function(d){return d.k}).join(',');
-    if(fs!==S.floatSig){ S.floatSig=fs; $('tb-floats').innerHTML=floatsHtml(ns.steps); }
+    if(fs!==S.floatSig){ S.floatSig=fs; $('tb-floats').innerHTML=''; } /* v12.6.0 不再飄步驟圖，改流星（meteorTick） */
     S.waitN=ns.steps.length; S.waitSlot=ns.slot; }
-  var mb=$('kid-mute'), canMusic=!!MU&&musicWanted(); mb.hidden=!canMusic; mb.textContent=S.mute?'🔇':'🔊'; mb.classList.toggle('off',S.mute);
+  var mb=$('kid-mute'), canMusic=!!MU&&musicWanted(); mb.hidden=true; mb.textContent=S.mute?'🔇':'🔊'; mb.classList.toggle('off',S.mute);
+  renderFoot(now); }
+function renderFoot(now){
   setHtml($('tb-foot'),'footSig',(S.preview>now?'<span class="fnum">'+esc(diagLine())+'</span><span class="fsep"></span>':'')+((MU&&MU.blocked)||(!S.unlocked&&!(MU&&MU.playing))?ZY.fixed('點一下畫面，就有聲音')+'<span class="fsep"></span>':'')+(S.lastRead?'<span class="fnum">↻ '+S.lastRead+'</span>':'')+(S.err?'<span class="fsep"></span>'+ZY.fixed('連不上，請找爸爸媽媽')+'<span class="fnum">（'+S.err+'）</span>':'')); }
 /* 進度環：扣掉暫停的經過時間／參考時間，到參考時間剛好填滿；超過停在滿格換顏色；不計時或沒有參考時間的步驟不顯示 */
 function ringDraw(r,now){ var ring=$('tb-ring'), fg=$('tb-rfg'), on=!r.untimed&&!!r.ref, ms=elMs(r,now), pz=pausedEff(r,now), p=on?Math.min(1,ms/(r.ref*60000)):0, over=on&&ms>r.ref*60000;
@@ -190,30 +196,49 @@ $('tb-wclock').addEventListener('click',function(){ var now=Date.now(); tapN=now
 function diagLine(){ var d=MU?MU.diag():{ctx:'-',mode:'-',file:'-'}, vs=[]; try{ vs=window.speechSynthesis?window.speechSynthesis.getVoices():[]; }catch(e){} var zh=vs.filter(function(v){return /^zh/i.test(String(v.lang||'').replace('_','-'))}).length;
   return '♪ v'+(ST.version||'')+' · '+d.mode+' · audio '+d.ctx+' · file '+d.file+' · tts zh '+zh+'/'+vs.length+(window.speechSynthesis?'':' · no tts'); }
 /* ---------- v12.5.0 平日早上出門倒數 ---------- */
-function leaveState(now){ var L=ST.leave; if(!L||!S.live)return null; var p=tpParts(), date=p.year+'-'+p.month+'-'+p.day, w=new Date(date+'T00:00:00Z').getUTCDay(); if(w===0||w===6)return null;
-  var d=null; Object.keys(S.live.drafts||{}).forEach(function(k){ var c=cellOf(S.live,k); if(c.date===date&&c.slot==='M'&&c.d&&c.d.sys===12&&(!d||(c.d.at||0)>(d.at||0)))d=c.d; });
-  if(!d||d.submitted)return null;
-  var pt=ST.steps['new'].M.filter(function(o){return o.kind==='point'})[0], out=pt?E.firstOf(d,pt.k):null; if(out&&out.e)return null;
-  var hm=L.at.split(':'), atMs=Date.parse(date+'T'+L.at+':00+08:00'), from=atMs-L.barMin*60000; if(now<from||now>atMs+30*60000)return null;
-  return {date:date,from:from,at:atMs,left:atMs-now,p:Math.min(1,(now-from)/(L.barMin*60000)),label:L.at.replace(/^0/,'')}; }
+function leaveState(now){ var LV=ST.leave; if(!LV||!S.live)return null; var p=tpParts(), date=p.year+'-'+p.month+'-'+p.day, w=new Date(date+'T00:00:00Z').getUTCDay(); if(w===0||w===6)return null;
+  var out=null; ['M','N'].forEach(function(slot){ var L=LV[slot]; if(out||!L)return;
+    var d=null; Object.keys(S.live.drafts||{}).forEach(function(k){ var c=cellOf(S.live,k); if(c.date===date&&c.slot===slot&&c.d&&c.d.sys===12&&(!d||(c.d.at||0)>(d.at||0)))d=c.d; });
+    if(!d||d.submitted)return;
+    var ends=ST.steps['new'][slot].filter(function(o){ return slot==='M'?o.kind==='point':(o.kind==='story'||o.kind==='point'); });
+    if(ends.some(function(o){ var st=E.firstOf(d,o.k); return st&&(st.e||st.heard||st.st); }))return;
+    var atMs=Date.parse(date+'T'+L.at+':00+08:00'), from=atMs-L.barMin*60000; if(now<from||now>atMs+30*60000)return;
+    out={slot:slot,L:L,date:date,from:from,at:atMs,left:atMs-now,p:Math.min(1,(now-from)/(L.barMin*60000)),label:L.at.replace(/^0/,'')}; });
+  return out; }
 function leaveTick(now){ var ls=leaveState(now), bar=$('tb-leave'), red=$('tb-red'); if(!bar)return;
   var tb=$('tablet'); if(!ls){ bar.hidden=true; red.style.opacity=0; if(tb)tb.classList.remove('hasleave'); return; }
   bar.hidden=false; if(tb)tb.classList.add('hasleave'); red.style.opacity=(0.08+ls.p*0.5).toFixed(3);
-  var min=Math.max(0,Math.ceil(ls.left/60000)), sig=ls.left>0?'l'+min:'now'; if(S.leaveSig!==sig){ S.leaveSig=sig; $('tb-ltxt').innerHTML=ls.left>0?ZY.join(['還有',' '+min+' ','分鐘出門'])+'<span class="fnum"> （'+esc(ls.label)+'）</span>':ZY.fixed('出門時間到了'); }
+  var min=Math.max(0,Math.ceil(ls.left/60000)), sig=ls.left>0?'l'+min:'now'; if(S.leaveSig!==ls.slot+sig){ S.leaveSig=ls.slot+sig; $('tb-ltxt').innerHTML=ls.left>0?ZY.join(['還有',' '+min+' ',ls.slot==='M'?'分鐘出門':'分鐘聽故事'])+'<span class="fnum"> （'+esc(ls.label)+'）</span>':ZY.fixed(ls.slot==='M'?'出門時間到了':'聽故事時間到了'); }
   $('tb-lfill').style.width=((1-ls.p)*100).toFixed(2)+'%'; bar.classList.toggle('late',ls.left<=0); bar.classList.toggle('warn',ls.left>0&&ls.left<=5*60000);
-  ST.leave.voiceMin.forEach(function(m){ var t=ls.from+m*60000, key=ls.date+'|'+m; if(now>=t&&now<t+60000&&!S.leaveSpoken[key]){ S.leaveSpoken[key]=1; var rest=ST.leave.barMin-m; speak(rest>0?T('voice_leave',{min:rest}):T('voice_leave_now')); } }); }
+  ls.L.voiceMin.forEach(function(m){ var t=ls.from+m*60000, key=ls.date+'|'+ls.slot+'|'+m; if(now>=t&&now<t+60000&&!S.leaveSpoken[key]){ S.leaveSpoken[key]=1; var rest=ls.L.barMin-m; speak(rest>0?T(ls.slot==='M'?'voice_leave':'voice_story_leave',{min:rest}):T(ls.slot==='M'?'voice_leave_now':'voice_story_now')); } }); }
 S.leaveSpoken={};
 /* ---------- v12.5.0 完成的煙火動畫（canvas，約 4 秒） ---------- */
 var FW_C=['#ffd23f','#3ee8ff','#ff8a1f','#9cff7a','#ff6bd6','#ffffff'];
 function fwStart(stars){ var cv=$('tb-fw'); if(!cv)return; var n=Math.max(2,Math.min(5,(+stars||0)+2)), now=Date.now(); S.fw={t0:now,bursts:[]};
   for(var i=0;i<n;i++)S.fw.bursts.push({t:now+250+i*520,x:0.18+Math.random()*0.64,y:0.18+Math.random()*0.35,c:FW_C[i%FW_C.length],parts:null}); }
-function fwTick(now){ var cv=$('tb-fw'), f=S.fw; if(!cv)return; if(!f||now-f.t0>6000||S.view!=='main'){ if(cv.width){ cv.width=0; cv.hidden=true; } if(f&&now-f.t0>6000)S.fw=null; return; }
+function fwTick(now){ var cv=$('tb-fw'), f=S.fw; if(!cv)return; if(!f||now-f.t0>6000||(S.view!=='main'&&S.view!=='sum')){ if(cv.width){ cv.width=0; cv.hidden=true; } if(f&&now-f.t0>6000)S.fw=null; return; }
   cv.hidden=false; var W=window.innerWidth, H=window.innerHeight; if(cv.width!==W){ cv.width=W; cv.height=H; } var g=cv.getContext('2d'); g.clearRect(0,0,W,H); g.globalCompositeOperation='lighter';
   f.bursts.forEach(function(b){ var dt=(now-b.t)/1000; if(dt<0){ var rise=1+dt/0.25; if(rise>0){ g.fillStyle=b.c; g.beginPath(); g.arc(b.x*W,H-(H-b.y*H)*rise,3,0,7); g.fill(); } return; }
     if(!b.parts){ b.parts=[]; for(var k=0;k<90;k++){ var a=Math.random()*Math.PI*2, v=(0.25+Math.random()*0.75)*Math.min(W,H)*0.42; b.parts.push([Math.cos(a)*v,Math.sin(a)*v]); } }
     if(dt>2.4)return; var al=Math.max(0,1-dt/2.4); g.fillStyle=b.c; g.globalAlpha=al;
     b.parts.forEach(function(q){ var x=b.x*W+q[0]*dt*(1-dt*0.18), y=b.y*H+q[1]*dt*(1-dt*0.18)+120*dt*dt; g.beginPath(); g.arc(x,y,4,0,7); g.fill(); }); g.globalAlpha=1; });
   g.globalCompositeOperation='source-over'; }
+/* ---------- v12.6.0 整格總結頁 ---------- */
+function sumHtml(x){ var m=x.sum, sl=x.slot==='M'?'早上':'晚上', h='<div class="sm-title">'+ZY.join(['今天',sl,'全部完成'])+'</div>';
+  h+='<div class="sm-stars"><span class="sm-n">'+(+m.stars||0)+'</span><span class="sm-f">／'+(+m.full||0)+'</span> '+ZY.join(['顆','星'])+'</div>';
+  h+='<div class="sm-cheer">'+ZY.fixed(m.met?'太棒了':'明天再加油')+'</div>';
+  if(m.met&&m.streak>=2)h+='<div class="sm-streak">🔥 '+ZY.join(['連續',' '+m.streak+' ','天達標'])+'</div>';
+  if(m.ontime)h+='<div class="sm-line">⭐ '+ZY.join(['準時完成',' '+m.ontime+' ','步'])+'</div>';
+  if((m.over||[]).length)h+='<div class="sm-line sm-over">🚀 '+ZY.join(['下次可以再快一點','：'].concat(m.over.reduce(function(a,k,i){ if(i)a.push('、'); a.push(stepSeg(k,defOf(x.slot,k))); return a; },[])))+'</div>';
+  return h; }
+$('tb-sum').addEventListener('click',function(){ S.sumUntil=0; S.slotSum=null; S.sumSig=''; tick(); });
+/* ---------- v12.6.0 等待畫面的流星 ---------- */
+var MET_NEXT=0;
+function meteorTick(now){ if(S.view!=='wait'||now<MET_NEXT)return; MET_NEXT=now+700+Math.random()*1600; var box=$('tb-meteors'); if(!box)return;
+  if(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  var m=document.createElement('i'), hue=[48,190,28,300,130,0][Math.floor(Math.random()*6)];
+  m.className='met'; m.style.cssText='left:'+(35+Math.random()*70)+'%;top:'+(-8+Math.random()*40)+'%;--h:'+hue+';--d:'+(1.1+Math.random()*1.2).toFixed(2)+'s;--len:'+(90+Math.random()*160|0)+'px';
+  m.addEventListener('animationend',function(){ m.remove(); }); box.appendChild(m); }
 /* ---------- v12.5.0 名稱排一行放不下就縮字（圖卡、提示、計時與完成畫面的步驟名稱） ---------- */
 function fitOne(el,box){ if(!el||!box)return; el.style.fontSize=''; var cs=getComputedStyle(box), avail=box.clientWidth-parseFloat(cs.paddingLeft||0)-parseFloat(cs.paddingRight||0), w=el.scrollWidth;
   if(avail>0&&w>avail){ var fs=parseFloat(getComputedStyle(el).fontSize); el.style.fontSize=Math.max(10,fs*avail/w*0.95).toFixed(1)+'px'; } }
@@ -223,12 +248,12 @@ function fitAll(){ var st=$('tb-step'), h=$('tb-hint'), list=[[st.querySelector(
   if(S.fitSig===sig&&!fresh)return; S.fitSig=sig;
   list.forEach(function(p){ if(p[0]&&p[1].offsetParent){ fitOne(p[0],p[1]); p[0].dataset.fit='1'; } }); }
 window.addEventListener('resize',function(){ S.fitSig=''; });
-function tick(){ var now=Date.now(); kpTick(now); voiceTick(now); render(); fitAll(); musicTick(now); leaveTick(now); fwTick(now); }
+function tick(){ var now=Date.now(); kpTick(now); voiceTick(now); render(); fitAll(); musicTick(now); leaveTick(now); fwTick(now); meteorTick(now); }
 setInterval(tick,250);
 /* 他點圖卡：選下一步（大人按開始前都可以換）；只寫 kid.json */
 /* 他自己暫停：暫停 → 選原因（或不用了）→ 繼續；時間到自動繼續 */
 $('tb-kp').addEventListener('click',function(e){ var b=e.target.closest('[data-kp]'), r=S.running; if(!b||!r)return; var a=b.dataset.kp, rk=runKey(r), now=Date.now();
-  if(a==='open'&&!r.paused&&(S.kpUsed[rk]||0)<KP.perStep)S.kpPicking=rk;
+  if(a==='open'&&!r.paused&&(S.kpUsed[rk]||0)<KP.perStep){ S.kpPicking=rk; speak(T('voice_kid_pause')); }
   else if(a==='no')S.kpPicking=null;
   else if(a==='go'&&S.kpPicking===rk&&!r.paused){ S.kpPicking=null; S.kpUsed[rk]=(S.kpUsed[rk]||0)+1; S.kp={id:now.toString(36)+Math.random().toString(36).slice(2,6),date:r.date,slot:r.slot,'try':!!r['try'],k:r.k,rep:r.rep||1,rs:r.s,reason:b.dataset.v,s:now,e:null}; writeKid(); }
   else if(a==='resume'){ var k=kpActive(r,now); if(k){ k.e=now; writeKid(); } }
@@ -252,7 +277,10 @@ async function poll(){ clearTimeout(S.timer); if(S.authLost)return;
     if(!ld&&S.doneTry){ S.doneUntil=0; S.doneTry=false; } /* 結束試跑清掉了，也不再顯示試跑的完成 */
     S.lastDoneKey=lk;
     var sd=f&&f.lastSlotDone?f.lastSlotDone:null, sk=sd?JSON.stringify(sd):null;
-    if(!S.first&&sk&&sk!==S.slotDoneKey&&sd.date===todayTP())speak(T('voice_slot_done',{slotname:sd.slot==='M'?'早上':'晚上'}));
+    S.mute=!!(f&&f.musicOff);
+    if(!S.first&&sk&&sk!==S.slotDoneKey&&sd.date===todayTP()){ var sm=sd.sum||null, line=T('voice_slot_done',{slotname:sd.slot==='M'?'早上':'晚上'});
+      if(sm){ S.slotSum={slot:sd.slot,sum:sm}; S.sumUntil=Date.now()+60000; S.doneUntil=0; fwStart(5); line+=' '+T('voice_slot_sum',{stars:sm.stars})+(sm.met&&sm.streak>=2?' '+T('voice_streak',{days:sm.streak}):'')+(sm.met?'':' '+T('voice_try_more')); }
+      speak(line,function(){ if(MU&&sm)MU.celebrate(); }); }
     S.slotDoneKey=sk; S.first=false; tick();
   }catch(e){
     if(AUTH.isAuthLost(e)){ authLost(); return; }

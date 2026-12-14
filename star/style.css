@@ -1,4 +1,4 @@
-/* 星星管理室 GitHub 版 v12.5.0 樣式：Claude 版 v1.23 移植（手機優先單欄；週六結算用金色星標強調），加登入閘門、新制每步、兌換庫與平板模式 */
+/* 星星管理室 GitHub 版 v12.6.0 樣式：Claude 版 v1.23 移植（手機優先單欄；週六結算用金色星標強調），加登入閘門、新制每步、兌換庫與平板模式 */
 html{scroll-padding-top:env(safe-area-inset-top,0px)}img{max-width:100%}
 :root{
   --bg:#f6f4ef; --surface:#ffffff; --sunk:#f1eee8; --fg:#2b2a27; --muted:#6f6b63; --line:#e2ddd3; --line-soft:#ece8e0;
@@ -712,3 +712,25 @@ body.kid .tb-hint .zt{flex-wrap:nowrap;white-space:nowrap}
 body.kid .tb-main .tb-step{justify-self:stretch;width:100%;min-width:0;font-size:min(6vw,9vh)}
 body.kid .tb-main .tb-step .zname{flex-wrap:nowrap;white-space:nowrap}
 @media (orientation:portrait){ body.kid .tb-hint .zt{flex-wrap:wrap;white-space:normal} body.kid .tb-main .tb-step{font-size:min(9vw,6vh)} }
+
+/* ---------- v12.6.0 ---------- */
+/* 等待畫面：流星（取代飄浮的步驟圖） */
+body.kid .tb-floats{display:none}
+body.kid .tb-meteors{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0}
+body.kid .met{position:absolute;display:block;width:var(--len);height:5px;border-radius:5px;background:linear-gradient(90deg,#fff 0,hsl(var(--h) 100% 68%) 12%,hsl(var(--h) 100% 60% / .5) 55%,transparent);transform:rotate(-32deg);transform-origin:left center;filter:drop-shadow(0 0 8px hsl(var(--h) 100% 65%));animation:met var(--d) cubic-bezier(.3,.1,.6,1) forwards}
+body.kid .met::before{content:"";position:absolute;left:-5px;top:-4px;width:12px;height:12px;border-radius:50%;background:#fff;box-shadow:0 0 14px 4px hsl(var(--h) 100% 70%)}
+@keyframes met{0%{translate:0 0;opacity:0}12%{opacity:1}100%{translate:-55vw 34vw;opacity:0}}
+/* 整格總結頁 */
+body.kid .tb-sum{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2.2vh;padding:4vh 4vw;text-align:center;cursor:pointer;background:radial-gradient(ellipse at 50% 40%,rgba(255,210,63,.22),transparent 60%)}
+body.kid .sm-title{font-size:min(6vw,8vh);font-weight:900;color:var(--ink)}
+body.kid .sm-stars{font-size:min(5vw,7vh);font-weight:900;color:var(--ny);text-shadow:0 0 26px rgba(255,210,63,.6)}
+body.kid .sm-n{font-size:2.2em;font-family:var(--kf)}
+body.kid .sm-f{font-size:1em;color:var(--dim)}
+body.kid .sm-cheer{font-size:min(5.4vw,7.4vh);font-weight:900;color:var(--nc);text-shadow:0 0 18px rgba(62,232,255,.55);animation:cheer 1.2s ease-in-out infinite}
+@keyframes cheer{50%{transform:scale(1.08)}}
+body.kid .sm-streak{font-size:min(4vw,5.6vh);font-weight:900;color:#ffb14a}
+body.kid .sm-line{font-size:min(3.4vw,4.6vh);color:var(--ink)}
+body.kid .sm-over{color:#c9cdf5}
+@media (prefers-reduced-motion:reduce){ body.kid .sm-cheer{animation:none} }
+/* 管理室：平板等待音樂開關 */
+.kmusic{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:6px 0 12px;font-size:14px;color:var(--muted)}

@@ -17,7 +17,7 @@
   /** 當天這一格的步驟（週三才有 days=wed，試跑可「當作週三」；外食沒有 days=home）。 */
   function daySteps(STAR, slot, date, mode, asWed) {
     var w = asWed ? 3 : wdOf(date);
-    return STAR.steps['new'][slot].filter(function (o) { return (o.days !== 'wed' || w === 3) && (o.days !== 'home' || mode !== '外食'); });
+    return STAR.steps['new'][slot].filter(function (o) { return (o.days !== 'wed' || w === 3) && (o.days !== 'home' || mode !== '外食') && (o.days !== 'weekend' || w === 0 || w === 6); });
   }
   function defOf(STAR, slot, k) { var a = STAR.steps['new'][slot]; for (var i = 0; i < a.length; i++) if (a[i].k === k) return a[i]; return null; }
   function refOf(def, step) { return step && step['var'] === 'alt' && def.refAlt != null ? def.refAlt : def.ref; }

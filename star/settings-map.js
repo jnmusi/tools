@@ -2,7 +2,7 @@
 // 純函式、不碰畫面與網路，可在 node 測試。缺鍵或格式錯一律丟出 SettingsMapError，列出全部問題，不默默用預設值。
 // 程式碼不含任何家庭資料：名字、日曆、步驟、價目、提醒文字與家規時刻全部來自擁有者私人的設定試算表。
 
-export const VERSION = '12.5.0';
+export const VERSION = '12.6.0';
 export const SPEC_VERSION = '1.24';
 export const TABS = ['steps', 'prices', 'library', 'old_prices', 'situations', 'texts'];
 export const TIERS = ['home', 'half', 'day'];
@@ -68,7 +68,7 @@ function mapStep(r, P) {
   };
   const order = num(r.order, 'order', true);
   const days = String(r.days || '').trim();
-  if (days && days !== 'wed' && days !== 'home') P.push(`${where} days「${days}」只能留白、wed 或 home`);
+  if (days && days !== 'wed' && days !== 'home' && days !== 'weekend') P.push(`${where} days「${days}」只能留白、wed、home 或 weekend`); // v12.6.0：weekend＝只在週六日出現
   const o = {
     mode, slot, order: order == null ? 0 : order, k: String(r.name).trim(), kind,
     ref: num(r.ref_min, 'ref_min', mode === 'new' && kind === 'timed'),
@@ -199,8 +199,11 @@ export function buildStar(raw) {
     musicFrom: { M: normTime(meta.music_from_m) || m.open_m, N: normTime(meta.music_from_n) || m.open_n },
     // v12.5.0（選填）：平日早上出門倒數。leave_m＝出門時刻（H:MM，空白＝不顯示）；leave_bar_min＝提前幾分開始顯示（預設 30）；
     // leave_voice_min＝倒數開始後第幾分各講一次（「、」分隔，預設 15、20、25、27、29、30）
-    leave: (() => { const at = normTime(meta.leave_m); if (!at) return null; const bar = /^\d+$/.test(String(meta.leave_bar_min ?? '').trim()) ? +String(meta.leave_bar_min).trim() : 30;
-      const vs = split(meta.leave_voice_min).filter(v => /^\d+$/.test(v)).map(Number); return { at, barMin: bar || 30, voiceMin: vs.length ? vs : [15, 20, 25, 27, 29, 30] }; })(),
+    // v12.6.0：早上出門與晚上聽故事各一組（_n 結尾是晚上）；沒填出門／故事時刻的那一格不顯示
+    leave: (() => { const one = (at, bar, vs, defBar, defVs) => { at = normTime(at); if (!at) return null; const b = /^\d+$/.test(String(bar ?? '').trim()) ? +String(bar).trim() : defBar;
+      const v = split(vs).filter(x => /^\d+$/.test(x)).map(Number); return { at, barMin: b || defBar, voiceMin: v.length ? v : defVs }; };
+      const M = one(meta.leave_m, meta.leave_bar_min, meta.leave_voice_min, 30, [15, 20, 25, 27, 29, 30]), N = one(meta.leave_n, meta.leave_bar_min_n, meta.leave_voice_min_n, 15, [5, 10, 12, 14, 15]);
+      return M || N ? { M, N } : null; })(),
     firstSettle: m.first_settle, flowTimeSince: m.flow_time_since,
     starFull: m.star_full, untimedStar: m.untimed_star, earlyStar: m.early_star, overTol: m.over_tolerance_min,
     screenPerWeek: m.screen_per_week, maxItems: m.max_items_per_settle, shelfPerTier: m.shelf_per_tier, priceTag: String(meta.price_tag ?? '').trim(), libraryOwner: String(meta.library_owner ?? '').trim(),

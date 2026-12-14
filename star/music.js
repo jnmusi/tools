@@ -123,15 +123,23 @@ function nz(t, dur, type, f, q, peak, att, out) { var s = ctx.createBufferSource
   s.connect(b); b.connect(g); g.connect(out); s.start(t, Math.random()); s.stop(t + dur + 0.05); return b; }
 function celebrate() { if (!unlock() || ctx.state !== 'running') return false; try {
   var t0 = ctx.currentTime + 0.05, out = ctx.createGain(); out.gain.value = 0.9; out.connect(ctx.destination);
-  [0, 0.55, 1.05].forEach(function (d, i) { var t = t0 + d, pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null, o2 = pan || out; if (pan) { pan.pan.value = [-0.5, 0.5, 0][i]; pan.connect(out); }
+  /* v12.6.0 勝利小號：G4–C5–E5（三連音）、G5 長一點、再 E5–G5、最後 C6 大和弦，接著才放煙火與歡呼 */
+  var fan = [[67, 0, .12], [72, .13, .12], [76, .26, .12], [79, .39, .3], [76, .72, .12], [79, .85, .12], [84, 1.0, .9]], br = ctx.createBiquadFilter(); br.type = 'lowpass'; br.frequency.value = 3200; br.connect(out);
+  fan.forEach(function (n) { [0, 7].forEach(function (det) { var o = ctx.createOscillator(), g = ctx.createGain(), t = t0 + n[1]; o.type = det ? 'square' : 'sawtooth'; o.frequency.value = mtof(n[0]) * (det ? 1.003 : 1);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(det ? 0.05 : 0.09, t + 0.02); g.gain.setValueAtTime(det ? 0.05 : 0.09, t + n[2] * 0.7); g.gain.exponentialRampToValueAtTime(0.0001, t + n[2] + 0.08); o.connect(g); g.connect(br); o.start(t); o.stop(t + n[2] + 0.1); }); });
+  [72, 76, 79].forEach(function (m) { var o = ctx.createOscillator(), g = ctx.createGain(), t = t0 + 1.0; o.type = 'triangle'; o.frequency.value = mtof(m); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.07, t + 0.03); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.2); o.connect(g); g.connect(br); o.start(t); o.stop(t + 1.25); });
+  /* 叮叮叮上行的亮點聲 */
+  for (var q = 0; q < 8; q++) { var tq = t0 + 1.05 + q * 0.07, oq = ctx.createOscillator(), gq = ctx.createGain(); oq.type = 'sine'; oq.frequency.value = mtof(84 + [0, 4, 7, 12, 16, 19, 24, 28][q]); gq.gain.setValueAtTime(0.0001, tq); gq.gain.exponentialRampToValueAtTime(0.06, tq + 0.01); gq.gain.exponentialRampToValueAtTime(0.0001, tq + 0.35); oq.connect(gq); gq.connect(out); oq.start(tq); oq.stop(tq + 0.4); }
+  t0 += 0.9;
+  [0, 0.45, 0.85, 1.3].forEach(function (d, i) { var t = t0 + d, pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null, o2 = pan || out; if (pan) { pan.pan.value = [-0.5, 0.5, 0, -0.2][i]; pan.connect(out); }
     var o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(700, t); o.frequency.exponentialRampToValueAtTime(2400 + i * 300, t + 0.45); /* 咻 */
     g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.08, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.48); o.connect(g); g.connect(o2); o.start(t); o.stop(t + 0.5);
     var tb = t + 0.5; nz(tb, 0.9, 'lowpass', 900, 0.7, 0.9, 0.01, o2); /* 碰 */
     var k = ctx.createOscillator(), kg = ctx.createGain(); k.type = 'sine'; k.frequency.setValueAtTime(120, tb); k.frequency.exponentialRampToValueAtTime(40, tb + 0.4); kg.gain.setValueAtTime(0.6, tb); kg.gain.exponentialRampToValueAtTime(0.0001, tb + 0.5); k.connect(kg); kg.connect(o2); k.start(tb); k.stop(tb + 0.55);
     for (var c = 0; c < 26; c++) nz(tb + 0.25 + Math.random() * 1.3, 0.04, 'highpass', 3000 + Math.random() * 4000, 1, 0.12 + Math.random() * 0.15, 0.003, o2); /* 劈哩啪啦 */ });
-  var tc = t0 + 0.4; [[500, 0.22], [900, 0.2], [1400, 0.16], [2300, 0.1], [3200, 0.06]].forEach(function (f) { /* 歡呼：幾層人聲頻帶的雜訊，起伏像一群人喊 */
-    var b = nz(tc, 3.0, 'bandpass', f[0], 2.5, f[1], 0.35, out); var l = ctx.createOscillator(), lg = ctx.createGain(); l.frequency.value = 3 + Math.random() * 4; lg.gain.value = f[0] * 0.18; l.connect(lg); lg.connect(b.frequency); l.start(tc); l.stop(tc + 3.1); });
-  for (var w = 0; w < 6; w++) { var tw = tc + 0.1 + Math.random() * 1.6, wo = ctx.createOscillator(), wg = ctx.createGain(), f0 = 600 + Math.random() * 500; /* 零星幾聲「喔～」 */
+  var tc = t0 + 0.3; [[500, 0.3], [900, 0.28], [1400, 0.22], [2300, 0.14], [3200, 0.08]].forEach(function (f) { /* 歡呼：幾層人聲頻帶的雜訊，起伏像一群人喊 */
+    var b = nz(tc, 3.6, 'bandpass', f[0], 2.5, f[1], 0.3, out); var l = ctx.createOscillator(), lg = ctx.createGain(); l.frequency.value = 3 + Math.random() * 4; lg.gain.value = f[0] * 0.18; l.connect(lg); lg.connect(b.frequency); l.start(tc); l.stop(tc + 3.1); });
+  for (var w = 0; w < 10; w++) { var tw = tc + 0.1 + Math.random() * 2.2, wo = ctx.createOscillator(), wg = ctx.createGain(), f0 = 600 + Math.random() * 500; /* 零星幾聲「喔～」 */
     wo.type = 'sawtooth'; wo.frequency.setValueAtTime(f0, tw); wo.frequency.linearRampToValueAtTime(f0 * 1.35, tw + 0.18); wo.frequency.linearRampToValueAtTime(f0 * 1.1, tw + 0.6);
     var wf = ctx.createBiquadFilter(); wf.type = 'bandpass'; wf.frequency.value = 1100; wf.Q.value = 1.5; wg.gain.setValueAtTime(0.0001, tw); wg.gain.exponentialRampToValueAtTime(0.035, tw + 0.08); wg.gain.exponentialRampToValueAtTime(0.0001, tw + 0.7);
     wo.connect(wf); wf.connect(wg); wg.connect(out); wo.start(tw); wo.stop(tw + 0.75); }
