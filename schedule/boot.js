@@ -1,7 +1,7 @@
 // 行程管理器 GitHub 版的啟動：登入 → 讀設定試算表（驗 schema_version）→ 整理成 SETTINGS → 接上 Google API 轉接層 → 才載入頁面程式。
 // 權杖只在 shared/auth.js 的記憶體裡；這裡與頁面程式都不把權杖寫進任何 storage。
 import { isConfigured } from '../shared/config.js';
-import { signIn, signOut, getState, onChange, googleFetch, AuthError } from '../shared/auth.js';
+import { signIn, signOut, getState, onChange, googleFetch, AuthError, setLoginHint } from '../shared/auth.js';
 import { loadSettings, SettingsError } from '../shared/settings.js';
 import { mountRenew } from '../shared/renew.js?v=1';
 import { buildSettings, TABS, SettingsMapError } from './settings-map.js';
@@ -53,6 +53,7 @@ async function start() {
     const raw = await loadSettings(TABS);
     const S = buildSettings(raw);
     window.SETTINGS = Object.freeze(S);
+    setLoginHint(S.cal && S.cal.personal && S.cal.personal.id); // 續期帶帳號提示（會議網頁版第 3 步）
     window.GAPI = makeGapi({ googleFetch, tz: S.tz, onAuthLost: () => showRelogin('Google 登入已失效，按這裡重新登入後再按「重新讀取」') });
     fillLinks(S);
     $('gate').hidden = true;

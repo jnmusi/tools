@@ -11,14 +11,14 @@
 //   過期後進離線模式：轉接層不連網、直接回「登入過期」，頁面程式照原本規則把變更排在這台裝置（tools-meeting-pending-v2）；
 //   手動重新讀取停用、自動重讀不連網；點一下續期後先補寫（__mtgRetry），補寫照原本的寫前比對。
 import { isConfigured } from '../shared/config.js';
-import { signIn, signOut, onChange, getState, googleFetch, AuthError, ApiError } from '../shared/auth.js';
+import { signIn, signOut, onChange, getState, googleFetch, AuthError, ApiError, setLoginHint } from '../shared/auth.js';
 import { loadSettings, SettingsError, SHEETS_RW } from '../shared/settings.js?v=0.1.1';
 import { sheetWrite, setAllowedSheet, WriteBlockedError } from './write.js?v=2.80-2';
 import { mountRenew } from '../shared/renew.js?v=1';
 
 export const VERSION = '2.81';
 // GitHub 版手寫檔（boot.js、write.js）與轉換工具的修正次數；頁面程式版本仍跟 Claude 版（VERSION）。
-export const BUILD = '4';
+export const BUILD = '5';
 const CAL_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
 const SCOPES = [SHEETS_RW, CAL_SCOPE];
 const ONLY = { includeGrantedScopes: false };
@@ -81,6 +81,7 @@ export function buildCfg(raw) {
     sid: url.meeting_sheet_id, specId: url.meeting_spec_doc_id, schedUrl: url.url_self_page || '',
     links: { dashboard: url.url_dashboard || '', schedule: url.url_self_page || '', star: url.url_star_room || '' },
     fixProj: fix.name, fixProjId: fix.project_id, owner, projIds, calIds,
+    loginHint: cal.personal || '', // 續期時的帳號提示（決策「續期帶帳號提示」）
   };
 }
 
@@ -142,6 +143,7 @@ async function start() {
     const raw = await loadSettings(['urls', 'calendars', 'projects'], undefined, SHEETS_RW);
     const cfg = buildCfg(raw);
     setAllowedSheet(cfg.sid);
+    setLoginHint(cfg.loginHint);
     setLinks(cfg.links);
     started = true;
     $('gh-gate').hidden = true;

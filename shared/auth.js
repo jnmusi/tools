@@ -14,6 +14,9 @@ let refreshTimer = null;
 // 預設 true（漸進授權：保留先前已同意的範圍）；signIn(scopes, { includeGrantedScopes:false }) 可只要這次指定的範圍（平板用）
 let includeGranted = true;
 const listeners = new Set();
+// 帳號提示（login_hint）：瀏覽器登了多個 Google 帳號時，續期不再跳「選擇帳號」（續登，會議網頁版第 3 步）。
+// 值由各頁讀設定試算表後給（calendars 分頁 personal 的 calendar_id，即本人 Gmail），程式碼不放；只在記憶體。
+let loginHint = '';
 
 export class AuthError extends Error {
   constructor(message, type) { super(message); this.name = 'AuthError'; this.type = type || 'auth'; }
@@ -57,6 +60,7 @@ function requestToken(scopes, prompt) {
       client_id: CLIENT_ID,
       scope: want.join(' '),
       include_granted_scopes: includeGranted, // 預設 true：漸進授權，保留先前已同意的範圍
+      ...(loginHint ? { login_hint: loginHint } : {}),
       callback: resp => {
         if (resp.error) { reject(new AuthError(`Google 拒絕授權：${resp.error}${resp.error_description ? '（' + resp.error_description + '）' : ''}`, resp.error)); return; }
         // 使用者可能在細項同意畫面取消勾選部分權限
@@ -111,10 +115,15 @@ export async function getToken(scopes = []) {
   return requestToken(missing, '');
 }
 
+/** 設定帳號提示（讀完設定後呼叫）；格式不像信箱就不用。 */
+export function setLoginHint(email) {
+  loginHint = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(email || '')) ? String(email) : '';
+}
+
 /** 登出：撤銷權杖並清掉記憶體。 */
 export function signOut() {
   const t = accessToken;
-  accessToken = null; expiresAt = 0; granted.clear(); clearTimeout(refreshTimer);
+  accessToken = null; expiresAt = 0; granted.clear(); clearTimeout(refreshTimer); loginHint = '';
   emit();
   if (t && window.google?.accounts?.oauth2) {
     return new Promise(res => window.google.accounts.oauth2.revoke(t, () => res()));
