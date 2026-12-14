@@ -4,7 +4,7 @@
 // 規則：會議頁任何寫入（values.update、values.append、batchUpdate）只准經過本檔的 sheetWrite；
 // 提交前檢查：Sheets 的寫入網址（:append、:batchUpdate、values PUT）只准出現在本檔。
 import { googleFetch } from '../shared/auth.js';
-import { SHEETS_RW } from '../shared/settings.js';
+import { SHEETS_RW } from '../shared/settings.js?v=0.1.1';
 
 const API = 'https://sheets.googleapis.com/v4/spreadsheets/';
 let allowedId = null;

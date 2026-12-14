@@ -1,12 +1,13 @@
 // 會議筆記 GitHub 版（第 1 步：登入與權限骨架；功能移植是第 2 步）。
+// 共用模組加 ?v= 版本參數：瀏覽器可能快取舊版 shared/settings.js（缺 SHEETS_RW），改版時一併換號
 // 登入只拿本頁要的兩個範圍：spreadsheets（可寫）與 calendar.events，include_granted_scopes=false，
 // 不帶同一用戶端在別頁同意過的範圍。權杖只在 shared/auth.js 的記憶體裡。
 import { isConfigured } from '../shared/config.js';
 import { signIn, signOut, getState, onChange, googleFetch, AuthError } from '../shared/auth.js';
-import { loadSettings, SettingsError, SHEETS_RW } from '../shared/settings.js';
-import { sheetWrite, setAllowedSheet } from './write.js';
+import { loadSettings, SettingsError, SHEETS_RW } from '../shared/settings.js?v=0.1.1';
+import { sheetWrite, setAllowedSheet } from './write.js?v=0.1.1';
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.1.1';
 const CAL_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
 const SCOPES = [SHEETS_RW, CAL_SCOPE];
 const ONLY = { includeGrantedScopes: false };
