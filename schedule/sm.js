@@ -123,7 +123,7 @@ function fmtAnomaly(title,pl){ var f=firstLine(pl), m=f.match(/^\s*([^｜|\n①]
 var LIVE_RE=/^[ \t]*(\d{4}-\d{2}-\d{2})[ \t]+(\d{1,2}):(\d{2})[ \t]*對話(開始|結束)(.*)$/;
 function liveOf(dsc){ var last=null, ls=null; String(dsc||'').replace(/<br\s*\/?>/gi,'\n').replace(/<\/(?:p|div|li)>/gi,'\n').replace(/<[^>]+>/g,'').split('\n').forEach(function(l){ var m=l.match(LIVE_RE); if(!m)return; var at=m[1]+' '+pad(+m[2])+':'+m[3], rest=m[5]||''; if(m[4]==='開始'){ var nm=rest.match(/預計\s*(\d+)\s*分/); last={kind:'start',at:at,n:nm?+nm[1]:null,tag:(rest.match(/（(重做|複審)/)||[])[1]||''}; ls=last; } else { var am=rest.match(/實際\s*(\d+)\s*分/); last={kind:'end',at:at,actual:am?+am[1]:null,patch:/頁面補記/.test(rest),page:/^[ \t]*（頁面）/.test(rest),why:(rest.match(/（([^）]+)）/)||[])[1]||'',from:ls?ls.at:null}; ls=null; } /* v2.25：結束行記原因與對應的開始時刻 */ /* v3.89：「結束」鈕寫的「對話結束（頁面）實際 N 分」記 page，實際分鐘與原因照一般結束行取；舊「頁面補記」行照舊記 patch */ }); return last; }
 /* v2.23 規格【十四】第 1～4 條：重疊、上限（沒有獨立類時可重疊類 5 件；有獨立類時另加 1 件）、並行組 */
-var PAR_MAX=Infinity, PAR_IND=1; /* v2.98：PAR_IND＝獨立類上最多再幾件獨立類，可重疊類不計｜ v2.90 規格 v3.21【十四】第 2 條：沒有獨立類時可重疊類不設上限（原 5 件）；有獨立類時仍只能再疊 1 件 */
+var PAR_MAX=3, PAR_IND=1; /* GitHub v1.1.1 試用（規格未寫入，預定【十四】第 2、14 條）：沒有獨立類時，可重疊類同一時刻最多 3 件（原不設上限；實例 2026-12-14 規劃排程把 45 件疊在 08:50、只改期 1 件） */ /* v2.98：PAR_IND＝獨立類上最多再幾件獨立類，可重疊類不計｜ v2.90 規格 v3.21【十四】第 2 條：沒有獨立類時可重疊類不設上限（原 5 件）；有獨立類時仍只能再疊 1 件 */
 function concur(list,strict){ list=(list||[]).filter(function(x){return x.e>x.s}); var pts=[]; list.forEach(function(x){ pts.push(x.s,x.e); }); pts=pts.filter(function(v,i,a){return a.indexOf(v)===i}).sort(function(a,b){return a-b});
   var max=0, maxAt=null, viol=[];
   for(var i=0;i<pts.length-1;i++){ var a=pts[i], b=pts[i+1], act=list.filter(function(x){return x.s<b&&x.e>a}), ni=act.filter(function(x){return x.cls!=='ovl'}).length, no=act.length-ni;
@@ -575,7 +575,7 @@ function ivMaxOvl(busy,s,e){ var pts=[s]; busy.forEach(function(z){ if(z.ovl&&z.
 /* 放得下：不允許並行時不可重疊；允許並行時可重疊類可疊在任何事上（方案為 Max 時同一時刻最多 parMax 件），獨立類只疊在可重疊類上（同【十四】第 2、14 條） */
 function fitsAt(busy,s,e,it,loose,parMax){ if(!loose)return busy.every(function(z){ return e<=z.s||s>=z.e; }); if(it.ovl){ if(!(parMax<Infinity))return true; return ivMaxOvl(busy,s,e)<parMax; } return busy.every(function(z){ return z.ovl||e<=z.s||s>=z.e; }); }
 function plan(inp){
-  var opt=inp.opt||{}, work=!!inp.work, lo=inp.lo||0, day=inp.date, par=!!opt.par, isMax=opt.plan==='Max', parMax=isMax?MAX.par:Infinity, dir=opt.dir||'';
+  var opt=inp.opt||{}, work=!!inp.work, lo=inp.lo||0, day=inp.date, par=!!opt.par, isMax=opt.plan==='Max', parMax=Math.min(isMax?MAX.par:Infinity,SM.PAR_MAX), dir=opt.dir||'';
   var slots=(inp.slots||[]).filter(function(x){ return !x.fixed&&(!x.dir||x.dir!=='留白不排'); }), SL={}; slots.forEach(function(x){ SL[x.k]=x; });
   var busy=(inp.busy||[]).map(function(z){ return {s:z.s,e:z.e,ovl:!!z.ovl,id:z.id||''}; });
   var today=[], rest=[], placedBy={}, restBy={}, bars=+(opt.usedBars||0), quota=null, nofit=0;
