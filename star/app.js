@@ -1,4 +1,4 @@
-/* 星星管理室 GitHub 版 v12.7.0（規格 v1.24）頁面程式：Claude 版 v1.23 的 IIFE 移植＋新制。
+/* 星星管理室 GitHub 版 v12.7.1（規格 v1.24）頁面程式：Claude 版 v1.23 的 IIFE 移植＋新制。
    設定一律讀 window.STAR（boot.js 由私人設定試算表建好、已凍結）；這個檔只有通用邏輯，不含名字、步驟、價目、家規時刻。
    日曆讀寫走 window.GAPI（Calendar REST 轉接層），兩台同步走 window.SYNC（Drive 應用程式資料區），兌換庫走 window.LIBRARY。
    舊制格（日期 < effective_date）的記錄、解析與參考星數照 v1.23；新制格每步給星（star/engine.js）。 */
@@ -242,12 +242,12 @@ function model(){
     L.stars.forEach(function(s){ if(s.date.slice(0,7)===mk&&(!until||s.date<until))ev.push({d:s.date,t:0,v:s.n}); });
     L.sets.forEach(function(x){ if(x.date.slice(0,7)===mk&&(!until||x.date<until))ev.push({d:x.date,t:1,x:x}); });
     ev.sort(function(a,b){return a.d<b.d?-1:a.d>b.d?1:a.t-b.t});
-    var bal=0,carry=carryIn,open=carryIn>0,used=0,expired=0,earned=0,red=0;
-    if(L.keepFrom&&mk>=L.keepFrom){ bal=carryIn; carry=0; open=false; } /* 舊星保留期間：上月結轉併入本月，不歸零 */
+    var bal=0,carry=carryIn,open=carryIn>0,used=0,expired=0,earned=0,red=0,kept=false;
+    if(L.keepFrom&&mk>=L.keepFrom){ bal=carryIn; carry=0; open=false; kept=carryIn>0; } /* 舊星保留期間：上月結轉併入本月，不歸零 */
     ev.forEach(function(e){ if(!e.t){bal+=e.v;earned+=e.v;return;}
       var x=e.x; x.avail=bal+(open?carry:0); var rm=x.r-(x.q||0); var use=open?Math.min(carry,rm):0; carry-=use; used+=use; bal-=(rm-use); red+=rm; x.firstUse=open;
       if(open&&!x.delay){ expired=carry; carry=0; open=false; } x.after=bal+(open?carry:0); });
-    return {earned:earned,carryIn:carryIn,used:used,expired:expired,open:open,carryLeft:open?carry:0,redeemed:red,remain:bal+(open?carry:0),bal:bal}; }
+    return {kept:kept,earned:earned,carryIn:carryIn,used:used,expired:expired,open:open,carryLeft:open?carry:0,redeemed:red,remain:bal+(open?carry:0),bal:bal}; }
   function bonusOf(list,setsL){ var bTotal=list.reduce(function(n,b){return n+b.n},0), bUsed=0; setsL.filter(function(x){return x.q>0}).sort(function(a,b){return a.date<b.date?-1:1}).forEach(function(x){ x.bAvail=bTotal-bUsed; bUsed+=x.q; x.bAfter=bTotal-bUsed; });
     return {list:list,total:bTotal,used:bUsed,left:Math.max(0,bTotal-bUsed),state:!bTotal?'':!bUsed?'待處理':bUsed>=bTotal?'已兌換完':'部分兌換'}; }
   function ledger(name,startMk,endMk,carry0,stL,seL,boL,until,keepFrom){ var L={name:name,stars:stL,sets:seL,months:{},bonus:bonusOf(boL,seL),keepFrom:keepFrom||''}, carry=carry0, mk=startMk;
@@ -256,7 +256,7 @@ function model(){
     L.availAt=function(d){ var k=d.slice(0,7); var ci=L.months[k]?L.months[k].carryIn:0; var r=sim(L,k,ci,d); return {avail:r.bal+(r.open?r.carryLeft:0),carryOpen:r.open,carryLeft:r.carryLeft,bal:r.bal}; };
     return L; }
   var cur=today.slice(0,7), nlsMk=NLS.slice(0,7), OLDU=ST.oldLedgerUntil||'', keep=!!OLDU&&today>=NLS, untilMk=OLDU.slice(0,7), oldEnd=today<NLS?cur:(keep?(cur<untilMk?cur:untilMk):addDays(NLS,-1).slice(0,7));
-  var OLDL=ledger('old',SINCE.slice(0,7),oldEnd,0,stars.filter(function(s){return s.date<NLS}),sets.filter(function(x){return setLedger(x)==='old'}),bonuses.filter(function(b){return b.date<NLS}),keep?null:NLS,keep?nlsMk:'');
+  var OLDL=ledger('old',SINCE.slice(0,7),oldEnd,0,stars.filter(function(s){return s.date<NLS}),sets.filter(function(x){return setLedger(x)==='old'}),bonuses.filter(function(b){return b.date<NLS}),keep?null:NLS,OLDU?nlsMk:'');
   var oldRemain=OLDL.last?OLDL.last.remain+OLDL.bonus.left:0;
   var NEWL=today>=NLS?ledger('new',nlsMk,cur,Math.max(0,Math.round(oldRemain*ST.oldLedgerCarry)),stars.filter(function(s){return s.date>=NLS}),sets.filter(function(x){return setLedger(x)==='new'}),bonuses.filter(function(b){return b.date>=NLS}),null):null;
   var oldLeft=OLDL.last?OLDL.last.remain+OLDL.bonus.left:0, keepOpen=keep&&today<=OLDU&&oldLeft>0;
@@ -282,7 +282,7 @@ function obsSteps(s){ var r={n:0,yes:0,no:0,bz:0}; if(s.isNew){ (s.nsteps||[]).f
 function ledgerNow(L){ return L.months[L.lastMk]||{earned:0,carryIn:0,used:0,expired:0,open:false,carryLeft:0,redeemed:0,remain:0}; }
 function renderLedger(){ var el=$('ledger'); if(!el)return; var L=M.LG, c=ledgerNow(L), b=L.bonus;
   var h='<p class="avail">可用 <b id="avail-n">'+(c.remain+b.left)+'</b> 顆</p><p class="avs">本月 '+c.earned+'｜已換 '+c.redeemed+'</p>';
-  if(c.carryIn)h+='<p class="avx">上月結轉 '+c.carryIn+'：'+(c.open?'第一次結算前可用，剩 '+c.carryLeft:'已用 '+c.used+(c.expired?'，歸零 '+c.expired:''))+'</p>';
+  if(c.carryIn)h+='<p class="avx">上月結轉 '+c.carryIn+'：'+(c.kept?'已併入本月，不歸零':c.open?'第一次結算前可用，剩 '+c.carryLeft:'已用 '+c.used+(c.expired?'，歸零 '+c.expired:''))+'</p>';
   if(b.total&&b.left)h+='<p class="avx">'+esc(b.list.map(function(x){return x.name}).join('、'))+' 剩 '+b.left+'（不歸零'+(b.state?'，'+b.state:'')+'）</p>';
   if(M.keepOpen)h+='<p class="avx">舊星 '+M.oldLeft+' 顆（舊價目，用到 '+md(M.oldUntil)+'）</p>'; else if(M.keep&&M.oldLeft>0&&M.today>M.oldUntil)h+='<p class="avx">舊星已到期，歸零 '+M.oldLeft+' 顆</p>';
   el.innerHTML=h; el.setAttribute('data-ledger',L.name); }
@@ -769,7 +769,7 @@ function dateLabel(d){ return md(d)+' 週'+WD[wd(d)]; }
 function cardsFor(isNew){ if(!isNew)return ST.oldPrices.map(function(q,i){ return {id:'old-'+i,name:q.name,icon:q.icon,n:q.n,screen:q.screen,tier:''}; });
   return shelfItems().map(function(it){ var pr=ST.prices[it.tier]||{}; return {id:it.id,name:it.name,icon:pr.icon||'',n:pr.price,screen:it.screen,tier:it.tier,lib:true}; }); }
 function tagHtml(){ return ST.priceTag?' <small class="hint">'+esc(ST.priceTag)+'</small>':''; }
-function cardHtml(q,attrs,why,on){ return '<'+(attrs?'button type="button"':'div')+' class="card-r'+(on?' on':'')+(why?' off':'')+'"'+(attrs||'')+'><span class="ci" aria-hidden="true">'+q.icon+'</span><span class="cn">'+esc(q.name)+'</span><span class="cs">★ '+q.n+tagHtml()+'</span>'+(why?'<span class="cw">'+why+'</span>':'')+(on?'<span class="ck" aria-hidden="true">✓</span>':'')+'</'+(attrs?'button':'div')+'>'; }
+function cardHtml(q,attrs,why,on){ return '<'+(attrs?'button type="button"':'div')+' class="card-r'+(on?' on':'')+(why?' off':'')+'"'+(attrs||'')+'><span class="ci" aria-hidden="true">'+q.icon+'</span><span class="cn">'+esc(q.name)+'</span><span class="cs">★ '+q.n+(q.tier?tagHtml():'')+'</span>'+(why?'<span class="cw">'+why+'</span>':'')+(on?'<span class="ck" aria-hidden="true">✓</span>':'')+'</'+(attrs?'button':'div')+'>'; }
 function cardGroups(cards,isNew,fn){ if(!isNew)return '<div class="cards">'+cards.map(fn).join('')+'</div>';
   if(!cards.length)return '<div class="empty">兌換庫目前沒有上架的項目，請到「兌換庫」頁籤上架。</div>';
   return ST.tiers.map(function(t){ var cs=cards.filter(function(q){return q.tier===t}); if(!cs.length)return ''; var pr=ST.prices[t]; return '<div class="tierh"><b>'+esc(pr.icon+' '+pr.label)+'</b><span class="hint">★ '+pr.price+(ST.priceTag?'（'+esc(ST.priceTag)+'）':'')+'</span></div><div class="cards">'+cs.map(fn).join('')+'</div>'; }).join(''); }

@@ -2,7 +2,7 @@
 // 純函式、不碰畫面與網路，可在 node 測試。缺鍵或格式錯一律丟出 SettingsMapError，列出全部問題，不默默用預設值。
 // 程式碼不含任何家庭資料：名字、日曆、步驟、價目、提醒文字與家規時刻全部來自擁有者私人的設定試算表。
 
-export const VERSION = '12.7.0';
+export const VERSION = '12.7.1';
 export const SPEC_VERSION = '1.24';
 export const TABS = ['steps', 'prices', 'library', 'old_prices', 'situations', 'texts'];
 export const TIERS = ['home', 'half', 'day'];
@@ -106,9 +106,9 @@ export function buildStar(raw) {
   const m = {};
   META_KEYS.forEach(k => { if (!(k in meta) && META_OPTIONAL.indexOf(k) < 0) P.push(`meta 分頁沒有 ${k}`); });
   META_TEXT.forEach(k => { if (k in meta && !String(meta[k]).trim()) P.push(`meta 分頁 ${k} 是空的`); m[k] = String(meta[k] ?? '').trim(); });
-  META_DATES.forEach(k => { const v = String(meta[k] ?? '').trim(); if (k in meta && !validDate(v)) P.push(`meta 分頁 ${k}「${v}」不是 YYYY-MM-DD 日期`); m[k] = v; });
+  META_DATES.forEach(k => { const v = String(meta[k] ?? '').trim(); if (k in meta && !(v === '' && META_OPTIONAL.indexOf(k) >= 0) && !validDate(v)) P.push(`meta 分頁 ${k}「${v}」不是 YYYY-MM-DD 日期`); m[k] = v; });
   META_TIMES.forEach(k => { const v = normTime(meta[k]); if (k in meta && !v) P.push(`meta 分頁 ${k}「${meta[k]}」不是 H:MM 時刻`); m[k] = v; });
-  META_NUMS.forEach(k => { const t = String(meta[k] ?? '').trim(); if (k in meta && !/^\d+(\.\d+)?$/.test(t)) P.push(`meta 分頁 ${k}「${t}」不是數字`); m[k] = +t; });
+  META_NUMS.forEach(k => { const t = String(meta[k] ?? '').trim(); if (k in meta && !(t === '' && META_OPTIONAL.indexOf(k) >= 0) && !/^\d+(\.\d+)?$/.test(t)) P.push(`meta 分頁 ${k}「${t}」不是數字`); m[k] = +t; });
   const rehearsal = split(meta.rehearsal_days);
   rehearsal.forEach(d => { if (!validDate(d)) P.push(`meta 分頁 rehearsal_days 的「${d}」不是 YYYY-MM-DD 日期`); });
   if (m.timezone && m.timezone !== 'Asia/Taipei') P.push('meta 分頁 timezone 目前只支援 Asia/Taipei');
