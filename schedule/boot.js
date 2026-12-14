@@ -3,6 +3,7 @@
 import { isConfigured } from '../shared/config.js';
 import { signIn, signOut, getState, onChange, googleFetch, AuthError } from '../shared/auth.js';
 import { loadSettings, SettingsError } from '../shared/settings.js';
+import { mountRenew } from '../shared/renew.js?v=1';
 import { buildSettings, TABS, SettingsMapError } from './settings-map.js';
 import { makeGapi, CAL_SCOPE, SHEETS_SCOPE } from './gapi.js';
 
@@ -90,18 +91,15 @@ $('relogin-btn').addEventListener('click', async () => {
 const so = $('btn-signout');
 if (so) so.addEventListener('click', async () => { await signOut(); location.reload(); });
 
-let was = false;
+// 續登（會議網頁版第 3 步）：剩 10 分鐘頁首出黃色「續期」小鈕，過期頁首整條黃底，點一下就續期、不用重新登入；
+// 續期後自動重新讀取。原本底部的快到期／已過期提示改由這裡顯示，底部那條只留給讀寫時發現登入失效（onAuthLost）。
+const renewUi = mountRenew({ scopes: SCOPES, opts: ONLY, pillHost: document.querySelector('#pin .hdr-r'), barHost: $('pin'),
+  onRenewed: () => { $('relogin').hidden = true; const b = $('btn-rescan'); if (appLoaded && b && !b.disabled) b.click(); } });
 function watch() {
-  const st = getState();
-  if (appLoaded) {
-    if (was && !st.signedIn) showRelogin('Google 登入已過期，按這裡重新登入');
-    else if (st.signedIn && st.minutesLeft <= 4) showRelogin('登入快到期（剩 ' + st.minutesLeft + ' 分），按這裡續期，不必重新整理');
-    else if (st.signedIn) $('relogin').hidden = true;
-  }
-  was = st.signedIn;
+  if (getState().signedIn) $('relogin').hidden = true;
+  renewUi.refresh();
 }
 onChange(watch);
-setInterval(watch, 30_000);
 
 // 第 3 步：註冊 service worker，讓瀏覽器可把本頁安裝到主畫面（sw.js 不快取）
 if ('serviceWorker' in navigator) { navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(function(){}); }

@@ -44,7 +44,9 @@ export function onChange(fn) { listeners.add(fn); return () => listeners.delete(
 
 export function getState() {
   const ms = accessToken ? Math.max(0, expiresAt - Date.now()) : 0;
-  return { signedIn: !!accessToken && ms > 0, minutesLeft: Math.floor(ms / 60000), scopes: [...granted] };
+  const signedIn = !!accessToken && ms > 0;
+  // expired：這個分頁登入過（還記得同意過的範圍）但權杖已過期或被撤銷。續期只要點一下（prompt:''），不用重新登入（續登，會議網頁版第 3 步）
+  return { signedIn, expired: !signedIn && granted.size > 0, minutesLeft: Math.floor(ms / 60000), scopes: [...granted] };
 }
 
 // 一次取權杖：每次建一個新的 token client，callback 只服務這一次請求。
@@ -90,9 +92,10 @@ function scheduleRefresh() {
 /** 使用者按「用 Google 登入」時呼叫（必須在點擊事件裡呼叫，才不會被擋彈出視窗）。 */
 // 第一次登入用 GIS 預設（select_account），有多個 Google 帳號時讓使用者選對帳號。
 // opts.includeGrantedScopes:false＝權杖只含這次指定的範圍（之後的續期也照這個設定）；不給 opts 時行為與原本相同。
+// 這個分頁登入過（granted 還在，含 401 後權杖被清掉的情況）就用 prompt:''，不跳選帳號畫面（續登）。
 export function signIn(scopes, opts) {
   if (opts && opts.includeGrantedScopes === false) includeGranted = false;
-  return requestToken(scopes, accessToken ? '' : undefined);
+  return requestToken(scopes, accessToken || granted.size ? '' : undefined);
 }
 
 /**
@@ -130,7 +133,7 @@ export async function googleFetch(url, scopes = [], init = {}) {
   if (!res.ok) {
     let msg = res.statusText || '';
     try { const j = await res.json(); msg = j?.error?.message || msg; } catch { /* 非 JSON */ }
-    if (res.status === 401) { accessToken = null; expiresAt = 0; emit(); } // 權杖被撤銷或過期：清掉，下次要重新登入
+    if (res.status === 401) { accessToken = null; expiresAt = 0; clearTimeout(refreshTimer); emit(); } // 權杖被撤銷或過期：清掉，點一下續期（續登）
     throw new ApiError(res.status, msg, url);
   }
   if (res.status === 204) return {}; // DELETE 沒有內容

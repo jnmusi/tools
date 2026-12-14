@@ -6,14 +6,19 @@
 //   create_event → Calendar events.insert；list_events → Calendar events.list（建議題討論事件前比對今天有沒有同一筆，
 //   會議網頁版第 2-1 步）。其他工具一律拒絕。
 // 個人資料（試算表 id、日曆 id、專案 id、擁有者名字、連結）全部從設定試算表讀，程式碼不放。
+// 會中權杖到期（會議網頁版第 3 步，決策「會中權杖到期照第 0 步結果檔第二節」）：
+//   按「開始會議」「繼續開會」時順便重拿權杖（有使用者點擊）；剩 10 分鐘頁首出黃色「續期」小鈕（shared/renew.js）；
+//   過期後進離線模式：轉接層不連網、直接回「登入過期」，頁面程式照原本規則把變更排在這台裝置（tools-meeting-pending-v2）；
+//   手動重新讀取停用、自動重讀不連網；點一下續期後先補寫（__mtgRetry），補寫照原本的寫前比對。
 import { isConfigured } from '../shared/config.js';
 import { signIn, signOut, onChange, getState, googleFetch, AuthError, ApiError } from '../shared/auth.js';
 import { loadSettings, SettingsError, SHEETS_RW } from '../shared/settings.js?v=0.1.1';
 import { sheetWrite, setAllowedSheet, WriteBlockedError } from './write.js?v=2.80-2';
+import { mountRenew } from '../shared/renew.js?v=1';
 
 export const VERSION = '2.81';
 // GitHub 版手寫檔（boot.js、write.js）與轉換工具的修正次數；頁面程式版本仍跟 Claude 版（VERSION）。
-export const BUILD = '3';
+export const BUILD = '4';
 const CAL_SCOPE = 'https://www.googleapis.com/auth/calendar.events';
 const SCOPES = [SHEETS_RW, CAL_SCOPE];
 const ONLY = { includeGrantedScopes: false };
@@ -22,7 +27,18 @@ const CAL = 'https://www.googleapis.com/calendar/v3/calendars/';
 // 頁面程式用的日曆標籤 → 設定試算表 calendars 分頁的 role（決策「寫死資料清單照十二項搬」(1)）
 const CAL_LABEL_ROLE = { '個人': 'personal', 'CTX': 'ctx', 'NDESS': 'ndess', '家庭': 'family' };
 const $ = id => document.getElementById(id);
+const PKEY = 'tools-meeting-pending-v2';
 let started = false;
+let renewUi = null;
+
+/** 這台裝置還沒寫進試算表的筆數（與頁面程式 pendingCount 同算法：格子、紀錄行、新增列）。 */
+export function pendingFromStorage(store = (typeof localStorage !== 'undefined' ? localStorage : null)) {
+  try {
+    const P = JSON.parse((store && store.getItem(PKEY)) || 'null');
+    if (!P) return 0;
+    return Object.keys(P.cells || {}).length + Object.keys(P.logs || {}).length + (P.adds || []).length;
+  } catch { return 0; }
+}
 
 function gateMsg(text, bad) { const el = $('gh-msg'); el.textContent = text; el.className = 'gh-msg' + (bad ? ' bad' : ''); }
 
@@ -69,9 +85,11 @@ export function buildCfg(raw) {
 }
 
 /** Claude 連接器同介面的轉接層。回傳形狀照頁面程式讀的欄位：{ payload: { values } }、{ payload: { id } }、{ payload: { events } }。 */
-export function makeMcp(fetcher = googleFetch, writer = sheetWrite) {
+// isOffline：權杖已過期（離線模式）時不連網，直接丟「登入過期」，頁面程式就把寫入留在這台裝置的佇列。
+export function makeMcp(fetcher = googleFetch, writer = sheetWrite, isOffline = () => getState().expired) {
   return {
     async callTool(server, tool, a = {}) {
+      if (isOffline()) throw tag(new AuthError('登入已過期（離線模式），點頁首黃色那條續期', 'expired'));
       try {
         if (server === 'Google Sheets' && tool === 'get_values') {
           // 不吃瀏覽器快取：寫前比對要拿試算表現值（同 Claude 版連接器的 {cache:false}，對照表 P02、F105）
@@ -146,5 +164,24 @@ if (typeof document !== 'undefined' && $('gh-gate')) {
   $('gh-relogin').addEventListener('click', relogin);
   $('gh-out').addEventListener('click', async () => { await signOut(); location.reload(); });
   $('gh-ver').textContent = 'GitHub 版 v' + VERSION + '-' + BUILD;
-  onChange(() => { /* 第 3 步接「續期」提示；這裡先不動畫面 */ void getState(); });
+  const after = () => { window.__mtgRetry && window.__mtgRetry(); }; // 續期後先補寫（寫前比對照頁面程式原規則）
+  renewUi = mountRenew({ scopes: SCOPES, opts: ONLY, pillHost: document.querySelector('#hdr .hr'), barHost: $('hdr'), pending: pendingFromStorage, onRenewed: after });
+  onChange(() => renewUi.refresh());
+  // 按「開始會議」或「繼續開會」時順便重拿權杖：一小時從開會算起。有使用者點擊，彈出視窗不會被擋；失敗交給續期小鈕。
+  document.addEventListener('click', e => {
+    const t = e.target && e.target.closest && e.target.closest('[data-la="startMtg"],[data-stgo]');
+    if (!t || !started) return;
+    const st = getState();
+    if (st.signedIn || st.expired) signIn(SCOPES, ONLY).then(after, () => renewUi.refresh());
+  }, true);
+  // 離線模式停用手動重新讀取：先續期，續期後先補寫再讀
+  window.addEventListener('click', e => {
+    const t = e.target && e.target.closest && e.target.closest('#btn-reload,#btn-reload2');
+    if (!t || !getState().expired) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    const mo = $('more'); if (mo) mo.open = false;
+    renewUi.flash();
+  }, true);
+  // 可裝到主畫面（sw.js 不快取、不做離線瀏覽）
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
 }
