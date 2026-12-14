@@ -3,21 +3,24 @@
 // 只有 spreadsheetId 等於設定試算表 urls 分頁 meeting_sheet_id 的寫入才送出，其他一律拒絕並記錯誤。
 // 規則：會議頁任何寫入（values.update、values.append、batchUpdate）只准經過本檔的 sheetWrite；
 // 提交前檢查：Sheets 的寫入網址（:append、:batchUpdate、values PUT）只准出現在本檔。
+// 寫入方式用 USER_ENTERED（照使用者輸入），與 Claude 版連接器相同：頁面程式在文字前加單引號，讓「12/5」這類字存成文字而不是日期
+// （依據：試算表裡日期、時刻欄讀回沒有單引號）。加列不指定 insertDataOption，用 Google 預設，與連接器一致。
 import { googleFetch } from '../shared/auth.js';
 import { SHEETS_RW } from '../shared/settings.js?v=0.1.1';
 
 const API = 'https://sheets.googleapis.com/v4/spreadsheets/';
+const INPUT = 'USER_ENTERED';
 let allowedId = null;
 const errors = [];
 
 export class WriteBlockedError extends Error {
-  constructor(message) { super(message); this.name = 'WriteBlockedError'; }
+  constructor(message) { super(message); this.name = 'WriteBlockedError'; this.code = 'gh_blocked'; }
 }
 
-/** 啟動時設一次（讀設定後），之後不可改。 */
+/** 讀設定後設定寫入對象。同一個 id 再設一次不算錯（重新登入時會再呼叫）；要換成別的 id 一律拒絕。 */
 export function setAllowedSheet(id) {
-  if (allowedId !== null) throw new WriteBlockedError('寫入對象已設定，不可再改');
   if (!/^[A-Za-z0-9_-]{20,}$/.test(String(id || ''))) throw new WriteBlockedError('設定試算表 urls 分頁的 meeting_sheet_id 格式不對');
+  if (allowedId !== null && allowedId !== String(id)) throw new WriteBlockedError('寫入對象已設定，不可改成別份試算表');
   allowedId = String(id);
 }
 
@@ -39,8 +42,8 @@ export async function sheetWrite(op, spreadsheetId, body, range) {
   }
   const base = API + encodeURIComponent(spreadsheetId);
   let url, method;
-  if (op === 'update') { url = base + '/values/' + encodeURIComponent(range) + '?valueInputOption=RAW'; method = 'PUT'; }
-  else if (op === 'append') { url = base + '/values/' + encodeURIComponent(range) + ':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS'; method = 'POST'; }
+  if (op === 'update') { url = base + '/values/' + encodeURIComponent(range) + '?valueInputOption=' + INPUT; method = 'PUT'; }
+  else if (op === 'append') { url = base + '/values/' + encodeURIComponent(range) + ':append?valueInputOption=' + INPUT; method = 'POST'; }
   else if (op === 'batchUpdate') { url = base + ':batchUpdate'; method = 'POST'; }
   else throw new WriteBlockedError('不認得的寫入種類：' + op);
   return googleFetch(url, [SHEETS_RW], { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
