@@ -2,7 +2,8 @@
    新制＝格的日期 >= meta.effective_date（或說明有「制度：v12」）。每步資料：
    {k 名稱, rep 第幾次, s 開始, e 完成, came 'yes'|'no', redo, busy, who, var 'alt', st null|'skip'|'prev'|'early'|'adult', starsOverride null|0-3, note, heard（故事）,
     pausedMs 已結束的暫停毫秒合計, pausedAt 正在暫停的開始（毫秒）, reasons 暫停原因（不重複）,
-    sAt 開始的毫秒時刻, eAt 完成的毫秒時刻（v12.8.2：兩個都有、而且跟 s、e 的時:分對得上，給星的超時判斷就算到秒；否則照 s、e 整分鐘）}
+    sAt 開始的毫秒時刻, eAt 完成的毫秒時刻（v12.8.2：兩個都有、而且跟 s、e 的時:分對得上，給星的超時判斷就算到秒；否則照 s、e 整分鐘）,
+    starsFixed、starsFixedSig（從日曆說明解析回來的「N顆」與當時的時刻／狀態指紋：重開已送出的格、那一步沒改過，星數就用說明寫的，不用整分鐘重算）}
    步驟名稱、參考分鐘、星數規則的數字全部來自設定（STAR），這裡只有通用邏輯。 */
 (function (root) {
   'use strict';
@@ -44,6 +45,10 @@
     return ms != null ? ms > (ref + STAR.overTol) * 60000 : dur > ref + STAR.overTol;
   }
   function repOf(step) { return step && step.rep ? +step.rep : 1; }
+  /** 影響星數的欄位指紋（時刻、狀態、沒來叫、有漏補回、參考版本、暫停分鐘）。 */
+  function fixSig(step) { return [step.s || '', step.e || '', step.st || '', step.came === 'no' ? 'no' : 'yes', step.redo ? 1 : 0, step['var'] === 'alt' ? 'alt' : '', pauseMin(step)].join('|'); }
+  /** 說明寫的星數還能用：有 starsFixed、沒有這次重開後的精確時間（sAt／eAt）、指紋跟解析時一樣（大人沒改過時刻或狀態）。 */
+  function fixedOk(step) { return !!step && isNum(step.starsFixed) && step.starsFixedSig != null && !isNum(step.sAt) && !isNum(step.eAt) && step.starsFixedSig === fixSig(step); }
   function nameOf(step) { return step.k + (repOf(step) > 1 ? '（第' + repOf(step) + '次）' : ''); }
 
   /**
@@ -70,6 +75,11 @@
       if (step && step.e) { r.state = 'done'; r.stars = STAR.untimedStar; }
       else if (step && step.s && !final) { r.state = 'running'; }
       else { r.state = final ? 'forgot' : 'empty'; r.stars = final ? 0 : null; }
+    }
+    /* 重開已送出的格：沒改過的步驟照日曆說明寫的「N顆」，不用整分鐘重算（說明只存時:分，秒級超時重算會不一樣） */
+    if (r.stars != null && (r.state === 'done' || r.state === 'early') && fixedOk(step)) {
+      r.stars = +step.starsFixed; r.fixed = true;
+      if (def.kind === 'timed' && r.state === 'done' && step.came !== 'no' && !step.redo) r.over = r.stars < STAR.starFull;
     }
     if (step && step.starsOverride != null && step.starsOverride !== '' && r.stars != null) { r.stars = +step.starsOverride; r.overridden = true; }
     return r;
@@ -178,6 +188,7 @@
     if (/改過/.test(rest) && (m = rest.match(/(\d+)顆/))) o.starsOverride = +m[1];
     o.forgot = /忘了記/.test(rest) && !o.s && !o.e && !o.st && !o.heard;
     if (def.kind === 'untimed' && !o.st && !o.forgot && /\d+顆/.test(rest)) o.e = o.e || '—';
+    if (o.rep === 1 && !o.forgot && o.starsOverride == null && (!o.st || o.st === 'early') && (m = rest.match(/(\d+)顆/))) { o.starsFixed = +m[1]; o.starsFixedSig = fixSig(o); }
     return o;
   }
   /**
@@ -231,7 +242,7 @@
     });
     return out;
   }
-  var api = { SYS_LINE: SYS_LINE, pauseMin: pauseMin, rawDur: rawDur, exactMs: exactMs, hmOfMs: hmOfMs, overOf: overOf, settled: settled, blockedBy: blockedBy, kidTiles: kidTiles, WHO: WHO, isNew: isNew, daySteps: daySteps, defOf: defOf, refOf: refOf, durOf: durOf, nameOf: nameOf, repOf: repOf,
+  var api = { SYS_LINE: SYS_LINE, pauseMin: pauseMin, rawDur: rawDur, exactMs: exactMs, hmOfMs: hmOfMs, fixSig: fixSig, fixedOk: fixedOk, overOf: overOf, settled: settled, blockedBy: blockedBy, kidTiles: kidTiles, WHO: WHO, isNew: isNew, daySteps: daySteps, defOf: defOf, refOf: refOf, durOf: durOf, nameOf: nameOf, repOf: repOf,
     stepStars: stepStars, cellScore: cellScore, firstOf: firstOf, lineOrder: lineOrder, stepLine: stepLine, cellLines: cellLines, parseStepLine: parseStepLine, parseCell: parseCell, hm2m: hm2m, wdOf: wdOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.STAR_ENGINE = api;
 })(this);

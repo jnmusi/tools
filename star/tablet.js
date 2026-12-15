@@ -26,7 +26,7 @@
    steps 的 guide 欄（段名 分鐘|…）計時到每段開始時唸段名；steps 的 music 欄（1／2）這一步計時時放那一首背景音樂，沒填照舊不放；
    出門／聽故事倒數的語音後面加「還有 N 步」（N＝這一格還沒好的計時與不計時步驟）。
    v12.8.2：總結頁改成慶祝風格（明亮底色、彩帶、大字「完成了！」），加每一步拿幾顆星的橫向長條（步驟資料來自平板讀過的 live.json 草稿），
-   以及和上一次同一格（上一次早上／晚上）比總星數；上一次的總星數記在這台平板的 localStorage（SUM_HIST_KEY），沒有就只顯示這次；試跑不比、不記。
+   以及和上一次同一格（上一次早上／晚上）比總星數（比上次少時不顯示比較）；上一次的總星數記在這台平板的 localStorage（SUM_HIST_KEY），沒有就只顯示這次；試跑不比、不記。
    steps 的 minor 欄＝1 的小步驟（很快就好、不擋總結的那種）：其他步驟都好了、只剩小步驟時，那一步的完成畫面之後自動跳到總結頁（每一格一次）；沒填 minor 照舊。 */
 (function(){
 'use strict';
@@ -317,8 +317,9 @@ function sumHtml(x){ var m=x.sum, sl=x.slot==='M'?'早上':'晚上', stars=+m.st
   L+='<div class="sm-stars"><span class="sm-n">'+stars+'</span><span class="sm-f">／'+(+m.full||0)+'</span> '+ZY.join(['顆','星'])+'</div>';
   L+='<div class="sm-cheer">'+ZY.fixed(m.met?'太棒了':'明天再加油')+'</div>';
   if(m.met&&m.streak>=2)L+='<div class="sm-streak">🔥 '+ZY.join(['連續',' '+m.streak+' ','天達標'])+'</div>';
-  if(x.prev){ var pv=x.prev.stars, mx=Math.max(1,pv,stars), dd=stars-pv, row=function(lb,cls,v){ return '<div class="cmp-row"><span class="cmp-l">'+ZY.fixed(lb)+'</span><span class="cmp-t"><span class="cmp-f '+cls+'" style="--p:'+(v/mx*100).toFixed(1)+'%"></span></span><span class="cmp-v">'+v+'</span></div>'; };
-    L+='<div class="sm-cmp">'+row('上次','prev',pv)+row('這次','now',stars)+'<div class="cmp-d'+(dd>0?' up':dd<0?' down':'')+'">'+(dd>0?ZY.join(['比上次多',' '+dd+' ','顆','星'])+' 🎉':dd<0?ZY.join(['比上次少',' '+(-dd)+' ','顆','星']):ZY.fixed('跟上次一樣'))+'</div></div>'; }
+  /* 和上次比：比上次多或一樣才顯示；比上次少整個不顯示（版面同沒有上一次） */
+  if(x.prev&&stars>=x.prev.stars){ var pv=x.prev.stars, mx=Math.max(1,pv,stars), dd=stars-pv, row=function(lb,cls,v){ return '<div class="cmp-row"><span class="cmp-l">'+ZY.fixed(lb)+'</span><span class="cmp-t"><span class="cmp-f '+cls+'" style="--p:'+(v/mx*100).toFixed(1)+'%"></span></span><span class="cmp-v">'+v+'</span></div>'; };
+    L+='<div class="sm-cmp">'+row('上次','prev',pv)+row('這次','now',stars)+'<div class="cmp-d'+(dd>0?' up':'')+'">'+(dd>0?ZY.join(['比上次多',' '+dd+' ','顆','星'])+' 🎉':ZY.fixed('跟上次一樣'))+'</div></div>'; }
   if(x.bars)R+='<div class="sm-chart'+(x.bars.length>7?' many':'')+'">'+x.bars.map(function(b,i){ return '<div class="sb-row" style="--i:'+i+'"><span class="sb-name">'+nameHtml(b.k,defOf(x.slot,b.k),1)+'</span><span class="sb-t"><span class="sb-f '+barCls(b)+'" style="--p:'+(b.stars/b.max*100).toFixed(1)+'%"></span></span><span class="sb-v">'+b.stars+'<b>★</b></span></div>'; }).join('')+'</div>';
   if(m.ontime)R+='<div class="sm-line">⭐ '+ZY.join(['準時完成',' '+m.ontime+' ','步'])+'</div>';
   if((m.over||[]).length)R+='<div class="sm-line sm-over">🚀 '+ZY.join(['下次可以再快一點','：'].concat(m.over.reduce(function(a,k,i){ if(i)a.push('、'); a.push(stepSeg(k,defOf(x.slot,k))); return a; },[])))+'</div>';
