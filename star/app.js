@@ -902,7 +902,7 @@ function renderTrend(){ var p=$('pane-trend'); if(!p||!M)return; var start=range
 document.addEventListener('toggle',function(e){ var el=e.target; if(el&&el.dataset&&el.dataset.det){ UI.det=UI.det||{}; if(el.open)UI.det[el.dataset.det]=1; else delete UI.det[el.dataset.det]; } },true);
 /* ---------- v12.4.1 平板等待音樂：自己的檔存在應用程式資料區（不公開）；沒有就播合成版 ---------- */
 var MUS={loaded:false,info:null,busy:false,err:'',ask:false};
-function musLoad(){ if(!window.MUSICFILE)return; window.MUSICFILE.info().then(function(i){ MUS.info=i; MUS.loaded=true; renderMusic(); },function(e){ MUS.loaded=true; MUS.err='讀取失敗：'+errText(e); renderMusic(); }); }
+function musLoad(){ if(!window.MUSICFILE)return; mus2Load(); window.MUSICFILE.info().then(function(i){ MUS.info=i; MUS.loaded=true; renderMusic(); },function(e){ MUS.loaded=true; MUS.err='讀取失敗：'+errText(e); renderMusic(); }); }
 function mb(n){ return (n/1048576).toFixed(1)+' MB'; }
 function renderMusic(){ var p=$('pane-music'); if(!p)return; var i=MUS.info, h='<div class="card" id="muscard">';
   h+='<p class="hint">平板在等待畫面、快開格的時段放音樂。可以上傳自己的音樂檔，存在這個 Google 帳號的應用程式資料區：只有這個網站讀得到，不會出現在雲端硬碟清單，也不會公開。沒有上傳時播合成的太空冒險版。平板下次登入才會換成新的檔。</p>';
@@ -912,9 +912,24 @@ function renderMusic(){ var p=$('pane-music'); if(!p)return; var i=MUS.info, h='
   if(MUS.err)h+='<div class="warnline" id="muserr">'+esc(MUS.err)+'</div>';
   h+='<div class="row2"><label class="btn'+(MUS.busy?' disabled':'')+'">'+(MUS.busy?'上傳中…':i?'換一首':'上傳音樂檔')+'<input type="file" id="musfile" accept="audio/*,.mp3,.m4a,.ogg,.wav" hidden'+(MUS.busy?' disabled':'')+'></label>';
   if(i&&!MUS.busy)h+=MUS.ask?'<span class="hint">確定移除，改回合成版？</span><button class="btn" type="button" data-act="musdelgo">移除</button><button class="btn ghost" type="button" data-act="musdelx">不要</button>':'<button class="btn ghost" type="button" data-act="musdel">移除，改回合成版</button>';
-  p.innerHTML=h+'</div></div>'; }
+  p.innerHTML=h+'</div></div>'+mus2Html(); }
 document.addEventListener('change',function(e){ if(!e.target||e.target.id!=='musfile'||!window.MUSICFILE)return; var f=e.target.files&&e.target.files[0]; if(!f||MUS.busy)return;
   MUS.busy=true; MUS.err=''; renderMusic(); window.MUSICFILE.upload(f).then(function(i){ MUS.busy=false; MUS.info=i; renderMusic(); toast('<span class="ok">已上傳等待音樂</span><span>平板下次登入開始播</span>'); },function(x){ MUS.busy=false; MUS.err='上傳失敗：'+errText(x); renderMusic(); }); });
+/* ---------- v12.8.0 第二首：steps 的 music 欄填 2 的步驟，平板計時時放；自己的檔存成 music2.audio，沒有就播合成的泡泡版 ---------- */
+var MUS2={loaded:false,info:null,busy:false,err:'',ask:false};
+function mus2F(){ return window.MUSICFILE&&window.MUSICFILE.song2; }
+function mus2Load(){ var F=mus2F(); if(!F)return; F.info().then(function(i){ MUS2.info=i; MUS2.loaded=true; renderMusic(); },function(e){ MUS2.loaded=true; MUS2.err='讀取失敗：'+errText(e); renderMusic(); }); }
+function mus2Html(){ if(!mus2F())return ''; var i=MUS2.info, h='<div class="card" id="mus2card"><h3>第二首</h3><p class="hint">設定試算表 steps 的 music 欄填 2 的步驟，平板計時時放這一首（填 1 放上面那首）。沒有上傳時播合成的泡泡版。</p>';
+  if(!MUS2.loaded)h+='<p class="hint">讀取中…</p>'; else h+='<p id="mus2now">目前：'+(i?'<b>'+esc(i.orig||'自己的音樂檔')+'</b>｜'+mb(i.size):'合成的泡泡版（沒有上傳自己的檔）')+'</p>';
+  if(MUS2.err)h+='<div class="warnline">'+esc(MUS2.err)+'</div>';
+  h+='<div class="row2"><label class="btn'+(MUS2.busy?' disabled':'')+'">'+(MUS2.busy?'上傳中…':i?'換一首':'上傳音樂檔')+'<input type="file" id="mus2file" accept="audio/*,.mp3,.m4a,.ogg,.wav" hidden'+(MUS2.busy?' disabled':'')+'></label>';
+  if(i&&!MUS2.busy)h+=MUS2.ask?'<span class="hint">確定移除，改回合成版？</span><button class="btn" type="button" data-mus2="go">移除</button><button class="btn ghost" type="button" data-mus2="x">不要</button>':'<button class="btn ghost" type="button" data-mus2="ask">移除，改回合成版</button>';
+  return h+'</div></div>'; }
+document.addEventListener('change',function(e){ var F=mus2F(); if(!e.target||e.target.id!=='mus2file'||!F)return; var f=e.target.files&&e.target.files[0]; if(!f||MUS2.busy)return;
+  MUS2.busy=true; MUS2.err=''; renderMusic(); F.upload(f).then(function(i){ MUS2.busy=false; MUS2.info=i; renderMusic(); toast('<span class="ok">已上傳第二首</span><span>平板下次登入開始播</span>'); },function(x){ MUS2.busy=false; MUS2.err='上傳失敗：'+errText(x); renderMusic(); }); });
+document.addEventListener('click',function(e){ var b=e.target&&e.target.closest&&e.target.closest('[data-mus2]'), F=mus2F(); if(!b||!F)return; var a=b.dataset.mus2;
+  if(a==='ask'){ MUS2.ask=true; renderMusic(); } else if(a==='x'){ MUS2.ask=false; renderMusic(); }
+  else if(a==='go'){ MUS2.ask=false; MUS2.busy=true; renderMusic(); F.remove().then(function(){ MUS2.busy=false; MUS2.info=null; renderMusic(); toast('<span class="ok">已移除</span><span>第二首改回合成版</span>'); },function(x){ MUS2.busy=false; MUS2.err='移除失敗：'+errText(x); renderMusic(); }); } });
 function renderAll(){ M=model(); renderLedger(); renderReg(); renderSet(); renderLib(); renderTrend(); renderMusic(); var mt=$('stamp'); mt.innerHTML='<span class="lg">截至 </span>'+(S.at?(S.at.slice(0,10)===nowTP().date?S.at.slice(11):S.at+'（台北）'):'—'); mt.title=S.msg||''; }
 
 /* ---------- 漏登與結算提醒（規格第九章；提醒文字用設定 texts，網址用 meta.url_self） ---------- */

@@ -19,7 +19,12 @@
    v12.6.1：計時畫面碼表往中間靠（兩欄左右留白、碼表在左欄置中）；參考時間顯示「分鐘」；圖卡畫面背景也有流星；要等的圖卡把「🔒 某某之後」改成貼在卡片上緣的小標，不再多佔一行（出門倒數條出現、卡片變矮時不會擠出框）。
    v12.6.0：等待畫面拿掉飄浮的步驟圖，改成鮮豔流星不定時劃過；音樂開關改由管理室控制（live.json 的 musicOff），平板不放靜音鈕；
    他按暫停時語音提示（texts voice_kid_pause）；晚上聽故事倒數（meta leave_n 等，記了聽故事或入睡就收起來）；
-   整格送出時顯示總結頁（lastSlotDone.sum：幾顆星、準時幾步、哪幾步下次可以快一點、連續達標幾天），語音與歡呼，點一下或 60 秒後收起。 */
+   整格送出時顯示總結頁（lastSlotDone.sum：幾顆星、準時幾步、哪幾步下次可以快一點、連續達標幾天），語音與歡呼，點一下或 60 秒後收起。
+   v12.8.0：提醒語音每句有三到四種說法（texts 可用「|」分隔自己的說法，只有一種時補內建的），隨機但不連續重複；
+   參考時間前 1 分鐘、前 10 秒各提醒一次（參考不到 2 分鐘只提醒前 10 秒）；超過參考時間後照引擎的給星界線，還有兩顆星以上每 1 分鐘鼓勵一次、只剩一顆星每 30 秒一次；
+   幾句相隔不到 7 秒時只講比較重要的（開始＞到參考時間＞分段引導＞前 10 秒＞過一半＞前 1 分鐘＞鼓勵）；
+   steps 的 guide 欄（段名 分鐘|…）計時到每段開始時唸段名；steps 的 music 欄（1／2）這一步計時時放那一首背景音樂，沒填照舊不放；
+   出門／聽故事倒數的語音後面加「還有 N 步」（N＝這一格還沒好的計時與不計時步驟）。 */
 (function(){
 'use strict';
 var ST=window.STAR, SY=window.SYNC, KF=window.KIDFILE, AUTH=window.STAR_AUTH, fillT=window.STAR_TEXT, E=window.STAR_ENGINE, ZY=window.ZY, MU=window.KIDMUSIC||null;
@@ -30,6 +35,28 @@ var S={running:null,cell:null,live:null,pick:null,pickCell:null,lastDoneKey:null
 S.mute=false; /* v12.6.0 由管理室控制（live.json musicOff） */
 var T_DEFAULT={voice_picked:'{step}',voice_leave:'還有 {min} 分鐘就要出門了。',voice_leave_now:'出門時間到了！',voice_story_leave:'還有 {min} 分鐘就要聽故事了。',voice_story_now:'聽故事時間到了！',voice_kid_pause:'要暫停嗎？喝水還是上廁所，一次只能選一個喔。',voice_slot_sum:'你拿到 {stars} 顆星！',voice_streak:'連續 {days} 天達標，太厲害了！',voice_try_more:'明天再加油！'};
 function T(key,vars){ return fillT(ST.texts[key]||T_DEFAULT[key]||'',Object.assign({kid:ST.kidName},vars||{})); }
+/* v12.8.0 提醒語音的多種說法：設定試算表 texts 的那一列可用「|」分隔幾種說法；不到三種時補下面內建的（湊到四種），輪用時隨機但不連續重複同一句 */
+var VAR={
+  voice_start:['開始{step}囉，參考時間 {min} 分鐘。','{step}開始！參考 {min} 分鐘，加油。','準備好了嗎？{step}開始，參考 {min} 分鐘。'],
+  voice_start_untimed:['開始{step}囉。','{step}開始！','現在開始{step}。'],
+  voice_half:['{step}過一半了，繼續加油。','已經過一半囉，保持速度。','一半的時間過去了，你做得很好。'],
+  voice_ref:['參考時間到了，{step}快完成了嗎？','{step}的參考時間到囉。','時間到了喔，看看{step}還差多少。'],
+  voice_pre1:['{step}還剩一分鐘喔。','再一分鐘就到參考時間了。','最後一分鐘，加快一點點。','剩下一分鐘，加油！'],
+  voice_pre10:['還剩十秒！','最後十秒，衝啊！','十秒倒數，快完成囉！','只剩十秒了喔！'],
+  voice_over:['還可以繼續努力，加油一下！','再加把勁，快完成了！','加油加油，你可以的！','動作再快一點點，加油！'],
+  voice_over_low:['不要放棄，做完還是很棒！','加油，把它完成吧！','再努力一下，快好了！','繼續加油，馬上就完成了！'],
+  voice_guide_first:['現在{seg}{time}。','先{seg}{time}。','第一個，{seg}{time}。'],
+  voice_guide_next:['換{seg}{time}。','接下來{seg}{time}。','現在換{seg}{time}。','下一個，{seg}{time}。'],
+  voice_steps_left:['還有 {n} 步，加油！','剩下 {n} 步，加油喔！','再 {n} 步就完成了，加油！'],
+  voice_leave:['還有 {min} 分鐘就要出門了。','再 {min} 分鐘出門喔。','距離出門還有 {min} 分鐘。'],
+  voice_leave_now:['出門時間到了！','要出門囉！','時間到，出門了！'],
+  voice_story_leave:['還有 {min} 分鐘就要聽故事了。','再 {min} 分鐘就可以聽故事囉。','距離聽故事還有 {min} 分鐘。'],
+  voice_story_now:['聽故事時間到了！','可以聽故事囉！','時間到，來聽故事吧！'] };
+var LASTV={};
+function vPool(key){ var p=String(ST.texts[key]||'').split(/[|｜]/).map(function(x){return x.trim()}).filter(Boolean);
+  if(p.length<3)(VAR[key]||[]).forEach(function(x){ if(p.length<4&&p.indexOf(x)<0)p.push(x); });
+  if(!p.length&&T_DEFAULT[key])p=[T_DEFAULT[key]]; return p; }
+function TV(key,vars){ var p=vPool(key), i=0; if(p.length>1){ do{ i=Math.floor(Math.random()*p.length); }while(p[i]===LASTV[key]); } LASTV[key]=p[i]; return fillT(p[i]||'',Object.assign({kid:ST.kidName},vars||{})); }
 function pad(n){ return String(n).padStart(2,'0'); }
 function tpParts(){ var p={}; new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).forEach(function(x){p[x.type]=x.value}); return p; }
 function todayTP(){ var p=tpParts(); return p.year+'-'+p.month+'-'+p.day; }
@@ -70,7 +97,7 @@ function setHtml(el,key,html){ if(S[key]===html)return; S[key]=html; el.innerHTM
 /* ---------- 語音：選 zh-TW 的聲音，沒有就任一 zh，再沒有用預設；utterance.lang 一律 zh-TW ---------- */
 function pickVoice(){ try{ var vs=window.speechSynthesis.getVoices()||[], norm=function(v){return String(v.lang||'').replace('_','-');};
   return vs.filter(function(v){return /^zh-TW/i.test(norm(v))})[0]||vs.filter(function(v){return /^zh/i.test(norm(v))})[0]||null; }catch(e){ return null; } }
-function speak(text,after){ var fired=false, go=function(){ if(fired)return; fired=true; if(after)try{ after(); }catch(e){} };
+function speak(text,after){ if(text)S.lastSpeakAt=Date.now(); var fired=false, go=function(){ if(fired)return; fired=true; if(after)try{ after(); }catch(e){} };
   if(!window.speechSynthesis||!window.SpeechSynthesisUtterance){ go(); return; } try{ var u=new SpeechSynthesisUtterance(text); u.lang='zh-TW'; var v=pickVoice(); if(v)u.voice=v;
   u.onend=u.onerror=function(){ if(MU&&text&&!window.speechSynthesis.speaking)MU.duck(false); go(); }; if(MU&&text)MU.duck(true);
   if(after)setTimeout(go,Math.max(2500,String(text).length*350)); /* 有的平板不回 onend：最多等這麼久就接下去 */
@@ -101,16 +128,40 @@ function kpHtml(r,now){ if(!KP_ON||!r)return ''; var rk=runKey(r), k=kpActive(r,
   return '<button type="button" class="kpbtn" data-kp="open" aria-label="暫停">'+ZY.fixed('暫停')+'</button>'; }
 function kpTick(now){ var k=S.kp; if(k&&!k.e&&now>=k.s+CAP){ k.e=k.s+CAP; writeKid(); } }
 
-/* ---------- 語音時機：每一步只講一次（鍵＝date|slot|k|rep|s） ---------- */
-function voiceTick(now){ var r=S.running; if(!r)return; var key=[r.date,r.slot,r.k,r.rep||1,r.s].join('|'), el=elMs(r,now), pz=pausedEff(r,now), sp=S.spoken[key];
-  if(!sp){ sp=S.spoken[key]={half:false,ref:false,paused:pz};
-    speak(r.untimed?T('voice_start_untimed',{step:stepName(r)}):T('voice_start',{step:stepName(r),min:r.ref}));
-    if(!r.untimed&&r.ref){ if(el>=r.ref*30000)sp.half=true; if(el>=r.ref*60000)sp.ref=true; }
+/* ---------- 語音時機：每一步只講一次（鍵＝date|slot|k|rep|s） ----------
+   v12.8.0：開始時排好這一步的提醒（過一半、前 1 分鐘、前 10 秒、到參考時間、分段引導），相隔不到 GAP 的只留比較重要的；超過參考時間後另外依星數鼓勵。 */
+var GAP=7000, PRI={ref:6,guide:5,pre10:4,half:3,pre1:2};
+function guideOf(df){ return df&&df.guide&&df.guide.length?df.guide:null; }
+function cuePlan(r,df){ var c=[], g=guideOf(df), refMs=(!r.untimed&&r.ref)?r.ref*60000:0, ok=[{t:0,kind:'start'}];
+  if(refMs){ c.push({t:refMs,kind:'ref'},{t:refMs/2,kind:'half'}); if(refMs>10000)c.push({t:refMs-10000,kind:'pre10'}); if(refMs>=120000)c.push({t:refMs-60000,kind:'pre1'}); }
+  if(g){ var acc=0; g.forEach(function(x,i){ c.push({t:acc,kind:'guide',i:i}); acc+=x.min*60000; }); }
+  c.sort(function(a,b){ return PRI[b.kind]-PRI[a.kind]||a.t-b.t; }).forEach(function(x){ if((x.kind==='guide'&&x.i===0)||!ok.some(function(y){ return Math.abs(y.t-x.t)<GAP; }))ok.push(x); }); /* 第一段緊接在開始後面講 */
+  return ok.filter(function(x){ return x.kind!=='start'; }).sort(function(a,b){ return a.t-b.t||PRI[b.kind]-PRI[a.kind]; }); }
+function segTime(min){ var s=Math.round(min*60), m=Math.floor(s/60), sec=s%60; return m<1?'':'，'+m+' 分'+(sec?' '+sec+' 秒':'鐘'); } /* 不到 1 分鐘的段只唸段名 */
+function guideLine(g,i){ return TV(i?'voice_guide_next':'voice_guide_first',{seg:g[i].name,time:segTime(g[i].min)}); }
+function cueText(c,r,df){ return c.kind==='guide'?guideLine(df.guide,c.i):TV('voice_'+c.kind,{step:stepName(r),min:r.ref}); }
+/* 這一步的草稿（拿大人在手機上按的「沒來叫」等，給引擎算現在完成會拿幾顆星） */
+function draftOfRun(r){ var d=null; Object.keys((S.live&&S.live.drafts)||{}).forEach(function(k){ var c=cellOf(S.live,k); if(c.date===r.date&&c.slot===r.slot&&c['try']===!!r['try']&&c.d&&(!d||(c.d.at||0)>(d.at||0)))d=c.d; }); return d; }
+function projStars(r,df,el){ if(!df||df.kind!=='timed')return null; var d=draftOfRun(r), st=null, m=Math.floor(el/60000);
+  ((d&&d.steps)||[]).forEach(function(x){ if(x.k===r.k&&E.repOf(x)===(+r.rep||1))st=x; });
+  return E.stepStars(ST,df,{k:r.k,rep:1,s:'00:00',e:pad(Math.floor(m/60)%24)+':'+pad(m%60),came:st&&st.came==='no'?'no':'yes',redo:!!(st&&st.redo),'var':st?st['var']:null,pausedMs:0},false).stars; }
+function voiceTick(now){ var r=S.running; if(!r)return; var key=runKey(r), el=elMs(r,now), pz=pausedEff(r,now), sp=S.spoken[key], df=defOf(r.slot,r.k);
+  if(!sp||sp.ref!==r.ref){ var first=!sp; sp=S.spoken[key]={ref:r.ref,plan:cuePlan(r,df),done:{},paused:first?pz:sp.paused,encAt:0};
+    sp.plan.forEach(function(c,i){ if(c.t<=el)sp.done[i]=1; }); /* 已經過了的不補講 */
+    if(!first)return;
+    speak(r.untimed?TV('voice_start_untimed',{step:stepName(r)}):TV('voice_start',{step:stepName(r),min:r.ref}));
+    var g=guideOf(df); if(g&&!pz){ var acc=0; for(var i=0;i<g.length;i++){ if(el<acc+g[i].min*60000){ if(el-acc<15000)speak(guideLine(g,i)); break; } acc+=g[i].min*60000; } } /* 這一段剛開始就接著唸 */
     return; }
   if(pz!==sp.paused){ sp.paused=pz; speak(T(pz?'voice_pause':'voice_resume',{step:stepName(r)})); return; }
-  if(r.untimed||!r.ref||pz)return;
-  if(!sp.half&&el>=r.ref*30000){ sp.half=true; if(el<r.ref*60000){ speak(T('voice_half',{step:stepName(r)})); return; } }
-  if(!sp.ref&&el>=r.ref*60000){ sp.ref=true; speak(T('voice_ref',{step:stepName(r)})); } }
+  if(pz)return;
+  var due=null; sp.plan.forEach(function(c,i){ if(!sp.done[i]&&c.t<=el){ sp.done[i]=1; if(!due||c.t>due.t||(c.t===due.t&&PRI[c.kind]>PRI[due.kind]))due=c; } }); /* 一次到好幾句（平板睡著過）只講最後一句 */
+  if(due){ speak(cueText(due,r,df)); return; }
+  if(r.untimed||!r.ref)return;
+  var refMs=r.ref*60000; if(el<refMs)return; if(!sp.encAt)sp.encAt=refMs;
+  var ps=projStars(r,df,el), low=ps!=null&&ps<=1, iv=low?30000:60000; /* 兩顆星以上每 1 分鐘、只剩一顆星每 30 秒 */
+  if(el<sp.encAt+iv)return; sp.encAt=el-sp.encAt>=iv*2?el:sp.encAt+iv;
+  if(now-(S.lastSpeakAt||0)<GAP||sp.plan.some(function(c,i){ return !sp.done[i]&&c.t-el<GAP; }))return; /* 剛講過或馬上要講別的：這次略過 */
+  speak(TV(low?'voice_over_low':'voice_over',{step:stepName(r)})); }
 
 /* ---------- 今天開著的格：live.json 有今天的新制草稿（含試跑）、還沒送出 ---------- */
 function cellOf(f,k){ var p=k.split('|'), isTry=p[0]==='try'; return {key:k,date:isTry?p[1]:p[0],slot:isTry?p[2]:p[1],'try':isTry,d:f.drafts[k]}; }
@@ -178,14 +229,19 @@ function ringDraw(r,now){ var ring=$('tb-ring'), fg=$('tb-rfg'), on=!r.untimed&&
 /* ---------- 等待畫面音樂（v12.4.1） ---------- */
 function musicWanted(){ return (S.view==='wait'&&S.waitN>0&&afterOpen(S.waitSlot))||(S.view==='tiles'&&!!S.cell); } /* v12.5.0 圖卡畫面也放 */
 function afterOpen(slot){ var o=(ST.musicFrom&&ST.musicFrom[slot])||(ST.open&&ST.open[slot]); return !o||hmTP()>=o; }
+/* v12.8.0 計時畫面：steps 的 music 欄有填（1／2）才放那一首，暫停中停；沒填照舊不放 */
+var STEP_MUSIC_MAX=40*60000;
+function musicSong(now){ var r=S.running; if(S.view==='main'){ if(!r||S.doneUntil>now)return 0; var df=defOf(r.slot,r.k); return df&&df.music&&!pausedEff(r,now)?df.music:0; } return musicWanted()?1:0; }
 function musicTick(now){ if(!MU)return;
-  if(S.preview>now&&S.view==='wait'){ if(!MU.playing){ MU.start(); S.mus.at=now; } return; } /* 試播中：不看時段與靜音 */
+  if(S.preview>now&&S.view==='wait'){ if(!MU.playing){ MU.start(1); S.mus.at=now; } return; } /* 試播中：不看時段與靜音 */
   if(S.preview){ S.preview=0; MU.stop(); S.mus.at=0; return; }
-  var ok=musicWanted()&&document.visibilityState==='visible'; /* v12.4.5：登入過期（點一下繼續）時照樣放；v12.5.0 不等點畫面，瀏覽器不准時等他點 */
-  if(!ok){ if(MU.playing)MU.stop(); S.mus.capped=false; return; }
+  var song=document.visibilityState==='visible'?musicSong(now):0, cx=song?(S.view==='main'?'s|'+runKey(S.running):'w'):''; /* v12.4.5：登入過期（點一下繼續）時照樣放；v12.5.0 不等點畫面，瀏覽器不准時等他點 */
+  if(cx!==S.mus.cx){ S.mus.cx=cx; S.mus.capped=false; }
+  if(!song){ if(MU.playing)MU.stop(); S.mus.capped=false; return; }
   if(S.mute){ if(MU.playing)MU.stop(); return; }
-  if(MU.playing){ if(now-S.mus.at>MUSIC_MAX){ MU.stop(); S.mus.capped=true; } return; }
-  if(!S.mus.capped&&!MU.blocked){ MU.start(); S.mus.at=now; } }
+  if(MU.playing&&MU.song===song){ if(now-S.mus.at>(S.view==='main'?STEP_MUSIC_MAX:MUSIC_MAX)){ MU.stop(); S.mus.capped=true; } return; }
+  if(MU.playing)MU.stop(true);
+  if(!S.mus.capped&&!MU.blocked){ MU.start(song); S.mus.at=now; } }
 $('kid-mute').addEventListener('click',function(e){ e.stopPropagation(); S.mute=!S.mute; try{ localStorage.setItem(MUTE_KEY,S.mute?'1':'0'); }catch(x){} if(!S.mute){ S.mus.capped=false; if(MU)MU.unlock(); } render(); });
 $('tb-wait').addEventListener('click',function(){ if(S.mus.capped){ S.mus.capped=false; } });
 $('tb-tiles').addEventListener('click',function(){ if(S.mus.capped){ S.mus.capped=false; } },true);
@@ -195,7 +251,7 @@ $('tb-wclock').addEventListener('click',function(){ var now=Date.now(); tapN=now
   MU.unlock(); MU.beep(); speak('語音測試'); S.preview=now+MUSIC_MAX; S.mus.capped=false; if(!MU.playing)MU.start(); S.mus.at=now; });
 /* v12.4.3 試播期間底部多一行診斷（只有英數字）：版本、音樂來源、聲音通道狀態、平板有沒有中文語音 */
 function diagLine(){ var d=MU?MU.diag():{ctx:'-',mode:'-',file:'-'}, vs=[]; try{ vs=window.speechSynthesis?window.speechSynthesis.getVoices():[]; }catch(e){} var zh=vs.filter(function(v){return /^zh/i.test(String(v.lang||'').replace('_','-'))}).length;
-  return '♪ v'+(ST.version||'')+' · '+d.mode+' · audio '+d.ctx+' · file '+d.file+' · tts zh '+zh+'/'+vs.length+(window.speechSynthesis?'':' · no tts'); }
+  return '♪ v'+(ST.version||'')+' · '+d.mode+' · audio '+d.ctx+' · file '+d.file+(d.file2&&d.file2!=='none'?' · file2 '+d.file2:'')+' · tts zh '+zh+'/'+vs.length+(window.speechSynthesis?'':' · no tts'); }
 /* ---------- v12.5.0 平日早上出門倒數 ---------- */
 function leaveState(now){ var LV=ST.leave; if(!LV||!S.live)return null; var p=tpParts(), date=p.year+'-'+p.month+'-'+p.day, w=new Date(date+'T00:00:00Z').getUTCDay(); if(w===0||w===6)return null;
   var out=null; ['M','N'].forEach(function(slot){ var L=LV[slot]; if(out||!L)return;
@@ -204,14 +260,17 @@ function leaveState(now){ var LV=ST.leave; if(!LV||!S.live)return null; var p=tp
     var ends=ST.steps['new'][slot].filter(function(o){ return slot==='M'?o.kind==='point':(o.kind==='story'||o.kind==='point'); });
     if(ends.some(function(o){ var st=E.firstOf(d,o.k); return st&&(st.e||st.heard||st.st); }))return;
     var atMs=Date.parse(date+'T'+L.at+':00+08:00'), from=atMs-L.barMin*60000; if(now<from||now>atMs+30*60000)return;
-    out={slot:slot,L:L,date:date,from:from,at:atMs,left:atMs-now,p:Math.min(1,(now-from)/(L.barMin*60000)),label:L.at.replace(/^0/,'')}; });
+    out={slot:slot,L:L,date:date,d:d,from:from,at:atMs,left:atMs-now,p:Math.min(1,(now-from)/(L.barMin*60000)),label:L.at.replace(/^0/,'')}; });
   return out; }
+/* v12.8.0 這一格還沒好的步驟數（計時與不計時；晚上還不知道在家或外食時都算） */
+function stepsLeft(slot,date,d){ var dr=d||{steps:[],mode:''}; if(slot==='N'&&!E.settled(E.firstOf(dr,R_ANCHOR('N'))))dr=Object.assign({},dr,{mode:''});
+  return E.daySteps(ST,slot,date,dr.mode,dr.asWed).filter(function(df){ return (df.kind==='timed'||df.kind==='untimed')&&!E.settled(E.firstOf(dr,df.k)); }).length; }
 function leaveTick(now){ var ls=leaveState(now), bar=$('tb-leave'), red=$('tb-red'); if(!bar)return;
   var tb=$('tablet'); if(!ls){ bar.hidden=true; red.style.opacity=0; if(tb)tb.classList.remove('hasleave'); return; }
   bar.hidden=false; if(tb)tb.classList.add('hasleave'); red.style.opacity=(0.08+ls.p*0.5).toFixed(3);
   var min=Math.max(0,Math.ceil(ls.left/60000)), sig=ls.left>0?'l'+min:'now'; if(S.leaveSig!==ls.slot+sig){ S.leaveSig=ls.slot+sig; $('tb-ltxt').innerHTML=ls.left>0?ZY.join(['還有',' '+min+' ',ls.slot==='M'?'分鐘出門':'分鐘聽故事'])+'<span class="fnum"> （'+esc(ls.label)+'）</span>':ZY.fixed(ls.slot==='M'?'出門時間到了':'聽故事時間到了'); }
   $('tb-lfill').style.width=((1-ls.p)*100).toFixed(2)+'%'; bar.classList.toggle('late',ls.left<=0); bar.classList.toggle('warn',ls.left>0&&ls.left<=5*60000);
-  ls.L.voiceMin.forEach(function(m){ var t=ls.from+m*60000, key=ls.date+'|'+ls.slot+'|'+m; if(now>=t&&now<t+60000&&!S.leaveSpoken[key]){ S.leaveSpoken[key]=1; var rest=ls.L.barMin-m; speak(rest>0?T(ls.slot==='M'?'voice_leave':'voice_story_leave',{min:rest}):T(ls.slot==='M'?'voice_leave_now':'voice_story_now')); } }); }
+  ls.L.voiceMin.forEach(function(m){ var t=ls.from+m*60000, key=ls.date+'|'+ls.slot+'|'+m; if(now>=t&&now<t+60000&&!S.leaveSpoken[key]){ S.leaveSpoken[key]=1; var rest=ls.L.barMin-m, n=rest>0?stepsLeft(ls.slot,ls.date,ls.d):0; speak(rest>0?TV(ls.slot==='M'?'voice_leave':'voice_story_leave',{min:rest})+(n>0?' '+TV('voice_steps_left',{n:n}):''):TV(ls.slot==='M'?'voice_leave_now':'voice_story_now')); } }); }
 S.leaveSpoken={};
 /* ---------- v12.5.0 完成的煙火動畫（canvas，約 4 秒） ---------- */
 var FW_C=['#ffd23f','#3ee8ff','#ff8a1f','#9cff7a','#ff6bd6','#ffffff'];
@@ -296,6 +355,9 @@ $('tb-cover').addEventListener('click',async function(){ var c=$('tb-cover'); c.
 
 keepAwake(); render(); poll();
 /* v12.4.1：大人頁上傳過自己的等待音樂就下載來播；沒有或失敗就照舊播合成版 */
-if(MU&&window.KIDMUSICFILE)window.KIDMUSICFILE.loadUrl().then(function(u){ if(u){ var was=MU.playing; if(was)MU.stop(); MU.setFile(u); } }).catch(function(e){ console.error('等待音樂下載失敗',e); });
+if(MU&&window.KIDMUSICFILE)window.KIDMUSICFILE.loadUrl().then(function(u){ if(u){ if(MU.playing&&MU.song===1)MU.stop(); MU.setFile(u,1); } }).catch(function(e){ console.error('等待音樂下載失敗',e); });
+/* v12.8.0：有步驟要放第二首時，大人頁上傳過第二首的檔就下載；沒有就播合成的第二首 */
+if(MU&&window.KIDMUSICFILE&&window.KIDMUSICFILE.song2&&['M','N'].some(function(sl){ return ST.steps['new'][sl].some(function(o){ return o.music===2; }); }))
+  window.KIDMUSICFILE.song2.loadUrl().then(function(u){ if(u){ if(MU.playing&&MU.song===2)MU.stop(); MU.setFile(u,2); } }).catch(function(e){ console.error('第二首音樂下載失敗',e); });
 window.STAR_TABLET={ state:S, poll:poll, safeArt:safeArt, nameHtml:nameHtml, zyMissing:ZY.missing };
 })();
