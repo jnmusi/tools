@@ -5,7 +5,7 @@
 import { isConfigured, STAR_SETTINGS_SHEET_ID } from '../shared/config.js';
 import { signIn, signOut, getState, onChange, googleFetch, getToken, AuthError } from '../shared/auth.js';
 import { loadSettings, SettingsError } from '../shared/settings.js';
-import { mountRenew } from '../shared/renew.js?v=1';
+import { mountRenew } from '../shared/renew.js?v=2';
 import { buildStar, deepFreeze, fillText, TABS, SettingsMapError, VERSION, SPEC_VERSION } from './settings-map.js';
 import { makeGapi, CAL_SCOPE, SHEETS_SCOPE } from '../schedule/gapi.js';
 import { makeSync, APPDATA_SCOPE, KID_NAME } from './sync.js';
@@ -61,7 +61,11 @@ async function start() {
     window.STAR = S;
     window.STAR_TEXT = fillText;
     window.GAPI = makeGapi({ googleFetch, tz: S.tz, onAuthLost: () => showRelogin('Google 登入已失效，按這裡重新登入後再按「重新掃描」') });
-    window.SYNC = makeSync({ googleFetch, onError: e => { if (window.STAR_ON_SYNC_ERROR) window.STAR_ON_SYNC_ERROR(e); } });
+    // v12.8.0：寫 live.json 前先讀檔合併（readFirst）；權杖失效或剩不到 1 分鐘就不寫、記成待補（canWrite），不在沒有手勢時跳登入視窗
+    window.SYNC = makeSync({ googleFetch, readFirst: true,
+      canWrite: () => { const st = getState(); return st.signedIn && st.minutesLeft >= 1; },
+      onWritten: b => { if (window.STAR_ON_SYNC_OK) window.STAR_ON_SYNC_OK(b); },
+      onError: e => { if (window.STAR_ON_SYNC_ERROR) window.STAR_ON_SYNC_ERROR(e); } });
     window.KIDFILE = makeSync({ googleFetch, name: KID_NAME }); // 大人頁只讀：駕駛艙上他選的下一步
     window.LIBRARY = makeLibrary({ googleFetch, seed: S.library, owner: S.libraryOwner });
     window.MUSICFILE = makeMusicFile({ googleFetch, getToken }); // v12.4.1：平板等待音樂（應用程式資料區）
@@ -97,6 +101,7 @@ $('relogin-btn').addEventListener('click', async () => {
     await signIn(SCOPES, ONLY);
     $('relogin').hidden = true;
     const b = $('btn-reload'); if (b && !b.disabled) b.click();
+    if (window.STAR_ON_RENEWED) window.STAR_ON_RENEWED(); // 補寫還沒同步的草稿
   } catch (e) {
     showRelogin(e && e.message ? e.message : '重新登入沒有完成');
   }
@@ -106,8 +111,12 @@ if (so) so.addEventListener('click', async () => { await signOut(); location.rel
 
 // 續登（會議網頁版第 3 步）：剩 10 分鐘頁首出黃色「續期」小鈕，過期頁首整條黃底，點一下就續期、不用重新登入；
 // 續期後自動重新讀取。原本底部的快到期／已過期提示改由這裡顯示，底部那條只留給讀寫時發現登入失效（onAuthLost）。
+// v12.8.0：兩台同步因登入失效沒寫成時，黃條寫「有 N 筆還沒同步」（app.js 的 STAR_SYNC_PENDING）；續期成功後自動補寫 live.json。
 const renewUi = mountRenew({ scopes: SCOPES, opts: ONLY, pillHost: document.querySelector('#pin .hdr-r'), barHost: $('pin'),
-  onRenewed: () => { $('relogin').hidden = true; const b = $('btn-reload'); if (appLoaded && b && !b.disabled) b.click(); } });
+  pending: () => (appLoaded && window.STAR_SYNC_PENDING ? window.STAR_SYNC_PENDING() : 0),
+  pendingText: n => (n ? '有 ' + n + ' 筆還沒同步・點這裡續期' : '登入已過期・點這裡續期'),
+  onRenewed: () => { $('relogin').hidden = true; const b = $('btn-reload'); if (appLoaded && b && !b.disabled) b.click(); if (appLoaded && window.STAR_ON_RENEWED) window.STAR_ON_RENEWED(); } });
+window.STAR_RENEW = renewUi;
 function watch() {
   if (getState().signedIn) $('relogin').hidden = true;
   renewUi.refresh();

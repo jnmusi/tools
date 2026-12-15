@@ -20,6 +20,7 @@ const CSS = '.renew-pill{font:inherit;font-size:13px;line-height:1;height:32px;b
  * @param {Element} o.pillHost      小鈕放這個元素的最前面（頁首右側）
  * @param {Element} o.barHost       過期整條放這個元素的最後面（頁首本身）
  * @param {() => number} [o.pending] 還沒寫進去的筆數（會議頁用；其他頁不給）
+ * @param {(n:number) => string} [o.pendingText] 過期整條的文字（星星管理室：「有 N 筆還沒同步」）；不給時照會議頁的寫法
  * @param {() => void} [o.onRenewed] 續期成功後要做的事（會議頁：先補寫）
  * @returns {{ refresh: () => void, flash: () => void, renew: () => Promise<boolean> }}
  */
@@ -41,7 +42,7 @@ export function mountRenew(o) {
     if (st.expired) {
       pill.hidden = true;
       bar.hidden = false;
-      const head = o.pending ? '離線中・' + (n ? n + ' 筆還沒寫進試算表・' : '') + '點這裡續期' : '登入已過期・點這裡續期';
+      const head = o.pendingText ? o.pendingText(n) : o.pending ? '離線中・' + (n ? n + ' 筆還沒寫進試算表・' : '') + '點這裡續期' : '登入已過期・點這裡續期';
       bar.innerHTML = '';
       bar.append(busy ? '續期中…' : head);
       if (err) { const s = document.createElement('small'); s.textContent = err; bar.append(s); }

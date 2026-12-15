@@ -1,4 +1,4 @@
-/* 星星管理室 GitHub 版 v12.7.1（規格 v1.24）頁面程式：Claude 版 v1.23 的 IIFE 移植＋新制。
+/* 星星管理室 GitHub 版 v12.8.0（規格 v1.24）頁面程式：Claude 版 v1.23 的 IIFE 移植＋新制。
    設定一律讀 window.STAR（boot.js 由私人設定試算表建好、已凍結）；這個檔只有通用邏輯，不含名字、步驟、價目、家規時刻。
    日曆讀寫走 window.GAPI（Calendar REST 轉接層），兩台同步走 window.SYNC（Drive 應用程式資料區），兌換庫走 window.LIBRARY。
    舊制格（日期 < effective_date）的記錄、解析與參考星數照 v1.23；新制格每步給星（star/engine.js）。 */
@@ -8,7 +8,7 @@ var ST=window.STAR, GA=window.GAPI, SY=window.SYNC, LIB=window.LIBRARY, AUTH=win
 var VER=ST.version, SPEC_VER=ST.specVersion;
 var CAL=ST.kidCal, HOL=ST.holCal, CAL_LBL=ST.kidCalLabel;
 var SINCE=ST.since, DUE=ST.due, SET_AT=ST.settleAt, OPEN_FLOW=ST.open, EFF=ST.effective, NLS=ST.newLedgerStart;
-var CACHE='star12-cache', FLOW_KEY='star12-flow', TAB_KEY='star12-tab';
+var CACHE='star12-cache', FLOW_KEY='star12-flow', TAB_KEY='star12-tab', TOMB_KEY='star12-tomb', TRY_KEY='star12-try';
 var PAGE_URL=ST.urls.self, SPEC_URL='https://docs.google.com/document/d/'+encodeURIComponent(ST.specDocId)+'/edit';
 var REM_VER='v1.10';
 var REM_RE=/^\s*(✓\s*)?(重複\s*)?(補登星數|補記結算)\s+(\d{2})\/(\d{2})\s*(早|晚|週)\s*$/;
@@ -74,17 +74,57 @@ var RUN={running:null,lastDone:null,lastSlotDone:null,musicOff:false};
 /* ---------- 草稿（localStorage 備份＋live.json） ---------- */
 function fdAll(){ try{ var v=localStorage.getItem(FLOW_KEY); return v?JSON.parse(v):{}; }catch(e){ return {}; } }
 function fdGet(key){ return fdAll()[key]||null; }
-function liveObj(){ return {drafts:fdAll(),running:RUN.running,lastDone:RUN.lastDone,lastSlotDone:RUN.lastSlotDone,musicOff:!!RUN.musicOff}; }
-function fdSet(key,d,now){ try{ d.at=Date.now(); var a=fdAll(); a[key]=d; localStorage.setItem(FLOW_KEY,JSON.stringify(a)); }catch(e){} if(now)SY.now(liveObj); else SY.schedule(liveObj); }
-function fdDel(key){ try{ var a=fdAll(); delete a[key]; localStorage.setItem(FLOW_KEY,JSON.stringify(a)); }catch(e){} SY.schedule(liveObj); }
-window.STAR_ON_SYNC_ERROR=function(e){ if(AUTH.isAuthLost(e))return; var el=$('status'); if(el&&!/同步/.test(el.textContent))el.insertAdjacentHTML('beforeend','<span class="err">兩台同步沒寫成（'+esc(errText(e))+'），草稿仍在這台</span>'); };
-/* 開頁時先讀 live.json：每份草稿以 at 新者為準；檔案沒有、本機有的，只在本機比檔案新時保留 */
-async function syncRestore(){ var f=null; try{ f=await SY.read(); }catch(e){ if(!AUTH.isAuthLost(e))status('<span class="err">讀兩台同步檔失敗：'+esc(errText(e))+'</span>'); return false; }
-  if(!f)return false; RUN.running=f.running||null; RUN.lastDone=f.lastDone||null; RUN.lastSlotDone=f.lastSlotDone||null; RUN.musicOff=!!f.musicOff;
-  var loc=fdAll(), fd=f.drafts||{}, fAt=Date.parse(f.updatedAt||'')||0, out={}, changed=false;
-  Object.keys(fd).forEach(function(k){ var a=loc[k], b=fd[k]; out[k]=(!a||(b.at||0)>(a.at||0))?b:a; if(out[k]!==a)changed=true; });
-  Object.keys(loc).forEach(function(k){ if(fd[k])return; if((loc[k].at||0)>fAt)out[k]=loc[k]; else changed=true; });
-  try{ localStorage.setItem(FLOW_KEY,JSON.stringify(out)); }catch(e){}
+/* v12.8.0 兩個以上大人頁不互蓋：寫 live.json 前先讀檔，草稿按鍵、新制草稿再按步驟合併（sync.js 的 mergeDrafts）；
+   刪除留 tomb（star12-tomb，鍵→刪除時刻）；running／lastDone／lastSlotDone／musicOff 三方合併：這台從上次同步後沒改過就跟檔案，改過就用這台的。 */
+function fdSave(a){ try{ localStorage.setItem(FLOW_KEY,JSON.stringify(a)); }catch(e){} }
+function tombAll(){ try{ var v=localStorage.getItem(TOMB_KEY); return v?JSON.parse(v):{}; }catch(e){ return {}; } }
+function tombSave(t){ try{ localStorage.setItem(TOMB_KEY,JSON.stringify(t)); }catch(e){} }
+var RUN_F=['running','lastDone','lastSlotDone','musicOff'], RUN_BASE={}, UNSYNC={}, unsyncSeq=0, sentSeq=0, SYNC_PEND=false, RESTORE_NEEDED=false;
+function runVal(f,v){ return f==='musicOff'?!!v:(v==null?null:v); }
+function runSnap(o){ RUN_F.forEach(function(f){ RUN_BASE[f]=JSON.stringify(runVal(f,o[f])); }); }
+function markDirty(key){ UNSYNC[key]=++unsyncSeq; }
+function liveObj(remote){ var loc=fdAll(), before=JSON.stringify([loc,RUN_F.map(function(f){return runVal(f,RUN[f])})]);
+  var m=SY.mergeDrafts(loc,tombAll(),remote===undefined?null:remote,Date.now()); fdSave(m.drafts); tombSave(m.tomb);
+  if(remote)RUN_F.forEach(function(f){ if(JSON.stringify(runVal(f,RUN[f]))===RUN_BASE[f])RUN[f]=runVal(f,remote[f]); });
+  if(JSON.stringify([m.drafts,RUN_F.map(function(f){return runVal(f,RUN[f])})])!==before)setTimeout(onMerged,0);
+  sentSeq=unsyncSeq;
+  return {drafts:m.drafts,tomb:m.tomb,running:RUN.running,lastDone:RUN.lastDone,lastSlotDone:RUN.lastSlotDone,musicOff:!!RUN.musicOff}; }
+/* 合併後別台的內容進來了：重畫（試跑中的草稿被別台結束掉就跟著離開試跑） */
+function onMerged(){ if(UI.try&&!fdGet(UI.try.key)){ tryLeave(); return; } if(M)renderReg(); }
+/* 草稿：每一步記 at（這台最後改它的時刻），拿掉的步驟記在 sdel；開格子建的空草稿 at:0（fdSeed），不會蓋掉別台已經記的。
+   改、刪的時刻至少比看到的那一版新 1 ms（兩台時鐘不準時，看過再改的仍然算新的） */
+function stSig(st){ var o=Object.assign({},st); delete o.at; return JSON.stringify(o); }
+function stampSteps(d,prev,now){ if(!d||d.sys!==12||!Array.isArray(d.steps))return; var pm={}, sd=Object.assign({},(prev&&prev.sdel)||{},d.sdel||{});
+  ((prev&&prev.sys===12&&prev.steps)||[]).forEach(function(st){ pm[skey(st)]=st; });
+  d.steps.forEach(function(st){ var k=skey(st), p=pm[k]; if(!p||stSig(st)!==stSig(p))st.at=Math.max(now,(p&&p.at||st.at||0)+1); else st.at=p.at||0; if(sd[k]!=null&&(st.at||0)>sd[k])delete sd[k]; });
+  Object.keys(pm).forEach(function(k){ if(!d.steps.some(function(st){return skey(st)===k}))sd[k]=Math.max(now,(pm[k].at||0)+1); });
+  Object.keys(sd).forEach(function(k){ if(now-sd[k]>SY_KEEP)delete sd[k]; });
+  if(Object.keys(sd).length)d.sdel=sd; else delete d.sdel; }
+var SY_KEEP=3*24*3600*1000;
+function fdSet(key,d,now){ try{ var a=fdAll(), t=Math.max(Date.now(),((a[key]&&a[key].at)||0)+1); stampSteps(d,a[key],t); d.at=t; delete d.seedAt; a[key]=d; fdSave(a); }catch(e){} markDirty(key); if(now)SY.now(liveObj); else SY.schedule(liveObj); }
+function fdSeed(key,d){ var a=fdAll(); if(a[key])return; d.at=0; d.seedAt=Date.now(); a[key]=d; fdSave(a); markDirty(key); SY.now(liveObj); }
+function fdDelOnly(keys){ var a=fdAll(), t=tombAll(), now=Date.now(); keys.forEach(function(k){ var dt=a[k]?Math.max(a[k].at||a[k].seedAt||0,((a[k].steps)||[]).reduce(function(m,st){return Math.max(m,st.at||0)},0)):0; delete a[k]; t[k]=Math.max(now,dt+1); markDirty(k); }); fdSave(a); tombSave(t); }
+function fdDel(key){ fdDelOnly([key]); SY.schedule(liveObj); }
+function syncNow(tag){ markDirty(tag); SY.now(liveObj); }
+/* 同步因登入失效沒寫成：記下待補，頁首黃條顯示「有 N 筆還沒同步」；續期成功或回到前景（權杖還有效）就補寫 */
+function renewRefresh(){ if(window.STAR_RENEW)window.STAR_RENEW.refresh(); }
+window.STAR_SYNC_PENDING=function(){ return SYNC_PEND?Object.keys(UNSYNC).length:0; };
+window.STAR_ON_SYNC_OK=function(body){ runSnap(body||{}); Object.keys(UNSYNC).forEach(function(k){ if(UNSYNC[k]<=sentSeq)delete UNSYNC[k]; }); if(SYNC_PEND){ SYNC_PEND=false; renewRefresh(); } };
+window.STAR_ON_SYNC_ERROR=function(e){ if(AUTH.isAuthLost(e)){ SYNC_PEND=true; renewRefresh(); return; } var el=$('status'); if(el&&!/同步/.test(el.textContent))el.insertAdjacentHTML('beforeend','<span class="err">兩台同步沒寫成（'+esc(errText(e))+'），草稿仍在這台</span>'); };
+function tokenOk(){ var st=AUTH.getState(); return st.signedIn&&st.minutesLeft>=1; }
+function syncCatchUp(){ if(!tokenOk()){ if(SYNC_PEND||Object.keys(UNSYNC).length){ SYNC_PEND=true; } renewRefresh(); return; }
+  if(RESTORE_NEEDED){ syncRestore().then(function(ch){ if(ch&&M)renderReg(); tryResume(); if(SYNC_PEND||Object.keys(UNSYNC).length)SY.now(liveObj); }); return; }
+  if(SYNC_PEND||Object.keys(UNSYNC).length)SY.now(liveObj); }
+window.STAR_ON_RENEWED=syncCatchUp;
+/* 背景自動續期成功（沒有經過黃條）也補寫 */
+AUTH.onChange(function(st){ if(st.signedIn&&SYNC_PEND)setTimeout(syncCatchUp,0); });
+document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible')syncCatchUp(); else if(tokenOk())SY.flush(); });
+/* 開頁時先讀 live.json，與本機草稿合併（同寫入前的合併）；本機有檔案沒有的（例如上次沒寫成），合併後補寫 */
+async function syncRestore(){ var f=null; try{ f=await SY.read(); RESTORE_NEEDED=false; }catch(e){ if(AUTH.isAuthLost(e)){ RESTORE_NEEDED=true; SYNC_PEND=true; renewRefresh(); } else status('<span class="err">讀兩台同步檔失敗：'+esc(errText(e))+'</span>'); return false; }
+  if(!f)return false; RUN.running=f.running||null; RUN.lastDone=f.lastDone||null; RUN.lastSlotDone=f.lastSlotDone||null; RUN.musicOff=!!f.musicOff; runSnap(f);
+  var loc=fdAll(), m=SY.mergeDrafts(loc,tombAll(),f,Date.now()), changed=JSON.stringify(m.drafts)!==JSON.stringify(loc);
+  fdSave(m.drafts); tombSave(m.tomb);
+  if(JSON.stringify(m.drafts)!==JSON.stringify(f.drafts||{})||JSON.stringify(m.tomb)!==JSON.stringify(f.tomb||{})){ markDirty('_restore'); SY.schedule(liveObj); }
   return changed; }
 
 /* ---------- 解析 ---------- */
@@ -1033,10 +1073,10 @@ document.addEventListener('click',function(ev){ var t=ev.target.closest('[data-a
   if(a==='tryopen'){ closeMenu(); if(UI.try)return; UI.tryPick=!UI.tryPick; UI.fkey=null; goTab('today'); renderReg(); var tp=$('trypick'); if(tp&&tp.scrollIntoView)tp.scrollIntoView({block:'start'}); return; }
   if(a==='trycancel'){ UI.tryPick=false; renderReg(); return; }
   if(a==='trygo'){ tryEnter(t.dataset.v); return; }
-  if(a==='tryend'){ tryEnd(); return; }
+  if(a==='tryend'){ confirmBox($('trybar'),'結束試跑會清掉這次試跑記的所有步驟，確定結束？',tryEnd); return; }
   /* 版面：分頁、紀錄展開、漏登展開、結算的更多、時間戳 */
   if(a==='gotab'){ goTab(t.dataset.v); return; }
-  if(a==='kmusic'){ RUN.musicOff=!RUN.musicOff; SY.now(liveObj); renderToday(); toast('<span class="ok">平板等待音樂'+(RUN.musicOff?'關了':'開了')+'</span>'); return; }
+  if(a==='kmusic'){ RUN.musicOff=!RUN.musicOff; syncNow('musicOff'); renderToday(); toast('<span class="ok">平板等待音樂'+(RUN.musicOff?'關了':'開了')+'</span>'); return; }
   if(a==='dayx'){ UI.dayOpen=UI.dayOpen||{}; var dv=t.dataset.v, isOpen=!!UI.dayOpen[dv]||(panelIn('log')&&UI.fkey.split('|')[0]===dv); if(isOpen){ delete UI.dayOpen[dv]; if(panelIn('log')&&UI.fkey.split('|')[0]===dv)UI.fkey=null; } else UI.dayOpen[dv]=1; renderReg(); return; }
   if(a==='missx'){ UI.missOpen=!UI.missOpen; renderReg(); return; }
   if(a==='smore'){ var sd0=t.closest('[data-sat]').dataset.sat; UI.setMore=UI.setMore||{}; UI.setMore[sd0]=!UI.setMore[sd0]; renderSet(); return; }
@@ -1074,7 +1114,7 @@ document.addEventListener('click',function(ev){ var t=ev.target.closest('[data-a
     confirmBox(box,'寫入 '+dateLabel(dd2)+' 結算：'+lab+'？'+(ck2.exp?'上月結轉 '+ck2.exp+' 顆將歸零，剩 '+ck2.after+' 顆。':''),function(){writeSet(d2)}); return; }
   if(a==='range'){ UI.range=t.dataset.v; renderTrend(); return; }
   if(a==='exsitu'){ UI.exSitu=!UI.exSitu; renderTrend(); return; }
-  if(a==='fopen'){ if(UI.try){ status('<span class="err">試跑中，先按「結束試跑」再登記</span>'); return; } var ok0=t.dataset.key; if(!slotOpen(ok0.split('|')[0],ok0.split('|')[1]))return; var wh=t.dataset.where||'log'; UI.fkey=(UI.fkey===ok0&&(UI.fwhere||'log')===wh)?null:ok0; UI.fwhere=wh; UI.exKey=null; if(UI.fcur)delete UI.fcur[ok0]; if(UI.ffix)delete UI.ffix[ok0]; if(UI.ncur)delete UI.ncur[ok0]; if(UI.fkey&&ok0.split('|')[0]===M.today&&isNewCell(M.today)&&!M.byKey[ok0]&&!fdGet(ok0))fdSet(ok0,Object.assign(ndFromStar(null),{from:'local'}),true); /* 今天的新制格一打開就有草稿，駕駛艙才顯示圖卡 */
+  if(a==='fopen'){ if(UI.try){ status('<span class="err">試跑中，先按「結束試跑」再登記</span>'); return; } var ok0=t.dataset.key; if(!slotOpen(ok0.split('|')[0],ok0.split('|')[1]))return; var wh=t.dataset.where||'log'; UI.fkey=(UI.fkey===ok0&&(UI.fwhere||'log')===wh)?null:ok0; UI.fwhere=wh; UI.exKey=null; if(UI.fcur)delete UI.fcur[ok0]; if(UI.ffix)delete UI.ffix[ok0]; if(UI.ncur)delete UI.ncur[ok0]; if(UI.fkey&&ok0.split('|')[0]===M.today&&isNewCell(M.today)&&!M.byKey[ok0]&&!fdGet(ok0))fdSeed(ok0,Object.assign(ndFromStar(null),{from:'local'})); /* 今天的新制格一打開就有草稿，駕駛艙才顯示圖卡；空草稿 at:0，別台已經記的不會被蓋掉 */
     goTab(wh); renderReg(); var fe=$('flow'); if(fe&&fe.scrollIntoView)fe.scrollIntoView({block:'start'}); return; }
   if(a==='fclose'){ UI.fkey=null; renderReg(); return; }
   if(a==='fclear'){ fdDel(UI.fkey); if(UI.ncur)delete UI.ncur[UI.fkey]; renderReg(); return; }
@@ -1155,17 +1195,27 @@ $('stamp').addEventListener('click',function(){ stOpen=!stOpen; if(stOpen&&!$('s
 /* 開頁：先顯示快取；讀兩台同步檔還原草稿；再查提醒與讀日曆；兌換庫另外讀 */
 var c=lsGet(); if(c&&c.events){ S=c; try{renderAll(); status('<span>先顯示上次讀取的資料（'+esc(S.at)+'）</span>');}catch(e){} }
 /* 試跑：草稿鍵 try|YYYY-MM-DD|M（或 N），live.json 的 running／lastDone 帶 try:true；結束時清掉 */
+/* v12.8.0：試跑中的時段記在 localStorage（star12-try：{slot,date,key}），App 被系統關掉重開、重新登入後自動回到這個試跑 */
+function tryMark(v){ try{ if(v)localStorage.setItem(TRY_KEY,JSON.stringify(v)); else localStorage.removeItem(TRY_KEY); }catch(e){} }
+function tryShow(v){ UI.try={slot:v.slot,date:v.date,key:v.key}; UI.tryPick=false; UI.fkey=v.key; UI.fwhere='today'; $('trybar').hidden=false; document.body.classList.add('trying'); goTab('today'); renderReg(); }
 function tryEnter(slot){ var today=nowTP().date, key='try|'+today+'|'+slot, d=fdGet(key);
   if(!d||d.sys!==12)d=ndFromStar(null); d.asWed=!!UI.tryWed; d['try']=true;
-  UI.try={slot:slot,date:today,key:key}; UI.tryPick=false; UI.fkey=key; if(UI.ncur)delete UI.ncur[key];
-  fdSet(key,d,true); $('trybar').hidden=false; document.body.classList.add('trying'); goTab('today'); renderReg(); }
-function tryEnd(){ try{ var all=fdAll(); Object.keys(all).forEach(function(k){ if(/^try\|/.test(k))delete all[k]; }); localStorage.setItem(FLOW_KEY,JSON.stringify(all)); }catch(e){}
+  if(UI.ncur)delete UI.ncur[key];
+  tryMark({slot:slot,date:today,key:key}); fdSet(key,d,true); tryShow({slot:slot,date:today,key:key}); }
+/* 開頁：有今天、還沒試跑送出的試跑時段就回到它（記過的步驟在草稿裡）；過了當天或已送出就不回 */
+function tryResume(){ if(UI.try)return; var v=null; try{ v=JSON.parse(localStorage.getItem(TRY_KEY)||'null'); }catch(e){}
+  if(!v||!v.key)return; var d=fdGet(v.key);
+  if(v.date!==nowTP().date||!d||d.sys!==12||d.submitted){ tryMark(null); return; }
+  UI.tryWed=!!d.asWed; tryShow(v); toast('<span class="ok">回到剛才的試跑</span>'); }
+/* 離開試跑畫面（不動草稿）；結束試跑才清草稿 */
+function tryLeave(){ tryMark(null); UI.try=null; UI.tryPick=false; UI.fkey=null; $('trybar').hidden=true; var cb=$('trybar').querySelector('[data-role="confirm"]'); if(cb)cb.hidden=true; document.body.classList.remove('trying'); renderReg(); }
+function tryEnd(){ fdDelOnly(Object.keys(fdAll()).filter(function(k){ return /^try\|/.test(k); }));
   if(RUN.running&&RUN.running['try'])RUN.running=null; if(RUN.lastDone&&RUN.lastDone['try'])RUN.lastDone=null;
-  UI.try=null; UI.tryPick=false; UI.fkey=null; $('trybar').hidden=true; document.body.classList.remove('trying'); SY.now(liveObj); renderReg(); toast('<span class="ok">已結束試跑</span><span>試跑草稿已清除</span>'); }
+  tryLeave(); syncNow('_try'); toast('<span class="ok">已結束試跑</span><span>試跑草稿已清除</span>'); }
 /* 駕駛艙上他選的下一步：今天的新制面板開著時，每 tablet_poll_sec 秒讀 kid.json；只標出來，不會開始計時、不會記來叫 */
 var kidPollT=null;
 function kidPoll(){ clearTimeout(kidPollT); kidPollT=setTimeout(kidPoll,Math.max(1,+ST.tabletPollSec||2)*1000);
-  if(!UI.fkey||!M||!window.KIDFILE)return; var kp=fkParts(UI.fkey); if(kp.date!==M.today||!(kp.isTry||isNewCell(kp.date)))return;
+  if(!UI.fkey||!M||!window.KIDFILE||!tokenOk())return; var kp=fkParts(UI.fkey); /* 權杖失效時不讀（不在沒有手勢時跳登入視窗） */ if(kp.date!==M.today||!(kp.isTry||isNewCell(kp.date)))return;
   window.KIDFILE.read().then(function(f){ var d=curND(), pick=null;
     if(f&&f.kpause&&kidPauseApply({date:kp.date,slot:kp.slot,isTry:kp.isTry},d,f.kpause))saveND(d,true);
     if(f&&f.pick&&f.date===kp.date&&f.slot===kp.slot&&!!f['try']===kp.isTry&&(Date.parse(f.at)||0)>(d.lastStartAt||0)&&!runningOf(d,kp.slot)){ if(!isRecorded(findSt(d,f.pick+'|1'),kp.slot))pick=f.pick; }
@@ -1174,5 +1224,5 @@ function kidPoll(){ clearTimeout(kidPollT); kidPollT=setTimeout(kidPoll,Math.max
     if(pick!==(UI.kidPick||null)||keS!==keO){ UI.kidPick=pick; UI.kidErr=ke; renderReg(); } }).catch(function(){}); }
 kidPoll();
 window.STAR_APP={ renderAll:function(){ renderAll(); }, ui:UI, run:RUN, get M(){ return M; }, timeEval:timeEval, parseNote:parseNote, nLines:nLines };
-syncRestore().then(function(ch){ if(ch&&M)renderReg(); }).finally(function(){ load(); libLoad(); musLoad(); });
+syncRestore().then(function(ch){ if(ch&&M)renderReg(); }).finally(function(){ tryResume(); load(); libLoad(); musLoad(); });
 })();

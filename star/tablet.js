@@ -114,15 +114,17 @@ function voiceTick(now){ var r=S.running; if(!r)return; var key=[r.date,r.slot,r
 
 /* ---------- 今天開著的格：live.json 有今天的新制草稿（含試跑）、還沒送出 ---------- */
 function cellOf(f,k){ var p=k.split('|'), isTry=p[0]==='try'; return {key:k,date:isTry?p[1]:p[0],slot:isTry?p[2]:p[1],'try':isTry,d:f.drafts[k]}; }
+/* v12.8.0：大人頁開格子先建的空草稿 at 是 0、另記 seedAt（才不會蓋掉別台的內容）；這裡比新舊時用 seedAt 補上。live.json 的 tomb（刪除標記）是另一個欄位，這裡不看 */
+function dAt(d){ return (d&&(d.at||d.seedAt))||0; }
 function openCell(f){ var today=todayTP(), best=null, lsd=f&&f.lastSlotDone;
   Object.keys((f&&f.drafts)||{}).forEach(function(k){ var c=cellOf(f,k), d=c.d;
     if(c.date!==today||!d||d.sys!==12||d.submitted)return;
-    if(lsd&&lsd.date===c.date&&lsd.slot===c.slot&&!!lsd['try']===c['try']&&(Date.parse(lsd.at)||0)>=(d.at||0))return;
-    if(!best||(d.at||0)>(best.d.at||0))best=c; });
+    if(lsd&&lsd.date===c.date&&lsd.slot===c.slot&&!!lsd['try']===c['try']&&(Date.parse(lsd.at)||0)>=dAt(d))return;
+    if(!best||dAt(d)>dAt(best.d))best=c; });
   return best; }
 /* 等待畫面要飄的步驟：下一格（12 點前早上，之後晚上）還沒做的；晚上起點還沒記之前不知道在家或外食，先都放；週末沒草稿就只有星空 */
 function nextSlotSteps(f){ var p=tpParts(), date=p.year+'-'+p.month+'-'+p.day, slot=+p.hour<12?'M':'N', d=null, w=new Date(date+'T00:00:00Z').getUTCDay();
-  Object.keys((f&&f.drafts)||{}).forEach(function(k){ var c=cellOf(f,k); if(c.date===date&&c.slot===slot&&c.d&&c.d.sys===12&&(!d||(c.d.at||0)>(d.at||0)))d=c.d; });
+  Object.keys((f&&f.drafts)||{}).forEach(function(k){ var c=cellOf(f,k); if(c.date===date&&c.slot===slot&&c.d&&c.d.sys===12&&(!d||dAt(c.d)>dAt(d)))d=c.d; });
   if(!d&&(w===0||w===6)&&(ST.rehearsal||[]).indexOf(date)<0)return {slot:slot,steps:[]};
   var dr=d||{steps:[],mode:''}; if(slot==='N'&&!E.settled(E.firstOf(dr,R_ANCHOR('N'))))dr=Object.assign({},dr,{mode:''});
   return {slot:slot,steps:E.daySteps(ST,slot,date,dr.mode,dr.asWed).filter(function(df){ return (df.kind==='timed'||df.kind==='untimed')&&!E.settled(E.firstOf(dr,df.k)); })}; }
@@ -199,7 +201,7 @@ function diagLine(){ var d=MU?MU.diag():{ctx:'-',mode:'-',file:'-'}, vs=[]; try{
 /* ---------- v12.5.0 平日早上出門倒數 ---------- */
 function leaveState(now){ var LV=ST.leave; if(!LV||!S.live)return null; var p=tpParts(), date=p.year+'-'+p.month+'-'+p.day, w=new Date(date+'T00:00:00Z').getUTCDay(); if(w===0||w===6)return null;
   var out=null; ['M','N'].forEach(function(slot){ var L=LV[slot]; if(out||!L)return;
-    var d=null; Object.keys(S.live.drafts||{}).forEach(function(k){ var c=cellOf(S.live,k); if(c.date===date&&c.slot===slot&&c.d&&c.d.sys===12&&(!d||(c.d.at||0)>(d.at||0)))d=c.d; });
+    var d=null; Object.keys(S.live.drafts||{}).forEach(function(k){ var c=cellOf(S.live,k); if(c.date===date&&c.slot===slot&&c.d&&c.d.sys===12&&(!d||dAt(c.d)>dAt(d)))d=c.d; });
     if(!d||d.submitted)return;
     var ends=ST.steps['new'][slot].filter(function(o){ return slot==='M'?o.kind==='point':(o.kind==='story'||o.kind==='point'); });
     if(ends.some(function(o){ var st=E.firstOf(d,o.k); return st&&(st.e||st.heard||st.st); }))return;
