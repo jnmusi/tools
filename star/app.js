@@ -1,4 +1,4 @@
-/* 星星管理室 GitHub 版 v12.8.1（規格 v1.24）頁面程式：Claude 版 v1.23 的 IIFE 移植＋新制。
+/* 星星管理室 GitHub 版 v12.8.2（規格 v1.24）頁面程式：Claude 版 v1.23 的 IIFE 移植＋新制。
    設定一律讀 window.STAR（boot.js 由私人設定試算表建好、已凍結）；這個檔只有通用邏輯，不含名字、步驟、價目、家規時刻。
    日曆讀寫走 window.GAPI（Calendar REST 轉接層），兩台同步走 window.SYNC（Drive 應用程式資料區），兌換庫走 window.LIBRARY。
    舊制格（日期 < effective_date）的記錄、解析與參考星數照 v1.23；新制格每步給星（star/engine.js）。 */
@@ -560,37 +560,44 @@ function finBtn(x,st,sk){ var ok=checksOk(x,st); return '<button class="btn prim
 function runOfSt(x,st){ var df=E.defOf(ST,x.slot,st.k); var r={date:x.date,slot:x.slot,k:st.k,rep:E.repOf(st),s:new Date(+st.sAt).toISOString(),ref:df.kind==='timed'?E.refOf(df,st):null,untimed:df.kind==='untimed',paused:false,pausedAt:null,pausedMs:+st.pausedMs||0,reason:'',kpd:(st.kpd||[]).slice()}; if(x.isTry)r['try']=true; return r; }
 function canUnfin(x,st){ var ru=runningOf(x.d,x.slot); return x.live&&!!st&&!!st.e&&!!st.sAt&&!st.st&&(!ru||ru===st); }
 function setFlash(text,sk){ (UI.nflash=UI.nflash||{})[UI.fkey]={text:text,sk:sk||null}; }
-/* v12.1：計時步驟只露出大鈕「開始／完成」與三個切換（沒來叫、有漏補回、大人沒空）；別的都收在這一步的「更多」 */
-function nRecBox(x){ var cur=ncur(), h='<div class="recbox">';
-  if(UI.nask&&UI.nask.key===UI.fkey){ var ra=runningOf(x.d,x.slot); if(ra){ h+='<div class="ask"><span>「'+esc(E.nameOf(ra))+'」還在計時。要先按完成，再開始「'+esc(UI.nask.k)+'」嗎？</span><button class="btn primary" type="button" data-act="naskyes">先完成再開始</button><button class="btn" type="button" data-act="naskno">取消</button></div>'; } else UI.nask=null; }
+/* v12.1：計時步驟只露出大鈕「開始／完成」與三個切換（沒來叫、有漏補回、大人沒空）；別的都收在這一步的「更多」
+   v12.8.2：操作鈕（開始或完成、暫停／繼續、改步驟）集中在名稱下面第一排，碼表移到名稱那一行；
+   回傳 {main, extra}：main＝操作區（名稱、操作鈕、詢問、驗收），extra＝三個切換、「更多」、備註、提示；面板把「已記」夾在兩者中間 */
+function nRecBox(x){ var cur=ncur(), h='<div class="recbox">', ex='', fin=function(){ return {main:h+'</div>',extra:ex?'<div class="recx">'+ex+'</div>':''}; };
+  if(UI.nask&&UI.nask.key===UI.fkey){ var ra=runningOf(x.d,x.slot); if(ra){ h+='<div class="ask"><span>「'+esc(E.nameOf(ra))+'」還在計時。要先按完成再開始「'+esc(UI.nask.k)+'」，還是直接改記成「'+esc(UI.nask.k)+'」（「'+esc(E.nameOf(ra))+'」回到未做）？</span><button class="btn primary" type="button" data-act="naskyes">先完成再開始</button><button class="btn" type="button" data-act="nswitch" data-k="'+esc(UI.nask.k+'|'+(UI.nask.rep||1))+'">直接改記</button><button class="btn" type="button" data-act="naskno">取消</button></div>'; } else UI.nask=null; }
   if(UI.nafter&&UI.nafter.key===UI.fkey)h+='<div class="ask"><span>「'+esc(UI.nafter.k)+'」要在「'+esc(UI.nafter.by)+'」之後，確定先做？</span><button class="btn primary" type="button" data-act="naftergo">確定先做</button><button class="btn" type="button" data-act="nafterx">取消</button></div>';
-  if(cur==='__send')return h+nSendInner(x)+'</div>';
-  if(cur==='__early')return h+nEarlyInner(x)+'</div>';
+  if(cur==='__send'){ h+=nSendInner(x); return fin(); }
+  if(cur==='__early'){ h+=nEarlyInner(x); return fin(); }
   if(UI.kidErr)h+='<div class="warnline" id="kiderr">平板 '+esc(UI.kidErr.hm)+' 出問題：'+esc(UI.kidErr.msg)+'</div>';
-  if(!cur)return h+nFlash()+(UI.kidPick&&!runningOf(x.d,x.slot)?'<div class="kidnote">他選了「'+esc(UI.kidPick)+'」</div>':'')+'<div class="recempty">點他正要做的那一步</div></div>';
-  var pp=cur.split('|'), k=pp[0], rep=+pp[1]||1, df=E.defOf(ST,x.slot,k); if(!df)return h+'</div>';
+  if(!cur){ h+=nFlash()+(UI.kidPick&&!runningOf(x.d,x.slot)?'<div class="kidnote">他選了「'+esc(UI.kidPick)+'」</div>':'')+'<div class="recempty">點他正要做的那一步</div>'; return fin(); }
+  var pp=cur.split('|'), k=pp[0], rep=+pp[1]||1, df=E.defOf(ST,x.slot,k); if(!df)return fin();
   var st=findSt(x.d,cur)||newStep(k,rep), kd=df.kind, r=E.stepStars(ST,df,st,false), ref=E.refOf(df,st), pick=(UI.npick||{})[UI.fkey]||{}, live=x.live, sk=esc(cur), step=kd==='timed'||kd==='untimed';
-  h+='<div class="rechd"><span class="recname">'+esc(E.nameOf(st))+'</span>'+(kd==='timed'&&ref!=null?'<span class="hint">參考 '+ref+' 分'+(df.refAlt!=null?'（'+esc(st['var']==='alt'?df.refAltLabel:df.refLabel||'一般')+'）':'')+'</span>':'')+(r.stars!=null?'<span class="rect stars">★ '+r.stars+(r.overridden?' <span class="badge ovr">改過</span>':'')+'</span>':'')+'</div>';
-  if(pick.sk===cur)h+='<div class="wzrow"><span class="wzl">'+(pick.field==='s'?'開始時刻':step?'完成時刻':'時刻')+'</span>'+hmPick(x.slot,cur+'|'+pick.field,st[pick.field]||'','nt')+'<button class="btn" type="button" data-act="npickx">不改了</button></div>';
+  var going=step&&!st.st&&!!st.s&&!st.e, run=live&&going&&!!st.sAt; /* run＝正在計時（含暫停中），才有暫停與改步驟 */
+  h+='<div class="rechd"><span class="recname">'+esc(E.nameOf(st))+'</span>'+(kd==='timed'&&ref!=null?'<span class="hint">參考 '+ref+' 分'+(df.refAlt!=null?'（'+esc(st['var']==='alt'?df.refAltLabel:df.refLabel||'一般')+'）':'')+'</span>':'')+(going?(kd==='timed'?'<span class="hint">'+esc(st.s)+' 開始</span>':'')+runClock(st):'')+(r.stars!=null?'<span class="rect stars">★ '+r.stars+(r.overridden?' <span class="badge ovr">改過</span>':'')+'</span>':'')+'</div>';
+  var swb=run?'<button class="btn big" type="button" data-act="nswopen" data-k="'+sk+'" aria-expanded="'+((UI.nsw||{})[UI.fkey]===cur)+'">改步驟</button>':'';
+  var pk=pick.sk===cur?'<div class="wzrow"><span class="wzl">'+(pick.field==='s'?'開始時刻':step?'完成時刻':'時刻')+'</span>'+hmPick(x.slot,cur+'|'+pick.field,st[pick.field]||'','nt')+'<button class="btn" type="button" data-act="npickx">不改了</button></div>':'';
   if(kd==='anchor'||kd==='point'){
-    h+='<div class="recbig">'+(st.e?'<span class="runclk">'+esc(st.e)+'</span>':'')+(live?'<button class="btn primary huge" type="button" data-act="nnow" data-k="'+sk+'" data-f="e">'+(st.e?'改成現在':'記現在')+'</button>':'')+'<button class="btn" type="button" data-act="nedit" data-k="'+sk+'" data-f="e">'+(st.e?'改時刻':'選時刻')+'</button>'+(findSt(x.d,cur)?'<button class="btn ghost" type="button" data-act="nundo" data-k="'+sk+'">復原</button>':'')+'</div>';
+    h+='<div class="recbig nops">'+(st.e?'<span class="runclk">'+esc(st.e)+'</span>':'')+(live?'<button class="btn primary huge" type="button" data-act="nnow" data-k="'+sk+'" data-f="e">'+(st.e?'改成現在':'記現在')+'</button>':'')+'<button class="btn" type="button" data-act="nedit" data-k="'+sk+'" data-f="e">'+(st.e?'改時刻':'選時刻')+'</button>'+(findSt(x.d,cur)?'<button class="btn ghost" type="button" data-act="nundo" data-k="'+sk+'">復原</button>':'')+'</div>'+pk;
   } else if(kd==='story'){
-    h+='<div class="recbig"><button type="button" class="chipt big" data-act="nheard" data-k="'+sk+'" data-v="y" aria-pressed="'+(st.heard?'true':'false')+'">有聽</button><button type="button" class="chipt big" data-act="nheard" data-k="'+sk+'" data-v="n" aria-pressed="'+(st.st==='skip'?'true':'false')+'">沒聽</button>'+(findSt(x.d,cur)?'<button class="btn ghost" type="button" data-act="nundo" data-k="'+sk+'">復原</button>':'')+'</div>';
+    h+='<div class="recbig nops"><button type="button" class="chipt big" data-act="nheard" data-k="'+sk+'" data-v="y" aria-pressed="'+(st.heard?'true':'false')+'">有聽</button><button type="button" class="chipt big" data-act="nheard" data-k="'+sk+'" data-v="n" aria-pressed="'+(st.st==='skip'?'true':'false')+'">沒聽</button>'+(findSt(x.d,cur)?'<button class="btn ghost" type="button" data-act="nundo" data-k="'+sk+'">復原</button>':'')+'</div>'+pk;
   } else if(st.st){
-    h+='<div class="recbig"><span class="runclk">'+esc({skip:'沒做',prev:'前晚做好',adult:'大人代做',early:'早醒先做'}[st.st])+'</span><button class="btn" type="button" data-act="nstat" data-k="'+sk+'" data-v="">改成有做</button></div>';
+    h+='<div class="recbig nops"><span class="runclk">'+esc({skip:'沒做',prev:'前晚做好',adult:'大人代做',early:'早醒先做'}[st.st])+'</span><button class="btn" type="button" data-act="nstat" data-k="'+sk+'" data-v="">改成有做</button></div>'+pk;
   } else if(kd==='timed'){
-    if(!st.s)h+='<div class="recbig"><button class="btn primary huge" type="button" data-act="nstart" data-k="'+sk+'">開始</button>'+(live?'':'<span class="hint">補記：點了選開始時刻</span>')+'</div>';
-    else if(!st.e){ h+='<div class="recbig"><span class="hint">'+esc(st.s)+' 開始</span>'+runClock(st)+(st.pausedAt?'<span class="pzlbl">暫停中（'+esc(st.pzReason||'')+'）</span>':'')+finBtn(x,st,sk)+(live&&st.sAt?(st.pausedAt?'<button class="btn big" type="button" data-act="nresume" data-k="'+sk+'">繼續</button>':'<button class="btn big" type="button" data-act="npause" data-k="'+sk+'">暫停</button>'):'')+'</div>';
-      h+=checksHtml(x,st,sk);
-      if((UI.npz||{})[UI.fkey]===cur&&!st.pausedAt)h+='<div class="ask pzask"><span>為什麼暫停？</span>'+PAUSE_REASONS.map(function(r){return '<button class="btn" type="button" data-act="npausego" data-k="'+sk+'" data-v="'+esc(r)+'">'+esc(r)+'</button>'}).join('')+'<button class="btn ghost" type="button" data-act="npausex">取消</button></div>'; }
-    else h+='<div class="recbig"><span class="runclk">'+esc(st.s)+'–'+esc(st.e)+'</span><span class="hint">'+(E.pauseMin(st)?'暫停 '+E.pauseMin(st)+' 分，實際 ':'')+E.durOf(st)+' 分'+(r.over?'，超過參考':'')+'</span>'+(E.repOf(st)<2?'<span class="stars">這步 '+r.stars+' 顆</span>':'<span class="hint">第 '+E.repOf(st)+' 次只記時間</span>')+'</div>';
+    if(!st.s)h+='<div class="recbig nops"><button class="btn primary huge" type="button" data-act="nstart" data-k="'+sk+'">開始</button>'+(live?'':'<span class="hint">補記：點了選開始時刻</span>')+'</div>'+pk;
+    else if(!st.e){ h+='<div class="recbig nops">'+finBtn(x,st,sk)+(run?(st.pausedAt?'<button class="btn big" type="button" data-act="nresume" data-k="'+sk+'">繼續</button>':'<button class="btn big" type="button" data-act="npause" data-k="'+sk+'">暫停</button>'):'')+swb+'</div>'+pk;
+      if(st.pausedAt)h+='<div class="pzrow"><span class="pzlbl">暫停中（'+esc(st.pzReason||'')+'）'+(st.kpb&&st.kpo===st.kpb.id?'｜平板的暫停，最多 '+KPA_MIN+' 分':'')+'</span></div>';
+      if((UI.npz||{})[UI.fkey]===cur&&!st.pausedAt)h+='<div class="ask pzask"><span>為什麼暫停？</span>'+PAUSE_REASONS.map(function(r){return '<button class="btn" type="button" data-act="npausego" data-k="'+sk+'" data-v="'+esc(r)+'">'+esc(r)+'</button>'}).join('')
+        +(KPA?'<span class="pzkl">平板的暫停（平板同步顯示，'+KPA_MIN+' 分後自動繼續）</span>'+KPA.map(function(o){return '<button class="btn kpb" type="button" data-act="nkpause" data-k="'+sk+'" data-v="'+esc(o.v)+'">'+esc(o.t)+'</button>'}).join(''):'')
+        +'<button class="btn ghost" type="button" data-act="npausex">取消</button></div>';
+      h+=nSwAsk(x,st,cur)+checksHtml(x,st,sk); }
+    else h+='<div class="recbig"><span class="runclk">'+esc(st.s)+'–'+esc(st.e)+'</span><span class="hint">'+(E.pauseMin(st)?'暫停 '+E.pauseMin(st)+' 分，實際 ':'')+E.durOf(st)+' 分'+(r.over?'，超過參考':'')+'</span>'+(E.repOf(st)<2?'<span class="stars">這步 '+r.stars+' 顆</span>':'<span class="hint">第 '+E.repOf(st)+' 次只記時間</span>')+'</div>'+pk;
   } else {
-    if(!st.e)h+='<div class="recbig">'+(st.sAt?runClock(st):'')+finBtn(x,st,sk)+'</div>'+(st.sAt?checksHtml(x,st,sk):'');
-    else h+='<div class="recbig"><span class="stars">完成，這步 '+r.stars+' 顆</span></div>';
+    if(!st.e)h+='<div class="recbig nops">'+finBtn(x,st,sk)+swb+'</div>'+pk+nSwAsk(x,st,cur)+(st.sAt?checksHtml(x,st,sk):'');
+    else h+='<div class="recbig"><span class="stars">完成，這步 '+r.stars+' 顆</span></div>'+pk;
   }
-  if(kd==='timed'&&!st.st&&E.repOf(st)<2)h+='<div class="tgl"><button type="button" class="chipt big calln" data-act="ncame" data-k="'+sk+'" data-v="'+(st.came==='no'?'yes':'no')+'" aria-pressed="'+(st.came==='no'?'true':'false')+'">沒來叫</button><button type="button" class="chipt big" data-act="nredo" data-k="'+sk+'" aria-pressed="'+(st.redo?'true':'false')+'">有漏補回</button><button type="button" class="chipt big bzb" data-act="nbusy" data-k="'+sk+'" aria-pressed="'+(st.busy?'true':'false')+'">大人沒空</button></div>';
+  if(kd==='timed'&&!st.st&&E.repOf(st)<2)ex+='<div class="tgl"><button type="button" class="chipt big calln" data-act="ncame" data-k="'+sk+'" data-v="'+(st.came==='no'?'yes':'no')+'" aria-pressed="'+(st.came==='no'?'true':'false')+'">沒來叫</button><button type="button" class="chipt big" data-act="nredo" data-k="'+sk+'" aria-pressed="'+(st.redo?'true':'false')+'">有漏補回</button><button type="button" class="chipt big bzb" data-act="nbusy" data-k="'+sk+'" aria-pressed="'+(st.busy?'true':'false')+'">大人沒空</button></div>';
   if(step){ var open=!!(UI.nmore||{})[UI.fkey];
-    h+='<button type="button" class="btn ghost moreb" data-act="nmoretog" aria-expanded="'+open+'">更多'+(open?' ▾':' ▸')+'</button>';
+    ex+='<button type="button" class="btn ghost moreb" data-act="nmoretog" aria-expanded="'+open+'">更多'+(open?' ▾':' ▸')+'</button>';
     if(open){ var b=[];
       if(E.repOf(st)<2){ if(df.prevNight)b.push('<button type="button" class="btn" data-act="nstat" data-k="'+sk+'" data-v="prev">前晚做好</button>'); b.push('<button type="button" class="btn" data-act="nstat" data-k="'+sk+'" data-v="adult">大人代做</button>'); if(st.st!=='skip')b.push('<button type="button" class="btn" data-act="nstat" data-k="'+sk+'" data-v="skip">改成沒做</button>'); }
       if(!st.st){ if(kd==='timed'&&st.s)b.push('<button type="button" class="btn" data-act="nedit" data-k="'+sk+'" data-f="s">改開始</button>'); if(st.e)b.push('<button type="button" class="btn" data-act="nedit" data-k="'+sk+'" data-f="e">改完成</button>'); if(live&&st.e)b.push('<button type="button" class="btn" data-act="nnow" data-k="'+sk+'" data-f="e">完成改成現在</button>'); }
@@ -601,11 +608,15 @@ function nRecBox(x){ var cur=ncur(), h='<div class="recbox">';
       if(!st.st)b.push('<button type="button" class="btn whob'+(st.who?' set own':'')+'" data-act="nwho" data-k="'+sk+'">'+(st.who?WHO_LBL[st.who]:x.d.whoDef?WHO_LBL[x.d.whoDef]+'（主要）':'誰陪？')+'</button>');
       if(kd==='timed'&&df.refAlt!=null)b.push('<button type="button" class="btn'+(st['var']==='alt'?' set':'')+'" data-act="nvar" data-k="'+sk+'">'+esc(st['var']==='alt'?df.refAltLabel+' → 改'+(df.refLabel||'一般'):(df.refLabel||'一般')+' → 改'+df.refAltLabel)+'</button>');
       if(r.counts&&r.stars!=null)b.push('<button type="button" class="btn" data-act="novr" data-k="'+sk+'">改星數</button>');
-      h+='<div class="nmore">'+b.join('')+'</div>';
-      if((UI.novr||{})[UI.fkey]===cur&&r.counts)h+='<div class="wzrow"><span class="wzl">改星數</span><div class="starpick">'+[0,1,2,3].map(function(q){return '<button type="button" class="chipt star" data-act="nstar" data-k="'+sk+'" data-n="'+q+'" aria-pressed="'+(st.starsOverride===q?'true':'false')+'">'+q+'</button>'}).join('')+'<button type="button" class="chipt" data-act="nstar" data-k="'+sk+'" data-n="">照規則</button></div></div>'; } }
-  if((UI.nnote||{})[UI.fkey]===cur||st.note)h+='<div class="wzrow"><input class="obsin wide" type="text" autocomplete="off" maxlength="120" placeholder="這一步的備註（選填）" data-act="nsntext" data-k="'+sk+'" value="'+esc(st.note||'')+'" aria-label="'+esc(k)+' 的備註"></div>';
-  if(df.hint)h+='<div class="fd">'+esc(df.hint)+'</div>';
-  return h+'</div>'; }
+      ex+='<div class="nmore">'+b.join('')+'</div>';
+      if((UI.novr||{})[UI.fkey]===cur&&r.counts)ex+='<div class="wzrow"><span class="wzl">改星數</span><div class="starpick">'+[0,1,2,3].map(function(q){return '<button type="button" class="chipt star" data-act="nstar" data-k="'+sk+'" data-n="'+q+'" aria-pressed="'+(st.starsOverride===q?'true':'false')+'">'+q+'</button>'}).join('')+'<button type="button" class="chipt" data-act="nstar" data-k="'+sk+'" data-n="">照規則</button></div></div>'; } }
+  if((UI.nnote||{})[UI.fkey]===cur||st.note)ex+='<div class="wzrow"><input class="obsin wide" type="text" autocomplete="off" maxlength="120" placeholder="這一步的備註（選填）" data-act="nsntext" data-k="'+sk+'" value="'+esc(st.note||'')+'" aria-label="'+esc(k)+' 的備註"></div>';
+  if(df.hint)ex+='<div class="fd">'+esc(df.hint)+'</div>';
+  return fin(); }
+/* v12.8.2 改步驟：正在計時（含暫停中）的那步直接改記成另一步——原本那步回到未做（拿掉，同「復原」），新的一步從現在開始計時 */
+function nSwOpts(x,st){ return x.defs.filter(function(df){ return (df.kind==='timed'||df.kind==='untimed')&&df.k!==st.k&&!isRecorded(findSt(x.d,df.k+'|1'),x.slot); }); }
+function nSwAsk(x,st,cur){ if((UI.nsw||{})[UI.fkey]!==cur)return ''; var o=nSwOpts(x,st);
+  return '<div class="ask swask"><span>改記成哪一步？「'+esc(E.nameOf(st))+'」會回到未做，新的一步從現在開始計時</span>'+(o.length?o.map(function(df){ return '<button class="btn" type="button" data-act="nswitch" data-k="'+esc(df.k)+'|1">'+esc(df.k)+'</button>'; }).join(''):'<span class="hint">沒有其他還沒記的步驟</span>')+'<button class="btn ghost" type="button" data-act="nswx">取消</button></div>'; }
 function nEarlyInner(x){ var list=x.defs.filter(function(df){return df.kind==='timed'||df.kind==='untimed'});
   return '<div class="rechd"><span class="recname">早醒先做</span></div><div class="hint">勾已經先做好的步驟（每步 '+ST.earlyStar+' 顆）</div><div class="earlyl">'+list.map(function(df){ var st=findSt(x.d,df.k+'|1'); return '<label><input type="checkbox" data-act="nearlyt" data-k="'+esc(df.k)+'"'+(st&&st.st==='early'?' checked':'')+'>'+esc(df.k)+'</label>'; }).join('')+'</div><div class="wzrow"><button class="btn primary" type="button" data-act="nfin2">好了</button></div>'; }
 function nNoteJoin(d){ var a=[]; if(d.note&&d.note.trim())a.push(d.note.trim()); d.steps.forEach(function(st){ if(st.note&&st.note.trim())a.push(E.nameOf(st)+'：'+st.note.trim().replace(/[\n；]+/g,' ')); }); return a.join('；'); }
@@ -641,15 +652,17 @@ function nCellMore(x){ var open=!!(UI.ncellmore||{})[UI.fkey], h='<div class="ce
 function nFlowHtml(){ var x=nctx(), cur=ncur();
   var h='<div class="card flow pk" id="flow" data-new="1"'+(x.isTry?' data-try="1"':'')+'><div class="wzbar"><h3>'+(x.isTry?'試跑｜':'')+md(x.date)+' 週'+WD[wd(x.date)]+' '+(x.slot==='M'?'早上':'晚上')+(x.d.asWed?'（當作週三）':'')+'<small>'+(x.isTry?'不會寫進日曆':x.local?'草稿，還沒送出':x.s?'日曆上的紀錄':'')+'｜目前 ★ '+x.sc.total+'</small></h3>'+(x.isTry?'':'<button class="btn ghost" type="button" data-act="fclose" title="關掉面板，草稿會留著">關閉</button>')+'</div>';
   if(x.slot==='N')h+=modeRow(x.d.mode,'nmode');
-  h+=nRecBox(x);
+  var rb=nRecBox(x); h+=rb.main;
+  /* v12.8.2 已記緊接在操作區下面（原本在「還沒記」之後） */
+  var dn=x.d.steps.filter(function(st){ return isRecorded(st,x.slot)&&E.defOf(ST,x.slot,st.k)&&x.defs.indexOf(E.defOf(ST,x.slot,st.k))>=0; });
+  if(dn.length)h+='<div class="pksec"><div class="pkl">已記（'+dn.length+'）</div><div class="pkdone">'+dn.map(function(st){ var k=skey(st); return '<button type="button" class="pkdn'+(st.st==='skip'?' sk':'')+(k===cur?' on':'')+'" data-act="ncur" data-k="'+esc(k)+'"><b>'+esc(E.nameOf(st))+'</b><span>'+esc(stStatus(x,st))+(st.note?'｜✎':'')+'</span></button>'; }).join('')+'</div></div>';
+  h+=rb.extra;
   var after=function(df){ return df.kind==='story'||df.kind==='point'; };
   var todo=x.defs.filter(function(df){ var st=findSt(x.d,df.k+'|1'); return !isRecorded(st,x.slot)&&cur!==df.k+'|1'; });
   todo=todo.filter(function(df){return !after(df)}).concat(todo.filter(after));
   var kp=UI.kidPick&&!runningOf(x.d,x.slot)?todo.filter(function(df){return df.k===UI.kidPick})[0]:null; if(kp)todo=[kp].concat(todo.filter(function(df){return df!==kp}));
   var nxt=kp||todo.filter(function(df){return !after(df)})[0];
   h+='<div class="pksec"><div class="pkl">還沒記（'+todo.length+'）</div><div class="pkgrid">'+todo.map(function(df){ return '<button type="button" class="pkopt'+(df===nxt?' nxt':'')+(df===kp?' kidp':'')+'" data-act="nrec" data-k="'+esc(df.k)+'">'+esc(df.k)+(df===kp?'<span class="kbadge">他選的</span>':'')+'</button>'; }).join('')+'<button type="button" class="pkopt send'+(cur==='__send'?' on':'')+'" data-act="nsend">送出 ✓</button></div></div>';
-  var dn=x.d.steps.filter(function(st){ return isRecorded(st,x.slot)&&E.defOf(ST,x.slot,st.k)&&x.defs.indexOf(E.defOf(ST,x.slot,st.k))>=0; });
-  if(dn.length)h+='<div class="pksec"><div class="pkl">已記（'+dn.length+'）</div><div class="pkdone">'+dn.map(function(st){ var k=skey(st); return '<button type="button" class="pkdn'+(st.st==='skip'?' sk':'')+(k===cur?' on':'')+'" data-act="ncur" data-k="'+esc(k)+'"><b>'+esc(E.nameOf(st))+'</b><span>'+esc(stStatus(x,st))+(st.note?'｜✎':'')+'</span></button>'; }).join('')+'</div></div>';
   h+=nCellMore(x);
   return h+'</div>'; }
 /* 計時中的 mm:ss 每秒更新 */
@@ -660,7 +673,13 @@ function nDoStart(x,d,k,rep){ var st=ensureSt(d,k,rep), df=E.defOf(ST,x.slot,k);
   RUN.running={date:x.date,slot:x.slot,k:k,rep:rep||1,s:nowIso(),ref:df.kind==='timed'?E.refOf(df,st):null,untimed:df.kind==='untimed',paused:false,pausedAt:null,pausedMs:0,reason:''}; if(x.isTry)RUN.running['try']=true; }
 /* 暫停（只有計時步驟、正在進行的時段）：原因必選；可以多次暫停、繼續；算星用的分鐘扣掉暫停 */
 function nPause(x,st,reason){ st.pausedAt=Date.now(); st.reasons=st.reasons||[]; if(st.reasons.indexOf(reason)<0)st.reasons.push(reason); st.pzReason=reason; if(isRunOf(x,st)){ RUN.running.paused=true; RUN.running.pausedAt=st.pausedAt; RUN.running.pausedMs=+st.pausedMs||0; RUN.running.reason=reason; } }
-function nResume(x,st){ if(!st.pausedAt)return; st.pausedMs=(+st.pausedMs||0)+(Date.now()-st.pausedAt); st.pausedAt=null; st.pzReason=''; if(st.kpo){ (st.kpd=st.kpd||[]).push(st.kpo); st.kpo=null; } if(isRunOf(x,st)){ RUN.running.paused=false; RUN.running.pausedAt=null; RUN.running.pausedMs=st.pausedMs; RUN.running.reason=''; RUN.running.kpo=null; RUN.running.kpd=(st.kpd||[]).slice(); } }
+function nResume(x,st){ if(!st.pausedAt)return; st.pausedMs=(+st.pausedMs||0)+(Date.now()-st.pausedAt); st.pausedAt=null; st.pzReason=''; if(st.kpo){ (st.kpd=st.kpd||[]).push(st.kpo); st.kpo=null; } delete st.kpb; if(isRunOf(x,st)){ RUN.running.paused=false; RUN.running.pausedAt=null; RUN.running.pausedMs=st.pausedMs; RUN.running.reason=''; RUN.running.kpo=null; RUN.running.kpd=(st.kpd||[]).slice(); delete RUN.running.kpb; } }
+/* v12.8.2 管理室幫他按平板的暫停：跟他自己按的一樣（kpo 套用中；他在平板按繼續或到 kid_pause_max_min 就由 kidPauseApply 收尾），
+   另外在 running.kpb 帶 id、原因、開始時刻，平板照這個顯示「暫停中（原因）還有 m:ss」與繼續鈕。原因記原因本身（不加「自己」）。 */
+function nKidPause(x,st,v){ var now=Date.now(), id='a'+now.toString(36)+Math.random().toString(36).slice(2,6);
+  st.pausedAt=now; st.reasons=st.reasons||[]; if(st.reasons.indexOf(v)<0)st.reasons.push(v); st.pzReason=v; st.kpo=id;
+  st.kpb={id:id,date:x.date,slot:x.slot,'try':!!x.isTry,k:st.k,rep:E.repOf(st),s:now,reason:v};
+  if(isRunOf(x,st)){ RUN.running.paused=true; RUN.running.pausedAt=now; RUN.running.pausedMs=+st.pausedMs||0; RUN.running.reason=v; RUN.running.kpo=id; RUN.running.kpb={id:id,reason:v,s:now}; } }
 /* v12.4.1 他自己在駕駛艙暫停（kid.json 的 kpause）：還在暫停就照他按的時刻開始暫停，結束了（他按繼續或到 kid_pause_max_min）就把那段扣掉；
    每一段只套一次（st.kpd 記已扣完的 id，st.kpo 是套用中的）；大人已經按了暫停時不重複扣。原因記「自己＋原因」。回傳有沒有改。 */
 function kidPauseApply(x,d,kz){ var st=runningOf(d,x.slot), cap=(+(ST.kidPause||{}).maxMin||0)*60000; if(!kz||!st||!cap||!st.sAt)return false;
@@ -671,10 +690,10 @@ function kidPauseApply(x,d,kz){ var st=runningOf(d,x.slot), cap=(+(ST.kidPause||
   if(!end){ if(st.kpo===kz.id)return false; if(st.pausedAt){ st.kpd.push(kz.id); return true; }
     st.pausedAt=kz.s; st.pzReason=why; st.kpo=kz.id; addWhy();
     if(isRunOf(x,st)){ RUN.running.paused=true; RUN.running.pausedAt=st.pausedAt; RUN.running.pausedMs=+st.pausedMs||0; RUN.running.reason=why; RUN.running.kpo=kz.id; } return true; }
-  if(st.kpo===kz.id&&st.pausedAt){ st.pausedMs=(+st.pausedMs||0)+Math.max(0,end-st.pausedAt); st.pausedAt=null; st.pzReason=''; st.kpo=null; }
+  if(st.kpo===kz.id&&st.pausedAt){ st.pausedMs=(+st.pausedMs||0)+Math.max(0,end-st.pausedAt); st.pausedAt=null; st.pzReason=''; st.kpo=null; delete st.kpb; }
   else if(!st.pausedAt){ st.pausedMs=(+st.pausedMs||0)+Math.max(0,end-kz.s); addWhy(); }
   st.kpd.push(kz.id);
-  if(isRunOf(x,st)){ RUN.running.paused=!!st.pausedAt; RUN.running.pausedAt=st.pausedAt||null; RUN.running.pausedMs=+st.pausedMs||0; if(!st.pausedAt)RUN.running.reason=''; RUN.running.kpo=st.kpo||null; RUN.running.kpd=st.kpd.slice(); }
+  if(isRunOf(x,st)){ RUN.running.paused=!!st.pausedAt; RUN.running.pausedAt=st.pausedAt||null; RUN.running.pausedMs=+st.pausedMs||0; if(!st.pausedAt)RUN.running.reason=''; RUN.running.kpo=st.kpo||null; RUN.running.kpd=st.kpd.slice(); if(!st.kpb)delete RUN.running.kpb; }
   return true; }
 function isRunOf(x,st){ return !!(RUN.running&&RUN.running.date===x.date&&RUN.running.slot===x.slot&&RUN.running.k===st.k&&(RUN.running.rep||1)===E.repOf(st)); }
 function nDoFinish(x,d,st){ var df=E.defOf(ST,x.slot,st.k); if(st.pausedAt)nResume(x,st); st.e=nowTP().hm; if(x.live&&st.sAt)UI.nundoF={fkey:UI.fkey,sk:skey(st),at:Date.now()};
@@ -684,6 +703,9 @@ function nDoFinish(x,d,st){ var df=E.defOf(ST,x.slot,st.k); if(st.pausedAt)nResu
 function doneFlash(x,st){ var r=E.stepStars(ST,E.defOf(ST,x.slot,st.k),st,false); setFlash(E.nameOf(st)+' 完成'+(r.stars!=null?'，'+r.stars+' 顆':''),skey(st)); }
 function clearRunIf(x,st){ if(RUN.running&&RUN.running.date===x.date&&RUN.running.slot===x.slot&&RUN.running.k===st.k&&(RUN.running.rep||1)===E.repOf(st))RUN.running=null; }
 var PAUSE_REASONS=String(ST.texts.pause_reasons||'').split(/[、,，]/).map(function(x){return x.trim()}).filter(Boolean);
+/* v12.8.2 管理室幫他按「平板的暫停」：原因就是 texts kid_pause_reasons（他在平板上自己能選的那幾個）；meta kid_pause_max_min 沒填或沒有原因就不出現。
+   t＝按鈕字（可帶表情符號），v＝只留中文字（同平板寫進 kid.json 的原因） */
+var KPA_MIN=+((ST.kidPause||{}).maxMin)||0, KPA=KPA_MIN>0?((ST.kidPause||{}).reasons||[]).map(function(t){ return {t:t,v:t.replace(/[^\p{Script=Han}]/gu,'')||t}; }):null; if(KPA&&!KPA.length)KPA=null;
 function nClick(a,t){ var x=nctx(), d=x.d, sk=t.dataset.k||'', st=sk?findSt(d,sk):null, pp=sk.split('|'), k=pp[0], rep=+pp[1]||1, now=false;
   UI.npick=UI.npick||{};
   if(d.submitted&&['ntrysubmit','nback','nsend','ncur'].indexOf(a)<0)d.submitted=false;
@@ -695,6 +717,13 @@ function nClick(a,t){ var x=nctx(), d=x.d, sk=t.dataset.k||'', st=sk?findSt(d,sk
   if(a==='npausex'){ (UI.npz||{})[UI.fkey]=null; renderReg(); return; }
   if(a==='npausego'){ if(st&&!st.pausedAt){ nPause(x,st,t.dataset.v); } (UI.npz||{})[UI.fkey]=null; saveND(d,true); return; }
   if(a==='nresume'){ if(st)nResume(x,st); saveND(d,true); return; }
+  if(a==='nkpause'){ if(st&&!st.pausedAt&&KPA&&x.live&&st.sAt&&!st.e)nKidPause(x,st,t.dataset.v); (UI.npz||{})[UI.fkey]=null; saveND(d,true); return; }
+  if(a==='nswopen'){ UI.nsw=UI.nsw||{}; UI.nsw[UI.fkey]=UI.nsw[UI.fkey]===sk?null:sk; (UI.npz||{})[UI.fkey]=null; renderReg(); return; }
+  if(a==='nswx'){ (UI.nsw||{})[UI.fkey]=null; renderReg(); return; }
+  if(a==='nswitch'){ var dfw=E.defOf(ST,x.slot,k); UI.nask=null; (UI.nsw||{})[UI.fkey]=null; if(!x.live||!dfw||(dfw.kind!=='timed'&&dfw.kind!=='untimed')){ renderReg(); return; } if(afterAsk('nswitch',k,rep))return;
+    var rw=runningOf(d,x.slot), was=rw?E.nameOf(rw):''; if(rw&&skey(rw)!==k+'|'+rep){ clearRunIf(x,rw); d.steps.splice(d.steps.indexOf(rw),1); }
+    nDoStart(x,d,k,rep); setNcur(k+'|'+rep); UI.npick[UI.fkey]=null; if(UI.nflash)UI.nflash[UI.fkey]=null; saveND(d,true);
+    toast('<span class="ok">改記成「'+esc(k)+'」</span>'+(was?'<span>「'+esc(was)+'」回到未做</span>':'')); return; }
   if(a==='ntrysubmit'){ if(!x.isTry)return; d.submitted=true; RUN.lastSlotDone={date:x.date,slot:x.slot,'try':true,at:nowIso(),sum:slotSummary(x,d)}; saveND(d,true); toast('<span class="ok">試跑送出</span><span>沒有寫進日曆</span>'); return; }
   if(a==='nrec'){ var df=E.defOf(ST,x.slot,k); setNcur(k+'|1'); UI.npick[UI.fkey]=null; if(UI.nflash)UI.nflash[UI.fkey]=null;
     if(df.kind==='anchor'||df.kind==='point'){ var s0=ensureSt(d,k,1); if(x.live&&!s0.e){ s0.e=nowTP().hm; setFlash(k+' '+s0.e,k+'|1'); setNcur(null); } else if(!s0.e)UI.npick[UI.fkey]={sk:k+'|1',field:'e'}; }
@@ -1232,7 +1261,9 @@ var kidPollT=null;
 function kidPoll(){ clearTimeout(kidPollT); kidPollT=setTimeout(kidPoll,Math.max(1,+ST.tabletPollSec||2)*1000);
   if(!UI.fkey||!M||!window.KIDFILE||!tokenOk())return; var kp=fkParts(UI.fkey); /* 權杖失效時不讀（不在沒有手勢時跳登入視窗） */ if(kp.date!==M.today||!(kp.isTry||isNewCell(kp.date)))return;
   window.KIDFILE.read().then(function(f){ var d=curND(), pick=null;
-    if(f&&f.kpause&&kidPauseApply({date:kp.date,slot:kp.slot,isTry:kp.isTry},d,f.kpause))saveND(d,true);
+    var kx={date:kp.date,slot:kp.slot,isTry:kp.isTry}, kch=!!(f&&f.kpause&&kidPauseApply(kx,d,f.kpause)), rk=runningOf(d,kp.slot);
+    if(rk&&rk.kpb&&rk.kpo===rk.kpb.id&&Date.now()>=rk.kpb.s+KPA_MIN*60000&&kidPauseApply(kx,d,rk.kpb))kch=true; /* v12.8.2 管理室按的平板暫停：時間到自動繼續（平板沒寫 kid.json 也收） */
+    if(kch)saveND(d,true);
     if(f&&f.pick&&f.date===kp.date&&f.slot===kp.slot&&!!f['try']===kp.isTry&&(Date.parse(f.at)||0)>(d.lastStartAt||0)&&!runningOf(d,kp.slot)){ if(!isRecorded(findSt(d,f.pick+'|1'),kp.slot))pick=f.pick; }
     var ke=null, ea=f&&f.err?Date.parse(f.errAt)||0:0; if(ea&&Date.now()-ea<15*60000)ke={msg:String(f.err),hm:new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Taipei',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(ea))};
     var keS=ke?ke.hm+ke.msg:'', keO=UI.kidErr?UI.kidErr.hm+UI.kidErr.msg:'';

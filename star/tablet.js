@@ -127,6 +127,11 @@ function kpHtml(r,now){ if(!KP_ON||!r)return ''; var rk=runKey(r), k=kpActive(r,
   if((S.kpUsed[rk]||0)>=KP.perStep)return '';
   return '<button type="button" class="kpbtn" data-kp="open" aria-label="暫停">'+ZY.fixed('暫停')+'</button>'; }
 function kpTick(now){ var k=S.kp; if(k&&!k.e&&now>=k.s+CAP){ k.e=k.s+CAP; writeKid(); } }
+/* v12.8.2 管理室幫他按的暫停（running.kpb）：照他自己按的一樣顯示「暫停中（原因）還有 m:ss」與繼續鈕，不算他的次數；
+   手機已經按繼續（running.kpd 有這一段）就收起來，並在 kid.json 記結束時刻 */
+function kpSync(r){ var b=r&&r.kpb; if(!r)return;
+  if(b&&r.paused&&r.kpo===b.id&&(r.kpd||[]).indexOf(b.id)<0&&!(S.kp&&S.kp.id===b.id)){ S.kp={id:b.id,date:r.date,slot:r.slot,'try':!!r['try'],k:r.k,rep:r.rep||1,rs:r.s,reason:b.reason,s:+b.s,e:null}; S.kpPicking=null; }
+  var k=kpFor(r); if(k&&!k.e&&(r.kpd||[]).indexOf(k.id)>=0){ k.e=Math.min(Date.now(),k.s+CAP); writeKid(); } }
 
 /* ---------- 語音時機：每一步只講一次（鍵＝date|slot|k|rep|s） ----------
    v12.8.0：開始時排好這一步的提醒（過一半、前 1 分鐘、前 10 秒、到參考時間、分段引導），相隔不到 GAP 的只留比較重要的；超過參考時間後另外依星數鼓勵。 */
@@ -330,6 +335,7 @@ async function poll(){ clearTimeout(S.timer); if(S.authLost)return;
     S.running=f&&f.running?f.running:null;
     if(S.running&&S.running.date!==todayTP())S.running=null; /* 前一天沒按完成留下的，不顯示 */
     if(S.running&&!prevRun&&S.pick){ S.pick=null; writePick(null); } /* 大人開始了：他選的清掉 */
+    kpSync(S.running);
     S.cell=openCell(f);
     if(!S.cell||S.cell.key!==S.pickCell){ S.pick=null; S.pickCell=S.cell?S.cell.key:null; }
     var ld=f&&f.lastDone?f.lastDone:null, lk=ld?JSON.stringify(ld):null;

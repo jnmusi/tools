@@ -492,6 +492,18 @@ details.olderw{display:grid;gap:8px}
 /* ===== v12.2.0：暫停、他選的下一步（大人頁）；駕駛艙的等待、圖卡與完成條 ===== */
 .pzlbl{font-weight:700;color:var(--warn)} .runclk.paused{color:var(--warn)}
 .pzask{margin-top:10px}
+/* v12.8.2 新制面板：操作鈕一排在名稱下面（窄螢幕也同一排）、碼表在名稱那一行；已記緊接操作區；改步驟與平板的暫停 */
+#flow .recbox{min-height:0}
+#flow .recempty{padding:28px 0}
+#flow .rechd .runclk{font-size:26px;line-height:1.1}
+.recbig.nops{gap:8px}
+.recbig.nops>.btn{flex:0 1 auto;min-width:0;white-space:nowrap;padding-inline:14px}
+.recbig.nops>.btn.huge{flex:1 1 auto;min-width:4.5em;max-width:14em;padding-inline:16px}
+.pzrow{margin-top:8px}
+.pzkl{flex-basis:100%;font-size:13px;color:var(--muted);margin-top:2px}
+.pzask .btn.kpb{border-color:var(--accent)}
+.recx{margin-top:4px}
+#flow .recx .fd{padding-top:8px}
 .kidnote{margin:0 0 8px;padding:8px 12px;border-radius:8px;background:var(--accent-soft);color:var(--accent);font-weight:600}
 .pkopt.kidp{border:2px solid var(--gold);background:var(--gold-soft);position:relative}
 .kbadge{display:block;font-size:12px;font-weight:700;color:var(--gold);margin-top:2px}
