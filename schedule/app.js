@@ -1,4 +1,4 @@
-/* 行程管理器 GitHub 版 v1.1.3 試用（對應 Claude 版 v3.90；領先處：可重疊類同一時刻最多 3 件、工作日白天只排 CTX 與 NDESS，規格 v4.36 已寫入、Claude 版未實作，2026-12-14 Anders 指示）；改版歷程見 git log 與 Drive 機制變更紀錄 */
+/* 行程管理器 GitHub 版 v1.1.4 試用（對應 Claude 版 v3.91；領先處：可重疊類同一時刻最多 3 件、工作日白天只排 CTX 與 NDESS，規格 v4.36 已寫入、Claude 版未實作，2026-12-14 Anders 指示）；改版歷程見 git log 與 Drive 機制變更紀錄 */
 /* 畫面與呼叫層；一般 script，載入前 window.SETTINGS、window.GAPI 與 sm.js 必須已備好 */
 /* ========== 行程管理器：畫面與呼叫層 ========== */
 (function(){
@@ -120,7 +120,7 @@ async function pxSync(evs,famOk,api){
     for(var k=1;k<arr.length;k++)await kill(arr[k]); /* 去重：同標題留最早一筆 */
     var r=arr[0], why='';
     if(r.d<from)why='old'; else if(R_HAS[r.d+'|'+r.sl])why='done';
-    else if(r.sl==='N'&&r.d>=today&&r.d<=to&&!(pxWork(r.d)&&pxFam(evs.family,r.d).length))why='nofam';
+    else if(r.sl==='N'&&r.d>=today&&r.d<=to&&!SM.PXKEEP_RE.test(String(r.ev.description||'').replace(/<br\s*\/?>/gi,'\n'))&&!(pxWork(r.d)&&pxFam(evs.family,r.d).length))why='nofam';
     if(why)await kill(r); }
   var keep={}; rows.forEach(function(r){ if(!gone[r.ev.id])keep[r.t]=1; });
   for(var d=today;d<=to;d=SM.addDays(d,1)){ if(!pxWork(d)||R_HAS[d+'|N'])continue; if(!pxFam(evs.family,d).length)continue; var ti=SM.pxTitle(d,'N'); if(keep[ti])continue;
@@ -833,7 +833,7 @@ function remBody(e){ var s=remText(e), m=remMsg(e), h='';
   return h; }
 /* v3.10 規格【二】第 5 條、【三】第 3 條 (10)：行動提醒說明的「送到：」「訊息全文：」段（寫法見收工本體第四節） */
 function plainDsc(e){ return String(e.dsc||'').replace(/<br\s*\/?>/gi,'\n').replace(/<\/(?:p|div|li)>/gi,'\n').replace(/<[^>]+>/g,'').replace(/&nbsp;/g,' ').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,'&'); }
-function remMsg(e){ if(e&&e.isPxRem){ var pt=plainDsc(e).replace(/\r/g,'').replace(/^\n+|\s+$/g,''); return pt?{to:S.wife.label+(S.wife.channel?'（'+S.wife.channel+'）':''),text:pt}:null; } /* v3.21 規格【八】第 1 條 (12)：代記星星複製整段說明 */ if(!e||e.kind!=='claude'||!(e.v2rem&&!e.fork&&!e.liveEv)||e.ro)return null;
+function remMsg(e){ if(e&&e.isPxRem){ var pt=plainDsc(e).replace(/\r/g,'').replace(SM.PXKEEP_RE,'').replace(/^\n+|\s+$/g,''); return pt?{to:S.wife.label+(S.wife.channel?'（'+S.wife.channel+'）':''),text:pt}:null; } /* v3.21 規格【八】第 1 條 (12)：代記星星複製整段說明 */ if(!e||e.kind!=='claude'||!(e.v2rem&&!e.fork&&!e.liveEv)||e.ro)return null;
   var mach=/^\s*(?:\d{4}-\d{2}-\d{2}(?:\s+\d{1,2}:\d{2})?\s|預計工時[：:]|日期固定|等候[：:])/, ls=plainDsc(e).split('\n'), to='', st=-1, i, m;
   for(i=0;i<ls.length;i++){ if(/^\s*訊息全文[：:]/.test(ls[i])){ st=i; break; } m=ls[i].match(/^\s*送到[：:]\s*(.*)$/); if(m)to=m[1].trim(); }
   if(st<0)return null; var out=[], f=ls[st].replace(/^\s*訊息全文[：:]\s*/,''); if(f)out.push(f);
@@ -862,7 +862,7 @@ function evLinks(e){
   if(e.live&&!e.finished)links.unshift('<button type="button" class="mini" data-w data-endp="'+esc(e.id)+'" title="'+esc(ENDP_TIP)+'">結束</button>'); /* v3.89：補記結束升級為結束 */ /* v2.23 規格【十四】第 13 條；v2.58：進行中展開後一律有，列尾仍只在可能已中斷時（tailAc） */
   sameCands(e).forEach(function(p){ links.push('<button type="button" class="mini" data-w data-same="'+esc(e.id)+'|'+esc(p.id)+'" title="這筆和公司行程是同一件：在'+esc(LBL.family)+'日曆這筆的說明末尾加一行標記，兩筆合成一張卡片；可復原">視為同一件：'+esc(p.title)+' '+hm(p.s)+'–'+hm(p.e)+'</button>'); }); /* v3.09 規格【三】第 3 條 (13) */
   var sf=e.calId===FAM_ID&&e.sameId?e:e.sameFam; if(sf&&!e.sameHost)links.push('<button type="button" class="mini" data-w data-sameoff="'+esc(sf.id)+'" title="刪掉'+esc(LBL.family)+'日曆那筆說明裡的同一件標記行，兩筆恢復分開顯示；可復原">取消同一件</button>');
-  if(canLv(e))links.push('<button type="button" class="mini lvb" data-w data-lv="'+esc(e.id)+'" title="在'+esc(LBL.family)+'日曆標記請假，並建立「開：請假」事件，到 Claude 擬請假訊息">請假…</button>'); /* v1.97 */
+  if(canLv(e))links.push('<button type="button" class="mini lvb" data-w data-lv="'+esc(e.id)+'" title="在'+esc(LBL.family)+'日曆標記請假，可選要不要建「開：請假」到 Claude 擬請假訊息">請假…</button>'); /* v1.97 */
   return links; }
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){ if(pkW.fs)return; pkW.c=null; [].forEach.call(document.querySelectorAll('select.pk'),function(s){ var o=s.options[0]; if(o)s.style.width=pkW(o.text)+'px'; }); }); /* v3.77：字型載入後重量一次 */
 function pkW(t){ if(pkW.fs==null)pkW.fs=!!(window.CSS&&CSS.supports&&CSS.supports('field-sizing','content')); if(pkW.fs)return 0; /* v3.77：瀏覽器支援 field-sizing 時由 CSS 依提示字定寬，不量 */ var w=0; try{ var c=pkW.c||(pkW.c=document.createElement('canvas').getContext('2d')), el=document.getElementById('app')||document.body; c.font='400 13px '+getComputedStyle(el).fontFamily; w=c.measureText(t).width; }catch(_){ w=String(t).length*13; } return Math.ceil(w)+40; } /* v3.75：動作選單寬＝提示字寬＋左右內距 10/26＋框線＋2px 餘裕 */
@@ -2125,21 +2125,34 @@ function lvOpener(i,r,why){ var nm='請假 '+i.title+' '+md(i.date), ft=lvForkTi
     +(i.kid?LBL.family+'日曆已建「（請假）'+i.title+'」全天紀錄。':LBL.family+'日曆已在原事件標題前加「（請假）」。')+'\n'
     +'開頭不讀任何文件；其他文件要讀之前先說為什麼。\n只做這件事；目標或標準不清楚先問。\n'
     +'我回報訊息已送出後，在本筆「'+ft+'」事件（'+r.calName+'日曆）的說明末尾加一行「YYYY-MM-DD HH:MM 對話標記已送出」（台北時間），讀回確認；這筆寫入照本開場白做，不必先載入收工；不改標題、顏色與其他內容，不做收工或結案的其他步驟、不寫定案報告，對話可刪。'; }
-function lvHtml(){ var i=lvInfo(); if(!i)return ''; var r=lvRoute(i.title), ft=lvForkTitle(i.title,i.date), dup=ALL.some(function(x){return x.lvFork&&!x.lvSent&&!x.check&&!x.done&&x.title===ft});
+function lvHtml(){ var i=lvInfo(); if(!i)return ''; var r=lvRoute(i.title), ft=lvForkTitle(i.title,i.date), fork=LVP.fork!==false, dup=fork&&ALL.some(function(x){return x.lvFork&&!x.lvSent&&!x.check&&!x.done&&x.title===ft}), px=lvPx(), pw=lvPxWhat(px,!!LVP.keep);
   return '<section class="plan lvp" id="lvp"><header><h2>請假：'+esc(i.kid?S.kid.name+i.title:i.title)+'</h2><span class="cs">'+esc(i.when)+'｜'+esc(LBL.family)+'日曆</span><span class="hacts"><button type="button" class="btn primary" data-w data-lvgo="1"'+(dup?' disabled data-off="1"':'')+'>確認請假</button><button type="button" class="btn" data-lvcancel="1">取消</button></span></header>'
-    +'<div class="lvf"><label for="lv-why">原因（選填，會寫進開場白）<input type="text" id="lv-why" maxlength="80" autocomplete="off" value="'+esc(LVP.why||'')+'" placeholder="例：當天全家去宜蘭"></label>'
+    +'<div class="lvf"><label class="lvck"><input type="checkbox" data-lvo="fork"'+(fork?' checked':'')+'>要擬請假訊息給對方</label>'
+    +(fork?'<label for="lv-why">原因（選填，會寫進開場白）<input type="text" id="lv-why" maxlength="80" autocomplete="off" value="'+esc(LVP.why||'')+'" placeholder="例：當天全家去宜蘭"></label>':'')
+    +(px?'<label class="lvck"><input type="checkbox" data-lvo="keep"'+(LVP.keep?' checked':'')+'>那晚我還是不在家（保留代記星星提醒）</label>':'')
     +'<ol><li>'+(i.kid?esc(LBL.family)+'日曆建全天「<b>（請假）'+esc(i.title)+'</b>」紀錄':esc(LBL.family)+'日曆「'+esc(i.title)+'」標題前加「<b>（請假）</b>」'+(LVP.e&&LVP.e.recur?'（只改這一次）':''))+'</li>'
-    +'<li>'+esc(r.calName)+'日曆建今天全天的「<b>'+esc(ft)+'</b>」</li></ol>'
-    +(dup?'<p class="lvw">已經有一筆「'+esc(ft)+'」還沒送出，不重複建立。</p>':'')+'</div></section>'; } /* v3.28 規格【三】第 4 條 (a)：會寫入只寫日曆、標題、時段，不放操作說明與頁尾句 */
+    +(fork?'<li>'+esc(r.calName)+'日曆建今天全天的「<b>'+esc(ft)+'</b>」</li>':'')+(pw?'<li>'+pw+'</li>':'')+'</ol>'
+    +(dup?'<p class="lvw">已經有一筆「'+esc(ft)+'」還沒送出，不重複建立。</p>':'')+'</div></section>'; } /* v3.28 規格【三】第 4 條 (a)：會寫入只寫日曆、標題、時段｜v3.91 規格 v4.40【三】第 11 條 (2)：兩個勾選 */
+/* v3.91 規格 v4.40【三】第 11 條 (2)(3)、【八】第 1 條 (12)：請假的事跟 17:00–21:30 重疊、那天是星星工作日、晚上格還沒登記、那晚沒有別件會觸發代記的家庭事件時，面板多「那晚我還是不在家」；不勾＝同一批刪那晚的代記提醒，勾＝保留（說明加保留行，沒有提醒就建一筆） */
+function lvPx(){ if(!LVP||LVP.kind!=='mark'||!model)return null; var e=LVP.e, d=e&&e.date; if(!e||e.allday||d<model.today||!pxWork(d))return null; if(!(e.s<PX_EVE[1]&&e.e>PX_EVE[0]))return null; if(R_HAS&&R_HAS[d+'|N'])return null;
+  var fc=SM.CALS.filter(function(c){return c.id===FAM_ID})[0], fam=((fc&&state.events[fc.role])||[]).filter(function(ev){return ev.id!==e.id}); if(pxFam(fam,d).length)return null;
+  var ti=SM.pxTitle(d,'N'), rem=ALL.filter(function(x){return x.isPxRem&&x.calId===ME_ID&&x.date===d&&x.title===ti})[0]||null;
+  return {d:d,ti:ti,rem:rem,kept:!!(rem&&SM.PXKEEP_RE.test(plainDsc(rem)))}; }
+function lvPxWhat(px,keep){ if(!px)return ''; if(!keep)return px.rem?esc(LBL.personal)+'日曆刪「<b>'+esc(px.ti)+'</b>」':''; if(px.rem)return px.kept?'':esc(LBL.personal)+'日曆「'+esc(px.ti)+'」說明加「<b>'+esc(SM.PXKEEP_LINE)+'</b>」'; return esc(LBL.personal)+'日曆建「<b>'+esc(px.ti)+'</b>」，說明加保留行'; }
+function lvPxOps(px,keep){ if(!px)return []; if(!keep)return px.rem?[{type:'delete',calId:ME_ID,id:px.rem.id,ev:px.rem}]:[]; if(px.rem)return px.kept?[]:[{type:'pxkeep',calId:ME_ID,id:px.rem.id,ev:px.rem}];
+  var s0=PX_EVE[0]; if(px.d===model.today&&nowMin()>=s0)s0=SM.toMin(new Date(Math.ceil((Date.now()+1000)/60000)*60000+288e5).toISOString().slice(11,16)); if(s0+15>1440)return [];
+  return [{type:'create',calId:ME_ID,spec:{calId:ME_ID,summary:px.ti,description:SM.pxDesc(px.d,'N')+'\n'+SM.PXKEEP_LINE,allday:false,date:px.d,s:s0,e:s0+15,free:true,popup0:true}}]; }
+document.addEventListener('change',function(ev){ var t=ev.target; if(!t||!t.dataset||!t.dataset.lvo||!LVP)return; var w=$('lv-why'); if(w)LVP.why=w.value; LVP[t.dataset.lvo]=!!t.checked; render(); });
 function lvShow(){ render(); setTimeout(function(){ var p=$('lvp'); if(p&&p.scrollIntoView)p.scrollIntoView({block:'nearest'}); var w=$('lv-why'); if(w)try{ w.focus({preventScroll:true}); }catch(_){} },30); }
-function lvGo(){ var i=lvInfo(); if(!i)return; var why=($('lv-why')||{}).value; why=String(why==null?LVP.why||'':why).trim(); var r=lvRoute(i.title), ft=lvForkTitle(i.title,i.date);
-  if(ALL.some(function(x){return x.lvFork&&!x.lvSent&&!x.check&&!x.done&&x.title===ft})){ hint('已經有「'+ft+'」還沒送出，不重複建立'); return; }
+function lvGo(){ var i=lvInfo(); if(!i)return; var fork=LVP.fork!==false, keep=!!LVP.keep, why=($('lv-why')||{}).value; why=String(why==null?LVP.why||'':why).trim(); var r=lvRoute(i.title), ft=lvForkTitle(i.title,i.date), px=lvPx();
+  if(fork&&ALL.some(function(x){return x.lvFork&&!x.lvSent&&!x.check&&!x.done&&x.title===ft})){ hint('已經有「'+ft+'」還沒送出，不重複建立'); return; }
   var ops=[];
   if(LVP.kind==='mark'){ var e=LVP.e; if(!canLv(e)){ hint('這件已無法請假（逾時或已標記）；請按「重新讀取」'); LVP=null; render(); return; } ops.push({type:'lvmark',calId:FAM_ID,id:e.id,ev:e}); }
   else { if(ALL.some(function(x){return x.lvRec&&x.date===i.date&&x.title.indexOf(i.title)>=0})){ hint(md(i.date)+' 已經有「（請假）'+i.title+'」'); return; }
-    ops.push({type:'create',calId:FAM_ID,spec:{calId:FAM_ID,summary:'（請假）'+i.title,description:stampNote(S.kid.name+i.title+'請假紀錄；請假訊息在「'+ft+'」的對話處理'),allday:true,date:i.date,free:true}}); }
-  ops.push({type:'create',calId:r.cal,spec:{calId:r.cal,summary:ft,description:'① '+r.proj+'｜無\n② 開場白：\n'+lvOpener(i,r,why),allday:true,date:model.today}});
-  LVP=null; commit(ops,'請假：'+(i.kid?S.kid.name+i.title:i.title)+' '+md(i.date)+'，已建「'+ft+'」'); }
+    ops.push({type:'create',calId:FAM_ID,spec:{calId:FAM_ID,summary:'（請假）'+i.title,description:stampNote(S.kid.name+i.title+'請假紀錄'+(fork?'；請假訊息在「'+ft+'」的對話處理':'')),allday:true,date:i.date,free:true}}); }
+  if(fork)ops.push({type:'create',calId:r.cal,spec:{calId:r.cal,summary:ft,description:'① '+r.proj+'｜無\n② 開場白：\n'+lvOpener(i,r,why),allday:true,date:model.today}});
+  var pxo=lvPxOps(px,keep); ops=ops.concat(pxo);
+  LVP=null; commit(ops,'請假：'+(i.kid?S.kid.name+i.title:i.title)+' '+md(i.date)+(fork?'，已建「'+ft+'」':'，不擬請假訊息')+(pxo.length?(keep?'，那晚的代記提醒保留':'，已刪那晚的代記提醒'):'')); } /* v3.91 規格 v4.40【三】第 11 條 (3) */
 function lvCancel(id){ var e=EVX[id]||FX[id]; if(!e)return; var base=e.lvDone?e.title.replace(SM.LVMARK_RE,'').trim():e.lvRec?e.title.replace(SM.LVMARK_RE,'').trim():'', ops;
   if(e.lvDone)ops=[{type:'lvunmark',calId:e.calId,id:e.id,ev:e}]; else if(e.lvRec)ops=[{type:'delete',calId:e.calId,id:e.id,ev:e}]; else return;
   var ft=lvForkTitle(base,e.date), f=ALL.filter(function(x){return x.lvFork&&!x.check&&!x.done&&x.title===ft})[0];
@@ -2147,7 +2160,7 @@ function lvCancel(id){ var e=EVX[id]||FX[id]; if(!e)return; var base=e.lvDone?e.
 function lvRecBtns(day){ var out={html:'',sum:[]}; if(!model||day.date<model.today)return out; var w=SM.weekday(day.date); if(w<1||w>5||day.off)return out; var h=[];
   S.kw.leaveRecords.map(function(r){ return [r.key,!r.wds||r.wds.indexOf(w)>=0]; }).forEach(function(k){ if(!k[1])return; var rec=day.events.filter(function(e){return e.lvRec&&e.title.indexOf(k[0])>=0})[0];
     if(rec){ out.sum.push(S.kid.name+k[0]+'請假'); h.push('<span class="dt-note">'+esc(S.kid.name)+k[0]+'已請假</span><button type="button" class="mini" data-w data-lvx="'+esc(rec.id)+'" data-c2="'+esc(LBL.family)+'日曆刪「（請假）'+k[0]+'」">取消'+k[0]+'請假</button>'); }
-    else if(!(day.date===model.today&&nowMin()>=RT.am[1]))h.push('<button type="button" class="mini" data-w data-lvrec="'+k[0]+'" title="'+esc(LBL.family)+'日曆建全天「（請假）'+k[0]+'」，並建「開：請假」事件到 Claude 擬請假訊息">'+esc(S.kid.name)+k[0]+'請假…</button>'); });
+    else if(!(day.date===model.today&&nowMin()>=RT.am[1]))h.push('<button type="button" class="mini" data-w data-lvrec="'+k[0]+'" title="'+esc(LBL.family)+'日曆建全天「（請假）'+k[0]+'」；可選要不要建「開：請假」擬請假訊息">'+esc(S.kid.name)+k[0]+'請假…</button>'); });
   out.html=h.join(''); return out; }
 var saving={}; /* v1.43：先動畫面再寫日曆，寫入中的卡片標「寫入中」 */
 function hhmm(m){ return SM.pad(Math.floor(m/60))+':'+SM.pad(m%60); }
