@@ -147,9 +147,10 @@ function guideLine(g,i){ return TV(i?'voice_guide_next':'voice_guide_first',{seg
 function cueText(c,r,df){ return c.kind==='guide'?guideLine(df.guide,c.i):TV('voice_'+c.kind,{step:stepName(r),min:r.ref}); }
 /* 這一步的草稿（拿大人在手機上按的「沒來叫」等，給引擎算現在完成會拿幾顆星） */
 function draftOfRun(r){ var d=null; Object.keys((S.live&&S.live.drafts)||{}).forEach(function(k){ var c=cellOf(S.live,k); if(c.date===r.date&&c.slot===r.slot&&c['try']===!!r['try']&&c.d&&(!d||(c.d.at||0)>(d.at||0)))d=c.d; }); return d; }
-function projStars(r,df,el){ if(!df||df.kind!=='timed')return null; var d=draftOfRun(r), st=null, m=Math.floor(el/60000);
+/* v12.8.2：帶 sAt、eAt（0 到碼表毫秒），引擎照秒判斷超時，跟管理室按完成時算的一樣 */
+function projStars(r,df,el){ if(!df||df.kind!=='timed')return null; var d=draftOfRun(r), st=null;
   ((d&&d.steps)||[]).forEach(function(x){ if(x.k===r.k&&E.repOf(x)===(+r.rep||1))st=x; });
-  return E.stepStars(ST,df,{k:r.k,rep:1,s:'00:00',e:pad(Math.floor(m/60)%24)+':'+pad(m%60),came:st&&st.came==='no'?'no':'yes',redo:!!(st&&st.redo),'var':st?st['var']:null,pausedMs:0},false).stars; }
+  return E.stepStars(ST,df,{k:r.k,rep:1,s:E.hmOfMs(0),e:E.hmOfMs(el),sAt:0,eAt:el,came:st&&st.came==='no'?'no':'yes',redo:!!(st&&st.redo),'var':st?st['var']:null,pausedMs:0},false).stars; }
 function voiceTick(now){ var r=S.running; if(!r)return; var key=runKey(r), el=elMs(r,now), pz=pausedEff(r,now), sp=S.spoken[key], df=defOf(r.slot,r.k);
   if(!sp||sp.ref!==r.ref){ var first=!sp; sp=S.spoken[key]={ref:r.ref,plan:cuePlan(r,df),done:{},paused:first?pz:sp.paused,encAt:0};
     sp.plan.forEach(function(c,i){ if(c.t<=el)sp.done[i]=1; }); /* 已經過了的不補講 */

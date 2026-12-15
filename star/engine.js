@@ -1,7 +1,8 @@
 /* 星星管理室 v12 新制引擎（純函式，不碰畫面與網路；瀏覽器掛在 window.STAR_ENGINE，node 用 require 測試）。
    新制＝格的日期 >= meta.effective_date（或說明有「制度：v12」）。每步資料：
    {k 名稱, rep 第幾次, s 開始, e 完成, came 'yes'|'no', redo, busy, who, var 'alt', st null|'skip'|'prev'|'early'|'adult', starsOverride null|0-3, note, heard（故事）,
-    pausedMs 已結束的暫停毫秒合計, pausedAt 正在暫停的開始（毫秒）, reasons 暫停原因（不重複）}
+    pausedMs 已結束的暫停毫秒合計, pausedAt 正在暫停的開始（毫秒）, reasons 暫停原因（不重複）,
+    sAt 開始的毫秒時刻, eAt 完成的毫秒時刻（v12.8.2：兩個都有、而且跟 s、e 的時:分對得上，給星的超時判斷就算到秒；否則照 s、e 整分鐘）}
    步驟名稱、參考分鐘、星數規則的數字全部來自設定（STAR），這裡只有通用邏輯。 */
 (function (root) {
   'use strict';
@@ -25,8 +26,23 @@
   function pauseMin(step) { return step ? Math.round((+step.pausedMs || 0) / 60000) : 0; }
   /** 開始到完成的分鐘（跨午夜加 1440）。 */
   function rawDur(step) { if (!step || !step.s || !step.e) return null; var d = hm2m(step.e) - hm2m(step.s); if (d < 0) d += 1440; return d; }
-  /** 算星用的分鐘＝(完成 − 開始) − 暫停合計，最少 0。 */
+  /** 算星用的分鐘＝(完成 − 開始) − 暫停合計，最少 0（日曆說明與畫面顯示用，整分鐘）。 */
   function durOf(step) { var d = rawDur(step); return d == null ? null : Math.max(0, d - pauseMin(step)); }
+  function isNum(v) { return v != null && v !== '' && typeof v !== 'boolean' && isFinite(+v); }
+  /** 毫秒時刻 → 台北時:分（台北固定 UTC+8，沒有夏令時間）。 */
+  function hmOfMs(ms) { var m = Math.floor(+ms / 60000) + 480; m = ((m % 1440) + 1440) % 1440; return pad(Math.floor(m / 60)) + ':' + pad(m % 60); }
+  /** 精確的實際毫秒＝(eAt − sAt) − pausedMs，最少 0；沒有 sAt／eAt、或跟 s、e 的時:分對不上（手動改過時刻）回 null。 */
+  function exactMs(step) {
+    if (!step || !step.s || !step.e || !isNum(step.sAt) || !isNum(step.eAt)) return null;
+    if (hmOfMs(step.sAt) !== step.s || hmOfMs(step.eAt) !== step.e || +step.eAt < +step.sAt) return null;
+    return Math.max(0, +step.eAt - +step.sAt - (+step.pausedMs || 0));
+  }
+  /** 超過參考＋容許：有精確時間算到秒（實際毫秒 > (參考＋容許) × 60000），否則照整分鐘。 */
+  function overOf(STAR, step, dur, ref) {
+    if (dur == null || ref == null) return false;
+    var ms = exactMs(step);
+    return ms != null ? ms > (ref + STAR.overTol) * 60000 : dur > ref + STAR.overTol;
+  }
   function repOf(step) { return step && step.rep ? +step.rep : 1; }
   function nameOf(step) { return step.k + (repOf(step) > 1 ? '（第' + repOf(step) + '次）' : ''); }
 
@@ -38,7 +54,7 @@
   function stepStars(STAR, def, step, final) {
     var r = { stars: null, counts: false, state: 'na', dur: durOf(step), ref: def ? refOf(def, step) : null, over: false, overridden: false };
     if (!def || def.kind === 'anchor' || def.kind === 'point' || def.kind === 'story') return r;
-    if (step && repOf(step) >= 2) { r.state = 'rep'; if (r.dur != null && r.ref != null) r.over = r.dur > r.ref + STAR.overTol; return r; }
+    if (step && repOf(step) >= 2) { r.state = 'rep'; r.over = overOf(STAR, step, r.dur, r.ref); return r; }
     var st = step ? step.st : null;
     if (st === 'prev' || st === 'adult') { r.state = st; return r; }
     r.counts = true;
@@ -46,7 +62,7 @@
     else if (st === 'early') { r.state = 'early'; r.stars = STAR.earlyStar; }
     else if (def.kind === 'timed') {
       if (step && step.s && step.e) {
-        r.state = 'done'; r.over = r.dur > r.ref + STAR.overTol;
+        r.state = 'done'; r.over = overOf(STAR, step, r.dur, r.ref);
         r.stars = step.came === 'no' ? 1 : (r.over || step.redo) ? 2 : STAR.starFull;
       } else if (step && step.s && !final) { r.state = 'running'; }
       else { r.state = final ? 'forgot' : 'empty'; r.stars = final ? 0 : null; }
@@ -215,7 +231,7 @@
     });
     return out;
   }
-  var api = { SYS_LINE: SYS_LINE, pauseMin: pauseMin, rawDur: rawDur, settled: settled, blockedBy: blockedBy, kidTiles: kidTiles, WHO: WHO, isNew: isNew, daySteps: daySteps, defOf: defOf, refOf: refOf, durOf: durOf, nameOf: nameOf, repOf: repOf,
+  var api = { SYS_LINE: SYS_LINE, pauseMin: pauseMin, rawDur: rawDur, exactMs: exactMs, hmOfMs: hmOfMs, overOf: overOf, settled: settled, blockedBy: blockedBy, kidTiles: kidTiles, WHO: WHO, isNew: isNew, daySteps: daySteps, defOf: defOf, refOf: refOf, durOf: durOf, nameOf: nameOf, repOf: repOf,
     stepStars: stepStars, cellScore: cellScore, firstOf: firstOf, lineOrder: lineOrder, stepLine: stepLine, cellLines: cellLines, parseStepLine: parseStepLine, parseCell: parseCell, hm2m: hm2m, wdOf: wdOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.STAR_ENGINE = api;
 })(this);

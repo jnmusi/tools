@@ -47,7 +47,7 @@ function ymd(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate
 function addDays(s,n){var d=new Date(s+'T00:00:00');d.setDate(d.getDate()+n);return ymd(d)}
 function wd(s){return new Date(s+'T00:00:00').getDay()}
 function md(s){return s.slice(5,7)+'/'+s.slice(8,10)}
-function nowTP(){var p={};new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).forEach(function(x){p[x.type]=x.value});return {date:p.year+'-'+p.month+'-'+p.day,hm:p.hour+':'+p.minute,sec:+p.second}}
+function nowTP(t){var p={};new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(new Date(t==null?Date.now():t)).forEach(function(x){p[x.type]=x.value});return {date:p.year+'-'+p.month+'-'+p.day,hm:p.hour+':'+p.minute,sec:+p.second}}
 function evDate(ev){var s=ev.start||{};if(s.date)return String(s.date).slice(0,10);if(s.dateTime)return String(s.dateTime).slice(0,10);return ''}
 function nextMonth(mk){var y=+mk.slice(0,4),m=+mk.slice(5,7)+1;if(m>12){m=1;y++}return y+'-'+pad(m)}
 function errText(e){return (e&&e.code?e.code+'｜':'')+(e&&e.message?e.message:String(e))}
@@ -669,7 +669,7 @@ function nFlowHtml(){ var x=nctx(), cur=ncur();
 setInterval(function(){ document.querySelectorAll('.runclk[data-s0]').forEach(function(el){ var s=Math.max(0,Math.floor(((+el.dataset.pat||Date.now())-(+el.dataset.s0)-(+el.dataset.pms||0))/1000)), ref=+el.dataset.ref||0; /* 暫停中不走 */ el.textContent=Math.floor(s/60)+':'+pad(s%60); el.classList.toggle('over',!!ref&&s>ref*60); }); },1000);
 /* 開始：記 s（正在進行的時段才直接記現在）；同時寫 live.json 的 running */
 function nDoStart(x,d,k,rep){ var st=ensureSt(d,k,rep), df=E.defOf(ST,x.slot,k);
-  st.s=nowTP().hm; st.sAt=Date.now(); st.e=null; st.st=null; st.pausedMs=0; st.pausedAt=null; st.reasons=[]; d.lastStartAt=Date.now(); UI.kidPick=null;
+  var t0=Date.now(); st.s=nowTP(t0).hm; st.sAt=t0; st.e=null; delete st.eAt; st.st=null; st.pausedMs=0; st.pausedAt=null; st.reasons=[]; d.lastStartAt=Date.now(); UI.kidPick=null;
   RUN.running={date:x.date,slot:x.slot,k:k,rep:rep||1,s:nowIso(),ref:df.kind==='timed'?E.refOf(df,st):null,untimed:df.kind==='untimed',paused:false,pausedAt:null,pausedMs:0,reason:''}; if(x.isTry)RUN.running['try']=true; }
 /* 暫停（只有計時步驟、正在進行的時段）：原因必選；可以多次暫停、繼續；算星用的分鐘扣掉暫停 */
 function nPause(x,st,reason){ st.pausedAt=Date.now(); st.reasons=st.reasons||[]; if(st.reasons.indexOf(reason)<0)st.reasons.push(reason); st.pzReason=reason; if(isRunOf(x,st)){ RUN.running.paused=true; RUN.running.pausedAt=st.pausedAt; RUN.running.pausedMs=+st.pausedMs||0; RUN.running.reason=reason; } }
@@ -696,7 +696,8 @@ function kidPauseApply(x,d,kz){ var st=runningOf(d,x.slot), cap=(+(ST.kidPause||
   if(isRunOf(x,st)){ RUN.running.paused=!!st.pausedAt; RUN.running.pausedAt=st.pausedAt||null; RUN.running.pausedMs=+st.pausedMs||0; if(!st.pausedAt)RUN.running.reason=''; RUN.running.kpo=st.kpo||null; RUN.running.kpd=st.kpd.slice(); if(!st.kpb)delete RUN.running.kpb; }
   return true; }
 function isRunOf(x,st){ return !!(RUN.running&&RUN.running.date===x.date&&RUN.running.slot===x.slot&&RUN.running.k===st.k&&(RUN.running.rep||1)===E.repOf(st)); }
-function nDoFinish(x,d,st){ var df=E.defOf(ST,x.slot,st.k); if(st.pausedAt)nResume(x,st); st.e=nowTP().hm; if(x.live&&st.sAt)UI.nundoF={fkey:UI.fkey,sk:skey(st),at:Date.now()};
+/* 完成：記 e（時:分）與 eAt（同一刻的毫秒）。v12.8.2 起 sAt、eAt 都在而且對得上 s、e 時，給星的超時判斷算到秒（engine exactMs）；手動改時刻會清掉 eAt，改回整分鐘 */
+function nDoFinish(x,d,st){ var df=E.defOf(ST,x.slot,st.k); if(st.pausedAt)nResume(x,st); var t1=Date.now(); st.e=nowTP(t1).hm; st.eAt=t1; if(x.live&&st.sAt)UI.nundoF={fkey:UI.fkey,sk:skey(st),at:Date.now()};
   var r=E.stepStars(ST,df,st,false);
   if(RUN.running&&RUN.running.date===x.date&&RUN.running.slot===x.slot&&RUN.running.k===st.k&&(RUN.running.rep||1)===E.repOf(st))RUN.running=null;
   RUN.lastDone={date:x.date,slot:x.slot,k:E.nameOf(st),stars:r.stars,at:nowIso(),rs:st.sAt?new Date(+st.sAt).toISOString():null}; if(x.isTry)RUN.lastDone['try']=true; }
@@ -735,7 +736,7 @@ function nClick(a,t){ var x=nctx(), d=x.d, sk=t.dataset.k||'', st=sk?findSt(d,sk
     var ru2=runningOf(d,x.slot); if(ru2&&skey(ru2)!==sk){ UI.nask={key:UI.fkey,k:k,rep:rep}; renderReg(); return; }
     nDoStart(x,d,k,rep); saveND(d,true); return; }
   if(a==='nchk'){ if(!st)return; var ci=+t.dataset.i, arr=st.chk=(st.chk||[]).slice(), at=arr.indexOf(ci); if(at>=0)arr.splice(at,1); else arr.push(ci); saveND(d); return; }
-  if(a==='nunfin'){ if(!canUnfin(x,st)){ toast('<span>這一步不能撤銷了</span>'); renderReg(); return; } st.e=null; RUN.running=runOfSt(x,st); if(RUN.lastDone&&RUN.lastDone.k===E.nameOf(st)&&RUN.lastDone.date===x.date&&RUN.lastDone.slot===x.slot)RUN.lastDone=null; UI.nundoF=null; if(UI.nflash)UI.nflash[UI.fkey]=null; setNcur(skey(st)); saveND(d,true); return; }
+  if(a==='nunfin'){ if(!canUnfin(x,st)){ toast('<span>這一步不能撤銷了</span>'); renderReg(); return; } st.e=null; delete st.eAt; RUN.running=runOfSt(x,st); if(RUN.lastDone&&RUN.lastDone.k===E.nameOf(st)&&RUN.lastDone.date===x.date&&RUN.lastDone.slot===x.slot)RUN.lastDone=null; UI.nundoF=null; if(UI.nflash)UI.nflash[UI.fkey]=null; setNcur(skey(st)); saveND(d,true); return; }
   if(a==='naskyes'){ var q=UI.nask; UI.nask=null; var ru3=runningOf(d,x.slot); if(ru3&&!checksOk(x,ru3)){ setNcur(skey(ru3)); toast('<span>「'+esc(E.nameOf(ru3))+'」的驗收還沒勾完</span>'); renderReg(); return; } if(ru3){ nDoFinish(x,d,ru3); doneFlash(x,ru3); } if(q){ nDoStart(x,d,q.k,q.rep); setNcur(q.k+'|'+q.rep); } saveND(d,true); return; }
   if(a==='naskno'){ UI.nask=null; renderReg(); return; }
   if(a==='nfinish'){ st=st||ensureSt(d,k,rep); if(x.live&&!checksOk(x,st)){ renderReg(); return; } if(!x.live){ UI.npick[UI.fkey]={sk:sk,field:'e'}; saveND(d); return; } nDoFinish(x,d,st); doneFlash(x,st); setNcur(null); UI.nmore&&(UI.nmore[UI.fkey]=false); saveND(d,true); return; }
@@ -746,7 +747,7 @@ function nClick(a,t){ var x=nctx(), d=x.d, sk=t.dataset.k||'', st=sk?findSt(d,sk
   if(a==='ncame')st.came=t.dataset.v==='no'?'no':'yes';
   if(a==='nredo')st.redo=!st.redo;
   if(a==='nbusy')st.busy=!st.busy;
-  if(a==='nstat'){ var v=t.dataset.v||null; st.st=st.st===v?null:v; if(st.st){ clearRunIf(x,st); if(st.st!=='early'){ st.s=st.s&&st.e?st.s:null; } } now=true; }
+  if(a==='nstat'){ var v=t.dataset.v||null; st.st=st.st===v?null:v; if(st.st){ clearRunIf(x,st); if(st.st!=='early'){ st.s=st.s&&st.e?st.s:null; } if(!st.s){ delete st.sAt; delete st.eAt; } } now=true; }
   if(a==='nwho'){ var cw=st.who||'', ni=(WHO.indexOf(cw)+1)%(WHO.length+1); st.who=ni===WHO.length?null:WHO[ni]; }
   if(a==='nvar')st['var']=st['var']==='alt'?null:'alt';
   if(a==='novr'){ UI.novr=UI.novr||{}; UI.novr[UI.fkey]=UI.novr[UI.fkey]===sk?null:sk; renderReg(); return; }
@@ -773,10 +774,10 @@ function nClick(a,t){ var x=nctx(), d=x.d, sk=t.dataset.k||'', st=sk?findSt(d,sk
 function nChange(a,t){ var d=curND();
   if(a==='nth'||a==='ntm'){ var parts=t.dataset.k.split('|'), sk=parts[0]+'|'+parts[1], field=parts[2], st=ensureSt(d,parts[0],+parts[1]||1), pk=UI.fkey+'|'+t.dataset.k, cur=st[field]||'', pp=(UI.part=UI.part||{})[pk]||{h:cur?+cur.slice(0,2):null,m:cur?+cur.slice(3,5):null};
     if(a==='nth')pp.h=t.value===''?null:+t.value; else pp.m=t.value===''?null:+t.value;
-    if(pp.h!=null&&pp.m!=null){ st[field]=pad(pp.h)+':'+pad(pp.m); if(field==='s')delete st.sAt; delete UI.part[pk]; if(a==='ntm')(UI.npick||{})[UI.fkey]=null; } else UI.part[pk]=pp;
+    if(pp.h!=null&&pp.m!=null){ st[field]=pad(pp.h)+':'+pad(pp.m); if(field==='s')delete st.sAt; delete st.eAt; /* 手動改時刻：改回整分鐘算星 */ delete UI.part[pk]; if(a==='ntm')(UI.npick||{})[UI.fkey]=null; } else UI.part[pk]=pp;
     saveND(d,false,true); return; }
   if(a==='nwh'||a==='nwm'){ var wp=(UI.wpart=UI.wpart||{})[UI.fkey]||{h:d.obs.wake?+d.obs.wake.slice(0,2):null,m:d.obs.wake?+d.obs.wake.slice(3,5):null}; if(a==='nwh')wp.h=t.value===''?null:+t.value; else wp.m=t.value===''?null:+t.value; UI.wpart[UI.fkey]=wp; if(wp.h!=null&&wp.m!=null){ d.obs.wake=pad(wp.h)+':'+pad(wp.m); d.obs.selfWake=true; d.obs.wakeBy='self'; delete UI.wpart[UI.fkey]; } saveND(d,false,true); return; }
-  if(a==='nearlyt'){ var k=t.dataset.k, st2=findSt(d,k+'|1'); if(t.checked){ st2=st2||ensureSt(d,k,1); st2.st='early'; st2.s=null; st2.e=null; } else if(st2){ if(st2.st==='early'){ st2.st=null; if(!st2.s&&!st2.e)d.steps.splice(d.steps.indexOf(st2),1); } } saveND(d); return; } }
+  if(a==='nearlyt'){ var k=t.dataset.k, st2=findSt(d,k+'|1'); if(t.checked){ st2=st2||ensureSt(d,k,1); st2.st='early'; st2.s=null; st2.e=null; delete st2.sAt; delete st2.eAt; } else if(st2){ if(st2.st==='early'){ st2.st=null; if(!st2.s&&!st2.e)d.steps.splice(d.steps.indexOf(st2),1); } } saveND(d); return; } }
 function nInput(a,t){ var d=curND();
   if(a==='nsntext'){ var st=findSt(d,t.dataset.k); if(!st){ var p=t.dataset.k.split('|'); st=ensureSt(d,p[0],+p[1]||1); } st.note=t.value; }
   else if(a==='nnotec')d.note=t.value;
