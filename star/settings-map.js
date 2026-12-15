@@ -2,7 +2,7 @@
 // 純函式、不碰畫面與網路，可在 node 測試。缺鍵或格式錯一律丟出 SettingsMapError，列出全部問題，不默默用預設值。
 // 程式碼不含任何家庭資料：名字、日曆、步驟、價目、提醒文字與家規時刻全部來自擁有者私人的設定試算表。
 
-export const VERSION = '12.8.0';
+export const VERSION = '12.8.1';
 export const SPEC_VERSION = '1.24';
 export const TABS = ['steps', 'prices', 'library', 'old_prices', 'situations', 'texts'];
 export const TIERS = ['home', 'half', 'day'];
@@ -54,6 +54,19 @@ const META_TEXT = ['timezone', 'kid_name', 'kid_calendar_id', 'kid_calendar_labe
 const META_OPTIONAL = ['rehearsal_days', 'price_tag', 'library_owner', 'kid_pause_max_min', 'kid_pause_per_step', 'old_ledger_until'];
 export const META_KEYS = [...META_TEXT, ...META_DATES, ...META_TIMES, ...META_NUMS, ...META_OPTIONAL];
 
+/** v12.8.0 guide 欄：「段名 分鐘|段名 分鐘」→ [{name, min}]；格式不對回 null。 */
+export function parseGuide(t) {
+  const segs = String(t ?? '').split(/[|｜]/).map(x => x.trim()).filter(Boolean);
+  if (!segs.length) return null;
+  const out = [];
+  for (const x of segs) {
+    const m = x.match(/^(.+?)[\s\u3000]+(\d+(?:\.\d+)?)$/);
+    if (!m || !(+m[2] > 0) || !m[1].trim()) return null;
+    out.push({ name: m[1].trim(), min: +m[2] });
+  }
+  return out;
+}
+
 function mapStep(r, P) {
   const mode = String(r.mode || '').trim(), slot = String(r.slot || '').trim().toUpperCase(), kind = String(r.kind || '').trim();
   const where = `steps 分頁 ${mode || '?'}/${slot || '?'} 第 ${r.order || '?'} 列「${r.name || ''}」`;
@@ -87,7 +100,12 @@ function mapStep(r, P) {
     artHue: /^(0(\.\d+)?|1(\.0+)?)$/.test(String(r.art_hue ?? '').trim()) ? +String(r.art_hue).trim() : null,
     // v12.5.0（選填）：checks＝驗收項目（「、」分隔）；手機頁面全部打勾才按得下完成
     checks: split(r.checks),
+    // v12.8.0（選填）：music＝這一步計時時放哪一首背景音樂（1 或 2，留白＝計時畫面照舊不放）；
+    // guide＝分段語音引導，「段名 分鐘|段名 分鐘|…」（分鐘可帶小數，例如 0.5），計時到每段開始時唸段名；留白＝不引導
+    music: null, guide: null,
   };
+  { const t = String(r.music ?? '').trim(); if (t) { if (t === '1' || t === '2') o.music = +t; else P.push(`${where} music「${t}」只能留白、1 或 2`); } }
+  { const t = String(r.guide ?? '').trim(); if (t) { const g = parseGuide(t); if (g) o.guide = g; else P.push(`${where} guide「${t}」要寫成「段名 分鐘|段名 分鐘」（分鐘是大於 0 的數字）`); } }
   if (o.refAlt != null && !o.refAltLabel) P.push(`${where} 有 ref_alt_min 但沒有 ref_alt_label`);
   // 舊制旗標（v1.23 的 anchor/point/story/last/noskip/wed/home 由 kind 與 days 推出）
   o.anchor = kind === 'anchor'; o.point = kind === 'point'; o.story = kind === 'story';

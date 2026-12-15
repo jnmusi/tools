@@ -1,18 +1,20 @@
 // 星星駕駛艙 v12.4.1 自己的等待音樂：存在 Google 雲端硬碟「應用程式資料」區（drive.appdata；只有這個帳號、這個網站讀得到，
 // 不會出現在雲端硬碟清單，也不在公開的 repo 裡）。大人頁上傳／移除；平板登入後下載一次、在記憶體裡播。沒有檔就播合成版。
+// v12.8.0：第二首（某些步驟計時時放，設定 steps 的 music 欄填 2）另存一個檔 music2.audio，用 makeMusicFile(...).song2 操作；沒有檔就播合成的第二首。
 import { APPDATA_SCOPE } from './sync.js';
 
 export const MUSIC_NAME = 'music.audio';
+export const MUSIC2_NAME = 'music2.audio';
 export const MUSIC_MAX_BYTES = 30 * 1024 * 1024;
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 const enc = encodeURIComponent;
 
-/** @param {{googleFetch:Function, getToken:Function}} deps */
-export function makeMusicFile(deps) {
-  const gf = deps.googleFetch, S = [APPDATA_SCOPE];
+/** @param {{googleFetch:Function, getToken:Function}} deps  @param {string} [name] 檔名，預設 music.audio */
+export function makeMusicFile(deps, name) {
+  const gf = deps.googleFetch, S = [APPDATA_SCOPE], NAME = name || MUSIC_NAME;
   async function list() {
-    const q = `name='${MUSIC_NAME}'`;
+    const q = `name='${NAME}'`;
     const r = await gf(`${DRIVE}?spaces=appDataFolder&q=${enc(q)}&orderBy=modifiedTime desc&fields=${enc('files(id,size,modifiedTime,mimeType,appProperties)')}&pageSize=10`, S);
     return r.files || [];
   }
@@ -28,7 +30,7 @@ export function makeMusicFile(deps) {
     if (file.size > MUSIC_MAX_BYTES) throw new Error('檔案超過 30 MB');
     const old = await list();
     const token = await deps.getToken(S), type = file.type || 'audio/mpeg';
-    const meta = { name: MUSIC_NAME, parents: ['appDataFolder'], mimeType: type, appProperties: { orig: String(file.name || '').slice(0, 100) } };
+    const meta = { name: NAME, parents: ['appDataFolder'], mimeType: type, appProperties: { orig: String(file.name || '').slice(0, 100) } };
     const r1 = await fetch(`${UPLOAD}?uploadType=resumable&fields=id`, { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': type, 'X-Upload-Content-Length': String(file.size) }, body: JSON.stringify(meta) });
     const loc = r1.ok ? r1.headers.get('Location') : null;
     if (!loc) throw new Error(`上傳開不了頭（${r1.status}）`);
@@ -47,5 +49,7 @@ export function makeMusicFile(deps) {
     if (!r.ok) throw new Error(`下載等待音樂失敗（${r.status}）`);
     return URL.createObjectURL(await r.blob());
   }
-  return { info, upload, remove, loadUrl };
+  const api = { name: NAME, info, upload, remove, loadUrl };
+  if (NAME === MUSIC_NAME) api.song2 = makeMusicFile(deps, MUSIC2_NAME);
+  return api;
 }
