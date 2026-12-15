@@ -106,6 +106,8 @@ function mapStep(r, P) {
   };
   { const t = String(r.music ?? '').trim(); if (t) { if (t === '1' || t === '2') o.music = +t; else P.push(`${where} music「${t}」只能留白、1 或 2`); } }
   { const t = String(r.guide ?? '').trim(); if (t) { const g = parseGuide(t); if (g) o.guide = g; else P.push(`${where} guide「${t}」要寫成「段名 分鐘|段名 分鐘」（分鐘是大於 0 的數字）`); } }
+  // v12.8.2（選填）：minor＝1 表示小步驟（很快就好、不擋總結的那種）：駕駛艙在其他步驟都好了、只剩小步驟時自動跳到總結頁；留白或 0＝一般步驟（照舊）
+  { const t = String(r.minor ?? '').trim(); o.minor = t === '1'; if (t && t !== '1' && t !== '0') P.push(`${where} minor「${t}」只能留白、0 或 1`); }
   if (o.refAlt != null && !o.refAltLabel) P.push(`${where} 有 ref_alt_min 但沒有 ref_alt_label`);
   // 舊制旗標（v1.23 的 anchor/point/story/last/noskip/wed/home 由 kind 與 days 推出）
   o.anchor = kind === 'anchor'; o.point = kind === 'point'; o.story = kind === 'story';
