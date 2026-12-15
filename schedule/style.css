@@ -698,3 +698,6 @@ body.is-drag #app .hub>summary{outline:1px dashed var(--accent);outline-offset:-
 .td-whyd{margin:8px 12px 0}
 .td-whyd>summary{cursor:pointer;font-size:13px;color:var(--muted);padding:6px 0}
 .td-whyd .td-whyl{margin:0}
+
+/* GitHub v1.2.0：排法上方提醒（沿用 .td-fix），可收合的那塊標題與箭頭同一行 */
+details.td-fix>summary{cursor:pointer} details.td-fix>summary h4{display:inline}

@@ -104,12 +104,20 @@ function removeHold(dsc){ dsc=dsc||''; var m; while((m=dsc.match(HOLD_RE))){ var
 function holdLine(who,why,chMd){ var c=function(x){ return noteClean(x).replace(/[｜|]/g,'／'); }, w=c(why||''); return '等候：'+c(who)+(w?'｜'+w:'')+(chMd?'｜追 '+chMd:''); }
 function setHoldChase(dsc,chMd){ dsc=dsc||''; var m=dsc.match(HOLD_RE); if(!m)return dsc; var ps=m[2].split(/[｜|]/).map(function(x){ return x.trim(); }).filter(function(p,i){ return i===0||(p&&!HOLD_CH_RE.test(decEnt(p))); }); if(chMd)ps.push('追 '+chMd); var at=m.index+m[1].length; return dsc.slice(0,at)+'等候：'+ps.join('｜')+dsc.slice(m.index+m[0].length); } /* 只改同一行的「追 MM/DD」，對象與事由原字照留 */
 function setEst(dsc,h){ var line='預計工時：'+fmtH(h)+' 小時'; dsc=removeEst(dsc||''); return insertLine(dsc,line); }
+/* GitHub v1.2.0 規格 v4.41【三】第 6 條：說明裡一行「重要度：高」或「重要度：低」＝本人手動標的，壓過規則；是機器行 */
+var IMPL_RE=/(^|\n|<br\s*\/?>|<\/?p[^>]*>|<\/?div[^>]*>)[ \t]*重要度[：:][ \t]*(高|低)[ \t]*(?=$|\n|<)/i;
+function getImp(dsc){ var m=(dsc||'').match(IMPL_RE); return m?m[2]:''; }
+function removeImp(dsc){ dsc=dsc||''; var m=dsc.match(IMPL_RE); if(!m)return dsc;
+  var at=m.index+m[1].length, end=m.index+m[0].length, rest=dsc.slice(end), sep=rest.match(/^(\r?\n|<br\s*\/?>)/i);
+  if(sep)end+=sep[0].length; else if(m[1]&&/^(\n|<br)/i.test(m[1])){at=m.index;}
+  return dsc.slice(0,at)+dsc.slice(end); }
+function setImp(dsc,v){ dsc=removeImp(dsc||''); return (v==='高'||v==='低')?insertLine(dsc,'重要度：'+v):dsc; }
 
 /* ---- 事件解析 ---- */
 /* v1.85：Google 日曆連結不帶帳號時會用瀏覽器預設帳號（常是公司帳號）開，個人帳號底下的日曆就顯示找不到活動；依日曆加 authuser */
 function evLink(u,calId){ if(!u)return ''; var c=null; Object.keys(S.cal).forEach(function(k){ if(S.cal[k].id===calId)c=S.cal[k]; }); var a=(c&&c.authuser)||S.cal.personal.authuser||SELF; return u+(u.indexOf('?')<0?'?':'&')+'authuser='+encodeURIComponent(a); }
 /* v1.85：開場白——回訪取 ③ 到「④」之前（v2.29 起標籤可有可無）；岔題提醒（標題「開：」）取說明去掉對話網址行與機器寫的行 */
-var MACH_RE=/^\s*(?:\d{4}-\d{2}-\d{2}(?:\s+\d{1,2}:\d{2})?\s|預計工時[：:]|日期固定|等候[：:])/; /* v3.85 規格【十八】第 12 條：等候行也是機器行 */
+var MACH_RE=/^\s*(?:\d{4}-\d{2}-\d{2}(?:\s+\d{1,2}:\d{2})?\s|預計工時[：:]|日期固定|等候[：:]|重要度[：:][ \t]*(?:高|低)[ \t]*$)/; /* v3.85 規格【十八】第 12 條：等候行也是機器行 */
 /* v1.87：「開：」事件取「② 」之後到說明結尾，去掉機器寫的行 */
 var REVD_RE=/(?:^|\n)[ \t]*\d{4}-\d{2}-\d{2}[ \t]+(?:\d{1,2}:\d{2}[ \t]+)?已覆核[：:]/;
 function decEnt(t){ return String(t||'').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#0*39;|&apos;/g,"'").replace(/&nbsp;/g,' ').replace(/&amp;/g,'&'); } /* v3.05 L14 規格【二】第 5 條：預填前還原 HTML 實體 */
@@ -167,7 +175,7 @@ function parseEvent(ev,cal,holiday){
   e.role=e.kind!=='claude'?'行程':e.isRev?'回訪':e.fork?'開對話':'提醒';
   /* 不列：星數、S 結算、免登 */
   e.skip=cal.role==='kid'&&(STAR_RE.test(e.summary)||/^\s*S-\d/.test(e.summary)||/^\s*免登/.test(e.summary)||/^\s*B\s*\+\s*\d/.test(e.summary)||/^\s*剩餘\s*\d/.test(e.summary)); /* v1.7：補回額度 B+n 與舊的「剩餘n」也是星星紀錄 */
-  e.est=dt.allday?getEst(dsc):null;
+  e.est=dt.allday?getEst(dsc):null; e.impSet=getImp(dsc);
   /* 不可移動：國定假日（假日日曆全部）、有其他與會者、發起人不是 本人、重複性事件、跨多日全天事件 */
   var why='';
   if(holiday)why='假日';
@@ -313,7 +321,7 @@ var IMP_RANK={'高':0,'中':1,'低':2};
 function ruleInfo(e,today){
   var t=e.title, why='', imp='中', est=[0.5,1];
   var steps=(e.isRev||e.fork)?0:stepCount(e.dsc); /* v1.89：「開：」事件開場白裡的題號不是多步驟 */ /* v1.84：回訪說明裡的未答題稿不是多步驟收尾 */
-  if(e.isRev&&e.date<=today){imp='高';why='回訪今天到期';}
+  if(e.impSet){imp=e.impSet;why='你標的';} /* GitHub v1.2.0 規格 v4.41：手動標的壓過規則；到期的回訪不再自動算高（原「回訪今天到期」），改在排序同分時回訪先 */
   else if(BLOCK_RE.test(t)&&e.crole!=='kid'){imp='高';why='他人在等這件（送出、回覆或提醒）';} /* v1.18：小孩日曆的「回報」是親子事，不算卡住別人 */
   else if(DUE_RE.test(t+bodyText(e.dsc).slice(0,200))){imp='高';why='有截止日';}
   else if(WAIT_RE.test(t)){imp='低';why='等候回覆，午休後一併查看';}
@@ -433,6 +441,7 @@ function buildUpdate(fr,op,stamp){
     return inp; } /* v3.89 方案 A：「補記結束」升級為「結束」——寫實際分鐘；回訪與「開：」不動時刻（原 v2.23 規格【十四】第 13 條只加補記行） */
   if(op.type==='note'){ inp.description=insertLine(fdsc,stamp.slice(0,10)+' 排程備註：'+noteClean(op.text)); return inp; } /* v2.10：一律追加；不加調整行 */
   if(op.type==='est'){ inp.description=setEst(fdsc,op.est); return inp; }
+  if(op.type==='imp'){ inp.description=setImp(fdsc,op.imp); return inp; } /* GitHub v1.2.0：手動標重要度，空值＝拿掉這行 */
   if(op.type==='fixdate'){ if(hasFix(fdsc))return inp; inp.description=insertLine(fdsc,'日期固定：這天發生的事，不改期'); return inp; }
   if(op.type==='unfixdate'){ inp.description=removeFix(fdsc); return inp; }
   if(op.type==='holdset'){ if(hasHold(fdsc))throw {code:'stale',message:'這筆已標為等候，請按「重新讀取」'}; var hw=String(op.who==null?'':op.who).trim(); if(!hw)throw {code:'bad_op',message:'等候要寫對象'}; if(op.chMd&&!/^\d{2}\/\d{2}$/.test(op.chMd))throw {code:'bad_op',message:'追蹤日格式不對'}; inp.description=insertLine(fdsc,holdLine(hw,op.why,op.chMd||'')); return inp; } /* v3.85 規格【十八】第 12 條：寫等候行（位置照【八】第 4 條：有錨點行插在之前，否則接在最後），不加調整行 */
@@ -526,7 +535,7 @@ function adjDate(lbl,stamp){ var m=String(lbl).match(/(\d{1,2})\/(\d{1,2})/); if
 var ADJ_RE=/(^|\n|<br\s*\/?>|<\/?p[^>]*>|<\/?div[^>]*>)[ \t]*\d{4}-\d{2}-\d{2}[ \t]+\d{1,2}:\d{2}(?::\d{2})?[ \t]+儀表板調整：由[^\n<]*/i; /* v3.58：舊調整行（不含「儀表板調整復原」） */
 function dropAdj(dsc){ dsc=dsc||''; var m; while((m=dsc.match(ADJ_RE))){ var at=m.index+m[1].length, end=m.index+m[0].length, sep=dsc.slice(end).match(/^(\r?\n|<br\s*\/?>)/i); if(sep)end+=sep[0].length; else if(m[1]&&/^(\n|<br)/i.test(m[1]))at=m.index; dsc=dsc.slice(0,at)+dsc.slice(end); } return dsc; }
 function delayN(e){ if(!e||!e.dsc)return 0; var n=0, prev='', st=false, re=/^\s*(\d{4}-\d{2}-\d{2})\s+\d{1,2}:\d{2}(?::\d{2})?\s+儀表板調整：由\s*(.+?)\s*移至\s*(.+?)\s*$/; String(e.dsc).replace(/<br\s*\/?>/gi,'\n').replace(/<\/(?:p|div|li)>/gi,'\n').replace(/<[^>]+>/g,'').replace(/&nbsp;/g,' ').split('\n').forEach(function(l){ if(/^\s*\d{4}-\d{2}-\d{2}\s+\d{1,2}:\d{2}\s*對話開始/.test(l)||/^\s*\d{4}-\d{2}-\d{2}\s+上一棒紀錄移至結果檔/.test(l)){ st=true; return; } /* v3.61 規格【三】第 3 條 (8)：交棒摘要行也算對話開始 */ var m=l.match(re); if(!m)return; var x=adjDate(m[2],m[1]), y=adjDate(m[3],m[1]); if(!x||!y)return; var k=m[3].match(/（(?:第\s*(\d+)\s*次延期|累計延期\s*(\d+)\s*次)）$/); if(k){ n=+(k[1]||k[2]); prev=y; st=false; return; } /* v3.58 規格【三】第 3 條 (8)：行尾帶次數的調整行，次數以行上數字為準 */ if(prev&&x>prev&&!st)n++; if(y>x)n++; prev=y; st=false; }); if(prev&&e.date>prev&&!st)n++; return n; } /* v3.05 交M19：上一行調整行之後有「對話開始」行時，沒寫調整行的日期變動是對話開始與收工移回的，不算延期 */
-return {delayN:delayN,dropAdj:dropAdj,adjDate:adjDate,ADJ_RE:ADJ_RE,WS_RE:WS_RE,setWs:setWs,wsOf:wsOf,liveOf:liveOf,concur:concur,unionIn:unionIn,PAR_MAX:PAR_MAX,noteClean:noteClean,hasFix:hasFix,removeFix:removeFix,hasHold:hasHold,holdOf:holdOf,removeHold:removeHold,setHoldChase:setHoldChase,holdLine:holdLine,CALS:CALS,HOLIDAY_CAL:HOLIDAY_CAL,AM:AM,PM:PM,EST_OPTS:EST_OPTS,EST_GUESS:EST_GUESS,
+return {delayN:delayN,dropAdj:dropAdj,adjDate:adjDate,ADJ_RE:ADJ_RE,WS_RE:WS_RE,setWs:setWs,wsOf:wsOf,liveOf:liveOf,concur:concur,unionIn:unionIn,PAR_MAX:PAR_MAX,noteClean:noteClean,hasFix:hasFix,getImp:getImp,setImp:setImp,removeFix:removeFix,hasHold:hasHold,holdOf:holdOf,removeHold:removeHold,setHoldChase:setHoldChase,holdLine:holdLine,CALS:CALS,HOLIDAY_CAL:HOLIDAY_CAL,AM:AM,PM:PM,EST_OPTS:EST_OPTS,EST_GUESS:EST_GUESS,
   esc:esc,pad:pad,ymd:ymd,md:md,addDays:addDays,eventDate:eventDate,insertLine:insertLine,lastOrigColor:lastOrigColor,nowTaipei:nowTaipei,
   hm:hm,toMin:toMin,fmtDur:fmtDur,headLinks:headLinks,slots:slots,slotOf:slotOf,slotCap:slotCap,sleepFor:sleepFor,buildCreate:buildCreate,specFromEvent:specFromEvent,LEAVE_RE:LEAVE_RE,LUNCHOT_RE:LUNCHOT_RE,EVEOT_RE:EVEOT_RE,EARLY_RE:EARLY_RE,lunchWin:lunchWin,MAKEUP_RE:MAKEUP_RE,ALARM_RE:ALARM_RE,NOCHURCH_RE:NOCHURCH_RE,NOOP_RE:NOOP_RE,OP_END:OP_END,EVE_WORK:EVE_WORK,remOf:remOf,remInp:remInp,REM_DEFAULT:REM_DEFAULT,REM_OPTS:REM_OPTS,postpone:postpone,swapPair:swapPair,WORSHIP_RE:WORSHIP_RE,ruleInfo:ruleInfo,simulate:simulate,suggestDates:suggestDates,stepCount:stepCount,iso:iso,weekday:weekday,wdName:wdName,fmtH:fmtH,getEst:getEst,setEst:setEst,removeEst:removeEst,
   parseEvent:parseEvent,column:column,isWorkday:isWorkday,hours:hours,planColumn:planColumn,ceil5:ceil5,label:label,labelT:labelT,
@@ -561,18 +570,18 @@ function isWork(it){ return it.cal==='ctx'||it.cal==='ndess'; } /* it.cal＝日�
 function isFam(it){ return it.cal==='family'||it.cal==='kid'; }
 /* 同任務前後棒：同一步依 N 執行→各子棒 N-M（逐層比數字）→N 審查；不同主序號依數字比（同【十三】第 9 條 (9)） */
 function stepCmp(a,b){ var x=String(a.n).split('-').map(Number), y=String(b.n).split('-').map(Number); if(x[0]!==y[0])return x[0]-y[0]; var g=function(p,w){ return p.length>1?1:(w==='審查'?2:0); }, ga=g(x,a.w), gb=g(y,b.w); if(ga!==gb)return ga-gb; if(ga===1){ for(var i=1;i<Math.max(x.length,y.length);i++){ var p=x[i]==null?-1:x[i], q=y[i]==null?-1:y[i]; if(p!==q)return p-q; } return (a.w==='審查'?1:0)-(b.w==='審查'?1:0); } return 0; }
-/* 排序鍵（第 18 條 (1)）：① 本人 親自指定 ② 方向題（清理積壓：逾期逾時先；先做別人在等的：會卡住別人先；陪伴家人：家庭、小孩日曆的事先） ③ 重要度 ④ 會卡住別人 ⑤ 優先推進 ⑥ 原日期早 ⑦ 工時短 ⑧ 標題字典序、事件 id */
+/* 排序鍵（第 18 條 (1)）：① 本人 親自指定 ② 方向題（清理積壓：逾期逾時先；先做別人在等的：會卡住別人先；陪伴家人：家庭、小孩日曆的事先） ③ 重要度 ④ 會卡住別人 ⑤ 優先推進 ⑥ 回訪先於「開：」與提醒（v4.41） ⑦ 原日期早 ⑧ 工時短 ⑨ 標題字典序、事件 id */
 function cmpOf(opt){ var dir=(opt&&opt.dir)||''; return function(a,b){
   return ((b.must?1:0)-(a.must?1:0))
     ||(dir==='清理積壓'?((b.overdue||b.stale?1:0)-(a.overdue||a.stale?1:0)):dir==='先做別人在等的'?((b.block?1:0)-(a.block?1:0)):dir==='陪伴家人'?((isFam(b)?1:0)-(isFam(a)?1:0)):0)
-    ||(imp(a)-imp(b))||((b.block?1:0)-(a.block?1:0))||((b.focus?1:0)-(a.focus?1:0))||sc(a.date,b.date)||((a.min||0)-(b.min||0))||sc(a.title,b.title)||sc(a.id,b.id); }; }
+    ||(imp(a)-imp(b))||((b.block?1:0)-(a.block?1:0))||((b.focus?1:0)-(a.focus?1:0))||((b.rev?1:0)-(a.rev?1:0))||sc(a.date,b.date)||((a.min||0)-(b.min||0))||sc(a.title,b.title)||sc(a.id,b.id); }; }
 function order(items,opt){ var cmp=cmpOf(opt), L=items.slice().sort(cmp);
   if(opt&&opt.dir==='照原本的排'){ var M=L.filter(function(x){return x.must}), R=L.filter(function(x){return !x.must&&x.rc}).sort(function(a,b){ return (a.rcS-b.rcS)||cmp(a,b); }), O=L.filter(function(x){return !x.must&&!x.rc}); L=M.concat(R,O); } /* 照原本的排：今天已排的事保留原先後，排在指定的事之後、其他待安排之前 */
   var by={}; L.forEach(function(it,i){ if(it.stepK)(by[it.stepK]=by[it.stepK]||[]).push(i); });
   Object.keys(by).sort().forEach(function(k){ var ix=by[k]; if(ix.length<2)return; var mem=ix.map(function(i){return L[i]}).sort(function(a,b){ return stepCmp({n:a.stepN,w:a.stepW},{n:b.stepN,w:b.stepW})||cmp(a,b); }); ix.forEach(function(i,j){ L[i]=mem[j]; }); }); /* 同任務的棒互換位置，前一棒在前 */
   return L; }
 /* 理由用的排序標記：只寫實際起作用的鍵 */
-function tagsOf(it,opt){ var t=[], dir=(opt&&opt.dir)||''; if(it.must)t.push('你指定：'+(it.mustWhy||'排進今天')); if(dir==='清理積壓'&&(it.overdue||it.stale))t.push(it.stale?'逾時先清':'逾期先清'); if(dir==='先做別人在等的'&&it.block)t.push('別人在等，先做'); if(dir==='陪伴家人'&&isFam(it))t.push('陪伴家人・家庭的事先'); t.push((it.imp||'中')+((it.impWhy&&it.imp!=='中'&&!it.block)?'（'+it.impWhy+'）':'')); if(it.block&&dir!=='先做別人在等的')t.push('他人在等這件'); if(it.focus)t.push('優先推進'); if(it.overdue&&dir!=='清理積壓')t.push('逾期 '+md(it.date)); return t.join('・'); }
+function tagsOf(it,opt){ var t=[], dir=(opt&&opt.dir)||''; if(it.must)t.push('你指定：'+(it.mustWhy||'排進今天')); if(dir==='清理積壓'&&(it.overdue||it.stale))t.push(it.stale?'逾時先清':'逾期先清'); if(dir==='先做別人在等的'&&it.block)t.push('別人在等，先做'); if(dir==='陪伴家人'&&isFam(it))t.push('陪伴家人・家庭的事先'); t.push((it.imp||'中')+((it.impWhy&&it.imp!=='中'&&!it.block)?'（'+it.impWhy+'）':'')); if(it.block&&dir!=='先做別人在等的')t.push('他人在等這件'); if(it.focus)t.push('優先推進'); if(it.rev)t.push('回訪'); if(it.overdue&&dir!=='清理積壓')t.push('逾期 '+md(it.date)); return t.join('・'); }
 function ivMaxOvl(busy,s,e){ var pts=[s]; busy.forEach(function(z){ if(z.ovl&&z.s>s&&z.s<e)pts.push(z.s); }); var mx=0; pts.forEach(function(p){ var n=0; busy.forEach(function(z){ if(z.ovl&&z.s<=p&&z.e>p)n++; }); if(n>mx)mx=n; }); return mx; }
 /* 放得下：不允許並行時不可重疊；允許並行時可重疊類可疊在任何事上（方案為 Max 時同一時刻最多 parMax 件），獨立類只疊在可重疊類上（同【十四】第 2、14 條） */
 function fitsAt(busy,s,e,it,loose,parMax){ if(!loose)return busy.every(function(z){ return e<=z.s||s>=z.e; }); if(it.ovl){ if(!(parMax<Infinity))return true; return ivMaxOvl(busy,s,e)<parMax; } return busy.every(function(z){ return z.ovl||e<=z.s||s>=z.e; }); }
@@ -583,10 +592,11 @@ function plan(inp){
   var today=[], rest=[], placedBy={}, restBy={}, bars=+(opt.usedBars||0), quota=null, nofit=0;
   if(isMax){ var cap=work?MAX.barW:MAX.barR; quota=cap; if(opt.usageBars!=null)quota=Math.min(cap,Math.max(0,opt.usageBars)); } /* ⑥ 配額＝每日棒數與用量棒數（本週到 95% 還能開幾棒）較小者 */
   var ahead=isMax&&!!opt.ahead;
+  var parBy=opt.parBy||null; function capOf(k){ var c=parMax; if(parBy){ var g=(work&&(k==='am'||k==='pm'))?parBy.work:parBy.off; if(g!=null)c=Math.min(c,Math.max(1,+g||1)); } return c; } /* GitHub v1.2.0 規格 v4.41【十四】第 14 條：同時件數分上班時段（工作日上午、下午）與上班以外（晨間、晚上、非工作日整天），1＝那段不疊 */
   function allowed(it,k){ var sl=SL[k]; if(!sl)return false; if(sl.dir==='排工作'&&!isWork(it))return false; if(sl.dir==='排家庭與孩子'&&!isFam(it))return false; return true; }
-  function find(it,keys,floor,maxS){ var d=it.min||30; for(var pass=0;pass<(par?2:1);pass++){ for(var i=0;i<keys.length;i++){ var k=keys[i]; if(!allowed(it,k))continue; var sl=SL[k], a=Math.max(sl.w[0],lo,floor||0), b=sl.w[1];
+  function find(it,keys,floor,maxS){ var d=it.min||30; for(var pass=0;pass<(par?2:1);pass++){ for(var i=0;i<keys.length;i++){ var k=keys[i]; if(!allowed(it,k))continue; var cap=capOf(k); if(pass===1&&cap<=1)continue; var sl=SL[k], a=Math.max(sl.w[0],lo,floor||0), b=sl.w[1];
       var cs=[a].concat(busy.map(function(z){return z.e}).filter(function(t){return t>a&&t<b})).sort(function(x,y){return x-y});
-      for(var j=0;j<cs.length;j++){ var s=Math.ceil(cs[j]/5)*5; /* GitHub v1.1.2 試用：起點對齊到 5 分 */ if(maxS!=null&&s>=maxS)break; if(s+d<=b&&fitsAt(busy,s,s+d,it,pass===1,parMax))return {k:k,s:s,e:s+d,ki:i,par:pass===1&&!busy.every(function(z){return s+d<=z.s||s>=z.e})}; } } } return null; }
+      for(var j=0;j<cs.length;j++){ var s=Math.ceil(cs[j]/5)*5; /* GitHub v1.1.2 試用：起點對齊到 5 分 */ if(maxS!=null&&s>=maxS)break; if(s+d<=b&&fitsAt(busy,s,s+d,it,pass===1,cap))return {k:k,s:s,e:s+d,ki:i,par:pass===1&&!busy.every(function(z){return s+d<=z.s||s>=z.e})}; } } } return null; }
   function freeMin(){ var f=0; slots.forEach(function(sl){ if(sl.dir==='留白不排')return; var a=Math.max(sl.w[0],lo), b=sl.w[1]; if(b<=a)return; var iv=busy.filter(function(z){return z.e>a&&z.s<b}).map(function(z){return [Math.max(a,z.s),Math.min(b,z.e)]}).sort(function(x,y){return x[0]-y[0]}), used=0, c=a; iv.forEach(function(v){ if(v[1]<=c)return; used+=v[1]-Math.max(c,v[0]); c=v[1]; }); f+=b-a-used; }); return f; }
   function slotTxt(k){ var s=SL[k]; return s?(s.t||SLOTN[k]||k):(SLOTN[k]||k); }
   function toRest(it,code,why,x){ var r={id:it.id,code:code,why:why}; if(x)for(var q in x)r[q]=x[q]; rest.push(r); restBy[it.id]=r; }
