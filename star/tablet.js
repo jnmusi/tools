@@ -24,14 +24,17 @@
    參考時間前 1 分鐘、前 10 秒各提醒一次（參考不到 2 分鐘只提醒前 10 秒）；超過參考時間後照引擎的給星界線，還有兩顆星以上每 1 分鐘鼓勵一次、只剩一顆星每 30 秒一次；
    幾句相隔不到 7 秒時只講比較重要的（開始＞到參考時間＞分段引導＞前 10 秒＞過一半＞前 1 分鐘＞鼓勵）；
    steps 的 guide 欄（段名 分鐘|…）計時到每段開始時唸段名；steps 的 music 欄（1／2）這一步計時時放那一首背景音樂，沒填照舊不放；
-   出門／聽故事倒數的語音後面加「還有 N 步」（N＝這一格還沒好的計時與不計時步驟）。 */
+   出門／聽故事倒數的語音後面加「還有 N 步」（N＝這一格還沒好的計時與不計時步驟）。
+   v12.8.2：總結頁改成慶祝風格（明亮底色、彩帶、大字「完成了！」），加每一步拿幾顆星的橫向長條（步驟資料來自平板讀過的 live.json 草稿），
+   以及和上一次同一格（上一次早上／晚上）比總星數；上一次的總星數記在這台平板的 localStorage（SUM_HIST_KEY），沒有就只顯示這次；試跑不比、不記。
+   steps 的 minor 欄＝1 的小步驟（很快就好、不擋總結的那種）：其他步驟都好了、只剩小步驟時，那一步的完成畫面之後自動跳到總結頁（每一格一次）；沒填 minor 照舊。 */
 (function(){
 'use strict';
 var ST=window.STAR, SY=window.SYNC, KF=window.KIDFILE, AUTH=window.STAR_AUTH, fillT=window.STAR_TEXT, E=window.STAR_ENGINE, ZY=window.ZY, MU=window.KIDMUSIC||null;
 var KP=ST.kidPause||{maxMin:0,perStep:0,reasons:[]}, KP_ON=KP.maxMin>0&&KP.perStep>0&&KP.reasons.length>0, CAP=KP.maxMin*60000, MUSIC_MAX=10*60000, MUTE_KEY='star12-music-mute';
 var $=function(id){return document.getElementById(id)};
 var POLL=Math.max(1,+ST.tabletPollSec||2)*1000, DONE_MS=10000;
-var S={running:null,cell:null,live:null,pick:null,pickCell:null,lastDoneKey:null,slotDoneKey:null,lastDone:null,first:true,spoken:{},doneUntil:0,doneTry:false,authLost:false,unlocked:false,lastRead:'',err:'',timer:null,tilesSig:'',floatSig:'',mainSig:'',doneSig:'',view:'',refSig:'',hintSig:'',waitSig:'',footSig:'',ringSig:'',kpick:null,kerr:null,kerrSent:0,kp:null,kpUsed:{},kpPicking:null,kpSig:'',mute:false,mus:{at:0,capped:false},waitN:0,waitSlot:''};
+var S={running:null,cell:null,live:null,pick:null,pickCell:null,lastDoneKey:null,slotDoneKey:null,lastDone:null,first:true,spoken:{},doneUntil:0,doneTry:false,authLost:false,unlocked:false,lastRead:'',err:'',timer:null,tilesSig:'',floatSig:'',mainSig:'',doneSig:'',view:'',refSig:'',hintSig:'',waitSig:'',footSig:'',ringSig:'',kpick:null,kerr:null,kerrSent:0,kp:null,kpUsed:{},kpPicking:null,kpSig:'',mute:false,mus:{at:0,capped:false},waitN:0,waitSlot:'',seen:{},majorLeft:{},autoDone:{},pendSum:null};
 S.mute=false; /* v12.6.0 由管理室控制（live.json musicOff） */
 var T_DEFAULT={voice_picked:'{step}',voice_leave:'還有 {min} 分鐘就要出門了。',voice_leave_now:'出門時間到了！',voice_story_leave:'還有 {min} 分鐘就要聽故事了。',voice_story_now:'聽故事時間到了！',voice_kid_pause:'要暫停嗎？喝水還是上廁所，一次只能選一個喔。',voice_slot_sum:'你拿到 {stars} 顆星！',voice_streak:'連續 {days} 天達標，太厲害了！',voice_try_more:'明天再加油！'};
 function T(key,vars){ return fillT(ST.texts[key]||T_DEFAULT[key]||'',Object.assign({kid:ST.kidName},vars||{})); }
@@ -291,14 +294,51 @@ function fwTick(now){ var cv=$('tb-fw'), f=S.fw; if(!cv)return; if(!f||now-f.t0>
     if(dt>2.4)return; var al=Math.max(0,1-dt/2.4); g.fillStyle=b.c; g.globalAlpha=al;
     b.parts.forEach(function(q){ var x=b.x*W+q[0]*dt*(1-dt*0.18), y=b.y*H+q[1]*dt*(1-dt*0.18)+120*dt*dt; g.beginPath(); g.arc(x,y,4,0,7); g.fill(); }); g.globalAlpha=1; });
   g.globalCompositeOperation='source-over'; }
-/* ---------- v12.6.0 整格總結頁 ---------- */
-function sumHtml(x){ var m=x.sum, sl=x.slot==='M'?'早上':'晚上', h='<div class="sm-title">'+ZY.join(['今天',sl,'全部完成'])+'</div>';
-  h+='<div class="sm-stars"><span class="sm-n">'+(+m.stars||0)+'</span><span class="sm-f">／'+(+m.full||0)+'</span> '+ZY.join(['顆','星'])+'</div>';
-  h+='<div class="sm-cheer">'+ZY.fixed(m.met?'太棒了':'明天再加油')+'</div>';
-  if(m.met&&m.streak>=2)h+='<div class="sm-streak">🔥 '+ZY.join(['連續',' '+m.streak+' ','天達標'])+'</div>';
-  if(m.ontime)h+='<div class="sm-line">⭐ '+ZY.join(['準時完成',' '+m.ontime+' ','步'])+'</div>';
-  if((m.over||[]).length)h+='<div class="sm-line sm-over">🚀 '+ZY.join(['下次可以再快一點','：'].concat(m.over.reduce(function(a,k,i){ if(i)a.push('、'); a.push(stepSeg(k,defOf(x.slot,k))); return a; },[])))+'</div>';
-  return h; }
+/* ---------- v12.6.0 整格總結頁；v12.8.2 慶祝風格、每一步幾顆星的長條、和上一次同一格比 ---------- */
+var MEET=0.8, SUM_HIST_KEY='star12-sum-hist', CF_C=['#ffe14d','#3ee8ff','#ff5fa2','#9cff7a','#ffffff','#ff8a1f','#b38cff'];
+/* 上一次的總星數：只記在這台平板（{'YYYY-MM-DD|M': {stars, full}}，留最近 40 筆）；試跑不記 */
+function sumHist(){ try{ var o=JSON.parse(localStorage.getItem(SUM_HIST_KEY)||'{}'); return o&&typeof o==='object'?o:{}; }catch(e){ return {}; } }
+function sumRecord(date,slot,stars,full){ if(!date||(slot!=='M'&&slot!=='N')||stars==null)return; try{ var h=sumHist(); h[date+'|'+slot]={stars:+stars||0,full:+full||0};
+  Object.keys(h).sort().slice(0,-40).forEach(function(k){ delete h[k]; }); localStorage.setItem(SUM_HIST_KEY,JSON.stringify(h)); }catch(e){} }
+function sumPrev(date,slot){ var h=sumHist(), best=null; Object.keys(h).forEach(function(k){ var p=k.split('|'); if(p[1]===slot&&p[0]<date&&(!best||p[0]>best))best=p[0]; }); return best&&h[best+'|'+slot]?{date:best,stars:+h[best+'|'+slot].stars||0}:null; }
+/* 每一步的星數（給星的步驟；還沒做的小步驟不列）；長條滿格＝這一步最多拿得到的星數 */
+function barsOf(slot,date,d,final){ if(!d)return null; var out=[];
+  E.cellScore(ST,slot,date,d,final).per.forEach(function(p){ if(!p.r.counts||p.r.stars==null)return; out.push({k:p.def.k,stars:+p.r.stars||0,max:Math.max(1,(p.def.kind==='timed'?ST.starFull:ST.untimedStar)||1,+p.r.stars||0)}); });
+  return out.length?out:null; }
+/* 只剩小步驟時平板自己算的總結（跟大人頁 slotSummary 同算法；還沒做的小步驟不算進滿分；連續天數平板不知道，不顯示） */
+function localSum(slot,date,d){ var n=0, tot=0, over=[], ontime=0;
+  E.cellScore(ST,slot,date,d,false).per.forEach(function(p){ if(!p.r.counts||p.r.stars==null)return; n++; tot+=+p.r.stars||0; if(p.r.state==='done'&&p.def.kind==='timed'){ if(p.r.over)over.push(p.def.k); else ontime++; } });
+  var full=n*ST.starFull; return {stars:tot,full:full,over:over.slice(0,4),ontime:ontime,met:full>0&&tot/full>=MEET,streak:0}; }
+function confHtml(){ var h=''; for(var i=0;i<56;i++)h+='<i class="cf" style="--x:'+(Math.random()*100).toFixed(1)+'%;--c:'+CF_C[i%CF_C.length]+';--dl:'+(-Math.random()*5).toFixed(2)+'s;--du:'+(3+Math.random()*2.6).toFixed(2)+'s;--sw:'+((Math.random()*2-1)*10).toFixed(1)+'vw;--rt:'+(Math.random()*1080-540|0)+'deg;--w:'+(9+Math.random()*10|0)+'px'+(i%3===0?';--rd:50%':'')+'"></i>';
+  return '<div class="sm-conf" aria-hidden="true">'+h+'</div>'; }
+function barCls(b){ var q=b.stars/b.max; return q>=1?'s3':q>=0.5?'s2':q>0?'s1':'s0'; }
+function sumHtml(x){ var m=x.sum, sl=x.slot==='M'?'早上':'晚上', stars=+m.stars||0, L='', R='';
+  L+='<div class="sm-head"><div class="sm-rays" aria-hidden="true"></div><div class="sm-title">'+ZY.join(['完成了','！'])+'</div><div class="sm-sub">'+ZY.join(x.auto?['今天',sl]:['今天',sl,'全部完成'])+'</div></div>';
+  L+='<div class="sm-stars"><span class="sm-n">'+stars+'</span><span class="sm-f">／'+(+m.full||0)+'</span> '+ZY.join(['顆','星'])+'</div>';
+  L+='<div class="sm-cheer">'+ZY.fixed(m.met?'太棒了':'明天再加油')+'</div>';
+  if(m.met&&m.streak>=2)L+='<div class="sm-streak">🔥 '+ZY.join(['連續',' '+m.streak+' ','天達標'])+'</div>';
+  if(x.prev){ var pv=x.prev.stars, mx=Math.max(1,pv,stars), dd=stars-pv, row=function(lb,cls,v){ return '<div class="cmp-row"><span class="cmp-l">'+ZY.fixed(lb)+'</span><span class="cmp-t"><span class="cmp-f '+cls+'" style="--p:'+(v/mx*100).toFixed(1)+'%"></span></span><span class="cmp-v">'+v+'</span></div>'; };
+    L+='<div class="sm-cmp">'+row('上次','prev',pv)+row('這次','now',stars)+'<div class="cmp-d'+(dd>0?' up':dd<0?' down':'')+'">'+(dd>0?ZY.join(['比上次多',' '+dd+' ','顆','星'])+' 🎉':dd<0?ZY.join(['比上次少',' '+(-dd)+' ','顆','星']):ZY.fixed('跟上次一樣'))+'</div></div>'; }
+  if(x.bars)R+='<div class="sm-chart'+(x.bars.length>7?' many':'')+'">'+x.bars.map(function(b,i){ return '<div class="sb-row" style="--i:'+i+'"><span class="sb-name">'+nameHtml(b.k,defOf(x.slot,b.k),1)+'</span><span class="sb-t"><span class="sb-f '+barCls(b)+'" style="--p:'+(b.stars/b.max*100).toFixed(1)+'%"></span></span><span class="sb-v">'+b.stars+'<b>★</b></span></div>'; }).join('')+'</div>';
+  if(m.ontime)R+='<div class="sm-line">⭐ '+ZY.join(['準時完成',' '+m.ontime+' ','步'])+'</div>';
+  if((m.over||[]).length)R+='<div class="sm-line sm-over">🚀 '+ZY.join(['下次可以再快一點','：'].concat(m.over.reduce(function(a,k,i){ if(i)a.push('、'); a.push(stepSeg(k,defOf(x.slot,k))); return a; },[])))+'</div>';
+  return (x.conf||'')+'<div class="sm-grid'+(R?'':' one')+'"><div class="sm-left">'+L+'</div>'+(R?'<div class="sm-right">'+R+'</div>':'')+'</div>'; }
+/* 顯示總結頁：quiet＝平板自己跳的總結還在畫面上、大人接著送出，只換成正式的數字，不再講一次 */
+function showSum(x,quiet){ var now=Date.now();
+  x.prev=x['try']?null:sumPrev(x.date,x.slot); if(!x['try'])sumRecord(x.date,x.slot,x.sum.stars,x.sum.full);
+  x.conf=quiet&&S.slotSum&&S.slotSum.conf?S.slotSum.conf:confHtml(); S.slotSum=x; S.sumUntil=now+60000; S.doneUntil=0; S.pendSum=null;
+  if(quiet)return;
+  var sm=x.sum; fwStart(5);
+  speak(T('voice_slot_done',{slotname:x.slot==='M'?'早上':'晚上'})+' '+T('voice_slot_sum',{stars:sm.stars})+(sm.met&&sm.streak>=2?' '+T('voice_streak',{days:sm.streak}):'')+(sm.met?'':' '+T('voice_try_more')),function(){ if(MU)MU.celebrate(); }); }
+/* v12.8.2 只剩小步驟（steps minor=1）：上一次讀還有別的步驟沒好、這次只剩小步驟 → 那一步的完成畫面之後跳總結（每一格一次） */
+var HAS_MINOR=['M','N'].some(function(sl){ return ST.steps['new'][sl].some(function(o){ return !!o.minor; }); });
+function leftOf(c){ var t=E.kidTiles(ST,c.slot,c.date,c.d), a=t.pick.concat(t.locked.map(function(x){ return x.def; })); if(t.running)a.push(t.running); return {n:a.length,major:a.filter(function(df){ return !df.minor; }).length}; }
+function autoCheck(){ var c=S.cell; if(!HAS_MINOR||!c)return; var lf=leftOf(c), was=S.majorLeft[c.key]; S.majorLeft[c.key]=lf.major;
+  if(!(was>0)||lf.major>0||!lf.n||S.autoDone[c.key])return;
+  S.autoDone[c.key]=1; S.pendSum={key:c.key,at:Date.now()}; }
+function pendTick(now){ var p=S.pendSum; if(!p)return; if(now-p.at>15*60000){ S.pendSum=null; return; } if(S.doneUntil>now||S.running||S.authLost)return;
+  S.pendSum=null; var d=S.live&&S.live.drafts?S.live.drafts[p.key]:null; if(!d||d.submitted)return; var c=cellOf(S.live,p.key); if(leftOf(c).major>0)return;
+  showSum({date:c.date,slot:c.slot,'try':c['try'],sum:localSum(c.slot,c.date,d),bars:barsOf(c.slot,c.date,d,false),auto:true}); }
 $('tb-sum').addEventListener('click',function(){ S.sumUntil=0; S.slotSum=null; S.sumSig=''; tick(); });
 /* ---------- v12.6.0 等待畫面的流星 ---------- */
 var MET_NEXT=0;
@@ -312,11 +352,12 @@ function fitOne(el,box){ if(!el||!box)return; el.style.fontSize=''; var cs=getCo
   if(avail>0&&w>avail){ var fs=parseFloat(getComputedStyle(el).fontSize); el.style.fontSize=Math.max(10,fs*avail/w*0.95).toFixed(1)+'px'; } }
 function fitAll(){ var st=$('tb-step'), h=$('tb-hint'), list=[[st.querySelector('.zname'),st],[h.querySelector('.zt'),h]];
   Array.prototype.forEach.call(document.querySelectorAll('#tb-tilebox .tile'),function(t){ list.push([t.querySelector('.zname'),t]); });
+  Array.prototype.forEach.call(document.querySelectorAll('#tb-sum .sb-name'),function(b){ list.push([b.querySelector('.zname'),b]); }); /* v12.8.2 總結頁長條的步驟名稱 */
   var sig=[S.view,window.innerWidth,window.innerHeight].join('|'), fresh=list.some(function(p){ return p[0]&&!p[0].dataset.fit&&p[1].offsetParent; }); /* 內容重畫過（插圖換色等）就重算 */
   if(S.fitSig===sig&&!fresh)return; S.fitSig=sig;
   list.forEach(function(p){ if(p[0]&&p[1].offsetParent){ fitOne(p[0],p[1]); p[0].dataset.fit='1'; } }); }
 window.addEventListener('resize',function(){ S.fitSig=''; });
-function tick(){ var now=Date.now(); kpTick(now); voiceTick(now); render(); fitAll(); musicTick(now); leaveTick(now); fwTick(now); meteorTick(now); }
+function tick(){ var now=Date.now(); kpTick(now); voiceTick(now); pendTick(now); render(); fitAll(); musicTick(now); leaveTick(now); fwTick(now); meteorTick(now); }
 setInterval(tick,250);
 /* 他點圖卡：選下一步（大人按開始前都可以換）；只寫 kid.json */
 /* 他自己暫停：暫停 → 選原因（或不用了）→ 繼續；時間到自動繼續 */
@@ -331,6 +372,8 @@ $('tb-tiles').addEventListener('click',function(e){ var b=e.target.closest('.til
 /* ---------- 讀 live.json ---------- */
 async function poll(){ clearTimeout(S.timer); if(S.authLost)return;
   try{ var f=await SY.read(); S.err=''; S.live=f; if(S.kerr){ S.kerr=null; S.kerrSent=0; writeKid(); }
+    var fd=(f&&f.drafts)||{}, td=todayTP(); Object.keys(fd).forEach(function(k){ if(fd[k]&&fd[k].sys===12)S.seen[k]=fd[k]; }); /* v12.8.2 記住讀過的草稿：送出後草稿刪了，總結頁的長條照這裡算 */
+    Object.keys(S.seen).forEach(function(k){ if(!fd[k]&&cellOf({drafts:{}},k).date!==td)delete S.seen[k]; });
     var t=new Date(); S.lastRead=pad(t.getHours())+':'+pad(t.getMinutes())+':'+pad(t.getSeconds());
     var prevRun=S.running;
     S.running=f&&f.running?f.running:null;
@@ -339,6 +382,7 @@ async function poll(){ clearTimeout(S.timer); if(S.authLost)return;
     kpSync(S.running);
     S.cell=openCell(f);
     if(!S.cell||S.cell.key!==S.pickCell){ S.pick=null; S.pickCell=S.cell?S.cell.key:null; }
+    autoCheck();
     var ld=f&&f.lastDone?f.lastDone:null, lk=ld?JSON.stringify(ld):null;
     if(!S.first&&lk&&lk!==S.lastDoneKey){ S.lastDone=ld; S.doneTry=!!ld['try']; S.doneUntil=Date.now()+DONE_MS; fwStart(ld.stars);
       if(ld.stars!=null)speak(T('voice_done',{step:ld.k,stars:ld.stars}),function(){ if(MU&&S.doneUntil>Date.now())MU.celebrate(); }); else if(MU)MU.celebrate(); }
@@ -347,9 +391,11 @@ async function poll(){ clearTimeout(S.timer); if(S.authLost)return;
     S.lastDoneKey=lk;
     var sd=f&&f.lastSlotDone?f.lastSlotDone:null, sk=sd?JSON.stringify(sd):null;
     S.mute=!!(f&&f.musicOff);
-    if(!S.first&&sk&&sk!==S.slotDoneKey&&sd.date===todayTP()){ var sm=sd.sum||null, line=T('voice_slot_done',{slotname:sd.slot==='M'?'早上':'晚上'});
-      if(sm){ S.slotSum={slot:sd.slot,sum:sm}; S.sumUntil=Date.now()+60000; S.doneUntil=0; fwStart(5); line+=' '+T('voice_slot_sum',{stars:sm.stars})+(sm.met&&sm.streak>=2?' '+T('voice_streak',{days:sm.streak}):'')+(sm.met?'':' '+T('voice_try_more')); }
-      speak(line,function(){ if(MU&&sm)MU.celebrate(); }); }
+    if(S.first&&sd&&sd.sum&&!sd['try'])sumRecord(sd.date,sd.slot,sd.sum.stars,sd.sum.full); /* v12.8.2 開機時看到的最近一次送出也記下來，給下一次比 */
+    if(!S.first&&sk&&sk!==S.slotDoneKey&&sd.date===todayTP()){ var sm=sd.sum||null;
+      if(sm){ var ss=S.slotSum, quiet=!!(ss&&ss.auto&&S.sumUntil>Date.now()&&ss.date===sd.date&&ss.slot===sd.slot&&!!ss['try']===!!sd['try']);
+        showSum({date:sd.date,slot:sd.slot,'try':!!sd['try'],sum:sm,bars:barsOf(sd.slot,sd.date,S.seen[(sd['try']?'try|':'')+sd.date+'|'+sd.slot],true)},quiet); }
+      else speak(T('voice_slot_done',{slotname:sd.slot==='M'?'早上':'晚上'})); }
     S.slotDoneKey=sk; S.first=false; tick();
   }catch(e){
     if(AUTH.isAuthLost(e)){ authLost(); return; }
