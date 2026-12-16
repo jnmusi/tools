@@ -2,7 +2,7 @@
 // 純函式、不碰畫面與網路，可在 node 測試。缺鍵或格式錯一律丟出 SettingsMapError，列出全部問題，不默默用預設值。
 // 程式碼不含任何家庭資料：名字、日曆、步驟、價目、提醒文字與家規時刻全部來自擁有者私人的設定試算表。
 
-export const VERSION = '12.10.0';
+export const VERSION = '12.10.1';
 export const SPEC_VERSION = '1.24';
 export const TABS = ['steps', 'prices', 'library', 'old_prices', 'situations', 'texts'];
 export const TIERS = ['home', 'half', 'day'];
@@ -121,6 +121,8 @@ function mapStep(r, P) {
     else if (o.deadline && !(mode === 'new' && kind === 'untimed')) P.push(`${where} deadline=1 只能用在新制 untimed 的步驟`); }
   // v12.10.0（選填）：ends_on＝等候步驟（kind wait）在哪一步開始時自動結束（填同一格另一步的名稱）；留白＝計時步驟或截止型步驟開始就結束
   { const t = String(r.ends_on ?? '').trim(); o.endsOn = t; if (t && kind !== 'wait') P.push(`${where} ends_on 只能用在 kind wait 的步驟`); }
+  // v12.10.1（選填）：proxy＝1 表示管理室「這一步的更多」裡有「大人代做」；留白或 0＝不出現（舊紀錄的大人代做照常顯示、給星不變）
+  { const t = String(r.proxy ?? '').trim(); o.proxy = t === '1'; if (t && t !== '1' && t !== '0') P.push(`${where} proxy「${t}」只能留白、0 或 1`); }
   if (o.refAlt != null && !o.refAltLabel) P.push(`${where} 有 ref_alt_min 但沒有 ref_alt_label`);
   // 舊制旗標（v1.23 的 anchor/point/story/last/noskip/wed/home 由 kind 與 days 推出）
   o.anchor = kind === 'anchor'; o.point = kind === 'point'; o.story = kind === 'story';

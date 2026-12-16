@@ -1,4 +1,4 @@
-/* 星星管理室 GitHub 版 v12.10.0（規格 v1.24）頁面程式：Claude 版 v1.23 的 IIFE 移植＋新制。
+/* 星星管理室 GitHub 版 v12.10.1（規格 v1.24）頁面程式：Claude 版 v1.23 的 IIFE 移植＋新制。
    設定一律讀 window.STAR（boot.js 由私人設定試算表建好、已凍結）；這個檔只有通用邏輯，不含名字、步驟、價目、家規時刻。
    日曆讀寫走 window.GAPI（Calendar REST 轉接層），兩台同步走 window.SYNC（Drive 應用程式資料區），兌換庫走 window.LIBRARY。
    舊制格（日期 < effective_date）的記錄、解析與參考星數照 v1.23；新制格每步給星（star/engine.js）。 */
@@ -607,7 +607,7 @@ function nRecBox(x){ var cur=ncurEff(x), h='<div class="recbox" id="nowcard">', 
   var sgn=E.segsOf(st).length;
   h+='<div class="rechd"><span class="recname">'+esc(E.nameOf(st))+'</span>'+(kd==='timed'&&ref!=null?'<span class="hint">參考 '+ref+' 分'+(df.refAlt!=null?'（'+esc(st['var']==='alt'?df.refAltLabel:df.refLabel||'一般')+'）':'')+'</span>':'')+(df.deadline&&ST.dl&&ST.dl.stop?'<span class="hint">收尾 '+esc(ST.dl.stop)+'</span>':'')+(kd==='wait'&&st.s&&!st.e?'<span class="hint">'+esc(st.s)+' 起</span>'+runClock(st):'')+(going&&!st.hold?(kd==='timed'?'<span class="hint">'+(sgn?'補做，':'')+esc(st.s)+' 開始</span>':'')+runClock(st):'')+(st.redo?'<span class="badge">有漏補回（舊紀錄）</span>':'')+(r.stars!=null?'<span class="rect stars">★ '+r.stars+(r.overridden?' <span class="badge ovr">改過</span>':'')+'</span>':'')+'</div>';
   var swb=run?'<button class="btn big" type="button" data-act="nswopen" data-k="'+sk+'" aria-expanded="'+((UI.nsw||{})[UI.fkey]===cur)+'">改步驟</button>':'';
-  var pk=pick.sk===cur?'<div class="wzrow"><span class="wzl">'+(pick.field==='s'?'開始時刻':step?'完成時刻':'時刻')+'</span>'+hmPick(x.slot,cur+'|'+pick.field,st[pick.field]||'','nt')+'<button class="btn" type="button" data-act="npickx">不改了</button></div>':'';
+  var pk=pick.sk===cur?'<div class="wzrow"><span class="wzl">'+(pick.field==='s'?'開始時刻':step?'完成時刻':'時刻')+'</span>'+hmPick(x.slot,cur+'|'+pick.field,st[pick.field]||'','nt')+(live&&step&&pick.field==='e'&&st.e&&!st.st?'<button class="btn" type="button" data-act="nnow" data-k="'+sk+'" data-f="e">現在</button>':'')+'<button class="btn" type="button" data-act="npickx">不改了</button></div>':''; /* v12.10.1 改完成多一個「現在」（同原本的「完成改成現在」） */
   if(kd==='anchor'||kd==='point'){
     h+='<div class="recbig nops">'+(st.e?'<span class="runclk">'+esc(st.e)+'</span>':'')+(live?'<button class="btn primary huge" type="button" data-act="nnow" data-k="'+sk+'" data-f="e">'+(st.e?'改成現在':'記現在')+'</button>':'')+'<button class="btn" type="button" data-act="nedit" data-k="'+sk+'" data-f="e">'+(st.e?'改時刻':'選時刻')+'</button></div>'+pk;
   } else if(kd==='story'){
@@ -637,17 +637,18 @@ function nRecBox(x){ var cur=ncurEff(x), h='<div class="recbox" id="nowcard">', 
   if(tg||canMore)h+='<div class="tgl">'+tg+(canMore?'<button type="button" class="btn ghost moreb" data-act="nmoretog" aria-expanded="'+open+'">這一步的更多'+(open?' ▾':' ▸')+'</button>':'')+'</div>';
   if(open){ var b=[];
     if(step){
-      if(E.repOf(st)<2){ if(df.prevNight)b.push('<button type="button" class="btn" data-act="nstat" data-k="'+sk+'" data-v="prev">前晚做好</button>'); b.push('<button type="button" class="btn" data-act="nstat" data-k="'+sk+'" data-v="adult">大人代做</button>'); if(st.st!=='skip')b.push('<button type="button" class="btn" data-act="nstat" data-k="'+sk+'" data-v="skip">改成沒做</button>'); }
-      if(!st.st){ if(kd==='timed'&&st.s)b.push('<button type="button" class="btn" data-act="nedit" data-k="'+sk+'" data-f="s">改開始</button>'); if(st.e)b.push('<button type="button" class="btn" data-act="nedit" data-k="'+sk+'" data-f="e">改完成</button>'); if(live&&st.e)b.push('<button type="button" class="btn" data-act="nnow" data-k="'+sk+'" data-f="e">完成改成現在</button>'); }
-      if(kd==='timed'&&st.e&&!st.st)b.push('<button type="button" class="btn" data-act="nagain" data-k="'+sk+'">又一次</button>');
+      if(E.repOf(st)<2){ if(df.prevNight)b.push('<button type="button" class="btn" data-act="nstat" data-k="'+sk+'" data-v="prev">前晚做好</button>'); if(df.proxy)b.push('<button type="button" class="btn" data-act="nstat" data-k="'+sk+'" data-v="adult">大人代做</button>'); /* v12.10.1 只有 steps proxy=1 的步驟 */ if(st.st!=='skip')b.push('<button type="button" class="btn" data-act="nstat" data-k="'+sk+'" data-v="skip">改成沒做</button>'); }
+      if(!st.st){ if(kd==='timed'&&st.s)b.push('<button type="button" class="btn" data-act="nedit" data-k="'+sk+'" data-f="s">改開始</button>'); if(st.e)b.push('<button type="button" class="btn" data-act="nedit" data-k="'+sk+'" data-f="e">改完成</button>'); }
+      var oth=[]; if(kd==='timed'&&st.e&&!st.st)oth.push('<button type="button" class="btn" data-act="nagain" data-k="'+sk+'">又一次</button>'); /* v12.10.1 收進最後的「其他」 */
       if(canUnfin(x,st))b.push('<button type="button" class="btn" data-act="nmakeup" data-k="'+sk+'">補做（接著計時）</button>'); }
     if(kd==='wait'){ if(st.s)b.push('<button type="button" class="btn" data-act="nedit" data-k="'+sk+'" data-f="s">改開始</button>'); if(st.e)b.push('<button type="button" class="btn" data-act="nedit" data-k="'+sk+'" data-f="e">改結束</button>'); }
-    if(mine)b.push('<button type="button" class="btn" data-act="nundo" data-k="'+sk+'">復原</button>');
+    if(mine)b.push('<button type="button" class="btn" data-act="nundo" data-k="'+sk+'">取消這筆</button>');
     if(step){
       b.push('<button type="button" class="btn'+(st.note?' set':'')+'" data-act="nnote" data-k="'+sk+'">'+(st.note?'備註 ✎':'備註')+'</button>');
       if(!st.st)b.push('<button type="button" class="btn whob'+(st.who?' set own':'')+'" data-act="nwho" data-k="'+sk+'">'+(st.who?WHO_LBL[st.who]:x.d.whoDef?WHO_LBL[x.d.whoDef]+'（主要）':'誰陪？')+'</button>');
       if(kd==='timed'&&df.refAlt!=null)b.push('<button type="button" class="btn'+(st['var']==='alt'?' set':'')+'" data-act="nvar" data-k="'+sk+'">'+esc(st['var']==='alt'?df.refAltLabel+' → 改'+(df.refLabel||'一般'):(df.refLabel||'一般')+' → 改'+df.refAltLabel)+'</button>');
-      if(r.counts&&r.stars!=null)b.push('<button type="button" class="btn" data-act="novr" data-k="'+sk+'">改星數</button>'); }
+      if(r.counts&&r.stars!=null)oth.push('<button type="button" class="btn" data-act="novr" data-k="'+sk+'">改星數</button>');
+      if(oth.length){ var oop=!!(UI.nother||{})[UI.fkey]; b.push('<button type="button" class="btn ghost moreb" data-act="nothertog" aria-expanded="'+oop+'">其他'+(oop?' ▾':' ▸')+'</button>'); if(oop)b=b.concat(oth); } }
     if(b.length)h+='<div class="nmore">'+b.join('')+'</div>';
     if(step&&(UI.novr||{})[UI.fkey]===cur&&r.counts)h+='<div class="wzrow"><span class="wzl">改星數</span><div class="starpick">'+[0,1,2,3].map(function(q){return '<button type="button" class="chipt star" data-act="nstar" data-k="'+sk+'" data-n="'+q+'" aria-pressed="'+(st.starsOverride===q?'true':'false')+'">'+q+'</button>'}).join('')+'<button type="button" class="chipt" data-act="nstar" data-k="'+sk+'" data-n="">照規則</button></div></div>';
     if(step&&((UI.nnote||{})[UI.fkey]===cur||st.note))h+='<div class="wzrow"><input class="obsin wide" type="text" autocomplete="off" maxlength="120" placeholder="這一步的備註（選填）" data-act="nsntext" data-k="'+sk+'" value="'+esc(st.note||'')+'" aria-label="'+esc(k)+' 的備註"></div>'; }
@@ -858,6 +859,7 @@ function nClick(a,t){ var x=nctx(), d=x.d, sk=t.dataset.k||'', st=sk?findSt(d,sk
   if(a==='nagain'){ var mx=1; d.steps.forEach(function(q){ if(q.k===k&&E.repOf(q)>mx)mx=E.repOf(q); }); var nst=newStep(k,mx+1); d.steps.push(nst); setNcur(skey(nst)); }
   if(a==='nundo'){ if(st){ clearRunIf(x,st); d.steps.splice(d.steps.indexOf(st),1); now=true; } setNcur(null); UI.npick[UI.fkey]=null; }
   if(a==='nmoretog'){ UI.nmore=UI.nmore||{}; UI.nmore[UI.fkey]=!UI.nmore[UI.fkey]; renderReg(); return; }
+  if(a==='nothertog'){ UI.nother=UI.nother||{}; UI.nother[UI.fkey]=!UI.nother[UI.fkey]; renderReg(); return; }
   if(a==='ndonetog'){ UI.ndone=UI.ndone||{}; UI.ndone[UI.fkey]=!UI.ndone[UI.fkey]; renderReg(); return; }
   if(a==='ncellmore'){ UI.ncellmore=UI.ncellmore||{}; UI.ncellmore[UI.fkey]=!UI.ncellmore[UI.fkey]; renderReg(); return; }
   if(a==='nnote'){ UI.nnote=UI.nnote||{}; UI.nnote[UI.fkey]=UI.nnote[UI.fkey]===sk?null:sk; renderReg(); return; }
