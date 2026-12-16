@@ -864,7 +864,7 @@ function renderToday(){ var p=$('pane-today'); if(!p||!M)return; var td=M.today,
   else if(!x||x.off)h+='<p class="today-off">'+(off?'今天放假，不用登記。':'週末不用登記。')+'</p>';
   else h+='<div class="tcards">'+tcard(x,'M')+tcard(x,'N')+'</div>';
   if(panelIn('today'))h+='<article class="day" data-date="'+esc(UI.fkey.split('|')[0])+'">'+panelHtml()+'</article>';
-  var ms=missList();
+  var ms=UI.try?[]:missList(); /* v12.9.0 試跑中不顯示「還有 N 格沒登記」 */
   if(ms.length){ h+='<div class="missbox"><button type="button" class="missline" data-act="missx" aria-expanded="'+(!!UI.missOpen)+'">還有 '+ms.length+' 格沒登記'+(UI.missOpen?' ▾':' ▸')+'</button>';
     if(UI.missOpen)h+='<ul class="misslist">'+ms.map(function(m){ var key=m.x.date+'|'+m.slot; return '<li data-miss="'+key+'"><span>'+md(m.x.date)+' 週'+WD[m.x.w]+' '+(m.slot==='M'?'早上':'晚上')+'</span><span class="ma"><button class="btn" type="button" data-act="fopen" data-where="today" data-key="'+key+'">登記</button><button class="btn" type="button" data-act="exopen" data-key="'+key+'">免登</button></span>'+(UI.exKey===key?exEditorHtml(m.x,m.slot):'')+'</li>'; }).join('')+'</ul>';
     h+='</div>'; }

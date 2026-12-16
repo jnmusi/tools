@@ -28,7 +28,7 @@
    v12.9.0：開始後幾分鐘問一句（steps 的 nudge 欄，分鐘）：只有計時步驟、沒在暫停時講，句子照提醒語音的輪用方式（texts voice_nudge 可自訂）；
             跟別的提醒相隔不到 GAP 時讓給別的提醒（優先級最低）。
             過了時間的提醒：早上過了 leave_m、晚上過了 leave_n 以後，這一格還有沒好的步驟就每 60 秒講一句還有幾步（texts voice_leave_late／voice_story_late），
-            到 0 步、送出、或倒數條收起（記了終點、晚上記了聽故事，或過了到點 30 分）就停；暫停中不講；7 秒內剛講過或馬上要講步驟提醒就延到那句後 7 秒。
+            一直講到 0 步、送出、或記了終點（晚上記了聽故事或入睡）為止（倒數條照舊到點 30 分後收起，提醒不跟著停）；暫停中不講；7 秒內剛講過或馬上要講步驟提醒就延到那句後 7 秒。
    v12.8.2：總結頁改成慶祝風格（明亮底色、彩帶、大字「完成了！」），加每一步拿幾顆星的橫向長條（步驟資料來自平板讀過的 live.json 草稿），
    以及和上一次同一格（上一次早上／晚上）比總星數（比上次少時不顯示比較）；上一次的總星數記在這台平板的 localStorage（SUM_HIST_KEY），沒有就只顯示這次；試跑不比、不記。
    steps 的 minor 欄＝1 的小步驟（很快就好、不擋總結的那種）：其他步驟都好了、只剩小步驟時，那一步的完成畫面之後自動跳到總結頁（每一格一次）；沒填 minor 照舊。 */
@@ -274,34 +274,36 @@ $('tb-wclock').addEventListener('click',function(){ var now=Date.now(); tapN=now
 function diagLine(){ var d=MU?MU.diag():{ctx:'-',mode:'-',file:'-'}, vs=[]; try{ vs=window.speechSynthesis?window.speechSynthesis.getVoices():[]; }catch(e){} var zh=vs.filter(function(v){return /^zh/i.test(String(v.lang||'').replace('_','-'))}).length;
   return '♪ v'+(ST.version||'')+' · '+d.mode+' · audio '+d.ctx+' · file '+d.file+(d.file2&&d.file2!=='none'?' · file2 '+d.file2:'')+' · tts zh '+zh+'/'+vs.length+(window.speechSynthesis?'':' · no tts'); }
 /* ---------- v12.5.0 平日早上出門倒數 ---------- */
-function leaveState(now){ var LV=ST.leave; if(!LV||!S.live)return null; var p=tpParts(), date=p.year+'-'+p.month+'-'+p.day, w=new Date(date+'T00:00:00Z').getUTCDay(); if(w===0||w===6)return null;
-  var out=null; ['M','N'].forEach(function(slot){ var L=LV[slot]; if(out||!L)return;
+/* v12.9.0 late＝過了時間的提醒用：只看已經到點的格（晚上優先），不受到點 30 分後收起倒數條的限制 */
+function leaveState(now,late){ var LV=ST.leave; if(!LV||!S.live)return null; var p=tpParts(), date=p.year+'-'+p.month+'-'+p.day, w=new Date(date+'T00:00:00Z').getUTCDay(); if(w===0||w===6)return null;
+  var out=null; (late?['N','M']:['M','N']).forEach(function(slot){ var L=LV[slot]; if(out||!L)return;
     var d=null; Object.keys(S.live.drafts||{}).forEach(function(k){ var c=cellOf(S.live,k); if(c.date===date&&c.slot===slot&&c.d&&c.d.sys===12&&(!d||dAt(c.d)>dAt(d)))d=c.d; });
     if(!d||d.submitted)return;
     var ends=ST.steps['new'][slot].filter(function(o){ return slot==='M'?o.kind==='point':(o.kind==='story'||o.kind==='point'); });
     if(ends.some(function(o){ var st=E.firstOf(d,o.k); return st&&(st.e||st.heard||st.st); }))return;
-    var atMs=Date.parse(date+'T'+L.at+':00+08:00'), from=atMs-L.barMin*60000; if(now<from||now>atMs+30*60000)return;
+    var atMs=Date.parse(date+'T'+L.at+':00+08:00'), from=atMs-L.barMin*60000; if(late?now<atMs:(now<from||now>atMs+30*60000))return;
     out={slot:slot,L:L,date:date,d:d,from:from,at:atMs,left:atMs-now,p:Math.min(1,(now-from)/(L.barMin*60000)),label:L.at.replace(/^0/,'')}; });
   return out; }
 /* v12.8.0 這一格還沒好的步驟數（計時與不計時；晚上還不知道在家或外食時都算） */
 function stepsLeft(slot,date,d){ var dr=d||{steps:[],mode:''}; if(slot==='N'&&!E.settled(E.firstOf(dr,R_ANCHOR('N'))))dr=Object.assign({},dr,{mode:''});
   return E.daySteps(ST,slot,date,dr.mode,dr.asWed).filter(function(df){ return (df.kind==='timed'||df.kind==='untimed')&&!E.settled(E.firstOf(dr,df.k)); }).length; }
 function leaveTick(now){ var ls=leaveState(now), bar=$('tb-leave'), red=$('tb-red'); if(!bar)return;
+  lateTick(leaveState(now,true),now);
   var tb=$('tablet'); if(!ls){ bar.hidden=true; red.style.opacity=0; if(tb)tb.classList.remove('hasleave'); return; }
   bar.hidden=false; if(tb)tb.classList.add('hasleave'); red.style.opacity=(0.08+ls.p*0.5).toFixed(3);
   var min=Math.max(0,Math.ceil(ls.left/60000)), sig=ls.left>0?'l'+min:'now'; if(S.leaveSig!==ls.slot+sig){ S.leaveSig=ls.slot+sig; $('tb-ltxt').innerHTML=ls.left>0?ZY.join(['還有',' '+min+' ',ls.slot==='M'?'分鐘出門':'分鐘聽故事'])+'<span class="fnum"> （'+esc(ls.label)+'）</span>':ZY.fixed(ls.slot==='M'?'出門時間到了':'聽故事時間到了'); }
   $('tb-lfill').style.width=((1-ls.p)*100).toFixed(2)+'%'; bar.classList.toggle('late',ls.left<=0); bar.classList.toggle('warn',ls.left>0&&ls.left<=5*60000);
   ls.L.voiceMin.forEach(function(m){ var t=ls.from+m*60000, key=ls.date+'|'+ls.slot+'|'+m; if(now>=t&&now<t+60000&&!S.leaveSpoken[key]){ S.leaveSpoken[key]=1; var rest=ls.L.barMin-m, n=rest>0?stepsLeft(ls.slot,ls.date,ls.d):0; speak(rest>0?TV(ls.slot==='M'?'voice_leave':'voice_story_leave',{min:rest})+(n>0?' '+TV('voice_steps_left',{n:n}):''):TV(ls.slot==='M'?'voice_leave_now':'voice_story_now')); } });
-  lateTick(ls,now); }
+}
 S.leaveSpoken={};
-/* v12.9.0 過了時間的提醒：到點後每 60 秒一句「還有 N 步」（N 同 stepsLeft）；倒數條收起（leaveState 回 null）、送出或 N＝0 就不講。
+/* v12.9.0 過了時間的提醒：到點後每 60 秒一句「還有 N 步」（N 同 stepsLeft）；送出、記了終點（晚上聽故事或入睡）或 N＝0 就不講。
    這一格有步驟在暫停（大人或他自己按的）不講；7 秒內剛講過任何一句、或這一步的提醒／超時鼓勵 7 秒內要講，就延到那句講完後 7 秒 */
 var LATE_MS=60000;
 function stepSpeechIn(now){ var r=S.running; if(!r||pausedEff(r,now))return Infinity; var sp=S.spoken[runKey(r)]; if(!sp)return Infinity; var el=elMs(r,now), best=Infinity;
   sp.plan.forEach(function(c,i){ if(!sp.done[i]&&c.t>=el)best=Math.min(best,c.t-el); });
   if(!r.untimed&&r.ref&&sp.encAt&&el>=r.ref*60000){ var ps=projStars(r,defOf(r.slot,r.k),el), iv=ps!=null&&ps<=1?30000:60000; best=Math.min(best,Math.max(0,sp.encAt+iv-el)); }
   return best; }
-function lateTick(ls,now){ if(ls.left>0)return; var key=ls.date+'|'+ls.slot, L=S.late; if(!L||L.key!==key)L=S.late={key:key,next:ls.at+LATE_MS};
+function lateTick(ls,now){ if(!ls||ls.left>0)return; var key=ls.date+'|'+ls.slot, L=S.late; if(!L||L.key!==key)L=S.late={key:key,next:ls.at+LATE_MS};
   if(now<L.next)return;
   var n=stepsLeft(ls.slot,ls.date,ls.d); if(n<=0)return;
   var r=S.running; if(r&&r.date===ls.date&&r.slot===ls.slot&&pausedEff(r,now))return;
