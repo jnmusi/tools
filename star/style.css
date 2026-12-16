@@ -691,7 +691,7 @@ body.kid .tb-main.isdone .tb-icon{width:min(56vh,44vw)}
 body.kid .zy{font-size:.5em}
 body.kid .zt .zy{font-size:.55em}
 body.kid .zrep .zt .zy{font-size:.6em}
-/* 出門倒數：底部一條、背景越來越紅 */
+/* 離家倒數：底部一條、背景越來越紅 */
 body.kid .tb-red{position:fixed;inset:0;background:radial-gradient(circle at 50% 60%,rgba(255,40,40,.55),rgba(200,0,20,.95));opacity:0;pointer-events:none;transition:opacity 1s linear;z-index:-1}
 body.kid .tb-leave{position:fixed;left:max(2vw,60px);right:max(2vw,96px);bottom:calc(8px + env(safe-area-inset-bottom,0px));height:min(9vh,64px);display:grid;grid-template-columns:auto 1fr;align-items:center;gap:2vw;z-index:3;pointer-events:none;padding:0 1.5vw;border-radius:999px;background:rgba(11,16,48,.72);box-shadow:inset 0 0 0 2px rgba(255,255,255,.18)}
 body.kid .tb-lbar{height:42%;border-radius:999px;background:rgba(255,255,255,.14);overflow:hidden}
@@ -822,7 +822,7 @@ body.kid .cmp-d{font-size:min(2.3vw,3.4vh);font-weight:900;color:#fff;text-align
 body.kid .cmp-d.up{color:#fff36b;text-shadow:0 2px 0 rgba(140,30,90,.55)}
 @media (orientation:portrait){ body.kid .sm-grid{grid-template-columns:minmax(0,1fr);align-content:center} body.kid .sm-cmp{width:min(70vw,100%)} }
 @media (prefers-reduced-motion:reduce){ body.kid .sm-conf,body.kid .sm-rays{display:none} body.kid .tb-sum .sm-title,body.kid .sb-row,body.kid .sb-f,body.kid .cmp-f{animation:none} }
-/* ---------- v12.9.0 今天分頁單一操作台（大人頁）：頁首一行、⋯ 選單、現在這一步卡、起床行、已記一行摘要、送出這一格 ---------- */
+/* ---------- v12.9.0 今天分頁單一操作台（大人頁）：頁首一行、⋯ 選單、現在這一步卡、起點行、已記一行摘要、送出這一格 ---------- */
 #trybar{position:static;display:block;padding:0;background:none;border:0;color:inherit;font-weight:inherit}
 #trybar .confirm:not([hidden]){display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px;padding:8px 10px;border:1px solid var(--warn);border-radius:8px;background:var(--warn-soft);color:var(--warn);font-weight:600}
 body.trying #wrap{padding-top:20px}

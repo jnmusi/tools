@@ -15,16 +15,16 @@
    v12.4.5：等待畫面音樂的開始時刻改看 meta music_from_m／music_from_n（沒填照開放時刻）；平板放一整夜、登入過期跳出「點一下繼續」時音樂照樣放。
    v12.5.0：音樂不再等點畫面才放（瀏覽器不准才顯示「點一下畫面」），圖卡畫面也放；計時畫面左半邊是碼表、插圖移到右邊；
    完成時講「N 顆星」後接歡呼與煙火聲（KIDMUSIC.celebrate）和煙火動畫；手機撤銷完成時回到計時畫面；
-   平日早上出門倒數（meta leave_m／leave_bar_min／leave_voice_min）：每個畫面底部一條倒數條、背景越來越紅、到點各講一次，手機記了「出門」就收起來。
-   v12.6.1：計時畫面碼表往中間靠（兩欄左右留白、碼表在左欄置中）；參考時間顯示「分鐘」；圖卡畫面背景也有流星；要等的圖卡把「🔒 某某之後」改成貼在卡片上緣的小標，不再多佔一行（出門倒數條出現、卡片變矮時不會擠出框）。
+   平日早上離家倒數（meta leave_m／leave_bar_min／leave_voice_min）：每個畫面底部一條倒數條、背景越來越紅、到點各講一次，手機記了離家那步就收起來。
+   v12.6.1：計時畫面碼表往中間靠（兩欄左右留白、碼表在左欄置中）；參考時間顯示「分鐘」；圖卡畫面背景也有流星；要等的圖卡把「🔒 某某之後」改成貼在卡片上緣的小標，不再多佔一行（離家倒數條出現、卡片變矮時不會擠出框）。
    v12.6.0：等待畫面拿掉飄浮的步驟圖，改成鮮豔流星不定時劃過；音樂開關改由管理室控制（live.json 的 musicOff），平板不放靜音鈕；
-   他按暫停時語音提示（texts voice_kid_pause）；晚上聽故事倒數（meta leave_n 等，記了聽故事或入睡就收起來）；
+   他按暫停時語音提示（texts voice_kid_pause）；晚上故事倒數（meta leave_n 等，記了故事那步或終點就收起來）；
    整格送出時顯示總結頁（lastSlotDone.sum：幾顆星、準時幾步、哪幾步下次可以快一點、連續達標幾天），語音與歡呼，點一下或 60 秒後收起。
    v12.8.0：提醒語音每句有三到四種說法（texts 可用「|」分隔自己的說法，只有一種時補內建的），隨機但不連續重複；
    參考時間前 1 分鐘、前 10 秒各提醒一次（參考不到 2 分鐘只提醒前 10 秒）；超過參考時間後照引擎的給星界線，還有兩顆星以上每 1 分鐘鼓勵一次、只剩一顆星每 30 秒一次；
    幾句相隔不到 7 秒時只講比較重要的（開始＞到參考時間＞分段引導＞前 10 秒＞過一半＞前 1 分鐘＞鼓勵）；
    steps 的 guide 欄（段名 分鐘|…）計時到每段開始時唸段名；steps 的 music 欄（1／2）這一步計時時放那一首背景音樂，沒填照舊不放；
-   出門／聽故事倒數的語音後面加「還有 N 步」（N＝這一格還沒好的計時與不計時步驟）。
+   離家／故事倒數的語音後面加「還有 N 步」（N＝這一格還沒好的計時與不計時步驟）。
    v12.9.1：早上的過時提醒過了 leave_m 滿 LATE_M_MAX_MIN 分鐘就停（晚上不變）。
    v12.10.2：截止型畫面的收尾時刻改顯示 meta dl_line3（語音不變：開始一次、dl_warn 與 dl_stop 各一次）。
    v12.10.0：等候步驟（running.wait）顯示等候畫面：圖、名稱、「等候中」，不跑碼表與進度環、不講話；
@@ -34,7 +34,7 @@
    v12.9.0：開始後幾分鐘問一句（steps 的 nudge 欄，分鐘）：只有計時步驟、沒在暫停時講，句子照提醒語音的輪用方式（texts voice_nudge 可自訂）；
             跟別的提醒相隔不到 GAP 時讓給別的提醒（優先級最低）。
             過了時間的提醒：早上過了 leave_m、晚上過了 leave_n 以後，這一格還有沒好的步驟就每 60 秒講一句還有幾步（texts voice_leave_late／voice_story_late），
-            一直講到 0 步、送出、或記了終點（晚上記了聽故事或入睡）為止（倒數條照舊到點 30 分後收起，提醒不跟著停）；暫停中不講；7 秒內剛講過或馬上要講步驟提醒就延到那句後 7 秒。
+            一直講到 0 步、送出、或記了終點（晚上記了故事那步或終點）為止（倒數條照舊到點 30 分後收起，提醒不跟著停）；暫停中不講；7 秒內剛講過或馬上要講步驟提醒就延到那句後 7 秒。
    v12.8.2：總結頁改成慶祝風格（明亮底色、彩帶、大字「完成了！」），加每一步拿幾顆星的橫向長條（步驟資料來自平板讀過的 live.json 草稿），
    以及和上一次同一格（上一次早上／晚上）比總星數（比上次少時不顯示比較）；上一次的總星數記在這台平板的 localStorage（SUM_HIST_KEY），沒有就只顯示這次；試跑不比、不記。
    steps 的 minor 欄＝1 的小步驟（很快就好、不擋總結的那種）：其他步驟都好了、只剩小步驟時，那一步的完成畫面之後自動跳到總結頁（每一格一次）；沒填 minor 照舊。 */
@@ -68,7 +68,7 @@ var VAR={
   voice_story_now:['聽故事時間到了！','可以聽故事囉！','時間到，來聽故事吧！'],
   /* v12.9.0 開始後幾分鐘問一句（steps nudge）：確認他已經動起來 */
   voice_nudge:['{step}開始了嗎？','{step}做到哪裡了？加油！','動起來囉，{step}進行中嗎？','先專心{step}，等一下再玩喔。'],
-  /* v12.9.0 過了出門／聽故事時間，還有沒好的步驟時每分鐘一句 */
+  /* v12.9.0 過了離家／故事時間，還有沒好的步驟時每分鐘一句 */
   voice_leave_late:['出門時間過了，還有 {n} 步，加油！','已經過了出門時間，剩下 {n} 步，快一點喔！','趕快完成最後 {n} 步，我們要出門了！'],
   /* v12.10.0 總結頁的本週目標（有選目標才講）：{n} 這週已有幾顆、{m} 還差幾顆 */
   voice_goal_left:['這週已經有 {n} 顆星，離目標還差 {m} 顆。','本週目標還差 {m} 顆，現在有 {n} 顆星，加油！','這週累積 {n} 顆星了，再 {m} 顆就達到目標。'],
@@ -293,7 +293,7 @@ $('tb-wclock').addEventListener('click',function(){ var now=Date.now(); tapN=now
 /* v12.4.3 試播期間底部多一行診斷（只有英數字）：版本、音樂來源、聲音通道狀態、平板有沒有中文語音 */
 function diagLine(){ var d=MU?MU.diag():{ctx:'-',mode:'-',file:'-'}, vs=[]; try{ vs=window.speechSynthesis?window.speechSynthesis.getVoices():[]; }catch(e){} var zh=vs.filter(function(v){return /^zh/i.test(String(v.lang||'').replace('_','-'))}).length;
   return '♪ v'+(ST.version||'')+' · '+d.mode+' · audio '+d.ctx+' · file '+d.file+(d.file2&&d.file2!=='none'?' · file2 '+d.file2:'')+' · tts zh '+zh+'/'+vs.length+(window.speechSynthesis?'':' · no tts'); }
-/* ---------- v12.5.0 平日早上出門倒數 ---------- */
+/* ---------- v12.5.0 平日早上離家倒數 ---------- */
 /* v12.9.0 late＝過了時間的提醒用：只看已經到點的格（晚上優先），不受到點 30 分後收起倒數條的限制。
    v12.9.1 早上過時提醒最多講多久：過了 leave_m 滿這麼多分鐘就不再講（晚上沒有這個上限） */
 var LATE_M_MAX_MIN=60;
@@ -319,7 +319,7 @@ function leaveTick(now){ var ls=leaveState(now), bar=$('tb-leave'), red=$('tb-re
   ls.L.voiceMin.forEach(function(m){ var t=ls.from+m*60000, key=ls.date+'|'+ls.slot+'|'+m; if(now>=t&&now<t+60000&&!S.leaveSpoken[key]){ S.leaveSpoken[key]=1; var rest=ls.L.barMin-m, n=rest>0?stepsLeft(ls.slot,ls.date,ls.d):0; speak(rest>0?TV(ls.slot==='M'?'voice_leave':'voice_story_leave',{min:rest})+(n>0?' '+TV('voice_steps_left',{n:n}):''):TV(ls.slot==='M'?'voice_leave_now':'voice_story_now')); } });
 }
 S.leaveSpoken={};
-/* v12.9.0 過了時間的提醒：到點後每 60 秒一句「還有 N 步」（N 同 stepsLeft）；送出、記了終點（晚上聽故事或入睡）或 N＝0 就不講。
+/* v12.9.0 過了時間的提醒：到點後每 60 秒一句「還有 N 步」（N 同 stepsLeft）；送出、記了終點（晚上故事那步或終點）或 N＝0 就不講。
    這一格有步驟在暫停（大人或他自己按的）不講；7 秒內剛講過任何一句、或這一步的提醒／超時鼓勵 7 秒內要講，就延到那句講完後 7 秒 */
 var LATE_MS=60000;
 function stepSpeechIn(now){ var r=S.running; if(!r||pausedEff(r,now))return Infinity; var sp=S.spoken[runKey(r)]; if(!sp)return Infinity; var el=elMs(r,now), best=Infinity;

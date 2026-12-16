@@ -462,7 +462,7 @@ function recBox(x){ var k=curK(), h='<div class="recbox">';
 /* 起點共用：在家／外食、怎麼醒的與精神、這次主要 */
 function modeRow(mode,act){ return '<div class="wzrow">'+[['在家','🏠'],['外食','🍱']].map(function(m){return '<button type="button" class="chipt big" data-act="'+act+'" data-v="'+m[0]+'" aria-pressed="'+(mode===m[0]?'true':'false')+'">'+m[1]+' '+m[0]+'</button>'}).join('')+'</div>'; }
 function wakeRows(ob,aBy,aMood,aMoodN){ var sw=ob.wake||ob.selfWake||ob.wakeBy==='self'; return '<div class="wzrow"><span class="wzl">怎麼醒的</span><button type="button" class="chipt big" data-act="'+aBy+'" data-v="call" aria-pressed="'+(ob.wakeBy==='call'&&!sw?'true':'false')+'">叫醒的</button><button type="button" class="chipt big" data-act="'+aBy+'" data-v="self" aria-pressed="'+(sw?'true':'false')+'">自己醒了</button></div>'+(sw?'<div class="wzrow"><span class="wzl">幾點（選填）</span>'+wakePick(ob.wake,aBy==='fwakeby'?'fwh':'nwh',aBy==='fwakeby'?'fwm':'nwm')+'</div>':'')+moodRow(ob,aMood,aMoodN); }
-/* v12.9.0 精神一列另外拿出來：新制面板的「怎麼醒的」移到格子開頭的起床行，精神仍在「這一格的更多」 */
+/* v12.9.0 精神一列另外拿出來：新制面板的「怎麼醒的」移到格子開頭的起點行，精神仍在「這一格的更多」 */
 function moodRow(ob,aMood,aMoodN){ return '<div class="wzrow"><span class="wzl">精神</span>'+MOODS.map(function(m){return '<button type="button" class="chipt big" data-act="'+aMood+'" data-v="'+m+'" aria-pressed="'+(ob.mood===m?'true':'false')+'">'+m+'</button>'}).join('')+'<input class="obsin" type="text" autocomplete="off" maxlength="80" placeholder="精神一句（選填）" data-act="'+aMoodN+'" value="'+esc(ob.moodNote||'')+'" aria-label="精神一句話"></div>'; }
 function whoDefRow(v,act){ return '<div class="wzrow"><span class="wzl">這次主要</span>'+WHO.map(function(w){return '<button type="button" class="chipt big" data-act="'+act+'" data-v="'+w+'" aria-pressed="'+(v===w?'true':'false')+'">'+WHO_LBL[w].replace('做','').replace('陪','')+'</button>'}).join('')+'</div>'; }
 function refPlain(slot,date,tm){ var r=timeEval(slot,date,tm); if(!r)return null; var why, dl=r.ded&&r.ded.sum?r.ded.list.join('、'):'';
@@ -708,7 +708,7 @@ function nSendInner(x){ var c=x.scF.cnt, sc=x.scF, h='<div class="rechd"><span c
     return h+'<div class="sdsec" id="trypreview"><div class="sdl">會寫進日曆的內容</div><label class="hint">標題</label><input type="text" readonly id="trytitle" value="'+esc(title)+'"><label class="hint">說明</label><textarea readonly id="trydesc" rows="'+Math.min(20,desc.split('\n').length+1)+'">'+esc(desc)+'</textarea><div class="warnline">這是試跑，沒有寫進日曆</div></div><div class="wzrow">'+(x.d.submitted?'<span class="hint">已試跑送出，平板說了「全部完成」</span>':'<button class="btn primary" type="button" data-act="ntrysubmit">試跑送出（平板說全部完成）</button>')+'<button class="btn" type="button" data-act="nback">返回</button><button class="btn ghost" type="button" data-act="fclear">清除試跑草稿</button></div>'; }
   h+='<div class="wzrow"><button class="btn primary big" type="button" data-act="nsubmit">確認送出</button><button class="btn" type="button" data-act="nback">返回</button>'+(x.local?'<button class="btn ghost" type="button" data-act="fclear">'+(x.s?'放棄這次修改':'清除草稿')+'</button>':'')+'</div>';
   return h; }
-/* 整格的「更多」：精神（早上）、早醒先做、這次主要誰陪、故事沒聽的反應（晚上）——寫法照舊；v12.9.0 怎麼醒的移到起床行 */
+/* 整格的「更多」：精神（早上）、早醒先做、這次主要誰陪、故事沒聽的反應（晚上）——寫法照舊；v12.9.0 怎麼醒的移到起點行 */
 function nCellMore(x){ var open=!!(UI.ncellmore||{})[UI.fkey], h='<div class="cellmore"><button type="button" class="btn ghost moreb" data-act="ncellmore" aria-expanded="'+open+'">這一格的更多'+(open?' ▾':' ▸')+'</button>';
   if(!open)return h+'</div>';
   h+='<div class="cellmore-b">';
@@ -716,8 +716,8 @@ function nCellMore(x){ var open=!!(UI.ncellmore||{})[UI.fkey], h='<div class="ce
   h+=whoDefRow(x.d.whoDef,'nwhodef');
   if(x.slot==='N'){ var sy=E.firstOf(x.d,R_NEW.story); h+=(sy&&sy.st==='skip')?'<div class="wzrow"><span class="wzl">故事沒聽</span><input class="obsin" type="text" autocomplete="off" maxlength="80" placeholder="他的反應（一句，選填）" data-act="nreact" value="'+esc(x.d.obs.react||'')+'" aria-label="故事沒聽時他的反應"></div>':'<div class="hint">故事沒聽時，這裡可以記他的反應。</div>'; }
   return h+'</div></div>'; }
-/* v12.9.0 早上格開頭一行：起床時刻（點了改，同起點步驟的「改時刻」；正在進行的時段多一顆「改成現在」）與怎麼醒的；
-   還沒記起床就顯示「起床」鈕（同原本在還沒記裡點起床）。自己醒了的選填時刻也跟著這一行 */
+/* v12.9.0 早上格開頭一行：起點時刻（點了改，同起點步驟的「改時刻」；正在進行的時段多一顆「改成現在」）與怎麼醒的；
+   還沒記起點就顯示起點鈕（同原本在還沒記裡點起點那步）。自己醒了的選填時刻也跟著這一行 */
 function nWakeLine(x,df,cur){ var wk=df.k+'|1', st=findSt(x.d,wk), ob=x.d.obs, sw=ob.wake||ob.selfWake||ob.wakeBy==='self', pick=(UI.npick||{})[UI.fkey]||{}, ed=pick.sk===wk&&cur!==wk;
   var h='<div class="wakeln" id="wakeln">'+(st&&st.e?'<button type="button" class="btn wakeb'+(ed?' on':'')+'" data-act="nedit" data-k="'+esc(wk)+'" data-f="e" title="改'+esc(df.k)+'時刻"><span>'+esc(df.k)+'</span><b>'+esc(st.e)+'</b></button>':'<button type="button" class="btn primary wakeb" data-act="nrec" data-k="'+esc(df.k)+'">'+esc(df.k)+'</button>')
     +'<span class="wakeby"><button type="button" class="chipt" data-act="nwakeby" data-v="call" aria-pressed="'+(ob.wakeBy==='call'&&!sw?'true':'false')+'">叫醒的</button><button type="button" class="chipt" data-act="nwakeby" data-v="self" aria-pressed="'+(sw?'true':'false')+'">自己醒了</button></span></div>';
@@ -737,7 +737,7 @@ function doneShort(x,st){ var df=E.defOf(ST,x.slot,st.k), kd=df?df.kind:'', r=df
 function nSendBar(x){ var ru=runningOf(x.d,x.slot), h='<div class="sendbar" id="sendbar">';
   if(ru&&(UI.nsendAsk||{})[UI.fkey])h+='<div class="ask sendask"><span>還有「'+esc(E.nameOf(ru))+'」在計時</span><button class="btn primary" type="button" data-act="nsendfin" data-k="'+esc(skey(ru))+'">先完成再送</button><button class="btn" type="button" data-act="nsendgo">仍要送出</button><button class="btn ghost" type="button" data-act="nsendx">取消</button></div>';
   return h+'<button type="button" class="btn primary big sendb" data-act="nsend" aria-pressed="'+(ncur()==='__send')+'">送出這一格</button></div>'; }
-/* v12.9.0 單一操作台：（晚上的在家／外食）→ 早上的起床行 →「現在這一步」卡 → 下一步 → 已記一行摘要 → 這一格的更多 → 送出這一格。
+/* v12.9.0 單一操作台：（晚上的在家／外食）→ 早上的起點行 →「現在這一步」卡 → 下一步 → 已記一行摘要 → 這一格的更多 → 送出這一格。
    試跑時日期、早上或晚上、目前星數都在頁首那一行，面板不再重複標題 */
 function nFlowHtml(){ var x=nctx(), cur=ncurEff(x);
   var h='<div class="card flow pk" id="flow" data-new="1"'+(x.isTry?' data-try="1"':'')+'>';
@@ -1141,6 +1141,9 @@ function remText(kind,d,slot){ if(kind==='set')return T('reminder_settle',{md:md
 function remTitle(kind,d,slot){ return (kind==='set'?'補記結算 ':'補登星數 ')+md(d)+' '+(kind==='set'?'週':slot==='M'?'早':'晚'); }
 var REM={warn:''};
 /* 重查：今天起兩天內有沒有同標題、還沒收尾（沒打 ✓）的提醒 */
+/* 刪提醒：遇 5xx／429／網路錯誤自動重試一次；重試拿到 404／410 表示第一次其實已刪掉，當作已刪除、不中斷提醒檢查；其他錯誤照舊 */
+async function remDel(id){ var inp={calendarId:CAL,eventId:id,notificationLevel:'NONE'}; try{ return (await GA.callTool('Google Calendar','delete_event',inp)).payload; }catch(e){ if(!(e&&e.retryable))throw e;
+  await new Promise(function(r){setTimeout(r,900)}); try{ return (await GA.callTool('Google Calendar','delete_event',inp)).payload; }catch(e2){ if(e2&&e2.code==='not_found')return {}; throw e2; } } }
 function remOpen(ti,today){ return function(){ return listAll(CAL,today,addDays(today,2)).then(function(evs){ return evs.filter(function(ev){ var sm=String(ev.summary||''), m=sm.match(REM_RE); return m&&!m[1]&&sm.trim()===ti; })[0]||null; }); }; }
 async function remind(quiet){
   if(UI.try)return '<span>試跑中，不檢查提醒</span>'; /* 試跑不建、不刪任何提醒 */
@@ -1165,11 +1168,11 @@ async function remind(quiet){
     await createEv({calendarId:CAL,summary:ti,startTime:tpAt(st),endTime:tpAt(st+15*60000),timeZone:'Asia/Taipei',description:remText(n.kind,n.d,n.slot),availability:'AVAILABILITY_FREE',overrideReminders:[{method:'popup',minutes:0}],notificationLevel:'NONE'},remOpen(ti,today)); created++; }
   var gone={};
   for(var i=0;i<rems.length;i++){ var r=rems[i]; if(!r.timed||!inRange[r.title])continue; if(!r.closed&&need[r.title])continue;
-    await call('delete_event',{calendarId:CAL,eventId:r.id,notificationLevel:'NONE'}); gone[r.id]=1; closed++; }
+    await remDel(r.id); gone[r.id]=1; closed++; }
   { var again=(created?await listAll(CAL,from,to):evs).filter(function(ev){return !gone[ev.id]}), groups={};
     again.forEach(function(ev){ var sm=String(ev.summary||''), m=sm.match(REM_RE); if(!m||m[1]||!(ev.start&&ev.start.dateTime))return; (groups[sm.trim()]=groups[sm.trim()]||[]).push(ev); });
     for(var g in groups){ var arr=groups[g]; if(arr.length<2)continue; arr.sort(function(a,b){var x=(a.start&&a.start.dateTime)||'',y=(b.start&&b.start.dateTime)||'';return x<y?-1:x>y?1:String(a.id)<String(b.id)?-1:1});
-      for(var k=1;k<arr.length;k++){ await call('delete_event',{calendarId:CAL,eventId:arr[k].id,notificationLevel:'NONE'}); dupN++; } } }
+      for(var k=1;k<arr.length;k++){ await remDel(arr[k].id); dupN++; } } }
   var open=Object.keys(need).length;
   REM.warn=dupN?'已刪除 '+dupN+' 筆重複提醒':'';
   var msg='<span>星星提醒 '+REM_VER+'：'+(open?'待補 '+open+' 項':'沒有待補')+(created?'，新建 '+created:'')+(closed?'，刪除 '+closed:'')+'</span>'+(dupN?'<span class="err">'+REM.warn+'</span>':'');

@@ -243,9 +243,9 @@ export function buildStar(raw) {
     due: { M: m.due_m, N: m.due_n }, settleAt: m.settle_at, open: { M: m.open_m, N: m.open_n },
     // v12.4.5（選填）：等待畫面音樂從幾點開始放（music_from_m／music_from_n，H:MM）；沒填照 open_m／open_n
     musicFrom: { M: normTime(meta.music_from_m) || m.open_m, N: normTime(meta.music_from_n) || m.open_n },
-    // v12.5.0（選填）：平日早上出門倒數。leave_m＝出門時刻（H:MM，空白＝不顯示）；leave_bar_min＝提前幾分開始顯示（預設 30）；
+    // v12.5.0（選填）：平日早上離家倒數。leave_m＝離家時刻（H:MM，空白＝不顯示）；leave_bar_min＝提前幾分開始顯示（預設 30）；
     // leave_voice_min＝倒數開始後第幾分各講一次（「、」分隔，預設 15、20、25、27、29、30）
-    // v12.6.0：早上出門與晚上聽故事各一組（_n 結尾是晚上）；沒填出門／故事時刻的那一格不顯示
+    // v12.6.0：早上離家與晚上故事各一組（_n 結尾是晚上）；沒填離家／故事時刻的那一格不顯示
     leave: (() => { const one = (at, bar, vs, defBar, defVs) => { at = normTime(at); if (!at) return null; const b = /^\d+$/.test(String(bar ?? '').trim()) ? +String(bar).trim() : defBar;
       const v = split(vs).filter(x => /^\d+$/.test(x)).map(Number); return { at, barMin: b || defBar, voiceMin: v.length ? v : defVs }; };
       const M = one(meta.leave_m, meta.leave_bar_min, meta.leave_voice_min, 30, [15, 20, 25, 27, 29, 30]), N = one(meta.leave_n, meta.leave_bar_min_n, meta.leave_voice_min_n, 15, [5, 10, 12, 14, 15]);
