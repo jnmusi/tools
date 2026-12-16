@@ -26,6 +26,7 @@
    steps 的 guide 欄（段名 分鐘|…）計時到每段開始時唸段名；steps 的 music 欄（1／2）這一步計時時放那一首背景音樂，沒填照舊不放；
    出門／聽故事倒數的語音後面加「還有 N 步」（N＝這一格還沒好的計時與不計時步驟）。
    v12.9.1：早上的過時提醒過了 leave_m 滿 LATE_M_MAX_MIN 分鐘就停（晚上不變）。
+   v12.10.2：截止型畫面的收尾時刻改顯示 meta dl_line3（語音不變：開始一次、dl_warn 與 dl_stop 各一次）。
    v12.10.0：等候步驟（running.wait）顯示等候畫面：圖、名稱、「等候中」，不跑碼表與進度環、不講話；
             截止型步驟（running.dl）顯示「某某中」與收尾時刻，不跑碼表與進度環、不講一般提醒，只在 meta dl_warn 講一次 voice_dl_warn、dl_stop 講一次 voice_dl_stop；
             被別的步驟暫停的截止型步驟回到圖卡（小標「繼續」）；晚歸模式（草稿 late）過了 meta late_extra_until 只顯示 late=1 的步驟，「還有 N 步」只算 late=1；
@@ -235,9 +236,9 @@ function render(){ var now=Date.now(), r=S.running, showDone=S.doneUntil>now;
       if(S.mainSig!==sig){ S.mainSig=sig; ic.innerHTML=artHtml(dd,'big'); step.innerHTML=nameHtml(ld.k,dd,1); step.setAttribute('data-step',ld.k); dn.innerHTML='<span class="dtxt">'+(ld.stars==null?ZY.fixed('完成'):ZY.join([ld.stars+' ','顆','星']))+'</span>'+(ld.stars!=null?'<span class="dstars">'+'★'.repeat(Math.max(0,+ld.stars))+'</span>':''); }
       dn.hidden=false; $('tb-ring').hidden=true; ref.hidden=true; $('tb-main').classList.remove('isdl'); $('tb-main').classList.add('isdone'); }
     else if(r.wait||r.dl){ /* v12.10.0 等候、截止型：圖、名稱、一行狀態（截止型加收尾時刻），沒有碼表與進度環 */
-      var dfw=defOf(r.slot,r.k), wsg=r.wait?'w':'d'; sig='x|'+wsg+'|'+r.k+'|'+(r.rep||1)+'|'+r.s+'|'+(r.dl&&r.dl.stop||''); $('tb-main').classList.remove('isdone'); $('tb-main').classList.remove('paused'); $('tb-main').classList.add('isdl');
+      var dfw=defOf(r.slot,r.k), wsg=r.wait?'w':'d', dle=r.dl&&ST.dl&&ST.dl.line3||''; /* v12.10.2 收尾時刻顯示 meta dl_line3（語音照舊看 running.dl） */ sig='x|'+wsg+'|'+r.k+'|'+(r.rep||1)+'|'+r.s+'|'+dle; $('tb-main').classList.remove('isdone'); $('tb-main').classList.remove('paused'); $('tb-main').classList.add('isdl');
       if(S.mainSig!==sig){ S.mainSig=sig; ic.innerHTML=artHtml(dfw,'big'); step.innerHTML=nameHtml(r.k,dfw,+r.rep||1); step.setAttribute('data-step',stepName(r));
-        dn.innerHTML=r.wait?'<span class="dtxt">'+ZY.fixed('等候中')+'</span>':'<span class="dtxt">'+ZY.join([stepSeg(r.k,dfw),'中'])+'</span>'+(r.dl.stop?'<span class="dsub">'+ZY.join(['收尾',' '+String(r.dl.stop).replace(/^0/,'')])+'</span>':''); }
+        dn.innerHTML=r.wait?'<span class="dtxt">'+ZY.fixed('等候中')+'</span>':'<span class="dtxt">'+ZY.join([stepSeg(r.k,dfw),'中'])+'</span>'+(dle?'<span class="dsub">'+ZY.join(['收尾',' '+String(dle).replace(/^0/,'')])+'</span>':''); }
       dn.hidden=false; $('tb-ring').hidden=true; ref.hidden=true; setHtml($('tb-kp'),'kpSig',''); }
     else { $('tb-main').classList.remove('isdone'); $('tb-main').classList.remove('isdl'); var df=defOf(r.slot,r.k), el=Math.floor(elMs(r,now)/1000), pz=pausedEff(r,now), kpa=kpActive(r,now), kk=kpFor(r), kidPz=kpa||(r.paused&&kk&&r.kpo===kk.id&&!kk.e); sig='r|'+r.k+'|'+(r.rep||1)+'|'+r.s;
       if(S.mainSig!==sig){ S.mainSig=sig; ic.innerHTML=artHtml(df,'big'); step.innerHTML=nameHtml(r.k,df,+r.rep||1); step.setAttribute('data-step',stepName(r)); }
