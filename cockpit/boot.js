@@ -54,6 +54,12 @@ async function start() {
   } finally { btn.disabled = false; }
 }
 $('gate-signin').addEventListener('click', start);
+// v12.9.0：長按不跳瀏覽器選單、圖不能拖（點到「檢視圖片」會離開頁面）；一般點擊與捲動不受影響。之後動態產生的圖也設 draggable=false
+document.addEventListener('contextmenu', e => e.preventDefault(), true);
+document.addEventListener('dragstart', e => e.preventDefault(), true);
+const noDrag = root => { if (root && root.querySelectorAll) root.querySelectorAll('img').forEach(i => { i.draggable = false; }); if (root && root.tagName === 'IMG') root.draggable = false; };
+noDrag(document);
+new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(noDrag))).observe(document.documentElement, { childList: true, subtree: true });
 ZY.apply(document);
 $('gate-ver').textContent = 'v' + VERSION;
 $('kid-ver').textContent = 'v' + VERSION;

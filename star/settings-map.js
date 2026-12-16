@@ -2,7 +2,7 @@
 // 純函式、不碰畫面與網路，可在 node 測試。缺鍵或格式錯一律丟出 SettingsMapError，列出全部問題，不默默用預設值。
 // 程式碼不含任何家庭資料：名字、日曆、步驟、價目、提醒文字與家規時刻全部來自擁有者私人的設定試算表。
 
-export const VERSION = '12.8.2';
+export const VERSION = '12.9.0';
 export const SPEC_VERSION = '1.24';
 export const TABS = ['steps', 'prices', 'library', 'old_prices', 'situations', 'texts'];
 export const TIERS = ['home', 'half', 'day'];
@@ -108,6 +108,8 @@ function mapStep(r, P) {
   { const t = String(r.guide ?? '').trim(); if (t) { const g = parseGuide(t); if (g) o.guide = g; else P.push(`${where} guide「${t}」要寫成「段名 分鐘|段名 分鐘」（分鐘是大於 0 的數字）`); } }
   // v12.8.2（選填）：minor＝1 表示小步驟（很快就好、不擋總結的那種）：駕駛艙在其他步驟都好了、只剩小步驟時自動跳到總結頁；留白或 0＝一般步驟（照舊）
   { const t = String(r.minor ?? '').trim(); o.minor = t === '1'; if (t && t !== '1' && t !== '0') P.push(`${where} minor「${t}」只能留白、0 或 1`); }
+  // v12.9.0（選填）：nudge＝計時開始後幾分鐘，駕駛艙問一句「進行中嗎」之類的話（分鐘可帶小數，例如 1.5，要大於 0）；留白＝不問。只對計時步驟有用
+  { const t = String(r.nudge ?? '').trim(); o.nudge = null; if (t) { if (/^\d+(\.\d+)?$/.test(t) && +t > 0) o.nudge = +t; else P.push(`${where} nudge「${t}」要是大於 0 的分鐘數（可帶小數，例如 1.5），或留白`); } }
   if (o.refAlt != null && !o.refAltLabel) P.push(`${where} 有 ref_alt_min 但沒有 ref_alt_label`);
   // 舊制旗標（v1.23 的 anchor/point/story/last/noskip/wed/home 由 kind 與 days 推出）
   o.anchor = kind === 'anchor'; o.point = kind === 'point'; o.story = kind === 'story';

@@ -822,3 +822,53 @@ body.kid .cmp-d{font-size:min(2.3vw,3.4vh);font-weight:900;color:#fff;text-align
 body.kid .cmp-d.up{color:#fff36b;text-shadow:0 2px 0 rgba(140,30,90,.55)}
 @media (orientation:portrait){ body.kid .sm-grid{grid-template-columns:minmax(0,1fr);align-content:center} body.kid .sm-cmp{width:min(70vw,100%)} }
 @media (prefers-reduced-motion:reduce){ body.kid .sm-conf,body.kid .sm-rays{display:none} body.kid .tb-sum .sm-title,body.kid .sb-row,body.kid .sb-f,body.kid .cmp-f{animation:none} }
+/* ---------- v12.9.0 今天分頁單一操作台（大人頁）：頁首一行、⋯ 選單、現在這一步卡、起床行、已記一行摘要、送出這一格 ---------- */
+#trybar{position:static;display:block;padding:0;background:none;border:0;color:inherit;font-weight:inherit}
+#trybar .confirm:not([hidden]){display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px;padding:8px 10px;border:1px solid var(--warn);border-radius:8px;background:var(--warn-soft);color:var(--warn);font-weight:600}
+body.trying #wrap{padding-top:20px}
+body.trying header.top.pin{top:env(safe-area-inset-top,0px)}
+header.top.pin{padding:8px 16px}
+header.top .r1{flex-wrap:nowrap}
+header.top .hdr-l{gap:8px;flex:1 1 auto;min-width:0;overflow:hidden;white-space:nowrap}
+header.top .hdr-r{flex:0 0 auto}
+.hinfo{display:inline-flex;align-items:baseline;gap:8px;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.hdate{font-family:var(--serif);font-weight:600;font-size:18px}
+.hslot{font-size:15px;font-weight:700}
+.hstar{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
+.trytag{display:inline-flex;align-items:center;height:26px;padding:0 8px;border-radius:6px;background:var(--warn-soft);border:1px solid var(--warn);color:var(--warn);font-size:13px;font-weight:700;flex:0 0 auto}
+body:not(.trying) .tryonly{display:none!important}
+body.trying #btn-try{display:none!important}
+header.top #btn-tryend{border-color:var(--warn);color:var(--warn);font-weight:600}
+.more-m .mtop{display:grid;margin:0 0 6px;padding-bottom:6px;border-bottom:1px solid var(--line-soft)}
+.more-m .mmus{justify-content:space-between!important;gap:12px}
+.more-m .mmus .mst{font-size:13px;color:var(--muted)}
+.more-m .mmus[aria-pressed="true"] .mst{color:var(--accent);font-weight:600}
+header.top .more-m .stamp{height:auto;font-size:15px;color:var(--fg)}
+header.top .more-m .lg{display:inline!important}
+.tabs{margin:0 0 10px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+.tab{min-height:38px;font-size:14px;padding:0 12px;white-space:nowrap}
+#flow{scroll-margin-top:64px}
+#nowcard{scroll-margin-top:64px;padding:12px 14px}
+#flow .recempty{padding:18px 0}
+#flow .nchk{margin-top:10px}
+#flow .tgl{align-items:center;margin-top:10px}
+#flow .tgl .moreb{margin-left:auto}
+.wakeln{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:4px 0 10px}
+.wakeln .wakeb{display:inline-flex;align-items:baseline;gap:8px;min-height:40px}
+.wakeln .wakeb b{font-size:18px;font-variant-numeric:tabular-nums}
+.wakeln .wakeb.on{border-color:var(--accent);color:var(--accent)}
+.wakeln .wakeby{display:inline-flex;gap:6px;margin-left:auto}
+.wakeed{margin-top:0;margin-bottom:10px}
+.donesum{display:flex;align-items:baseline;gap:8px;width:100%;min-height:40px;padding:6px 0;font:inherit;text-align:left;background:none;border:0;border-top:1px solid var(--line-soft);color:var(--fg);cursor:pointer}
+.donesum .pkl{margin:0;flex:0 0 auto}
+.donesum .dsum{flex:1 1 auto;min-width:0;font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.donesum[aria-expanded="true"] .dsum{white-space:normal}
+.donesum .dtog{color:var(--muted);flex:0 0 auto}
+.donesec .pkdone{margin-top:6px}
+.sendbar{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.sendbar .sendb{width:100%;min-height:52px;font-size:17px}
+.sendask{margin:0 0 10px}
+.day,#flow,.donesec{min-width:0;max-width:100%}
+.donesum{overflow:hidden}
+/* v12.9.0 駕駛艙：長按不跳系統選單、不能選字、圖不能拖（只套 body.kid，大人頁不受影響） */
+body.kid,body.kid img{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
