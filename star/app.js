@@ -65,6 +65,12 @@ function isNewCell(date,desc){ return E.isNew(ST,date,desc); }
 
 /* ---------- Google 日曆（REST 轉接層，介面同 Claude 版連接器） ---------- */
 async function call(tool,input){ try{ return (await GA.callTool('Google Calendar',tool,input)).payload; }catch(e){ if(e&&e.retryable){ await new Promise(function(r){setTimeout(r,900)}); return (await GA.callTool('Google Calendar',tool,input)).payload; } throw e; } }
+/* 新建事件不走 call 的自動重試：5xx／429／網路錯誤時日曆可能其實已寫入。先照原本的查重條件重查（recheck 回傳查到的事件或 null），
+   查到就當作已寫入、不再送；查不到才再送一次。重查本身失敗就照原錯誤退回，不冒險再送。 */
+async function createEv(input,recheck){ try{ return (await GA.callTool('Google Calendar','create_event',input)).payload; }catch(e){ if(!(e&&e.retryable))throw e;
+  await new Promise(function(r){setTimeout(r,900)}); var hit=null; try{ hit=await recheck(); }catch(e2){ throw e; } if(hit)return hit;
+  return (await GA.callTool('Google Calendar','create_event',input)).payload; } }
+function dayEvents(d){ return call('list_events',{calendarId:CAL,startTime:d+'T00:00:00+08:00',endTime:addDays(d,1)+'T00:00:00+08:00',pageSize:50,timeZone:'Asia/Taipei'}).then(function(p){return (p&&p.events)||[]}); }
 async function listAll(cal,start,end){ var out=[],tok=null,n=0; do{ var inp={calendarId:cal,startTime:start+'T00:00:00+08:00',endTime:end+'T00:00:00+08:00',pageSize:250,orderBy:'startTime',timeZone:'Asia/Taipei'}; if(tok)inp.pageToken=tok; var p=await call('list_events',inp); var evs=(p&&p.events)||[]; out=out.concat(evs); tok=(p&&p.nextPageToken)||null; n++; }while(tok&&n<8); return out; }
 function slim(ev){return {id:ev.id,summary:ev.summary||'',description:ev.description||'',start:ev.start,htmlLink:ev.htmlLink||''}}
 
@@ -81,12 +87,13 @@ function fdGet(key){ return fdAll()[key]||null; }
 function fdSave(a){ try{ localStorage.setItem(FLOW_KEY,JSON.stringify(a)); }catch(e){} }
 function tombAll(){ try{ var v=localStorage.getItem(TOMB_KEY); return v?JSON.parse(v):{}; }catch(e){ return {}; } }
 function tombSave(t){ try{ localStorage.setItem(TOMB_KEY,JSON.stringify(t)); }catch(e){} }
-var RUN_F=['running','lastDone','lastSlotDone','musicOff','goal'], RUN_BASE={}, UNSYNC={}, unsyncSeq=0, sentSeq=0, SYNC_PEND=false, RESTORE_NEEDED=false;
+var RUN_F=['running','lastDone','lastSlotDone','musicOff','goal'], RUN_BASE={}, UNSYNC={}, unsyncSeq=0, sentSeq=0, SYNC_PEND=false, RESTORE_NEEDED=false, REVIVE={};
 function runVal(f,v){ return f==='musicOff'?!!v:(v==null?null:v); }
 function runSnap(o){ RUN_F.forEach(function(f){ RUN_BASE[f]=JSON.stringify(runVal(f,o[f])); }); }
 function markDirty(key){ UNSYNC[key]=++unsyncSeq; }
+function unTomb(o,loc){ if(!o||!o.tomb)return o; var t=null; Object.keys(REVIVE).forEach(function(k){ if(loc[k]&&o.tomb[k]!=null&&o.tomb[k]<(loc[k].at||loc[k].seedAt||0)){ t=t||Object.assign({},o.tomb); delete t[k]; } }); return t?Object.assign({},o,{tomb:t}):o; }
 function liveObj(remote){ var loc=fdAll(), before=JSON.stringify([loc,RUN_F.map(function(f){return runVal(f,RUN[f])})]);
-  var m=SY.mergeDrafts(loc,tombAll(),remote===undefined?null:remote,Date.now()); fdSave(m.drafts); tombSave(m.tomb);
+  var m=SY.mergeDrafts(loc,tombAll(),remote==null?null:unTomb(remote,loc),Date.now()); fdSave(m.drafts); tombSave(m.tomb);
   if(remote)RUN_F.forEach(function(f){ if(JSON.stringify(runVal(f,RUN[f]))===RUN_BASE[f])RUN[f]=runVal(f,remote[f]); });
   if(JSON.stringify([m.drafts,RUN_F.map(function(f){return runVal(f,RUN[f])})])!==before)setTimeout(onMerged,0);
   sentSeq=unsyncSeq;
@@ -103,10 +110,13 @@ function stampSteps(d,prev,now){ if(!d||d.sys!==12||!Array.isArray(d.steps))retu
   Object.keys(sd).forEach(function(k){ if(now-sd[k]>SY_KEEP)delete sd[k]; });
   if(Object.keys(sd).length)d.sdel=sd; else delete d.sdel; }
 var SY_KEEP=3*24*3600*1000;
-function fdSet(key,d,now){ try{ var a=fdAll(), t=Math.max(Date.now(),((a[key]&&a[key].at)||0)+1); stampSteps(d,a[key],t); d.at=t; delete d.seedAt; a[key]=d; fdSave(a); }catch(e){} markDirty(key); if(now)SY.now(liveObj); else SY.schedule(liveObj); }
+function fdSet(key,d,now,floor){ try{ var a=fdAll(), t=Math.max(Date.now(),((a[key]&&a[key].at)||0)+1,floor||0); stampSteps(d,a[key],t); d.at=t; delete d.seedAt; a[key]=d; fdSave(a); }catch(e){} markDirty(key); if(now)SY.now(liveObj); else SY.schedule(liveObj); }
 function fdSeed(key,d){ var a=fdAll(); if(a[key])return; d.at=0; d.seedAt=Date.now(); a[key]=d; fdSave(a); markDirty(key); SY.now(liveObj); }
-function fdDelOnly(keys){ var a=fdAll(), t=tombAll(), now=Date.now(); keys.forEach(function(k){ var dt=a[k]?Math.max(a[k].at||a[k].seedAt||0,((a[k].steps)||[]).reduce(function(m,st){return Math.max(m,st.at||0)},0)):0; delete a[k]; t[k]=Math.max(now,dt+1); markDirty(k); }); fdSave(a); tombSave(t); }
+function fdDelOnly(keys){ var a=fdAll(), t=tombAll(), now=Date.now(); keys.forEach(function(k){ delete REVIVE[k]; var dt=a[k]?Math.max(a[k].at||a[k].seedAt||0,((a[k].steps)||[]).reduce(function(m,st){return Math.max(m,st.at||0)},0)):0; delete a[k]; t[k]=Math.max(now,dt+1); markDirty(k); }); fdSave(a); tombSave(t); }
 function fdDel(key){ fdDelOnly([key]); SY.schedule(liveObj); }
+/* 送出失敗退回草稿：送出時已刪草稿、留了 tomb（也可能已寫進 live.json）。先拿掉這一格的 tomb，草稿的 at 再比那筆 tomb 至少新 1 ms，
+   合併時一定贏過它（就算兩台時鐘不準、或同一毫秒）；liveObj 寫檔時也拿掉檔案裡這一格比草稿舊的 tomb（REVIVE）。 */
+function fdRestore(key,d){ var t=tombAll(), floor=(t[key]||0)+1; delete t[key]; tombSave(t); REVIVE[key]=1; fdSet(key,d,true,floor); }
 function syncNow(tag){ markDirty(tag); SY.now(liveObj); }
 /* 同步因登入失效沒寫成：記下待補，頁首黃條顯示「有 N 筆還沒同步」；續期成功或回到前景（權杖還有效）就補寫 */
 function renewRefresh(){ if(window.STAR_RENEW)window.STAR_RENEW.refresh(); }
@@ -504,19 +514,19 @@ async function writeCell(key,n,lines,saved,isNewC){ if(UI.try||fkParts(key).isTr
       replaceEv(up&&up.id?up:Object.assign({},fresh,{description:desc}));
       done('<span class="ok">已更新</span><span>'+md(date)+' '+esc(isNewC?title:slot+'+'+s.n)+' 的流程與說明</span>');
     } else {
-      var chk=await call('list_events',{calendarId:CAL,startTime:date+'T00:00:00+08:00',endTime:addDays(date,1)+'T00:00:00+08:00',pageSize:50,timeZone:'Asia/Taipei'});
-      var dup=((chk&&chk.events)||[]).filter(function(ev){var m=String(ev.summary||'').match(STAR_RE);return m&&m[1].toUpperCase()===slot&&evDate(ev)===date});
+      var same=function(evs){ return evs.filter(function(ev){var m=String(ev.summary||'').match(STAR_RE);return m&&m[1].toUpperCase()===slot&&evDate(ev)===date}); };
+      var dup=same(await dayEvents(date));
       if(dup.length)throw {code:'exists',message:md(date)+' 已經有 '+dup[0].summary+'（可能是另一位大人剛登記）；草稿已退回，請按「重新掃描」後再送出，會改成更新說明'};
       var ci={calendarId:CAL,summary:title,startTime:date+'T00:00:00Z',endTime:addDays(date,1)+'T00:00:00Z',allDay:true,availability:'AVAILABILITY_FREE',useDefaultReminders:false,notificationLevel:'NONE'};
       if(lines.length)ci.description=lines.join('\n');
-      var cr=await call('create_event',ci); if(!cr||!cr.id)throw {message:'日曆沒有回傳新事件，請按「重新掃描」核對'};
+      var cr=await createEv(ci,function(){ return dayEvents(date).then(function(evs){ return same(evs)[0]||null; }); }); if(!cr||!cr.id)throw {message:'日曆沒有回傳新事件，請按「重新掃描」核對'};
       S.events=S.events.filter(function(e){return e.id!==pid}); S.events.push(slim(cr));
       done('<span class="ok">已送出</span><span>'+md(date)+' '+esc(title)+'＋流程</span>');
     }
     UI.writing=null; lsSet(S); busy=false; renderAll(); if(!s)remind(true).catch(function(){});
   }catch(e){
     if(s){ if(oldEv)replaceEv(oldEv); } else S.events=S.events.filter(function(q){return q.id!==pid});
-    fdSet(key,saved,true); UI.writing=null; UI.fkey=key; busy=false; renderAll();
+    fdRestore(key,saved); UI.writing=null; UI.fkey=key; busy=false; renderAll();
     status('<span class="err">寫入失敗，已退回草稿：'+esc(errText(e))+'</span>');
   }
   busy=false; }
@@ -1130,6 +1140,8 @@ function remText(kind,d,slot){ if(kind==='set')return T('reminder_settle',{md:md
   return T('reminder_slot',{md:md(d),slotname:slot==='M'?'早上':'晚上',tag:slot+'+',url:PAGE_URL}); }
 function remTitle(kind,d,slot){ return (kind==='set'?'補記結算 ':'補登星數 ')+md(d)+' '+(kind==='set'?'週':slot==='M'?'早':'晚'); }
 var REM={warn:''};
+/* 重查：今天起兩天內有沒有同標題、還沒收尾（沒打 ✓）的提醒 */
+function remOpen(ti,today){ return function(){ return listAll(CAL,today,addDays(today,2)).then(function(evs){ return evs.filter(function(ev){ var sm=String(ev.summary||''), m=sm.match(REM_RE); return m&&!m[1]&&sm.trim()===ti; })[0]||null; }); }; }
 async function remind(quiet){
   if(UI.try)return '<span>試跑中，不檢查提醒</span>'; /* 試跑不建、不刪任何提醒 */
   var t=nowTP(), today=t.date, from=addDays(today,-6), to=addDays(today,1);
@@ -1150,7 +1162,7 @@ async function remind(quiet){
   var created=0, closed=0, dupN=0;
   for(var ti in need){ if(rems.some(function(r){return r.title===ti&&!r.closed}))continue; var n=need[ti];
     var st=Math.ceil((Date.now()+1000)/60000)*60000;
-    await call('create_event',{calendarId:CAL,summary:ti,startTime:tpAt(st),endTime:tpAt(st+15*60000),timeZone:'Asia/Taipei',description:remText(n.kind,n.d,n.slot),availability:'AVAILABILITY_FREE',overrideReminders:[{method:'popup',minutes:0}],notificationLevel:'NONE'}); created++; }
+    await createEv({calendarId:CAL,summary:ti,startTime:tpAt(st),endTime:tpAt(st+15*60000),timeZone:'Asia/Taipei',description:remText(n.kind,n.d,n.slot),availability:'AVAILABILITY_FREE',overrideReminders:[{method:'popup',minutes:0}],notificationLevel:'NONE'},remOpen(ti,today)); created++; }
   var gone={};
   for(var i=0;i<rems.length;i++){ var r=rems[i]; if(!r.timed||!inRange[r.title])continue; if(!r.closed&&need[r.title])continue;
     await call('delete_event',{calendarId:CAL,eventId:r.id,notificationLevel:'NONE'}); gone[r.id]=1; closed++; }
@@ -1188,10 +1200,10 @@ function noteLines(st,slot){ var a=[], tags=st.tags||[], tmin=st.tmin||{}, tm=st
 async function writeExempt(d,slot,reason){ if(UI.try){ status('<span class="err">試跑中，不寫日曆；先按「結束試跑」</span>'); return; } var sum='免登 '+(slot?slot+' ':'')+reason, pid='pending-ex-'+d+'-'+slot, k0=UI.exKey, d0=UI.exDraft;
   S.events.push({id:pid,summary:sum,description:'',start:{date:d},htmlLink:''}); UI.exKey=null; UI.exDraft=null; busy=true; renderAll();
   status('<span>寫入中…</span><span>'+md(d)+' '+esc(sum)+' 已先記在畫面上，正在寫進'+esc(CAL_LBL)+'</span>');
-  try{ var chk=await call('list_events',{calendarId:CAL,startTime:d+'T00:00:00+08:00',endTime:addDays(d,1)+'T00:00:00+08:00',pageSize:50,timeZone:'Asia/Taipei'});
-    var dup=((chk&&chk.events)||[]).filter(function(ev){var m=String(ev.summary||'').match(EXEMPT_RE); return m&&evDate(ev)===d&&(!m[1]||!slot||m[1].toUpperCase()===slot)});
+  try{ var same=function(evs){ return evs.filter(function(ev){var m=String(ev.summary||'').match(EXEMPT_RE); return m&&evDate(ev)===d&&(!m[1]||!slot||m[1].toUpperCase()===slot)}); };
+    var dup=same(await dayEvents(d));
     if(dup.length){ var dm=String(dup[0].summary||'').match(EXEMPT_RE); throw {code:'exists',message:md(d)+' 已經有 '+dup[0].summary+((!slot&&dm&&dm[1])?'，'+(dm[1].toUpperCase()==='M'?'早上':'晚上')+'已免登，請改選「只這格」':'，請按「重新掃描」')}; }
-    var cr=await call('create_event',{calendarId:CAL,summary:sum,startTime:d+'T00:00:00Z',endTime:addDays(d,1)+'T00:00:00Z',allDay:true,availability:'AVAILABILITY_FREE',useDefaultReminders:false,notificationLevel:'NONE'});
+    var cr=await createEv({calendarId:CAL,summary:sum,startTime:d+'T00:00:00Z',endTime:addDays(d,1)+'T00:00:00Z',allDay:true,availability:'AVAILABILITY_FREE',useDefaultReminders:false,notificationLevel:'NONE'},function(){ return dayEvents(d).then(function(evs){ return same(evs)[0]||null; }); });
     if(!cr||!cr.id)throw {message:'日曆沒有回傳新事件，請按「重新掃描」核對'};
     S.events=S.events.filter(function(e){return e.id!==pid}); S.events.push(slim(cr)); lsSet(S); busy=false; renderAll(); remind(true).catch(function(){}); done('<span class="ok">已寫入免登</span><span>'+md(d)+' '+esc(cr.summary)+'</span>');
   }catch(e){ S.events=S.events.filter(function(x){return x.id!==pid}); UI.exKey=k0; UI.exDraft=d0; busy=false; renderAll(); status('<span class="err">寫入失敗，已退回：'+esc(errText(e))+'</span>'); }
@@ -1212,9 +1224,9 @@ async function writeSet(sd){ if(UI.try){ status('<span class="err">試跑中，�
   S.events.push({id:pid,summary:sum,description:lines.join('\n'),start:{date:d},htmlLink:''}); delete UI.set[sd]; busy=true; renderAll();
   status('<span>寫入中…</span><span>'+dateLabel(d)+' '+esc(sum)+' 已先記在畫面上，正在寫進'+esc(CAL_LBL)+'</span>');
   try{
-    var ex=await call('list_events',{calendarId:CAL,startTime:sat.ws+'T00:00:00+08:00',endTime:sat.nws+'T00:00:00+08:00',pageSize:50,timeZone:'Asia/Taipei'});
-    if(((ex&&ex.events)||[]).some(function(ev){return SET_RE.test(String(ev.summary||''))}))throw {code:'exists',message:md(sd)+' 這週已經有結算紀錄，請按「重新掃描」'};
-    var cr=await call('create_event',{calendarId:CAL,summary:sum,startTime:d+'T00:00:00Z',endTime:addDays(d,1)+'T00:00:00Z',allDay:true,availability:'AVAILABILITY_FREE',useDefaultReminders:false,description:lines.join('\n'),notificationLevel:'NONE'});
+    var weekSet=function(){ return call('list_events',{calendarId:CAL,startTime:sat.ws+'T00:00:00+08:00',endTime:sat.nws+'T00:00:00+08:00',pageSize:50,timeZone:'Asia/Taipei'}).then(function(p){ return ((p&&p.events)||[]).filter(function(ev){return SET_RE.test(String(ev.summary||''))})[0]||null; }); };
+    if(await weekSet())throw {code:'exists',message:md(sd)+' 這週已經有結算紀錄，請按「重新掃描」'};
+    var cr=await createEv({calendarId:CAL,summary:sum,startTime:d+'T00:00:00Z',endTime:addDays(d,1)+'T00:00:00Z',allDay:true,availability:'AVAILABILITY_FREE',useDefaultReminders:false,description:lines.join('\n'),notificationLevel:'NONE'},weekSet);
     if(!cr||!cr.id)throw {message:'日曆沒有回傳新事件，請按「重新掃描」核對'};
     S.events=S.events.filter(function(e){return e.id!==pid}); S.events.push(slim(cr)); lsSet(S); busy=false; renderAll(); remind(true).catch(function(){}); done('<span class="ok">已寫入結算</span><span>'+dateLabel(d)+' '+esc(sum)+'</span>');
   }catch(e){ S.events=S.events.filter(function(x){return x.id!==pid}); UI.set[sd]=st0; busy=false; renderAll(); status('<span class="err">寫入失敗，已退回：'+esc(errText(e))+'</span>'); return; }
