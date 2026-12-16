@@ -5,7 +5,7 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src https://fonts.gstatic.com; frame-src https://accounts.google.com; connect-src https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com https://sheets.googleapis.com; img-src 'self' data:; media-src blob:">
 <title>星星駕駛艙</title>
-<!-- 星星駕駛艙 v12.9.0：（v12.9.0：計時步驟開始後幾分鐘問一句〔steps nudge〕；v12.8.2：總結頁慶祝風格、每一步星數長條、和上一次同一格比、只剩小步驟〔steps minor=1〕時自動跳總結；v12.8.1：提醒語音多種說法、參考時間前 1 分鐘與前 10 秒提醒、超時鼓勵、分段引導、步驟背景音樂第二首、背景音樂音量減半、新的完成音效；v12.6.1：碼表往中間靠、參考時間寫分鐘、圖卡畫面流星、要等的圖卡改上緣小標；v12.6.0：計時畫面碼表在左、完成煙火、平日出門倒數條，見 ../star/tablet.js 開頭）星星管理室的平板畫面獨立成可安裝的 App（v12.4.3 起搬到 /tools/cockpit/，不在管理室 /tools/star/ 底下，兩個 App 各自安裝）。只讀設定試算表與兩台同步檔（drive.appdata），不碰日曆、沒有大人操作。
+<!-- 星星駕駛艙 v12.9.1：（v12.9.1：早上的過時提醒過了出門時刻滿 60 分鐘就停；v12.9.0：計時步驟開始後幾分鐘問一句〔steps nudge〕；v12.8.2：總結頁慶祝風格、每一步星數長條、和上一次同一格比、只剩小步驟〔steps minor=1〕時自動跳總結；v12.8.1：提醒語音多種說法、參考時間前 1 分鐘與前 10 秒提醒、超時鼓勵、分段引導、步驟背景音樂第二首、背景音樂音量減半、新的完成音效；v12.6.1：碼表往中間靠、參考時間寫分鐘、圖卡畫面流星、要等的圖卡改上緣小標；v12.6.0：計時畫面碼表在左、完成煙火、平日出門倒數條，見 ../star/tablet.js 開頭）星星管理室的平板畫面獨立成可安裝的 App（v12.4.3 起搬到 /tools/cockpit/，不在管理室 /tools/star/ 底下，兩個 App 各自安裝）。只讀設定試算表與兩台同步檔（drive.appdata），不碰日曆、沒有大人操作。
      v12.4.1：等待畫面音樂（../music.js，程式合成；大人頁上傳的自己的檔優先，存在應用程式資料區）、他自己暫停（原因與上限來自設定試算表）、桃紅改火箭橘。
      v12.4.0：畫面上每個中文字都有注音（../zhuyin.js）；給大人看的說明改成小孩看得懂的短句，技術細節只留錯誤代碼與大人頁。 -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700;900&display=swap">
@@ -17,7 +17,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="星星駕駛艙">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="../star/style.css?v=12.9.0">
+<link rel="stylesheet" href="../star/style.css?v=12.9.1">
 </head><body class="kid">
 <section id="gate" aria-live="polite">
 <div class="gstar" aria-hidden="true">★</div><h1 data-zy="星星駕駛艙">星星駕駛艙</h1>
@@ -36,12 +36,12 @@
   <div class="tb-sum" id="tb-sum" hidden role="button" tabindex="0" aria-label="點一下收起"></div>
   <div class="tb-try" id="tb-try" hidden data-zy="試跑">試跑</div>
   <div class="tb-foot" id="tb-foot"></div>
-  <div class="kid-ver" id="kid-ver">v12.9.0</div>
+  <div class="kid-ver" id="kid-ver">v12.9.1</div>
   <button type="button" class="kid-mute" id="kid-mute" hidden aria-label="音樂開關">🔊</button>
   <button type="button" class="kid-out" id="btn-signout" aria-label="登出" data-zy="登出">登出</button>
   <button type="button" class="tb-cover" id="tb-cover" hidden aria-label="點一下繼續" data-zy="點一下繼續">點一下繼續</button>
 </section>
-<script src="../star/zhuyin.js?v=12.9.0"></script>
-<script src="../star/music.js?v=12.9.0"></script>
-<script type="module" src="./boot.js?v=12.9.0"></script>
+<script src="../star/zhuyin.js?v=12.9.1"></script>
+<script src="../star/music.js?v=12.9.1"></script>
+<script type="module" src="./boot.js?v=12.9.1"></script>
 </body></html>

@@ -25,6 +25,7 @@
    幾句相隔不到 7 秒時只講比較重要的（開始＞到參考時間＞分段引導＞前 10 秒＞過一半＞前 1 分鐘＞鼓勵）；
    steps 的 guide 欄（段名 分鐘|…）計時到每段開始時唸段名；steps 的 music 欄（1／2）這一步計時時放那一首背景音樂，沒填照舊不放；
    出門／聽故事倒數的語音後面加「還有 N 步」（N＝這一格還沒好的計時與不計時步驟）。
+   v12.9.1：早上的過時提醒過了 leave_m 滿 LATE_M_MAX_MIN 分鐘就停（晚上不變）。
    v12.9.0：開始後幾分鐘問一句（steps 的 nudge 欄，分鐘）：只有計時步驟、沒在暫停時講，句子照提醒語音的輪用方式（texts voice_nudge 可自訂）；
             跟別的提醒相隔不到 GAP 時讓給別的提醒（優先級最低）。
             過了時間的提醒：早上過了 leave_m、晚上過了 leave_n 以後，這一格還有沒好的步驟就每 60 秒講一句還有幾步（texts voice_leave_late／voice_story_late），
@@ -274,14 +275,16 @@ $('tb-wclock').addEventListener('click',function(){ var now=Date.now(); tapN=now
 function diagLine(){ var d=MU?MU.diag():{ctx:'-',mode:'-',file:'-'}, vs=[]; try{ vs=window.speechSynthesis?window.speechSynthesis.getVoices():[]; }catch(e){} var zh=vs.filter(function(v){return /^zh/i.test(String(v.lang||'').replace('_','-'))}).length;
   return '♪ v'+(ST.version||'')+' · '+d.mode+' · audio '+d.ctx+' · file '+d.file+(d.file2&&d.file2!=='none'?' · file2 '+d.file2:'')+' · tts zh '+zh+'/'+vs.length+(window.speechSynthesis?'':' · no tts'); }
 /* ---------- v12.5.0 平日早上出門倒數 ---------- */
-/* v12.9.0 late＝過了時間的提醒用：只看已經到點的格（晚上優先），不受到點 30 分後收起倒數條的限制 */
+/* v12.9.0 late＝過了時間的提醒用：只看已經到點的格（晚上優先），不受到點 30 分後收起倒數條的限制。
+   v12.9.1 早上過時提醒最多講多久：過了 leave_m 滿這麼多分鐘就不再講（晚上沒有這個上限） */
+var LATE_M_MAX_MIN=60;
 function leaveState(now,late){ var LV=ST.leave; if(!LV||!S.live)return null; var p=tpParts(), date=p.year+'-'+p.month+'-'+p.day, w=new Date(date+'T00:00:00Z').getUTCDay(); if(w===0||w===6)return null;
   var out=null; (late?['N','M']:['M','N']).forEach(function(slot){ var L=LV[slot]; if(out||!L)return;
     var d=null; Object.keys(S.live.drafts||{}).forEach(function(k){ var c=cellOf(S.live,k); if(c.date===date&&c.slot===slot&&c.d&&c.d.sys===12&&(!d||dAt(c.d)>dAt(d)))d=c.d; });
     if(!d||d.submitted)return;
     var ends=ST.steps['new'][slot].filter(function(o){ return slot==='M'?o.kind==='point':(o.kind==='story'||o.kind==='point'); });
     if(ends.some(function(o){ var st=E.firstOf(d,o.k); return st&&(st.e||st.heard||st.st); }))return;
-    var atMs=Date.parse(date+'T'+L.at+':00+08:00'), from=atMs-L.barMin*60000; if(late?now<atMs:(now<from||now>atMs+30*60000))return;
+    var atMs=Date.parse(date+'T'+L.at+':00+08:00'), from=atMs-L.barMin*60000; if(late?(now<atMs||(slot==='M'&&now>=atMs+LATE_M_MAX_MIN*60000)):(now<from||now>atMs+30*60000))return;
     out={slot:slot,L:L,date:date,d:d,from:from,at:atMs,left:atMs-now,p:Math.min(1,(now-from)/(L.barMin*60000)),label:L.at.replace(/^0/,'')}; });
   return out; }
 /* v12.8.0 這一格還沒好的步驟數（計時與不計時；晚上還不知道在家或外食時都算） */
