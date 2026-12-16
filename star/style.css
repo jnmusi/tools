@@ -872,3 +872,18 @@ header.top .more-m .lg{display:inline!important}
 .donesum{overflow:hidden}
 /* v12.9.0 駕駛艙：長按不跳系統選單、不能選字、圖不能拖（只套 body.kid，大人頁不受影響） */
 body.kid,body.kid img{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
+/* v12.10.0 駕駛艙：等候步驟、截止型步驟（版面同完成畫面：圖在左，名稱與一行狀態在右）；被暫停的截止型圖卡小標「繼續」 */
+body.kid .tb-main.isdl{grid-template-columns:auto auto;grid-template-areas:"art name" "art done" "art kp";width:auto}
+body.kid .tb-main.isdl .tb-icon{width:min(56vh,44vw)}
+body.kid .tb-main.isdl .tb-done{color:var(--ny);text-shadow:0 0 18px rgba(255,210,63,.45)}
+body.kid .tb-done .dsub{font-size:.72em;color:var(--nc)}
+@media (orientation:portrait){ body.kid .tb-main.isdl{grid-template-areas:"art" "name" "done" "kp"} }
+body.kid .tile.held .tl{background:#3a2a10;border-color:#ffd23f}
+/* v12.10.0 總結頁：本週目標 */
+body.kid .tb-sum .sm-line.sm-goal{font-weight:900;color:#fff8c8}
+body.kid .tb-sum .sm-line.sm-goal.ok{color:#fff;text-shadow:0 2px 0 #1a7fc4,0 0 14px rgba(110,240,255,.8)}
+/* v12.10.0 管理室：晚歸切換、被暫停的截止型、本週目標 */
+.latechip[aria-pressed="true"]{background:#2b2f6b;color:#ffe9a8;border-color:#8c8fe0}
+.pkopt.held{border-style:dashed}
+.goalcard .goalnow{margin:.3em 0}
+.goalcard .goalpick{margin-top:8px}
