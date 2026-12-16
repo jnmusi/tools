@@ -6,11 +6,11 @@
     starsFixed、starsFixedSig（從日曆說明解析回來的「N顆」與當時的時刻／狀態指紋：重開已送出的格、那一步沒改過，星數就用說明寫的，不用整分鐘重算）,
     v12.10.0：segs 補做前的各段 [{s,e,sAt,eAt}]（s、e、sAt、eAt 是最後一段；pausedMs 是全部段的暫停合計）, hold 截止型步驟被別的步驟自動暫停的時刻（毫秒）,
     pkMs 選任務的毫秒（上一個步驟完成 → 他在平板選定或大人按開始）, mAt 起點、終點在進行中的時段記的毫秒}
-   整格草稿 v12.10.0 另有 late（晚歸模式）。
+   整格草稿 v12.10.0 另有 late（晚歸模式）；v12.11.0 asWed（當作週三，說明多一行 WED_LINE）。
    步驟名稱、參考分鐘、星數規則的數字全部來自設定（STAR），這裡只有通用邏輯。 */
 (function (root) {
   'use strict';
-  var SYS_LINE = '制度：v12', LATE_LINE = '晚歸';
+  var SYS_LINE = '制度：v12', LATE_LINE = '晚歸', WED_LINE = '當作週三'; /* v12.11.0 不是週三、但照週三的步驟出清單的格（草稿 asWed） */
   var WHO = ['自己', '爸爸', '媽媽'];
   var DASH = '–';
   function pad(n) { return String(n).padStart(2, '0'); }
@@ -174,6 +174,7 @@
   function cellLines(STAR, slot, date, draft) {
     var lines = [SYS_LINE];
     if (draft && draft.late) lines.push(LATE_LINE); /* v12.10.0 晚歸模式 */
+    if (draft && draft.asWed && wdOf(date) !== 3) lines.push(WED_LINE); /* v12.11.0 當作週三（重開已送出的格照這一行還原） */
     var any = ((draft && draft.steps) || []).length > 0;
     if (!any) return lines;
     lineOrder(STAR, slot, date, draft).forEach(function (s) {
@@ -231,11 +232,12 @@
    * 「忘了記」的步驟不放進草稿（重開面板時顯示在還沒記）。
    */
   function parseCell(STAR, slot, lines) {
-    var table = nameTable(STAR, slot), steps = [], legacy = [], seen = {}, late = false;
+    var table = nameTable(STAR, slot), steps = [], legacy = [], seen = {}, late = false, asWed = false;
     (lines || []).forEach(function (l) {
       var t = String(l).trim(); if (!t) return;
       if (/^制度[：:]/.test(t)) return;
       if (t === LATE_LINE) { late = true; return; }
+      if (t === WED_LINE) { asWed = true; return; }
       var o = parseStepLine(STAR, slot, t, table);
       if (!o) { legacy.push(l); return; }
       seen[o.k] = 1;
@@ -248,7 +250,9 @@
       var home = STAR.steps['new'].N.filter(function (d) { return d.days === 'home'; });
       mode = home.length && home.every(function (d) { return !seen[d.k]; }) ? '外食' : '在家';
     }
-    return { steps: steps, legacy: legacy, mode: mode, late: late };
+    var out = { steps: steps, legacy: legacy, mode: mode, late: late };
+    if (asWed) out.asWed = true;
+    return out;
   }
 
   /** 這一步算「好了」：完成，或沒做、前晚做好、大人代做、早醒先做（給 after 規則與駕駛艙用）。 */
@@ -284,7 +288,7 @@
     });
     return out;
   }
-  var api = { SYS_LINE: SYS_LINE, LATE_LINE: LATE_LINE, recorded: recorded, capOf: capOf, fullOf: fullOf, maxOf: maxOf, dlStars: dlStars, lateCut: lateCut, segsOf: segsOf, pauseMin: pauseMin, rawDur: rawDur, exactMs: exactMs, hmOfMs: hmOfMs, fixSig: fixSig, fixedOk: fixedOk, overOf: overOf, settled: settled, blockedBy: blockedBy, kidTiles: kidTiles, WHO: WHO, isNew: isNew, daySteps: daySteps, defOf: defOf, refOf: refOf, durOf: durOf, nameOf: nameOf, repOf: repOf,
+  var api = { SYS_LINE: SYS_LINE, LATE_LINE: LATE_LINE, WED_LINE: WED_LINE, recorded: recorded, capOf: capOf, fullOf: fullOf, maxOf: maxOf, dlStars: dlStars, lateCut: lateCut, segsOf: segsOf, pauseMin: pauseMin, rawDur: rawDur, exactMs: exactMs, hmOfMs: hmOfMs, fixSig: fixSig, fixedOk: fixedOk, overOf: overOf, settled: settled, blockedBy: blockedBy, kidTiles: kidTiles, WHO: WHO, isNew: isNew, daySteps: daySteps, defOf: defOf, refOf: refOf, durOf: durOf, nameOf: nameOf, repOf: repOf,
     stepStars: stepStars, cellScore: cellScore, firstOf: firstOf, lineOrder: lineOrder, stepLine: stepLine, cellLines: cellLines, parseStepLine: parseStepLine, parseCell: parseCell, hm2m: hm2m, wdOf: wdOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.STAR_ENGINE = api;
 })(this);

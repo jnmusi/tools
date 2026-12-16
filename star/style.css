@@ -887,3 +887,12 @@ body.kid .tb-sum .sm-line.sm-goal.ok{color:#fff;text-shadow:0 2px 0 #1a7fc4,0 0 
 .pkopt.held{border-style:dashed}
 .goalcard .goalnow{margin:.3em 0}
 .goalcard .goalpick{margin-top:8px}
+/* v12.11.0 駕駛艙：搬平板再開始（大開始鈕、開始前倒數數字） */
+body.kid .tb-main.ismv .mvgo{font:inherit;font-weight:900;font-size:min(8vw,12vh);color:#14103a;background:var(--ny);border:0;border-radius:999px;padding:.3em 1.4em;cursor:pointer;box-shadow:0 0 34px rgba(255,210,63,.65);animation:mvpulse 1.6s ease-in-out infinite;justify-self:start}
+body.kid .tb-main.ismv .mvn{font-size:min(14vw,24vh);font-weight:900;line-height:1;color:var(--ny);text-shadow:0 0 28px rgba(255,210,63,.7)}
+@keyframes mvpulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}
+@media (prefers-reduced-motion:reduce){ body.kid .tb-main.ismv .mvgo{animation:none} }
+/* v12.11.0 管理室：照週三排的勾選 */
+.wedrow{margin:4px 0 8px}
+.wedchip{font-size:14px;padding:5px 12px}
+.wedchip[aria-pressed="true"]{border-color:var(--accent,#3a7);font-weight:700}

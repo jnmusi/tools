@@ -2,7 +2,7 @@
 // 純函式、不碰畫面與網路，可在 node 測試。缺鍵或格式錯一律丟出 SettingsMapError，列出全部問題，不默默用預設值。
 // 程式碼不含任何家庭資料：名字、日曆、步驟、價目、提醒文字與家規時刻全部來自擁有者私人的設定試算表。
 
-export const VERSION = '12.10.2';
+export const VERSION = '12.11.0';
 export const SPEC_VERSION = '1.27';
 export const TABS = ['steps', 'prices', 'library', 'old_prices', 'situations', 'texts'];
 export const TIERS = ['home', 'half', 'day'];
@@ -54,15 +54,18 @@ const META_TEXT = ['timezone', 'kid_name', 'kid_calendar_id', 'kid_calendar_labe
 const META_OPTIONAL = ['rehearsal_days', 'price_tag', 'library_owner', 'kid_pause_max_min', 'kid_pause_per_step', 'old_ledger_until'];
 export const META_KEYS = [...META_TEXT, ...META_DATES, ...META_TIMES, ...META_NUMS, ...META_OPTIONAL];
 
-/** v12.8.0 guide 欄：「段名 分鐘|段名 分鐘」→ [{name, min}]；格式不對回 null。 */
+/** v12.8.0 guide 欄：「段名 分鐘|段名 分鐘」→ [{name, min, ms}]；格式不對回 null。
+    v12.11.0：段長也可以直接寫秒，數字後面加 s 或「秒」（例「段名 20s」「段名 20秒」），ms 是整數毫秒、沒有小數分鐘的誤差；
+    只寫數字（或加「分」）照舊是分鐘。段名可以是整句話（中間有空白也可以），最後一個空白後面的數字才是段長。 */
 export function parseGuide(t) {
   const segs = String(t ?? '').split(/[|｜]/).map(x => x.trim()).filter(Boolean);
   if (!segs.length) return null;
   const out = [];
   for (const x of segs) {
-    const m = x.match(/^(.+?)[\s\u3000]+(\d+(?:\.\d+)?)$/);
+    const m = x.match(/^(.+?)[\s\u3000]+(\d+(?:\.\d+)?)\s*(s|S|秒|分|分鐘)?$/);
     if (!m || !(+m[2] > 0) || !m[1].trim()) return null;
-    out.push({ name: m[1].trim(), min: +m[2] });
+    const sec = m[3] === 's' || m[3] === 'S' || m[3] === '秒';
+    out.push(sec ? { name: m[1].trim(), min: +m[2] / 60, ms: Math.round(+m[2] * 1000) } : { name: m[1].trim(), min: +m[2], ms: +m[2] * 60000 });
   }
   return out;
 }
@@ -103,11 +106,11 @@ function mapStep(r, P) {
     // v12.5.0（選填）：checks＝驗收項目（「、」分隔）；手機頁面全部打勾才按得下完成
     checks: split(r.checks),
     // v12.8.0（選填）：music＝這一步計時時放哪一首背景音樂（1 或 2，留白＝計時畫面照舊不放）；
-    // guide＝分段語音引導，「段名 分鐘|段名 分鐘|…」（分鐘可帶小數，例如 0.5），計時到每段開始時唸段名；留白＝不引導
+    // guide＝分段語音引導，「段名 分鐘|段名 分鐘|…」（分鐘可帶小數，例如 0.5；v12.11.0 也可寫秒，例如 20s），計時到每段開始時唸段名；留白＝不引導
     music: null, guide: null,
   };
   { const t = String(r.music ?? '').trim(); if (t) { if (t === '1' || t === '2') o.music = +t; else P.push(`${where} music「${t}」只能留白、1 或 2`); } }
-  { const t = String(r.guide ?? '').trim(); if (t) { const g = parseGuide(t); if (g) o.guide = g; else P.push(`${where} guide「${t}」要寫成「段名 分鐘|段名 分鐘」（分鐘是大於 0 的數字）`); } }
+  { const t = String(r.guide ?? '').trim(); if (t) { const g = parseGuide(t); if (g) o.guide = g; else P.push(`${where} guide「${t}」要寫成「段名 分鐘|段名 分鐘」（分鐘是大於 0 的數字；寫秒在數字後加 s，例如「段名 20s」）`); } }
   // v12.8.2（選填）：minor＝1 表示小步驟（很快就好、不擋總結的那種）：駕駛艙在其他步驟都好了、只剩小步驟時自動跳到總結頁；留白或 0＝一般步驟（照舊）
   { const t = String(r.minor ?? '').trim(); o.minor = t === '1'; if (t && t !== '1' && t !== '0') P.push(`${where} minor「${t}」只能留白、0 或 1`); }
   // v12.9.0（選填）：nudge＝計時開始後幾分鐘，駕駛艙問一句「進行中嗎」之類的話（分鐘可帶小數，例如 1.5，要大於 0）；留白＝不問。只對計時步驟有用
@@ -123,6 +126,11 @@ function mapStep(r, P) {
   { const t = String(r.ends_on ?? '').trim(); o.endsOn = t; if (t && kind !== 'wait') P.push(`${where} ends_on 只能用在 kind wait 的步驟`); }
   // v12.10.1（選填）：proxy＝1 表示管理室「這一步的更多」裡有「大人代做」；留白或 0＝不出現（舊紀錄的大人代做照常顯示、給星不變）
   { const t = String(r.proxy ?? '').trim(); o.proxy = t === '1'; if (t && t !== '1' && t !== '0') P.push(`${where} proxy「${t}」只能留白、0 或 1`); }
+  // v12.11.0（選填）：move＝1 表示這一步要先把平板搬到別處：大人按開始後先「待命」，平板出現開始鈕，按了（或等太久自動）倒數後才真正開始計時；留白或 0＝照舊
+  { const t = String(r.move ?? '').trim(); o.move = t === '1'; if (t && t !== '1' && t !== '0') P.push(`${where} move「${t}」只能留白、0 或 1`);
+    else if (o.move && !(mode === 'new' && (kind === 'timed' || kind === 'untimed'))) P.push(`${where} move=1 只能用在新制 timed 或 untimed 的步驟`); }
+  // v12.11.0（選填）：repeat_sec＝計時中每隔幾秒唸一次 texts voice_repeat（至少 7 秒；暫停中不唸）；留白＝不唸
+  { const t = String(r.repeat_sec ?? '').trim(); o.repeatSec = null; if (t) { if (/^\d+(\.\d+)?$/.test(t) && +t >= 7) o.repeatSec = +t; else P.push(`${where} repeat_sec「${t}」要是 7 以上的秒數，或留白`); } }
   if (o.refAlt != null && !o.refAltLabel) P.push(`${where} 有 ref_alt_min 但沒有 ref_alt_label`);
   // 舊制旗標（v1.23 的 anchor/point/story/last/noskip/wed/home 由 kind 與 days 推出）
   o.anchor = kind === 'anchor'; o.point = kind === 'point'; o.story = kind === 'story';
@@ -234,6 +242,8 @@ export function buildStar(raw) {
     if (!dl.line2) P.push('有 deadline=1 的步驟，meta 分頁要有 dl_line2 或 leave_m（之前完成拿 2 顆）');
   }
 
+  const move = optMove(meta, P);
+
   if (P.length) throw new SettingsMapError(P);
 
   return {
@@ -256,12 +266,23 @@ export function buildStar(raw) {
     old: { wedNew: m.old_wed_new, line3: m.old_line3, line2: m.old_line2, wedLine3: m.old_wed_line3, wedLine2: m.old_wed_line2, targetHome: m.old_target_home, targetOut: m.old_target_out, over2: m.old_over2, slotFull: m.old_slot_full },
     tabletPollSec: m.tablet_poll_sec, specDocId: m.spec_doc_id,
     lateExtraUntil, dl: dl.line3 ? dl : null,
+    // v12.11.0（選填）：搬平板的待命。move_wait_sec＝等幾秒沒按就自動開始（預設 30）、move_warn_sec＝待命第幾秒提醒一次（預設 15）、
+    // move_lead_sec＝按下（或自動）到真正開始計時的固定秒數（預設 8，給語音與倒數）
+    move,
     kidPause: { maxMin: m.kid_pause_max_min || 0, perStep: m.kid_pause_per_step || 0, reasons: split(texts.kid_pause_reasons) },
     urls: { dashboard: m.url_dashboard, schedule: m.url_schedule, self: m.url_self },
     reportProject: m.report_project,
     steps, aliases, tiers: TIERS.slice(), prices, library, oldPrices, situations, texts, textsZy, zyMissing,
     meta,
   };
+}
+
+/** v12.11.0 搬平板待命的秒數（meta 選填）。 */
+function optMove(meta, P) {
+  const one = (k, def, min) => { const t = String(meta[k] ?? '').trim(); if (!t) return def; if (/^\d+$/.test(t) && +t >= min) return +t; P.push(`meta 分頁 ${k}「${t}」要是 ${min} 以上的整數秒，或留白`); return def; };
+  const o = { waitSec: one('move_wait_sec', 30, 1), warnSec: one('move_warn_sec', 15, 0), leadSec: one('move_lead_sec', 8, 0) };
+  if (o.warnSec >= o.waitSec) o.warnSec = 0; // 提醒時刻不早於自動開始：不提醒
+  return o;
 }
 
 /** 深凍結（window.STAR 用）。 */
