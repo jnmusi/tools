@@ -2,11 +2,11 @@
 // 純函式、不碰畫面與網路，可在 node 測試。缺鍵或格式錯一律丟出 SettingsMapError，列出全部問題，不默默用預設值。
 // 程式碼不含任何家庭資料：名字、日曆、步驟、價目、提醒文字與家規時刻全部來自擁有者私人的設定試算表。
 
-export const VERSION = '12.9.1';
+export const VERSION = '12.10.0';
 export const SPEC_VERSION = '1.24';
 export const TABS = ['steps', 'prices', 'library', 'old_prices', 'situations', 'texts'];
 export const TIERS = ['home', 'half', 'day'];
-export const KINDS = { new: ['anchor', 'point', 'story', 'timed', 'untimed'], old: ['anchor', 'point', 'story', 'step', 'legacy'] };
+export const KINDS = { new: ['anchor', 'point', 'story', 'timed', 'untimed', 'wait'], old: ['anchor', 'point', 'story', 'step', 'legacy'] };
 export const TEXT_KEYS = ['voice_start', 'voice_start_untimed', 'voice_half', 'voice_ref', 'tablet_idle', 'tablet_done', 'reminder_slot', 'reminder_settle', 'note_placeholder',
   // v12.2：暫停、駕駛艙語音與選步驟
   'pause_reasons', 'voice_pause', 'voice_resume', 'voice_done', 'voice_slot_done', 'kid_pick_hint', 'kid_picked', 'kid_wait_title'];
@@ -82,7 +82,8 @@ function mapStep(r, P) {
   };
   const order = num(r.order, 'order', true);
   const days = String(r.days || '').trim();
-  if (days && days !== 'wed' && days !== 'home' && days !== 'weekend') P.push(`${where} days「${days}」只能留白、wed、home 或 weekend`); // v12.6.0：weekend＝只在週六日出現
+  // v12.6.0：weekend＝只在週六日出現；v12.10.0：off＝新制停用（不出現在管理室、駕駛艙、滿分與漏記；舊紀錄照常顯示）
+  if (days && days !== 'wed' && days !== 'home' && days !== 'weekend' && days !== 'off') P.push(`${where} days「${days}」只能留白、wed、home、weekend 或 off`);
   const o = {
     mode, slot, order: order == null ? 0 : order, k: String(r.name).trim(), kind,
     ref: num(r.ref_min, 'ref_min', mode === 'new' && kind === 'timed'),
@@ -110,6 +111,15 @@ function mapStep(r, P) {
   { const t = String(r.minor ?? '').trim(); o.minor = t === '1'; if (t && t !== '1' && t !== '0') P.push(`${where} minor「${t}」只能留白、0 或 1`); }
   // v12.9.0（選填）：nudge＝計時開始後幾分鐘，駕駛艙問一句「進行中嗎」之類的話（分鐘可帶小數，例如 1.5，要大於 0）；留白＝不問。只對計時步驟有用
   { const t = String(r.nudge ?? '').trim(); o.nudge = null; if (t) { if (/^\d+(\.\d+)?$/.test(t) && +t > 0) o.nudge = +t; else P.push(`${where} nudge「${t}」要是大於 0 的分鐘數（可帶小數，例如 1.5），或留白`); } }
+  // v12.10.0（選填）：star_max＝這一步最多幾顆（整數 >= 0；留白＝照 star_full）
+  { const t = String(r.star_max ?? '').trim(); o.starMax = null; if (t) { if (/^\d+$/.test(t)) o.starMax = +t; else P.push(`${where} star_max「${t}」要是 0 以上的整數，或留白`); } }
+  // v12.10.0（選填）：late＝1 表示晚歸模式也要做（算滿分與「還有 N 步」）；留白或 0＝晚歸時不算
+  { const t = String(r.late ?? '').trim(); o.late = t === '1'; if (t && t !== '1' && t !== '0') P.push(`${where} late「${t}」只能留白、0 或 1`); }
+  // v12.10.0（選填）：deadline＝1 表示截止型（只能用在新制 untimed）：照完成時刻給星（meta dl_line3、dl_line2），駕駛艙不跑碼表
+  { const t = String(r.deadline ?? '').trim(); o.deadline = t === '1'; if (t && t !== '1' && t !== '0') P.push(`${where} deadline「${t}」只能留白、0 或 1`);
+    else if (o.deadline && !(mode === 'new' && kind === 'untimed')) P.push(`${where} deadline=1 只能用在新制 untimed 的步驟`); }
+  // v12.10.0（選填）：ends_on＝等候步驟（kind wait）在哪一步開始時自動結束（填同一格另一步的名稱）；留白＝任何計時步驟開始就結束
+  { const t = String(r.ends_on ?? '').trim(); o.endsOn = t; if (t && kind !== 'wait') P.push(`${where} ends_on 只能用在 kind wait 的步驟`); }
   if (o.refAlt != null && !o.refAltLabel) P.push(`${where} 有 ref_alt_min 但沒有 ref_alt_label`);
   // 舊制旗標（v1.23 的 anchor/point/story/last/noskip/wed/home 由 kind 與 days 推出）
   o.anchor = kind === 'anchor'; o.point = kind === 'point'; o.story = kind === 'story';
@@ -162,6 +172,7 @@ export function buildStar(raw) {
     if (sl === 'M' && list.some(o => o.home)) P.push(`steps 分頁 ${md}/M 不能有 days=home（只有晚上分在家／外食）`);
     if (sl === 'N' && list.some(o => o.wed)) P.push(`steps 分頁 ${md}/N 不能有 days=wed`);
     list.forEach(o => { if (o.after && (o.after === o.k || !list.some(x => x.k === o.after))) P.push(`steps 分頁 ${md}/${sl} 的「${o.k}」after「${o.after}」不是同一格的步驟`); });
+    list.forEach(o => { if (o.endsOn && (o.endsOn === o.k || !list.some(x => x.k === o.endsOn))) P.push(`steps 分頁 ${md}/${sl} 的「${o.k}」ends_on「${o.endsOn}」不是同一格的步驟`); });
   }));
   ['M', 'N'].forEach(sl => steps.old['legacy' + sl].sort((a, b) => a.order - b.order));
 
@@ -208,8 +219,17 @@ export function buildStar(raw) {
 
   // ---- 駕駛艙注音檢查（v12.4.0）：圖卡與計時畫面會出現的步驟名稱、駕駛艙提示；不擋載入 ----
   const zyMissing = [];
-  ['M', 'N'].forEach(sl => steps.new[sl].forEach(o => { if ((o.kind === 'timed' || o.kind === 'untimed') && sylCount(o.zhuyin) !== hanCount(o.k)) zyMissing.push(`steps「${o.k}」`); }));
+  ['M', 'N'].forEach(sl => steps.new[sl].forEach(o => { if ((o.kind === 'timed' || o.kind === 'untimed' || o.kind === 'wait') && o.days !== 'off' && sylCount(o.zhuyin) !== hanCount(o.k)) zyMissing.push(`steps「${o.k}」`); }));
   KID_TEXT_KEYS.forEach(k => { if (texts[k] && sylCount(textsZy[k]) !== hanCount(texts[k])) zyMissing.push(`texts「${k}」`); });
+
+  // ---- v12.10.0 選填時刻：晚歸模式、截止型步驟 ----
+  const optTime = k => { const t = String(meta[k] ?? '').trim(); if (!t) return null; const v = normTime(t); if (!v) P.push(`meta 分頁 ${k}「${t}」不是 H:MM 時刻`); return v; };
+  const lateExtraUntil = optTime('late_extra_until');
+  const dl = { line3: optTime('dl_line3'), line2: optTime('dl_line2') || normTime(meta.leave_m), stop: optTime('dl_stop'), warn: optTime('dl_warn') };
+  if (['M', 'N'].some(sl => steps.new[sl].some(o => o.deadline))) {
+    if (!dl.line3) P.push('有 deadline=1 的步驟，meta 分頁要有 dl_line3（之前完成拿滿分）');
+    if (!dl.line2) P.push('有 deadline=1 的步驟，meta 分頁要有 dl_line2 或 leave_m（之前完成拿 2 顆）');
+  }
 
   if (P.length) throw new SettingsMapError(P);
 
@@ -232,6 +252,7 @@ export function buildStar(raw) {
     screenPerWeek: m.screen_per_week, maxItems: m.max_items_per_settle, shelfPerTier: m.shelf_per_tier, priceTag: String(meta.price_tag ?? '').trim(), libraryOwner: String(meta.library_owner ?? '').trim(),
     old: { wedNew: m.old_wed_new, line3: m.old_line3, line2: m.old_line2, wedLine3: m.old_wed_line3, wedLine2: m.old_wed_line2, targetHome: m.old_target_home, targetOut: m.old_target_out, over2: m.old_over2, slotFull: m.old_slot_full },
     tabletPollSec: m.tablet_poll_sec, specDocId: m.spec_doc_id,
+    lateExtraUntil, dl: dl.line3 ? dl : null,
     kidPause: { maxMin: m.kid_pause_max_min || 0, perStep: m.kid_pause_per_step || 0, reasons: split(texts.kid_pause_reasons) },
     urls: { dashboard: m.url_dashboard, schedule: m.url_schedule, self: m.url_self },
     reportProject: m.report_project,
