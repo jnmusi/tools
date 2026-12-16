@@ -84,6 +84,7 @@ function mapStep(r, P) {
   const days = String(r.days || '').trim();
   // v12.6.0：weekend＝只在週六日出現；v12.10.0：off＝新制停用（不出現在管理室、駕駛艙、滿分與漏記；舊紀錄照常顯示）
   if (days && days !== 'wed' && days !== 'home' && days !== 'weekend' && days !== 'off') P.push(`${where} days「${days}」只能留白、wed、home、weekend 或 off`);
+  else if (days === 'off' && kind === 'anchor') P.push(`${where} 起點（anchor）不能 days=off`);
   const o = {
     mode, slot, order: order == null ? 0 : order, k: String(r.name).trim(), kind,
     ref: num(r.ref_min, 'ref_min', mode === 'new' && kind === 'timed'),
