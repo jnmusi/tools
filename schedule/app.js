@@ -1,4 +1,4 @@
-/* 行程管理器 GitHub 版 v1.2.1（規格 v4.41；v1.2.1：略過提問沿用上次的同時件數；Claude 版停在 v3.91、不再同步，見規格【十九】第 2 條；v1.2.0：同時件數分上班時段與上班以外、排法上方三種提醒、重要度改判與手動標記；v1.1.x 領先處：可重疊類同一時刻最多 3 件、工作日白天只排 CTX 與 NDESS，規格 v4.36 已寫入、Claude 版未實作，2026-12-14 Anders 指示）；改版歷程見 git log 與 Drive 機制變更紀錄 */
+/* 行程管理器 GitHub 版 v1.2.2（規格 v4.42；v1.2.2：桌面版改成先複製開場白、再開該專案頁由本人貼上（桌面版連結帶不了專案加預填）；v1.2.1：略過提問沿用上次的同時件數；Claude 版停在 v3.91、不再同步，見規格【十九】第 2 條；v1.2.0：同時件數分上班時段與上班以外、排法上方三種提醒、重要度改判與手動標記；v1.1.x 領先處：可重疊類同一時刻最多 3 件、工作日白天只排 CTX 與 NDESS，規格 v4.36 已寫入、Claude 版未實作，2026-12-14 Anders 指示）；改版歷程見 git log 與 Drive 機制變更紀錄 */
 /* 畫面與呼叫層；一般 script，載入前 window.SETTINGS、window.GAPI 與 sm.js 必須已備好 */
 /* ========== 行程管理器：畫面與呼叫層 ========== */
 (function(){
@@ -764,20 +764,19 @@ function chatOpen(btn,c,ok){ var a=document.createElement('a'); a.className='cha
 document.addEventListener('click',function(ev){ var b=ev.target.closest&&ev.target.closest('[data-chatcopy]'); if(!b)return; ev.preventDefault(); ev.stopPropagation(); var c=CHATS[b.dataset.chatcopy]; if(!c)return;
   function opened(){ if(!c.long)return; var a=document.createElement('a'); a.href=c.url; a.target='_blank'; a.rel='noopener'; document.body.appendChild(a); a.click(); a.remove(); } /* v2.14：電腦上超長開場白，複製成功才開新分頁（先開會失去焦點、複製失敗）；複製失敗就留文字框，由 本人 複製後自己按連結 */
   try{ navigator.clipboard.writeText(c.text).then(function(){ chatOpen(b,c,true); opened(); },function(){ chatOpen(b,c,false); }); }catch(_){ chatOpen(b,c,false); } if(IS_PHONE)liveStart(b); /* v3.89：手機兩步在第一步複製時寫開始行（電腦超長開場白在選「開到」時寫） */ },true);
-/* v3.66 規格【二】第 5 條：電腦上按「開對話」先在原地選「桌面版｜瀏覽器」；桌面版先複製開場白，再用 claude:// 叫出 Claude 桌面版並帶專案與開場白；瀏覽器照舊 */
-var DK_MAX=13000; /* 桌面版連結的開場白約 14,000 字會被截斷，留餘裕；超過就只開專案頁貼上 */
-function dkUrl(id,text){ var q=[]; if(id)q.push('project='+id); if(text&&text.length<=DK_MAX)q.push('q='+encodeURIComponent(text)); return 'claude://claude.ai/new'+(q.length?'?'+q.join('&'):''); }
+/* v3.66 規格【二】第 5 條：電腦上按「開對話」先在原地選「桌面版｜瀏覽器」；瀏覽器照舊。GitHub v1.2.2 規格 v4.42：桌面版的 new 頁吃預填、不吃 project，專案頁吃專案、不吃 q（2026-12-16 實測），改為先複製開場白，複製成功才開該專案頁，由本人貼上 */
+function dkUrl(id){ return id?'claude://claude.ai/project/'+id:'claude://claude.ai/new'; }
 function dkGo(url){ var a=document.createElement('a'); a.href=url; a.rel='noopener'; document.body.appendChild(a); a.click(); a.remove(); }
 function dkSrc(b){ if(b.dataset.chatcopy){ var c=CHATS[b.dataset.chatcopy]; if(!c||!c.long)return null; var m=/project=([^&]+)/.exec(c.url||''); return {id:m?m[1]:'',text:c.text,proj:c.proj}; }
   var h=b.getAttribute('href')||''; if(h.indexOf('https://claude.ai/new')!==0)return null; var u; try{ u=new URL(h); }catch(_){ return null; } var id=u.searchParams.get('project')||'', pj=''; Object.keys(PROJ_ID).forEach(function(k){ if(PROJ_ID[k]===id)pj=k; }); return {id:id,text:u.searchParams.get('q')||'',proj:pj}; }
-function dkDone(sp,s,ok){ var pg=s.id?'claude://claude.ai/project/'+s.id:'claude://claude.ai/new', long=s.text&&s.text.length>DK_MAX;
-  sp.innerHTML='<span class="gmsg'+(ok?'':' bad')+'">'+esc(ok?(long?'開場白太長，桌面版只開'+(s.proj?'「'+s.proj+'」':'新對話')+'；已複製，在輸入框貼上':'已叫出桌面版並複製開場白；沒帶到內容或沒開時用下面兩顆'):'無法自動複製；請全選下方文字複製，再開桌面版貼上')+'</span><a class="mini" href="'+esc(dkUrl(s.id,s.text))+'">再開桌面版</a><a class="mini" href="'+esc(pg)+'">開桌面版'+esc(s.proj?'「'+s.proj+'」':'')+'</a>'+(ok?'':'<textarea class="chatta" readonly>'+esc(s.text)+'</textarea>'); }
+function dkDone(sp,s,ok){ var pg=dkUrl(s.id), nm=s.proj?'「'+s.proj+'」':(s.id?'專案':'新對話');
+  sp.innerHTML='<span class="gmsg'+(ok?'':' bad')+'">'+esc(ok?(s.text?'開場白已複製，桌面版開到'+nm+'；在輸入框貼上後送出，沒開時按右邊':'已叫出桌面版'+nm):'無法自動複製；請全選下方文字複製，再按右邊開桌面版貼上')+'</span><a class="mini" href="'+esc(pg)+'">開桌面版'+esc(s.proj?'「'+s.proj+'」':'')+'</a>'+(ok?'':'<textarea class="chatta" readonly>'+esc(s.text)+'</textarea>'); }
 window.addEventListener('click',function(ev){ if(IS_PHONE||ev.defaultPrevented)return; /* 先讓「已開過對話」查核跑完，再出選擇 */ var t=ev.target; if(!t||!t.closest)return;
   var dk=t.closest('[data-dkpick]'); if(dk){ ev.preventDefault(); ev.stopPropagation(); var sp=dk.closest('.dkc'), b=sp&&sp._b; if(!b)return; var how=dk.dataset.dkpick;
     if(how==='x'){ sp.replaceWith(b); return; }
     if(how==='web'){ sp.replaceWith(b); b.dataset.dkok='1'; if(b.dataset.ev)EVOK[b.dataset.ev]=Date.now(); b.click(); liveStart(b); return; } /* v3.89：先開、後寫開始行 */
-    var s=dkSrc(b); if(!s)return; var url=dkUrl(s.id,s.text);
-    function fin(ok){ dkDone(sp,s,ok); if(ok||!s.text)dkGo(url); liveStart(b); } /* v3.89：叫出桌面版後寫開始行 */
+    var s=dkSrc(b); if(!s)return; var url=dkUrl(s.id);
+    function fin(ok){ dkDone(sp,s,ok); if(ok||!s.text)dkGo(url); liveStart(b); } /* v3.89：叫出桌面版後寫開始行；v1.2.2：複製失敗不開，由本人複製後按連結 */
     if(!s.text)return fin(true); try{ navigator.clipboard.writeText(s.text).then(function(){ fin(true); },function(){ fin(false); }); }catch(_){ fin(false); } return; }
   var b=t.closest('a.chatbtn,button.chatbtn[data-chatcopy]'); if(!b||b.classList.contains('go'))return; if(b.dataset.dkok){ delete b.dataset.dkok; return; } if(!dkSrc(b))return;
   ev.preventDefault(); ev.stopPropagation(); var sp=document.createElement('span'); sp.className='dkc'; sp._b=b;
