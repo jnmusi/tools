@@ -69,6 +69,9 @@ var VAR={
   voice_nudge:['{step}開始了嗎？','{step}做到哪裡了？加油！','動起來囉，{step}進行中嗎？','先專心{step}，等一下再玩喔。'],
   /* v12.9.0 過了出門／聽故事時間，還有沒好的步驟時每分鐘一句 */
   voice_leave_late:['出門時間過了，還有 {n} 步，加油！','已經過了出門時間，剩下 {n} 步，快一點喔！','趕快完成最後 {n} 步，我們要出門了！'],
+  /* v12.10.0 總結頁的本週目標（有選目標才講）：{n} 這週已有幾顆、{m} 還差幾顆 */
+  voice_goal_left:['這週已經有 {n} 顆星，離目標還差 {m} 顆。','本週目標還差 {m} 顆，現在有 {n} 顆星，加油！','這週累積 {n} 顆星了，再 {m} 顆就達到目標。'],
+  voice_goal_met:['恭喜！這週的目標達成了！','太棒了，本週目標完成！','這週的星星夠了，目標達成，恭喜你！'],
   voice_story_late:['聽故事時間過了，還有 {n} 步，加油！','剩下 {n} 步，做完就可以準備睡覺囉！','再 {n} 步就好了，加油！'] };
 var LASTV={};
 function vPool(key){ var p=String(ST.texts[key]||'').split(/[|｜]/).map(function(x){return x.trim()}).filter(Boolean);
@@ -373,13 +376,15 @@ function sumHtml(x){ var m=x.sum, sl=x.slot==='M'?'早上':'晚上', stars=+m.st
   if(m.goal&&m.goal.price>0){ var gl=Math.max(0,m.goal.price-(+m.goal.n||0)); R+='<div class="sm-line sm-goal'+(gl<=0?' ok':'')+'">'+(gl<=0?'🎉 '+ZY.join(['恭喜','！','本週目標達成了']):'🎯 '+ZY.join(['本週已有',' '+(+m.goal.n||0)+' ','顆','，','離目標還差',' '+gl+' ','顆']))+'</div>'; } /* v12.10.0 本週目標放右欄（長條下面） */
   if((m.over||[]).length)R+='<div class="sm-line sm-over">🚀 '+ZY.join(['下次可以再快一點','：'].concat(m.over.reduce(function(a,k,i){ if(i)a.push('、'); a.push(stepSeg(k,defOf(x.slot,k))); return a; },[])))+'</div>';
   return (x.conf||'')+'<div class="sm-grid'+(R?'':' one')+'"><div class="sm-left">'+L+'</div>'+(R?'<div class="sm-right">'+R+'</div>':'')+'</div>'; }
+/* v12.10.0 本週目標那一句（sum.goal 有才講；平板自己跳的總結沒有目標資料，不講） */
+function goalVoice(sm){ var g=sm&&sm.goal; if(!g||!(g.price>0))return ''; var n=+g.n||0, m=Math.max(0,g.price-n); return ' '+(m<=0?TV('voice_goal_met'):TV('voice_goal_left',{n:n,m:m})); }
 /* 顯示總結頁：quiet＝平板自己跳的總結還在畫面上、大人接著送出，只換成正式的數字，不再講一次 */
 function showSum(x,quiet){ var now=Date.now();
   x.prev=x['try']?null:sumPrev(x.date,x.slot); if(!x['try'])sumRecord(x.date,x.slot,x.sum.stars,x.sum.full);
   x.conf=quiet&&S.slotSum&&S.slotSum.conf?S.slotSum.conf:confHtml(); S.slotSum=x; S.sumUntil=now+60000; S.doneUntil=0; S.pendSum=null;
-  if(quiet)return;
+  if(quiet){ var gq=goalVoice(x.sum); if(gq)speak(gq.trim()); return; } /* v12.10.0 自己跳的總結頁換成正式數字時，只補講本週目標那一句 */
   var sm=x.sum; fwStart(5);
-  speak(T('voice_slot_done',{slotname:x.slot==='M'?'早上':'晚上'})+' '+T('voice_slot_sum',{stars:sm.stars})+(sm.met&&sm.streak>=2?' '+T('voice_streak',{days:sm.streak}):'')+(sm.met?'':' '+T('voice_try_more')),function(){ if(MU)MU.celebrate(); }); }
+  speak(T('voice_slot_done',{slotname:x.slot==='M'?'早上':'晚上'})+' '+T('voice_slot_sum',{stars:sm.stars})+(sm.met&&sm.streak>=2?' '+T('voice_streak',{days:sm.streak}):'')+(sm.met?'':' '+T('voice_try_more'))+goalVoice(sm),function(){ if(MU)MU.celebrate(); }); }
 /* v12.8.2 只剩小步驟（steps minor=1）：上一次讀還有別的步驟沒好、這次只剩小步驟 → 那一步的完成畫面之後跳總結（每一格一次） */
 var HAS_MINOR=['M','N'].some(function(sl){ return ST.steps['new'][sl].some(function(o){ return !!o.minor; }); });
 function leftOf(c){ var t=E.kidTiles(ST,c.slot,c.date,c.d,hmTP()), a=t.pick.concat(t.locked.map(function(x){ return x.def; })); if(t.running)a.push(t.running); return {n:a.length,major:a.filter(function(df){ return !df.minor; }).length}; }
