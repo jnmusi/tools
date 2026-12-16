@@ -94,6 +94,8 @@ async function start() {
 
 if (!MOVED) $('gate-signin').addEventListener('click', start);
 $('gate-ver').textContent = 'v' + VERSION + '｜規格 v' + SPEC_VERSION;
+// ⋯ 選單最後一行的版本：跟著同一組常數，不另寫一份
+if ($('menu-ver')) $('menu-ver').textContent = '星星管理室 v' + VERSION + '｜規格 v' + SPEC_VERSION;
 
 // 重新登入：權杖過期或 401 後，背景續期沒有使用者點擊會被瀏覽器擋，改請使用者點一下
 $('relogin-btn').addEventListener('click', async () => {

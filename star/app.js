@@ -949,8 +949,8 @@ function renderToday(){ var p=$('pane-today'); if(!p||!M)return; var td=M.today,
   if(w===6)h+='<section class="card setgo"><h3>今天週六</h3><p class="hint">記這週的結算：換冒險、存起來或延後。</p><button class="btn primary big" type="button" data-act="gotab" data-v="book">去結算</button></section>';
   p.innerHTML=h; renderHead(); }
 /* v12.9.0 頁首一行：（試跑標籤）日期、早上或晚上、目前星數；早上或晚上與星數只在今天的新制面板開著時出現。
-   ⋯ 選單裡的平板等待音樂開關跟著 live.json 的 musicOff */
-function renderHead(){ var mb=$('btn-music'); if(mb){ mb.setAttribute('aria-pressed',RUN.musicOff?'false':'true'); mb.innerHTML='<span>平板等待音樂</span><span class="mst">'+(RUN.musicOff?'關著，按了打開':'開著，按了關掉')+'</span>'; }
+   ⋯ 選單裡的平板音樂開關跟著 live.json 的 musicOff */
+function renderHead(){ var mb=$('btn-music'); if(mb){ mb.setAttribute('aria-pressed',RUN.musicOff?'false':'true'); mb.innerHTML='<span>平板音樂</span><span class="mst">'+(RUN.musicOff?'關著，按了打開':'開著，按了關掉')+'</span>'; }
   var el=$('hinfo'); if(!el||!M)return; var td=M.today, h='<span class="hdate">'+md(td)+' 週'+WD[wd(td)]+'</span>', kp=UI.fkey?fkParts(UI.fkey):null;
   if(kp&&(UI.try||panelIn('today'))&&kp.date===td&&(kp.isTry||isNewCell(kp.date,(M.byKey[UI.fkey]||{}).desc))){ var x=nctx(); h+='<span class="hslot">'+(kp.slot==='M'?'早上':'晚上')+(x.d.asWed?'（週三）':'')+'</span><span class="hstar stars">★ '+x.sc.total+'</span>'; }
   el.innerHTML=h; }
@@ -1257,7 +1257,7 @@ document.addEventListener('click',function(ev){ var t=ev.target.closest('[data-a
   if(a==='goalopen'){ UI.goalOpen=!UI.goalOpen; renderSet(); return; }
   if(a==='goalclr'){ RUN.goal=null; UI.goalOpen=false; syncNow('goal'); renderSet(); toast('<span class="ok">已清除本週目標</span>'); return; }
   if(a==='goalpick'){ var gq=cardsFor(true).filter(function(q){ return q.id===t.dataset.i; })[0]; if(!gq)return; RUN.goal={id:gq.id,name:gq.name,price:gq.n,tier:gq.tier,week:weekStart(M.today),at:nowIso()}; UI.goalOpen=false; syncNow('goal'); renderSet(); toast('<span class="ok">本週目標：'+esc(gq.name)+'</span>'); return; }
-  if(a==='kmusic'){ RUN.musicOff=!RUN.musicOff; syncNow('musicOff'); renderToday(); renderHead(); toast('<span class="ok">平板等待音樂'+(RUN.musicOff?'關了':'開了')+'</span>'); return; }
+  if(a==='kmusic'){ RUN.musicOff=!RUN.musicOff; syncNow('musicOff'); renderToday(); renderHead(); toast('<span class="ok">平板音樂'+(RUN.musicOff?'關了':'開了')+'</span>'); return; }
   if(a==='dayx'){ UI.dayOpen=UI.dayOpen||{}; var dv=t.dataset.v, isOpen=!!UI.dayOpen[dv]||(panelIn('log')&&UI.fkey.split('|')[0]===dv); if(isOpen){ delete UI.dayOpen[dv]; if(panelIn('log')&&UI.fkey.split('|')[0]===dv)UI.fkey=null; } else UI.dayOpen[dv]=1; renderReg(); return; }
   if(a==='missx'){ UI.missOpen=!UI.missOpen; renderReg(); return; }
   if(a==='smore'){ var sd0=t.closest('[data-sat]').dataset.sat; UI.setMore=UI.setMore||{}; UI.setMore[sd0]=!UI.setMore[sd0]; renderSet(); return; }

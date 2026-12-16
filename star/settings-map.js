@@ -3,7 +3,7 @@
 // 程式碼不含任何家庭資料：名字、日曆、步驟、價目、提醒文字與家規時刻全部來自擁有者私人的設定試算表。
 
 export const VERSION = '12.10.2';
-export const SPEC_VERSION = '1.24';
+export const SPEC_VERSION = '1.27';
 export const TABS = ['steps', 'prices', 'library', 'old_prices', 'situations', 'texts'];
 export const TIERS = ['home', 'half', 'day'];
 export const KINDS = { new: ['anchor', 'point', 'story', 'timed', 'untimed', 'wait'], old: ['anchor', 'point', 'story', 'step', 'legacy'] };
