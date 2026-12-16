@@ -1,7 +1,9 @@
-/* 星星管理室 GitHub 版 v12.11.0（規格 v1.24）頁面程式：Claude 版 v1.23 的 IIFE 移植＋新制。
+/* 星星管理室 GitHub 版 v12.12.0（規格 v1.24）頁面程式：Claude 版 v1.23 的 IIFE 移植＋新制。
    設定一律讀 window.STAR（boot.js 由私人設定試算表建好、已凍結）；這個檔只有通用邏輯，不含名字、步驟、價目、家規時刻。
    日曆讀寫走 window.GAPI（Calendar REST 轉接層），兩台同步走 window.SYNC（Drive 應用程式資料區），兌換庫走 window.LIBRARY。
-   舊制格（日期 < effective_date）的記錄、解析與參考星數照 v1.23；新制格每步給星（star/engine.js）。 */
+   舊制格（日期 < effective_date）的記錄、解析與參考星數照 v1.23；新制格每步給星（star/engine.js）。
+   v12.12.0：after 可填兩步以上、提醒設定頁（live.json remind）、平板音樂大小聲（live.json musicQuiet）、提示音與震動、讀 kid.json 改 manager_poll_sec（預設 1 秒）、
+            他選的步驟前面有等候步驟時下一步先帶等候、試跑中也顯示照週三排的勾選、背景音樂兩組歌單（新增多首、刪單首）。 */
 (function(){
 'use strict';
 var ST=window.STAR, GA=window.GAPI, SY=window.SYNC, LIB=window.LIBRARY, AUTH=window.STAR_AUTH, E=window.STAR_ENGINE, fillT=window.STAR_TEXT;
@@ -77,8 +79,9 @@ function slim(ev){return {id:ev.id,summary:ev.summary||'',description:ev.descrip
 /* ---------- 狀態 ---------- */
 var S={events:[],holidays:[],at:''}, M=null, busy=false, UI={set:{},range:'all',fkey:null,exSitu:true};
 /* 兩台同步：手機寫 live.json（草稿、正在計時、剛完成），平板讀 */
-var RUN={running:null,lastDone:null,lastSlotDone:null,musicOff:false,goal:null,wedNext:null}; /* v12.10.0 goal＝本週目標（live.json 的 goal，有選才寫）；
-   v12.11.0 wedNext＝某天早上照週三的步驟出清單（{date 那天早上, on, at}；晚上那格勾的是隔天、早上那格勾的是當天；有才寫） */
+var RUN={running:null,lastDone:null,lastSlotDone:null,musicOff:false,goal:null,wedNext:null,musicQuiet:false,remind:null}; /* v12.10.0 goal＝本週目標（live.json 的 goal，有選才寫）；
+   v12.11.0 wedNext＝某天早上照週三的步驟出清單（{date 那天早上, on, at}；晚上那格勾的是隔天、早上那格勾的是當天；有才寫）
+   v12.12.0 musicQuiet＝平板音樂小聲（true 才寫）；remind＝提醒設定 {'M|步驟名稱': 秒數}（0＝這步不提醒；沒有的步驟照 steps repeat_sec；有設定才寫） */
 
 /* ---------- 草稿（localStorage 備份＋live.json） ---------- */
 function fdAll(){ try{ var v=localStorage.getItem(FLOW_KEY); return v?JSON.parse(v):{}; }catch(e){ return {}; } }
@@ -88,8 +91,8 @@ function fdGet(key){ return fdAll()[key]||null; }
 function fdSave(a){ try{ localStorage.setItem(FLOW_KEY,JSON.stringify(a)); }catch(e){} }
 function tombAll(){ try{ var v=localStorage.getItem(TOMB_KEY); return v?JSON.parse(v):{}; }catch(e){ return {}; } }
 function tombSave(t){ try{ localStorage.setItem(TOMB_KEY,JSON.stringify(t)); }catch(e){} }
-var RUN_F=['running','lastDone','lastSlotDone','musicOff','goal','wedNext'], RUN_BASE={}, UNSYNC={}, unsyncSeq=0, sentSeq=0, SYNC_PEND=false, RESTORE_NEEDED=false, REVIVE={};
-function runVal(f,v){ return f==='musicOff'?!!v:(v==null?null:v); }
+var RUN_F=['running','lastDone','lastSlotDone','musicOff','goal','wedNext','musicQuiet','remind'], RUN_BASE={}, UNSYNC={}, unsyncSeq=0, sentSeq=0, SYNC_PEND=false, RESTORE_NEEDED=false, REVIVE={};
+function runVal(f,v){ return f==='musicOff'||f==='musicQuiet'?!!v:f==='remind'?(v&&typeof v==='object'&&Object.keys(v).length?v:null):(v==null?null:v); }
 function runSnap(o){ RUN_F.forEach(function(f){ RUN_BASE[f]=JSON.stringify(runVal(f,o[f])); }); }
 function markDirty(key){ UNSYNC[key]=++unsyncSeq; }
 function unTomb(o,loc){ if(!o||!o.tomb)return o; var t=null; Object.keys(REVIVE).forEach(function(k){ if(loc[k]&&o.tomb[k]!=null&&o.tomb[k]<(loc[k].at||loc[k].seedAt||0)){ t=t||Object.assign({},o.tomb); delete t[k]; } }); return t?Object.assign({},o,{tomb:t}):o; }
@@ -98,9 +101,9 @@ function liveObj(remote){ var loc=fdAll(), before=JSON.stringify([loc,RUN_F.map(
   if(remote)RUN_F.forEach(function(f){ if(JSON.stringify(runVal(f,RUN[f]))===RUN_BASE[f])RUN[f]=runVal(f,remote[f]); });
   if(JSON.stringify([m.drafts,RUN_F.map(function(f){return runVal(f,RUN[f])})])!==before)setTimeout(onMerged,0);
   sentSeq=unsyncSeq;
-  var o={drafts:m.drafts,tomb:m.tomb,running:RUN.running,lastDone:RUN.lastDone,lastSlotDone:RUN.lastSlotDone,musicOff:!!RUN.musicOff}; if(RUN.goal)o.goal=RUN.goal; if(RUN.wedNext)o.wedNext=RUN.wedNext; return o; }
+  var o={drafts:m.drafts,tomb:m.tomb,running:RUN.running,lastDone:RUN.lastDone,lastSlotDone:RUN.lastSlotDone,musicOff:!!RUN.musicOff}; if(RUN.goal)o.goal=RUN.goal; if(RUN.wedNext)o.wedNext=RUN.wedNext; if(RUN.musicQuiet)o.musicQuiet=true; if(runVal('remind',RUN.remind))o.remind=RUN.remind; return o; }
 /* 合併後別台的內容進來了：重畫（試跑中的草稿被別台結束掉就跟著離開試跑） */
-function onMerged(){ if(UI.try&&!fdGet(UI.try.key)){ tryLeave(); return; } if(M)renderReg(); }
+function onMerged(){ if(UI.try&&!fdGet(UI.try.key)){ tryLeave(); return; } if(M)renderReg(); if(UI.remindOpen)renderRemind(); }
 /* 草稿：每一步記 at（這台最後改它的時刻），拿掉的步驟記在 sdel；開格子建的空草稿 at:0（fdSeed），不會蓋掉別台已經記的。
    改、刪的時刻至少比看到的那一版新 1 ms（兩台時鐘不準時，看過再改的仍然算新的） */
 function stSig(st){ var o=Object.assign({},st); delete o.at; return JSON.stringify(o); }
@@ -134,7 +137,7 @@ AUTH.onChange(function(st){ if(st.signedIn&&SYNC_PEND)setTimeout(syncCatchUp,0);
 document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible')syncCatchUp(); else if(tokenOk())SY.flush(); });
 /* 開頁時先讀 live.json，與本機草稿合併（同寫入前的合併）；本機有檔案沒有的（例如上次沒寫成），合併後補寫 */
 async function syncRestore(){ var f=null; try{ f=await SY.read(); RESTORE_NEEDED=false; }catch(e){ if(AUTH.isAuthLost(e)){ RESTORE_NEEDED=true; SYNC_PEND=true; renewRefresh(); } else status('<span class="err">讀兩台同步檔失敗：'+esc(errText(e))+'</span>'); return false; }
-  if(!f)return false; RUN.running=f.running||null; RUN.lastDone=f.lastDone||null; RUN.lastSlotDone=f.lastSlotDone||null; RUN.musicOff=!!f.musicOff; RUN.goal=f.goal||null; RUN.wedNext=f.wedNext||null; runSnap(f);
+  if(!f)return false; RUN.running=f.running||null; RUN.lastDone=f.lastDone||null; RUN.lastSlotDone=f.lastSlotDone||null; RUN.musicOff=!!f.musicOff; RUN.goal=f.goal||null; RUN.wedNext=f.wedNext||null; RUN.musicQuiet=!!f.musicQuiet; RUN.remind=runVal('remind',f.remind); runSnap(f);
   var loc=fdAll(), m=SY.mergeDrafts(loc,tombAll(),f,Date.now()), changed=JSON.stringify(m.drafts)!==JSON.stringify(loc);
   fdSave(m.drafts); tombSave(m.tomb);
   if(JSON.stringify(m.drafts)!==JSON.stringify(f.drafts||{})||JSON.stringify(m.tomb)!==JSON.stringify(f.tomb||{})){ markDirty('_restore'); SY.schedule(liveObj); }
@@ -750,7 +753,7 @@ function nFlowHtml(){ var x=nctx(), cur=ncurEff(x);
   var h='<div class="card flow pk" id="flow" data-new="1"'+(x.isTry?' data-try="1"':'')+'>';
   if(!x.isTry)h+='<div class="wzbar"><h3>'+md(x.date)+' 週'+WD[wd(x.date)]+' '+(x.slot==='M'?'早上':'晚上')+(x.d.asWed?'（當作週三）':'')+'<small>'+(x.local?'草稿，還沒送出':x.s?'日曆上的紀錄':'')+'｜目前 ★ '+x.sc.total+'</small></h3><button class="btn ghost" type="button" data-act="fclose" title="關掉面板，草稿會留著">關閉</button></div>';
   if(x.slot==='N'){ var mr=modeRow(x.d.mode,'nmode'); if(HAS_LATE.N)mr=mr.replace(/<\/div>$/,'<button type="button" class="chipt latechip" data-act="nlate" aria-pressed="'+(x.d.late?'true':'false')+'" title="晚歸：只有設定 late=1 的步驟算滿分">🌙 晚歸</button></div>'); h+=mr; }
-  if(!x.isTry)h+=wedChip(x); /* v12.11.0 明早／今天照週三 */
+  h+=wedChip(x); /* v12.11.0 明早／今天照週三；v12.12.0 試跑中也顯示 */
   var wk=x.slot==='M'?x.defs.filter(function(df){return df.kind==='anchor'})[0]||null:null;
   if(wk)h+=nWakeLine(x,wk,cur);
   h+=nRecBox(x);
@@ -759,10 +762,14 @@ function nFlowHtml(){ var x=nctx(), cur=ncurEff(x);
   todo=todo.filter(function(df){return !after(df)}).concat(todo.filter(after));
   var kp=UI.kidPick&&!runningOf(x.d,x.slot)?todo.filter(function(df){return df.k===UI.kidPick})[0]:null; if(kp)todo=[kp].concat(todo.filter(function(df){return df!==kp}));
   var nxt=kp||todo.filter(function(df){return !after(df)})[0];
+  /* v12.12.0 他選的步驟 X 有等候步驟 W（kind wait、ends_on＝X、今天還沒開始）：下一步先帶 W（標「他選的：X」），旁邊一顆「直接開始 X」 */
+  var kw=kp?kidWaitFor(x,kp,todo):null; if(kw){ todo=[kw].concat(todo.filter(function(df){ return df!==kw&&df!==kp; })); nxt=kw; }
   /* v12.10.0 被暫停的截止型步驟放在下一步最前面（點了到它的卡按繼續） */
   var held=x.d.steps.filter(function(st){ return st.hold&&!st.e&&!st.st&&cur!==skey(st); }), hk=UI.kidPick&&!runningOf(x.d,x.slot)?UI.kidPick:null;
   var heldH=held.map(function(st){ return '<button type="button" class="pkopt held'+(st.k===hk?' kidp':'')+'" data-act="ncur" data-k="'+esc(skey(st))+'">'+esc(E.nameOf(st))+'（繼續）'+(st.k===hk?'<span class="kbadge">他選的</span>':'')+'</button>'; }).join('');
-  h+='<div class="pksec" id="nextsec"><div class="pkl">下一步（'+(todo.length+held.length)+'）</div>'+(todo.length||held.length?'<div class="pkgrid">'+heldH+todo.map(function(df){ return '<button type="button" class="pkopt'+(df===nxt?' nxt':'')+(df===kp?' kidp':'')+'" data-act="nrec" data-k="'+esc(df.k)+'">'+esc(df.k)+(df===kp?'<span class="kbadge">他選的</span>':'')+'</button>'; }).join('')+'</div>':'<div class="hint">都記了，按最下面「送出這一格」</div>')+'</div>';
+  h+='<div class="pksec" id="nextsec"><div class="pkl">下一步（'+(todo.length+held.length+(kw?1:0))+'）</div>'+(todo.length||held.length?'<div class="pkgrid">'+heldH+todo.map(function(df){
+      if(df===kw)return '<button type="button" class="pkopt nxt kidp kidw" data-act="nrec" data-k="'+esc(df.k)+'">'+esc(df.k)+'<span class="kbadge wfor">他選的：'+esc(kp.k)+'</span></button><button type="button" class="pkopt kidgo" data-act="nkidgo" data-k="'+esc(kp.k)+'|1">直接開始'+esc(kp.k)+'</button>';
+      return '<button type="button" class="pkopt'+(df===nxt?' nxt':'')+(df===kp?' kidp':'')+'" data-act="nrec" data-k="'+esc(df.k)+'">'+esc(df.k)+(df===kp?'<span class="kbadge">他選的</span>':'')+'</button>'; }).join('')+'</div>':'<div class="hint">都記了，按最下面「送出這一格」</div>')+'</div>';
   var dn=x.d.steps.filter(function(st){ return isRecorded(st,x.slot)&&E.defOf(ST,x.slot,st.k)&&x.defs.indexOf(E.defOf(ST,x.slot,st.k))>=0; });
   if(dn.length){ var dop=!!(UI.ndone||{})[UI.fkey];
     h+='<div class="pksec donesec" id="donesec"><button type="button" class="donesum" data-act="ndonetog" aria-expanded="'+dop+'"><span class="pkl">已記（'+dn.length+'）</span><span class="dsum">'+esc(dn.map(function(st){ return doneShort(x,st); }).join('・'))+'</span><span class="dtog" aria-hidden="true">'+(dop?'▾':'▸')+'</span></button>'
@@ -770,10 +777,13 @@ function nFlowHtml(){ var x=nctx(), cur=ncurEff(x);
   h+=nCellMore(x);
   h+=nSendBar(x);
   return h+'</div>'; }
+/* v12.12.0 等候步驟 W：當天有、kind wait、ends_on 是他選的 X、還在下一步清單裡（今天還沒開始、也還沒好）；沒有回 null */
+function kidWaitFor(x,X,todo){ return todo.filter(function(df){ return df.kind==='wait'&&df.endsOn===X.k&&!isRecorded(findSt(x.d,df.k+'|1'),x.slot); })[0]||null; }
 /* v12.11.0 照週三排：晚上那格勾「隔天早上」（存 live.json 的 wedNext，隔天早上開格時帶進草稿 asWed）；早上那格（今天）直接勾草稿 asWed，也記進 wedNext。
    標籤讀 texts label_next_wed、label_today_wed；那天本來就是週三不顯示 */
+/* v12.12.0 試跑中：早上那格跟試跑的「當作週三」是同一個狀態（草稿 asWed，也同步回 UI.tryWed）；晚上那格勾的只記在試跑草稿（tryWedNext），不寫正式的 wedNext，結束試跑跟著草稿清掉 */
 function wedChip(x){ var on, lb, act;
-  if(x.slot==='N'){ var nd=addDays(x.date,1); if(wd(nd)===3||wd(nd)===0||wd(nd)===6||nd<M.today)return ''; /* 隔天週三或週末不顯示 */ var w=RUN.wedNext; on=!!(w&&w.date===nd&&w.on); lb=ST.texts.label_next_wed||'明早照週三排'; act='nwednext'; }
+  if(x.slot==='N'){ var nd=addDays(x.date,1); if(wd(nd)===3||wd(nd)===0||wd(nd)===6||nd<M.today)return ''; /* 隔天週三或週末不顯示 */ var w=RUN.wedNext; on=x.isTry?!!x.d.tryWedNext:!!(w&&w.date===nd&&w.on); lb=ST.texts.label_next_wed||'明早照週三排'; act='nwednext'; }
   else { if(wd(x.date)===3||x.date!==M.today)return ''; on=!!x.d.asWed; lb=ST.texts.label_today_wed||'今天照週三排'; act='nwedtoday'; }
   return '<div class="row2 wedrow"><button type="button" class="chipt wedchip" data-act="'+act+'" aria-pressed="'+on+'">'+(on?'☑ ':'☐ ')+esc(lb)+'</button></div>'; }
 function wedRecorded(x,d){ return d.steps.some(function(q){ var df=E.defOf(ST,x.slot,q.k); return df&&df.days==='wed'&&isRecorded(q,x.slot); }); }
@@ -858,7 +868,7 @@ function nClick(a,t){ var x=nctx(), d=x.d, sk=t.dataset.k||'', st=sk?findSt(d,sk
   UI.npick=UI.npick||{};
   if(d.submitted&&['ntrysubmit','nback','nsend','nsendgo','nsendx','ndonetog','ncur'].indexOf(a)<0)d.submitted=false;
   /* after 規則：還沒輪到也可以做，但先問一次 */
-  var afterAsk=function(act,kk,rr){ var df0=E.defOf(ST,x.slot,kk), by=E.blockedBy(ST,x.slot,x.date,d,df0); if(by&&!(UI.afterOk||{})[UI.fkey+'|'+kk]){ UI.nafter={key:UI.fkey,act:act,k:kk,rep:rr,by:by}; renderReg(); return true; } return false; };
+  var afterAsk=function(act,kk,rr){ var df0=E.defOf(ST,x.slot,kk), by=E.blockedAll(ST,x.slot,x.date,d,df0).join('、'); /* v12.12.0 after 兩步以上：列出還沒好的全部 */ if(by&&!(UI.afterOk||{})[UI.fkey+'|'+kk]){ UI.nafter={key:UI.fkey,act:act,k:kk,rep:rr,by:by}; renderReg(); return true; } return false; };
   if(a==='naftergo'){ var q0=UI.nafter; UI.nafter=null; if(!q0)return; (UI.afterOk=UI.afterOk||{})[UI.fkey+'|'+q0.k]=true; nClick(q0.act,{dataset:{k:q0.act==='nrec'?q0.k:q0.k+'|'+q0.rep}}); return; }
   if(a==='nafterx'){ UI.nafter=null; renderReg(); return; }
   if(a==='npause'){ (UI.npz=UI.npz||{})[UI.fkey]=sk; renderReg(); return; }
@@ -879,6 +889,7 @@ function nClick(a,t){ var x=nctx(), d=x.d, sk=t.dataset.k||'', st=sk?findSt(d,sk
     else if(df.kind==='story'){ ensureSt(d,k,1).heard=true; setFlash(k+' 有聽',k+'|1'); setNcur(null); }
     else if(df.kind==='untimed'&&x.live){ if(afterAsk('nrec',k,1))return; var ru=askRun(d,x.slot,k+'|1'); if(ru){ UI.nask={key:UI.fkey,k:k,rep:1}; saveND(d); return; } startStep(x,d,k,1); now=true; }
     saveND(d,now); return; }
+  if(a==='nkidgo'){ setNcur(k+'|1'); if(UI.nflash)UI.nflash[UI.fkey]=null; UI.npick[UI.fkey]=null; nClick('nstart',{dataset:{k:k+'|1'}}); return; } /* v12.12.0 直接開始他選的那一步（不先等候） */
   if(a==='ncur'){ setNcur(sk); if(UI.nflash)UI.nflash[UI.fkey]=null; UI.npick[UI.fkey]=null; renderReg(); return; }
   if(a==='nstart'){ var dfs=E.defOf(ST,x.slot,k); if(dfs&&dfs.kind!=='wait'&&afterAsk('nstart',k,rep))return; if(!x.live){ ensureSt(d,k,rep); UI.npick[UI.fkey]={sk:sk,field:'s'}; saveND(d); return; }
     if(dfs&&dfs.kind==='wait'){ nDoStart(x,d,k,rep); saveND(d,true); return; }
@@ -895,12 +906,13 @@ function nClick(a,t){ var x=nctx(), d=x.d, sk=t.dataset.k||'', st=sk?findSt(d,sk
   /* v12.10.0 截止型被暫停後按繼續（要等別的步驟做完） */
   if(a==='ndlgo'){ if(!st||!st.hold||st.e)return; var rdl=runningOf(d,x.slot); if(rdl){ toast('<span>先完成「'+esc(E.nameOf(rdl))+'」再繼續</span>'); return; } delete st.hold; if(x.live&&st.sAt)RUN.running=dlRun(x,st); UI.kidPick=null; saveND(d,true); return; }
   if(a==='nlate'){ d.late=!d.late; saveND(d,true); return; }
+  if(a==='nwednext'&&x.isTry){ if(x.slot!=='N')return; if(d.tryWedNext)delete d.tryWedNext; else d.tryWedNext=true; saveND(d,true); return; } /* v12.12.0 試跑：只記在試跑草稿 */
   if(a==='nwednext'){ if(x.isTry||x.slot!=='N')return; var nd=addDays(x.date,1), w0=RUN.wedNext, on=!(w0&&w0.date===nd&&w0.on), mk=nd+'|M', md0=fdGet(mk);
     RUN.wedNext=on?{date:nd,on:true,at:Date.now()}:null;
     if(md0&&md0.sys===12&&!md0.submitted&&!(md0.asWed&&!on&&wedRecorded({slot:'M'},md0))){ md0.asWed=on; fdSet(mk,md0,true); } else syncNow('_wed'); /* 隔天早上的草稿已經開了就一起改 */
     renderReg(); return; }
-  if(a==='nwedtoday'){ if(x.isTry||x.slot!=='M'||wd(x.date)===3)return; if(d.asWed&&wedRecorded(x,d)){ toast('<span>已經記了週三才有的步驟，先取消那一筆再改</span>'); renderReg(); return; }
-    d.asWed=!d.asWed; RUN.wedNext={date:x.date,on:d.asWed,at:Date.now()}; saveND(d,true); return; }
+  if(a==='nwedtoday'){ if(x.slot!=='M'||wd(x.date)===3)return; if(d.asWed&&wedRecorded(x,d)){ toast('<span>已經記了週三才有的步驟，先取消那一筆再改</span>'); renderReg(); return; }
+    d.asWed=!d.asWed; if(x.isTry)UI.tryWed=d.asWed; else RUN.wedNext={date:x.date,on:d.asWed,at:Date.now()}; saveND(d,true); return; } /* v12.12.0 試跑：同試跑的「當作週三」，不寫 wedNext */
   if(a==='naskyes'){ var q=UI.nask; UI.nask=null; var ru3=runningOf(d,x.slot); if(ru3&&!checksOk(x,ru3)){ setNcur(skey(ru3)); toast('<span>「'+esc(E.nameOf(ru3))+'」的驗收還沒勾完</span>'); renderReg(); return; } if(ru3){ nDoFinish(x,d,ru3); doneFlash(x,ru3); } if(q){ startStep(x,d,q.k,q.rep); setNcur(q.k+'|'+q.rep); } saveND(d,true); return; }
   if(a==='naskno'){ UI.nask=null; renderReg(); return; }
   if(a==='nfinish'&&kindOf(x.slot,k)==='wait'){ st=st||ensureSt(d,k,rep); if(!x.live){ UI.npick[UI.fkey]={sk:sk,field:'e'}; saveND(d); return; } var tw=Date.now(); st.e=nowTP(tw).hm; st.eAt=tw; clearRunIf(x,st); setNcur(null); saveND(d,true); return; }
@@ -1003,9 +1015,54 @@ function renderToday(){ var p=$('pane-today'); if(!p||!M)return; var td=M.today,
 /* v12.9.0 頁首一行：（試跑標籤）日期、早上或晚上、目前星數；早上或晚上與星數只在今天的新制面板開著時出現。
    ⋯ 選單裡的平板音樂開關跟著 live.json 的 musicOff */
 function renderHead(){ var mb=$('btn-music'); if(mb){ mb.setAttribute('aria-pressed',RUN.musicOff?'false':'true'); mb.innerHTML='<span>平板音樂</span><span class="mst">'+(RUN.musicOff?'關著，按了打開':'開著，按了關掉')+'</span>'; }
+  var vb=$('btn-mvol'); if(vb){ vb.setAttribute('aria-pressed',RUN.musicQuiet?'true':'false'); vb.textContent=RUN.musicQuiet?'小聲':'大聲'; vb.title='平板等待與計時音樂現在'+(RUN.musicQuiet?'小聲，按了改大聲':'大聲，按了改小聲'); } /* v12.12.0 */
+  chimeHead();
   var el=$('hinfo'); if(!el||!M)return; var td=M.today, h='<span class="hdate">'+md(td)+' 週'+WD[wd(td)]+'</span>', kp=UI.fkey?fkParts(UI.fkey):null;
   if(kp&&(UI.try||panelIn('today'))&&kp.date===td&&(kp.isTry||isNewCell(kp.date,(M.byKey[UI.fkey]||{}).desc))){ var x=nctx(); h+='<span class="hslot">'+(kp.slot==='M'?'早上':'晚上')+(x.d.asWed?'（週三）':'')+'</span><span class="hstar stars">★ '+x.sc.total+'</span>'; }
   el.innerHTML=h; }
+/* ---------- v12.12.0 管理室提示音與震動：他在駕駛艙選了下一步、按了平板暫停、平板開始鈕被按或待命自動開始時響一聲＋震動 ----------
+   瀏覽器要有過使用者手勢才能出聲：第一次點畫面時建立並解鎖 Web Audio；還沒解鎖時頁首顯示「點一下開啟提示音」。
+   ⋯ 選單「提示音」開關（預設開，只存這台 localStorage）。同一件事只響一次（UI.chimeSeen 記事件鍵；事件發生超過 CHIME_FRESH 才讀到的不響，例如重開頁面） */
+var CHIME_KEY='star12-chime', CHIME_FRESH=120000, CH={ctx:null};
+function chimeOn(){ try{ return localStorage.getItem(CHIME_KEY)!=='0'; }catch(e){ return true; } }
+function chimeSet(on){ try{ localStorage.setItem(CHIME_KEY,on?'1':'0'); }catch(e){} }
+function chimeReady(){ return !!(CH.ctx&&CH.ctx.state==='running'); }
+function chimeUnlock(){ if(chimeReady())return; try{ var AC=window.AudioContext||window.webkitAudioContext; if(!AC)return; if(!CH.ctx)CH.ctx=new AC(); var c=CH.ctx;
+  if(c.state!=='running'&&c.resume){ var pr=c.resume(); if(pr&&pr.then)pr.then(chimeHead,function(){}); }
+  var b=c.createBuffer(1,1,22050), src=c.createBufferSource(); src.buffer=b; src.connect(c.destination); src.start(0); }catch(e){} chimeHead(); }
+document.addEventListener('pointerdown',chimeUnlock,true); document.addEventListener('click',chimeUnlock,true);
+try{ if(navigator.userActivation&&navigator.userActivation.hasBeenActive)chimeUnlock(); }catch(e){} /* 登入那一下已經算手勢的瀏覽器（Chrome 等）：不用再點一次 */
+function chimeHead(){ var h=$('chimehint'); if(h)h.hidden=!chimeOn()||chimeReady(); var cb=$('btn-chime'); if(cb){ var on=chimeOn(); cb.setAttribute('aria-pressed',on?'true':'false'); cb.innerHTML='<span>提示音</span><span class="mst">'+(on?'開著，按了關掉':'關著，按了打開')+'</span>'; } }
+function chimeBeep(){ var c=CH.ctx; if(!chimeReady())return false; try{ var t0=c.currentTime+0.02;
+  [[880,0],[1320,0.16]].forEach(function(n){ var o=c.createOscillator(), g=c.createGain(), t=t0+n[1]; o.type='sine'; o.frequency.value=n[0]; g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.35,t+0.015); g.gain.exponentialRampToValueAtTime(0.0001,t+0.22); o.connect(g); g.connect(c.destination); o.start(t); o.stop(t+0.25); });
+  return true; }catch(e){ return false; } }
+/* kind：pick（他選了下一步）、kpause（他按了平板暫停）、move（平板開始鈕或待命自動開始）；key＝事件鍵；at＝事件發生的毫秒 */
+function chime(kind,key,at){ UI.chimeSeen=UI.chimeSeen||{}; if(UI.chimeSeen[key])return; UI.chimeSeen[key]=1; if(at&&Date.now()-at>CHIME_FRESH)return; if(!chimeOn())return;
+  var sound=chimeBeep(), vib=false; try{ if(navigator.vibrate)vib=!!navigator.vibrate([140,70,140]); }catch(e){}
+  (UI.chimeLog=UI.chimeLog||[]).push({kind:kind,key:key,at:Date.now(),sound:sound,vib:vib}); if(UI.chimeLog.length>30)UI.chimeLog.shift(); }
+
+/* ---------- v12.12.0 提醒設定：當天新制的計時步驟（早上、晚上分組），每步可選照設定表（預設）、關、30 秒、1 分、2 分，存 live.json 的 remind（兩台同步），
+   平板照這個算定時提醒（蓋過 steps repeat_sec；正在計時的那一步下一次提醒就照新頻率）。
+   每步旁邊是近 14 天（含今天）已送出的日曆紀錄裡「沒拿滿星的次數／做過次數」（同「紀錄與分析」用的 M.stars；做過＝計時完成給了星的那一次，沒做、忘了記不算），沒拿滿多的排上面 ---------- */
+var RM_OPTS=[['', '照設定表'],['0','關'],['30','30 秒'],['60','1 分'],['120','2 分']], RM_DAYS=14, RM_HOT=2;
+function remindKey(slot,k){ return slot+'|'+k; }
+function remindStats(){ var from=addDays(M.today,-(RM_DAYS-1)), o={}; (M.stars||[]).forEach(function(s){ if(!s.isNew||!s.score||s.date<from||s.date>M.today)return;
+  s.score.per.forEach(function(p){ if(!p.def||p.def.kind!=='timed'||p.r.state!=='done'||p.r.stars==null)return; var k=remindKey(s.slot,p.def.k), q=o[k]||(o[k]={done:0,miss:0}); q.done++; if(+p.r.stars<E.fullOf(ST,p.def))q.miss++; }); });
+  return o; }
+function remindSteps(slot){ var asWed=slot==='M'&&(wedFlag(M.today+'|M')||!!((fdGet(M.today+'|M')||{}).asWed)); return E.daySteps(ST,slot,M.today,'',asWed).filter(function(df){ return df.kind==='timed'; }); }
+function secTxt(v){ return +v===0?'不提醒':+v%60===0?(+v/60)+' 分':v+' 秒'; }
+function renderRemind(){ var p=$('remindpg'); if(!p)return; if(!UI.remindOpen||!M){ p.hidden=true; p.innerHTML=''; return; }
+  var st=remindStats(), rm=RUN.remind||{}, h='<div class="rmhd"><h2>提醒設定</h2><button type="button" class="btn" data-act="rmclose">關閉</button></div>';
+  h+='<p class="hint">計時中每隔多久唸一次提醒句。選「照設定表」就照設定試算表 steps 的 repeat_sec；其他選項蓋過設定表、兩台手機同步，平板正在計時的那一步下一次提醒就照新的。旁邊是近 '+RM_DAYS+' 天已送出的紀錄裡，沒拿滿星的次數／做過次數。</p>';
+  ['M','N'].forEach(function(slot){ var list=remindSteps(slot).map(function(df,i){ var q=st[remindKey(slot,df.k)]||{done:0,miss:0}; return {df:df,q:q,i:i}; });
+    list.sort(function(a,b){ return b.q.miss-a.q.miss||a.i-b.i; });
+    h+='<h3 class="rmsec">'+(slot==='M'?'早上':'晚上')+'</h3>';
+    if(!list.length){ h+='<p class="hint">今天沒有計時步驟。</p>'; return; }
+    list.forEach(function(x){ var k=remindKey(slot,x.df.k), has=Object.prototype.hasOwnProperty.call(rm,k), cur=has?String(+rm[k]):'', hot=x.q.miss>=RM_HOT;
+      h+='<div class="rmrow'+(hot?' hot':'')+'" data-rk="'+esc(k)+'"><div><span class="rmname">'+esc(x.df.k)+'</span><span class="rmstat">沒拿滿 '+x.q.miss+'／做過 '+x.q.done+'</span>'+(hot?'<span class="rmhot">常沒拿滿</span>':'')+'</div><div class="rmopts" role="group" aria-label="'+esc(x.df.k)+' 的提醒">'
+        +RM_OPTS.map(function(o){ var lb=o[0]===''?o[1]+'（'+(x.df.repeatSec>0?secTxt(x.df.repeatSec):'不提醒')+'）':o[1]; return '<button type="button" class="chipt" data-act="rmset" data-k="'+esc(k)+'" data-v="'+o[0]+'" aria-pressed="'+(cur===o[0])+'">'+esc(lb)+'</button>'; }).join('')+'</div></div>'; }); });
+  p.innerHTML=h; p.hidden=false; }
+
 /* ---------- 紀錄：最近兩週一天一行，點開看兩格的詳細與動作 ---------- */
 function cellShort(x,slot){ var s=x[slot]; if(s)return '<b class="'+slot.toLowerCase()+'">'+slot+'+'+s.n+'</b>'; if(x['ex'+slot])return '<span class="dim">免登</span>'; if(x.off)return '<span class="dim">'+esc(x.off)+'</span>'; if(x['due'+slot])return '<span class="crit">未登記</span>'; return '<span class="dim">—</span>'; }
 function renderLog0(){ var p=$('log-days'); if(!p||!M)return; if(!M.regDays.length){p.innerHTML='<p class="hint">'+md(SINCE)+' 以前沒有紀錄。</p>';return;}
@@ -1153,36 +1210,33 @@ function renderTrend(){ var p=$('pane-trend'); if(!p||!M)return; var start=range
   h+='<section class="card" id="card-redeem"><h3>兌換次數</h3><p class="hint">'+rc.n+' 次結算：儲存 '+rc.saves+' 次、延後 '+rc.delays+' 次</p>'+(rc.list.length?bars(rc.list,function(x){ return esc(x.k)+(x.n!=null?'（'+x.n+'）':'')+(x.old?' <small>舊</small>':''); }):'<div class="empty">這段期間還沒有兌換。</div>')+'</section>';
   p.innerHTML=h; }
 document.addEventListener('toggle',function(e){ var el=e.target; if(el&&el.dataset&&el.dataset.det){ UI.det=UI.det||{}; if(el.open)UI.det[el.dataset.det]=1; else delete UI.det[el.dataset.det]; } },true);
-/* ---------- v12.4.1 平板等待音樂：自己的檔存在應用程式資料區（不公開）；沒有就播合成版 ---------- */
-var MUS={loaded:false,info:null,busy:false,err:'',ask:false};
-function musLoad(){ if(!window.MUSICFILE)return; mus2Load(); window.MUSICFILE.info().then(function(i){ MUS.info=i; MUS.loaded=true; renderMusic(); },function(e){ MUS.loaded=true; MUS.err='讀取失敗：'+errText(e); renderMusic(); }); }
+/* ---------- 平板背景音樂：自己的檔存在應用程式資料區（不公開）；沒有就播合成版。
+   v12.12.0 改成兩組歌單（等待音樂、第二首），每組最多 10 首、每首 30 MB；舊版上傳的那一首算各組第一首（舊版頁面照舊只看那一首）。
+   平板洗牌依序放、一首放完接下一首、一次只抓一首 ---------- */
+var MUSG={1:{n:1,loaded:false,tracks:[],busy:false,err:'',ask:null},2:{n:2,loaded:false,tracks:[],busy:false,err:'',ask:null}};
+function musApi(n){ var F=window.MUSICFILE; return !F?null:n===2?(F.song2||null):F; }
+function musLoad(){ [1,2].forEach(function(n){ var F=musApi(n), g=MUSG[n]; if(!F||!F.tracks)return; F.tracks().then(function(t){ g.tracks=t; g.loaded=true; g.err=''; renderMusic(); },function(e){ g.loaded=true; g.err='讀取失敗：'+errText(e); renderMusic(); }); }); }
 function mb(n){ return (n/1048576).toFixed(1)+' MB'; }
-function renderMusic(){ var p=$('pane-music'); if(!p)return; var i=MUS.info, h='<div class="card" id="muscard">';
-  h+='<p class="hint">平板在等待畫面、快開格的時段放音樂。可以上傳自己的音樂檔，存在這個 Google 帳號的應用程式資料區：只有這個網站讀得到，不會出現在雲端硬碟清單，也不會公開。沒有上傳時播合成的太空冒險版。平板下次登入才會換成新的檔。</p>';
-  if(!MUS.loaded)h+='<p class="hint">讀取中…</p>';
-  else if(i)h+='<p id="musnow">目前：<b>'+esc(i.orig||'自己的音樂檔')+'</b>｜'+mb(i.size)+(i.modifiedTime?'｜上傳於 '+esc(new Intl.DateTimeFormat('zh-TW',{timeZone:'Asia/Taipei',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(i.modifiedTime))):'')+'</p>';
-  else h+='<p id="musnow">目前：合成的太空冒險版（沒有上傳自己的檔）</p>';
-  if(MUS.err)h+='<div class="warnline" id="muserr">'+esc(MUS.err)+'</div>';
-  h+='<div class="row2"><label class="btn'+(MUS.busy?' disabled':'')+'">'+(MUS.busy?'上傳中…':i?'換一首':'上傳音樂檔')+'<input type="file" id="musfile" accept="audio/*,.mp3,.m4a,.ogg,.wav" hidden'+(MUS.busy?' disabled':'')+'></label>';
-  if(i&&!MUS.busy)h+=MUS.ask?'<span class="hint">確定移除，改回合成版？</span><button class="btn" type="button" data-act="musdelgo">移除</button><button class="btn ghost" type="button" data-act="musdelx">不要</button>':'<button class="btn ghost" type="button" data-act="musdel">移除，改回合成版</button>';
-  p.innerHTML=h+'</div></div>'+mus2Html(); }
-document.addEventListener('change',function(e){ if(!e.target||e.target.id!=='musfile'||!window.MUSICFILE)return; var f=e.target.files&&e.target.files[0]; if(!f||MUS.busy)return;
-  MUS.busy=true; MUS.err=''; renderMusic(); window.MUSICFILE.upload(f).then(function(i){ MUS.busy=false; MUS.info=i; renderMusic(); toast('<span class="ok">已上傳等待音樂</span><span>平板下次登入開始播</span>'); },function(x){ MUS.busy=false; MUS.err='上傳失敗：'+errText(x); renderMusic(); }); });
-/* ---------- v12.8.0 第二首：steps 的 music 欄填 2 的步驟，平板計時時放；自己的檔存成 music2.audio，沒有就播合成的泡泡版 ---------- */
-var MUS2={loaded:false,info:null,busy:false,err:'',ask:false};
-function mus2F(){ return window.MUSICFILE&&window.MUSICFILE.song2; }
-function mus2Load(){ var F=mus2F(); if(!F)return; F.info().then(function(i){ MUS2.info=i; MUS2.loaded=true; renderMusic(); },function(e){ MUS2.loaded=true; MUS2.err='讀取失敗：'+errText(e); renderMusic(); }); }
-function mus2Html(){ if(!mus2F())return ''; var i=MUS2.info, h='<div class="card" id="mus2card"><h3>第二首</h3><p class="hint">設定試算表 steps 的 music 欄填 2 的步驟，平板計時時放這一首（填 1 放上面那首）。沒有上傳時播合成的泡泡版。</p>';
-  if(!MUS2.loaded)h+='<p class="hint">讀取中…</p>'; else h+='<p id="mus2now">目前：'+(i?'<b>'+esc(i.orig||'自己的音樂檔')+'</b>｜'+mb(i.size):'合成的泡泡版（沒有上傳自己的檔）')+'</p>';
-  if(MUS2.err)h+='<div class="warnline">'+esc(MUS2.err)+'</div>';
-  h+='<div class="row2"><label class="btn'+(MUS2.busy?' disabled':'')+'">'+(MUS2.busy?'上傳中…':i?'換一首':'上傳音樂檔')+'<input type="file" id="mus2file" accept="audio/*,.mp3,.m4a,.ogg,.wav" hidden'+(MUS2.busy?' disabled':'')+'></label>';
-  if(i&&!MUS2.busy)h+=MUS2.ask?'<span class="hint">確定移除，改回合成版？</span><button class="btn" type="button" data-mus2="go">移除</button><button class="btn ghost" type="button" data-mus2="x">不要</button>':'<button class="btn ghost" type="button" data-mus2="ask">移除，改回合成版</button>';
-  return h+'</div></div>'; }
-document.addEventListener('change',function(e){ var F=mus2F(); if(!e.target||e.target.id!=='mus2file'||!F)return; var f=e.target.files&&e.target.files[0]; if(!f||MUS2.busy)return;
-  MUS2.busy=true; MUS2.err=''; renderMusic(); F.upload(f).then(function(i){ MUS2.busy=false; MUS2.info=i; renderMusic(); toast('<span class="ok">已上傳第二首</span><span>平板下次登入開始播</span>'); },function(x){ MUS2.busy=false; MUS2.err='上傳失敗：'+errText(x); renderMusic(); }); });
-document.addEventListener('click',function(e){ var b=e.target&&e.target.closest&&e.target.closest('[data-mus2]'), F=mus2F(); if(!b||!F)return; var a=b.dataset.mus2;
-  if(a==='ask'){ MUS2.ask=true; renderMusic(); } else if(a==='x'){ MUS2.ask=false; renderMusic(); }
-  else if(a==='go'){ MUS2.ask=false; MUS2.busy=true; renderMusic(); F.remove().then(function(){ MUS2.busy=false; MUS2.info=null; renderMusic(); toast('<span class="ok">已移除</span><span>第二首改回合成版</span>'); },function(x){ MUS2.busy=false; MUS2.err='移除失敗：'+errText(x); renderMusic(); }); } });
+function musGroupHtml(n){ var F=musApi(n), g=MUSG[n]; if(!F)return ''; var mx=F.maxTracks||10, full=g.tracks.length>=mx;
+  var h='<div class="card musl" id="'+(n===1?'muscard':'mus2card')+'"><h3>'+(n===1?'等待音樂':'第二首（計時音樂）')+'<small class="hint"> '+g.tracks.length+'／'+mx+' 首</small></h3>';
+  h+=n===1?'<p class="hint">平板在等待畫面、快開格的時段放，steps 的 music 欄填 1 的步驟計時時也放這一組。每組最多 '+mx+' 首、每首最多 30 MB，存在這個 Google 帳號的應用程式資料區：只有這個網站讀得到，不會出現在雲端硬碟清單，也不會公開。平板每次開始放就換下一首（洗牌、不重複），一首放完接下一首；一首都沒有時播合成的太空冒險版。平板下次登入才會讀到新的清單。</p>'
+    :'<p class="hint">設定試算表 steps 的 music 欄填 2 的步驟，平板計時時放這一組。一首都沒有時播合成的泡泡版。</p>';
+  if(!g.loaded)h+='<p class="hint">讀取中…</p>';
+  else if(!g.tracks.length)h+='<p class="musnow">目前：'+(n===1?'合成的太空冒險版':'合成的泡泡版')+'（沒有上傳自己的檔）</p>';
+  else h+='<ol class="mlist">'+g.tracks.map(function(t){ var nm=t.orig||'自己的音樂檔', ask=g.ask===t.id;
+      return '<li data-id="'+esc(t.id)+'"><span class="mn">'+esc(nm)+'</span><span class="hint">'+mb(t.size)+(t.legacy?'｜舊版上傳的':'')+'</span>'+(g.busy?'':ask?'<span class="hint">確定刪掉？</span><button class="btn" type="button" data-mlg="go" data-n="'+n+'" data-id="'+esc(t.id)+'">刪掉</button><button class="btn ghost" type="button" data-mlg="x" data-n="'+n+'">不要</button>':'<button class="btn ghost" type="button" data-mlg="ask" data-n="'+n+'" data-id="'+esc(t.id)+'">刪除</button>')+'</li>'; }).join('')+'</ol>';
+  if(g.err)h+='<div class="warnline">'+esc(g.err)+'</div>';
+  h+='<div class="row2"><label class="btn'+(g.busy||full?' disabled':'')+'">'+(g.busy?'上傳中…':full?'已滿 '+mx+' 首':'新增音樂檔')+'<input type="file" class="mlfile" data-n="'+n+'" accept="audio/*,.mp3,.m4a,.ogg,.wav" multiple hidden'+(g.busy||full?' disabled':'')+'></label></div>';
+  return h+'</div>'; }
+function renderMusic(){ var p=$('pane-music'); if(!p)return; p.innerHTML=musGroupHtml(1)+musGroupHtml(2); }
+/* 新增：可一次選好幾首，照順序一首一首傳；滿 10 首就停 */
+document.addEventListener('change',function(e){ var t=e.target; if(!t||!t.classList||!t.classList.contains('mlfile'))return; var n=+t.dataset.n, F=musApi(n), g=MUSG[n], fs=Array.prototype.slice.call(t.files||[]); if(!F||!fs.length||g.busy)return;
+  g.busy=true; g.err=''; renderMusic(); var ok=0;
+  (function next(){ if(!fs.length){ g.busy=false; renderMusic(); if(ok)toast('<span class="ok">已新增 '+ok+' 首</span><span>平板下次登入開始放</span>'); return; }
+    var f=fs.shift(); F.addTrack(f).then(function(tr){ g.tracks=tr; ok++; next(); },function(x){ g.err='「'+(f.name||'')+'」上傳失敗：'+errText(x); fs=[]; next(); }); })(); });
+document.addEventListener('click',function(e){ var b=e.target&&e.target.closest&&e.target.closest('[data-mlg]'); if(!b)return; var n=+b.dataset.n, F=musApi(n), g=MUSG[n], a=b.dataset.mlg; if(!F)return;
+  if(a==='ask'){ g.ask=b.dataset.id; renderMusic(); } else if(a==='x'){ g.ask=null; renderMusic(); }
+  else if(a==='go'){ var id=b.dataset.id; g.ask=null; g.busy=true; renderMusic(); F.removeTrack(id).then(function(tr){ g.busy=false; g.tracks=tr; renderMusic(); toast('<span class="ok">已刪掉一首</span>'); },function(x){ g.busy=false; g.err='刪除失敗：'+errText(x); renderMusic(); }); } });
 function renderAll(){ M=model(); renderLedger(); renderReg(); renderSet(); renderLib(); renderTrend(); renderMusic(); var mt=$('stamp'); mt.innerHTML='<span class="lg">截至 </span>'+(S.at?(S.at.slice(0,10)===nowTP().date?S.at.slice(11):S.at+'（台北）'):'—'); mt.title=S.msg||''; }
 
 /* ---------- 漏登與結算提醒（規格第九章；提醒文字用設定 texts，網址用 meta.url_self） ---------- */
@@ -1313,6 +1367,11 @@ document.addEventListener('click',function(ev){ var t=ev.target.closest('[data-a
   if(a==='goalclr'){ RUN.goal=null; UI.goalOpen=false; syncNow('goal'); renderSet(); toast('<span class="ok">已清除本週目標</span>'); return; }
   if(a==='goalpick'){ var gq=cardsFor(true).filter(function(q){ return q.id===t.dataset.i; })[0]; if(!gq)return; RUN.goal={id:gq.id,name:gq.name,price:gq.n,tier:gq.tier,week:weekStart(M.today),at:nowIso()}; UI.goalOpen=false; syncNow('goal'); renderSet(); toast('<span class="ok">本週目標：'+esc(gq.name)+'</span>'); return; }
   if(a==='kmusic'){ RUN.musicOff=!RUN.musicOff; syncNow('musicOff'); renderToday(); renderHead(); toast('<span class="ok">平板音樂'+(RUN.musicOff?'關了':'開了')+'</span>'); return; }
+  if(a==='kmvol'){ RUN.musicQuiet=!RUN.musicQuiet; syncNow('musicQuiet'); renderHead(); toast('<span class="ok">平板音樂改'+(RUN.musicQuiet?'小聲':'大聲')+'</span>'); return; } /* v12.12.0 */
+  if(a==='kchime'){ chimeSet(!chimeOn()); chimeHead(); toast('<span class="ok">提示音'+(chimeOn()?'開了':'關了')+'</span>'); return; }
+  if(a==='kremind'){ closeMenu(); UI.remindOpen=true; renderRemind(); return; }
+  if(a==='rmclose'){ UI.remindOpen=false; renderRemind(); return; }
+  if(a==='rmset'){ var rk=t.dataset.k, rv=t.dataset.v, nr=Object.assign({},RUN.remind||{}); if(rv==='')delete nr[rk]; else nr[rk]=+rv; RUN.remind=Object.keys(nr).length?nr:null; syncNow('remind'); renderRemind(); return; }
   if(a==='dayx'){ UI.dayOpen=UI.dayOpen||{}; var dv=t.dataset.v, isOpen=!!UI.dayOpen[dv]||(panelIn('log')&&UI.fkey.split('|')[0]===dv); if(isOpen){ delete UI.dayOpen[dv]; if(panelIn('log')&&UI.fkey.split('|')[0]===dv)UI.fkey=null; } else UI.dayOpen[dv]=1; renderReg(); return; }
   if(a==='missx'){ UI.missOpen=!UI.missOpen; renderReg(); return; }
   if(a==='smore'){ var sd0=t.closest('[data-sat]').dataset.sat; UI.setMore=UI.setMore||{}; UI.setMore[sd0]=!UI.setMore[sd0]; renderSet(); return; }
@@ -1324,9 +1383,6 @@ document.addEventListener('click',function(ev){ var t=ev.target.closest('[data-a
   if(a==='exsave'){ if(busy)return; var k3=UI.exKey, dr=UI.exDraft; if(!dr.reason){ status('<span class="err">先選或填免登原因</span>'); return; } var d3=k3.split('|')[0], sl3=k3.split('|')[1];
     confirmBox(t.closest('.editor'),'寫入 '+md(d3)+(dr.scope==='slot'?' '+(sl3==='M'?'早上':'晚上'):' 整天')+' 免登（'+dr.reason+'）？',function(){writeExempt(d3,dr.scope==='slot'?sl3:'',dr.reason)}); return; }
   /* 兌換庫 */
-  if(a==='musdel'){ MUS.ask=true; renderMusic(); return; }
-  if(a==='musdelx'){ MUS.ask=false; renderMusic(); return; }
-  if(a==='musdelgo'){ MUS.ask=false; MUS.busy=true; renderMusic(); window.MUSICFILE.remove().then(function(){ MUS.busy=false; MUS.info=null; renderMusic(); toast('<span class="ok">已移除</span><span>平板改回合成版</span>'); },function(x){ MUS.busy=false; MUS.err='移除失敗：'+errText(x); renderMusic(); }); return; }
   if(a==='libcreate'){ if(UI.libBusy)return; UI.libBusy=true; UI.libErr=''; renderLib(); LIB.create().then(function(){ UI.libBusy=false; renderLib(); renderSet(); toast('<span class="ok">已建立兌換庫</span>'); },function(e){ UI.libBusy=false; UI.libErr='建立兌換庫失敗：'+errText(e); renderLib(); }); return; }
   if(a==='libaddopen'){ UI.libForm=!UI.libForm; renderLib(); return; }
   if(a==='libadd'){ var fm=$('libform'), g=function(n){ return fm.querySelector('[data-lf="'+n+'"]'); }, item={tier:g('tier').value,name:g('name').value.trim(),detail:g('detail').value.trim(),who:g('who').value,screen:g('screen').checked,onShelf:false,status:''};
@@ -1435,7 +1491,7 @@ var c=lsGet(); if(c&&c.events){ S=c; try{renderAll(); status('<span>先顯示上
 function tryMark(v){ try{ if(v)localStorage.setItem(TRY_KEY,JSON.stringify(v)); else localStorage.removeItem(TRY_KEY); }catch(e){} }
 function tryShow(v){ UI.try={slot:v.slot,date:v.date,key:v.key}; UI.tryPick=false; UI.fkey=v.key; UI.fwhere='today'; $('trybar').hidden=false; document.body.classList.add('trying'); goTab('today'); renderReg(); }
 function tryEnter(slot){ var today=nowTP().date, key='try|'+today+'|'+slot, d=fdGet(key);
-  if(!d||d.sys!==12)d=ndFromStar(null); d.asWed=!!UI.tryWed; d['try']=true;
+  if(!d||d.sys!==12)d=ndFromStar(null); var pn=slot==='M'?fdGet('try|'+addDays(today,-1)+'|N'):null; d.asWed=!!UI.tryWed||!!(pn&&pn.tryWedNext&&wd(today)!==3); d['try']=true; /* v12.12.0 前一晚試跑勾的「明早照週三」（試跑草稿還在才有） */
   if(UI.ncur)delete UI.ncur[key];
   tryMark({slot:slot,date:today,key:key}); fdSet(key,d,true); tryShow({slot:slot,date:today,key:key}); }
 /* 開頁：有今天、還沒試跑送出的試跑時段就回到它（記過的步驟在草稿裡）；過了當天或已送出就不回 */
@@ -1448,24 +1504,32 @@ function tryLeave(){ tryMark(null); UI.try=null; UI.tryPick=false; UI.fkey=null;
 function tryEnd(){ fdDelOnly(Object.keys(fdAll()).filter(function(k){ return /^try\|/.test(k); }));
   if(RUN.running&&RUN.running['try'])RUN.running=null; if(RUN.lastDone&&RUN.lastDone['try'])RUN.lastDone=null;
   tryLeave(); syncNow('_try'); toast('<span class="ok">已結束試跑</span><span>試跑草稿已清除</span>'); }
-/* 駕駛艙上他選的下一步：今天的新制面板開著時，每 tablet_poll_sec 秒讀 kid.json；只標出來，不會開始計時、不會記來叫 */
-var kidPollT=null;
-function kidPoll(){ clearTimeout(kidPollT); kidPollT=setTimeout(kidPoll,Math.max(1,+ST.tabletPollSec||2)*1000);
-  if(!UI.fkey||!M||!window.KIDFILE||!tokenOk())return; var kp=fkParts(UI.fkey); /* 權杖失效時不讀（不在沒有手勢時跳登入視窗） */ if(kp.date!==M.today||!(kp.isTry||isNewCell(kp.date)))return;
-  window.KIDFILE.read().then(function(f){ var d=curND(), pick=null;
+/* 駕駛艙上他選的下一步：今天的新制面板開著時，每 meta manager_poll_sec 秒（v12.12.0，預設 1 秒）讀 kid.json；只標出來，不會開始計時、不會記來叫。
+   上一次還沒讀完就不再發（不疊在一起）；畫面從背景回到前景時馬上讀一次。他選了下一步、按了平板暫停、平板開始鈕被按或待命自動開始時響提示音（chime） */
+var kidPollT=null, kidPollBusy=false;
+function kidPoll(){ clearTimeout(kidPollT); kidPollT=setTimeout(kidPoll,Math.max(0.5,+ST.managerPollSec||1)*1000);
+  if(kidPollBusy||!UI.fkey||!M||!window.KIDFILE||!tokenOk())return; var kp=fkParts(UI.fkey); /* 權杖失效時不讀（不在沒有手勢時跳登入視窗） */ if(kp.date!==M.today||!(kp.isTry||isNewCell(kp.date)))return;
+  kidPollBusy=true;
+  window.KIDFILE.read().then(function(f){ kidPollBusy=false; var d=curND(), pick=null;
+    var kme=function(o){ return !!o&&o.date===kp.date&&o.slot===kp.slot&&!!o['try']===kp.isTry; };
+    if(f&&kme(f.kpause)&&f.kpause.id&&!f.kpause.e)chime('kpause','k|'+f.kpause.id,+f.kpause.s||0); /* v12.12.0 他按了平板暫停 */
+    if(f&&kme(f.kmove)&&+f.kmove.at>0)chime('move','m|'+f.kmove.at,+f.kmove.go||0); /* 他按了平板的開始鈕 */
     var kx={date:kp.date,slot:kp.slot,isTry:kp.isTry}, kch=!!(f&&f.kpause&&kidPauseApply(kx,d,f.kpause)), rk=runningOf(d,kp.slot);
     if(rk&&rk.kpb&&rk.kpo===rk.kpb.id&&Date.now()>=rk.kpb.s+KPA_MIN*60000&&kidPauseApply(kx,d,rk.kpb))kch=true; /* v12.8.2 管理室按的平板暫停：時間到自動繼續（平板沒寫 kid.json 也收） */
     if(kx.isTry||liveNow(kp.date,kp.slot)){ var sb=d.steps.filter(function(q){ return q.mv&&!q.e&&!q.st&&(!q.mv.go||q.mv.src==='auto'); })[0], km=f&&f.kmove; /* v12.11.0 搬平板：套用平板按的開始或時間到自動開始 */
       if(sb){ var au=mvAuto(sb), kgo=km&&km.date===kp.date&&km.slot===kp.slot&&!!km['try']===kp.isTry&&km.k===sb.k&&(km.rep||1)===E.repOf(sb)&&+km.at===+sb.mv.at&&+km.go>=+sb.mv.at?Math.min(+km.go,au):null;
-        if(!sb.mv.go){ if(kgo){ mvApply(kx,d,sb,kgo,'kid'); kch=true; } else if(Date.now()>=au+MV_GRACE){ mvApply(kx,d,sb,au,'auto'); kch=true; } }
+        if(!sb.mv.go){ if(kgo){ mvApply(kx,d,sb,kgo,'kid'); kch=true; } else if(Date.now()>=au+MV_GRACE){ mvApply(kx,d,sb,au,'auto'); kch=true; chime('move','m|'+sb.mv.at,au); } }
         else if(kgo&&kgo<+sb.mv.go&&!sb.pausedAt&&!(+sb.pausedMs>0)){ mvApply(kx,d,sb,kgo,'kid'); kch=true; } } } /* 自動之後才讀到平板按的：改照平板按的 */
+    d.steps.forEach(function(q){ if(q.mv&&q.mv.go&&(q.mv.src==='kid'||q.mv.src==='auto'))chime('move','m|'+q.mv.at,+q.mv.go); }); /* 另一台手機套用的開始（草稿同步過來的）也響一次 */
     if(kch)saveND(d,true);
     var pat=null; if(f&&f.pick&&f.date===kp.date&&f.slot===kp.slot&&!!f['try']===kp.isTry&&(Date.parse(f.at)||0)>(d.lastStartAt||0)&&!runningOf(d,kp.slot)){ var fs0=findSt(d,f.pick+'|1'); if(!isRecorded(fs0,kp.slot)||(fs0.hold&&!fs0.e)){ pick=f.pick; pat=Date.parse(f.at)||null; } }
     UI.kidPickAt=pick?pat:null; /* v12.10.0 他在平板選定的時刻（選任務時間用） */
+    if(pick)chime('pick','p|'+kp.date+'|'+kp.slot+'|'+(kp.isTry?1:0)+'|'+f.at+'|'+pick,pat||0); /* v12.12.0 他選了下一步 */
     var ke=null, ea=f&&f.err?Date.parse(f.errAt)||0:0; if(ea&&Date.now()-ea<15*60000)ke={msg:String(f.err),hm:new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Taipei',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(ea))};
     var keS=ke?ke.hm+ke.msg:'', keO=UI.kidErr?UI.kidErr.hm+UI.kidErr.msg:'';
-    if(pick!==(UI.kidPick||null)||keS!==keO){ UI.kidPick=pick; UI.kidErr=ke; renderReg(); } }).catch(function(){}); }
+    if(pick!==(UI.kidPick||null)||keS!==keO){ UI.kidPick=pick; UI.kidErr=ke; renderReg(); } }).catch(function(){ kidPollBusy=false; }); }
 kidPoll();
+document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'){ kidPollBusy=false; kidPoll(); try{ if(CH.ctx&&CH.ctx.state!=='running'&&CH.ctx.resume){ var pr=CH.ctx.resume(); if(pr&&pr.then)pr.then(chimeHead,chimeHead); } }catch(e){} chimeHead(); } }); /* v12.12.0 回到前景馬上讀一次 */
 window.STAR_APP={ renderAll:function(){ renderAll(); }, ui:UI, run:RUN, get M(){ return M; }, timeEval:timeEval, parseNote:parseNote, nLines:nLines };
 syncRestore().then(function(ch){ if(ch&&M)renderReg(); }).finally(function(){ tryResume(); load(); libLoad(); musLoad(); });
 })();

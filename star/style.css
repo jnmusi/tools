@@ -896,3 +896,34 @@ body.kid .tb-main.ismv .mvn{font-size:min(14vw,24vh);font-weight:900;line-height
 .wedrow{margin:4px 0 8px}
 .wedchip{font-size:14px;padding:5px 12px}
 .wedchip[aria-pressed="true"]{border-color:var(--accent,#3a7);font-weight:700}
+/* v12.12.0 駕駛艙：鎖住的圖卡明顯更暗、全灰（圖與名稱約兩成亮、去色，框與底也暗下來）；「🔒 某某之後」小標不跟著暗，維持清楚可讀 */
+body.kid .tile.locked{opacity:1;filter:none;background:rgba(10,10,22,.9);border-color:#2c2c36;box-shadow:none}
+body.kid .tile.locked>.port,body.kid .tile.locked>.zname{opacity:.2;filter:grayscale(1)}
+body.kid .tile.locked .tl{opacity:1;filter:none;background:#22252e;border-color:#6c7080;color:#f4f1ea;font-weight:700}
+/* v12.12.0 管理室：⋯ 選單的音樂大小聲、提示音開關；頁首「點一下開啟提示音」；他選的步驟前面有等候步驟時的「直接開始」 */
+.more-m .mrow{display:flex;gap:6px}
+.more-m .mrow .mmus{flex:1}
+.more-m .mvol{white-space:nowrap}
+.more-m .mvol[aria-pressed="true"]{font-weight:700}
+.chimehint{font-size:12px;padding:2px 8px;margin-left:6px;border-radius:999px;border:1px dashed var(--accent,#3a7);background:transparent;color:var(--accent,#3a7);cursor:pointer;white-space:nowrap}
+.pkopt.kidgo{border-style:dashed}
+.pkopt .kbadge.wfor{white-space:nowrap}
+/* v12.12.0 管理室：提醒設定頁 */
+#remindpg{position:fixed;inset:0;z-index:60;overflow:auto;background:var(--bg,#fbfaf7);padding:12px 14px 40px}
+#remindpg .rmhd{display:flex;align-items:center;justify-content:space-between;gap:8px;position:sticky;top:-12px;background:inherit;padding:8px 0;z-index:1}
+#remindpg h2{font-size:18px;margin:0}
+#remindpg .rmsec{margin:14px 0 4px;font-size:15px}
+#remindpg .rmrow{border:1px solid var(--line,#ddd);border-radius:10px;padding:8px 10px;margin:6px 0;background:var(--surface,#fff)}
+#remindpg .rmrow.hot{border-color:#d9822b;box-shadow:inset 4px 0 0 #d9822b}
+#remindpg .rmname{font-weight:700}
+#remindpg .rmstat{font-size:13px;color:var(--muted,#777);margin-left:6px}
+#remindpg .rmhot{font-size:12px;color:#b5651d;font-weight:700;margin-left:6px}
+#remindpg .rmopts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+#remindpg .rmopts .chipt{font-size:13px;padding:4px 10px}
+body.kid .tile .tl.multi{border-radius:16px;transform:translate(-50%,-40%);font-size:min(1.8vw,2.3vh);padding:.2em .8em}
+body.kid .tile .tl.multi .tlw{display:flex;flex-direction:column;align-items:center;line-height:1.1}
+/* v12.12.0 管理室：背景音樂歌單 */
+.musl .mlist{margin:6px 0 10px;padding-left:1.4em}
+.musl .mlist li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:5px 0;border-bottom:1px solid var(--line-soft,#eee)}
+.musl .mlist .mn{font-weight:600;word-break:break-all;flex:1 1 auto;min-width:8em}
+.musl h3 small{font-weight:400}

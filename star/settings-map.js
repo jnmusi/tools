@@ -2,7 +2,7 @@
 // 純函式、不碰畫面與網路，可在 node 測試。缺鍵或格式錯一律丟出 SettingsMapError，列出全部問題，不默默用預設值。
 // 程式碼不含任何家庭資料：名字、日曆、步驟、價目、提醒文字與家規時刻全部來自擁有者私人的設定試算表。
 
-export const VERSION = '12.11.0';
+export const VERSION = '12.12.0';
 export const SPEC_VERSION = '1.27';
 export const TABS = ['steps', 'prices', 'library', 'old_prices', 'situations', 'texts'];
 export const TIERS = ['home', 'half', 'day'];
@@ -99,6 +99,8 @@ function mapStep(r, P) {
     aliases: split(r.aliases).filter(a => a !== String(r.name).trim()),
     // v12.2（選填）：駕駛艙圖卡的圖示；after＝要等這一步做完（或沒做、前晚做好、大人代做、早醒先做）才輪到
     icon: String(r.icon || '').trim(), after: String(r.after || '').trim(),
+    // v12.12.0：after 可以填兩個以上（「、」分隔），afters＝名稱清單；全部都好了才輪到（當天沒有的那幾步不擋）
+    afters: split(r.after),
     // v12.3（選填）：art＝駕駛艙插圖的 SVG 原始碼（只當 data: 圖片顯示，不插進頁面）；zhuyin＝每個字一個音節、空白分隔
     art: String(r.art || '').trim(), zhuyin: String(r.zhuyin || '').trim().replace(/\s+/g, ' '),
     // v12.4.1（選填）：art_hue＝把插圖裡粉紅、紫的部分換成這個色相（0–1，例如 0.6 藍），形狀與明暗不變；空的不換
@@ -131,6 +133,8 @@ function mapStep(r, P) {
     else if (o.move && !(mode === 'new' && (kind === 'timed' || kind === 'untimed'))) P.push(`${where} move=1 只能用在新制 timed 或 untimed 的步驟`); }
   // v12.11.0（選填）：repeat_sec＝計時中每隔幾秒唸一次 texts voice_repeat（至少 7 秒；暫停中不唸）；留白＝不唸
   { const t = String(r.repeat_sec ?? '').trim(); o.repeatSec = null; if (t) { if (/^\d+(\.\d+)?$/.test(t) && +t >= 7) o.repeatSec = +t; else P.push(`${where} repeat_sec「${t}」要是 7 以上的秒數，或留白`); } }
+  // v12.12.0（選填）：repeat_text＝這一步自己的定時提醒句（「|」分隔多句，可用 {step}）；有填就只用它，沒填用 texts voice_repeat
+  o.repeatText = String(r.repeat_text ?? '').split(/[|｜]/).map(x => x.trim()).filter(Boolean);
   if (o.refAlt != null && !o.refAltLabel) P.push(`${where} 有 ref_alt_min 但沒有 ref_alt_label`);
   // 舊制旗標（v1.23 的 anchor/point/story/last/noskip/wed/home 由 kind 與 days 推出）
   o.anchor = kind === 'anchor'; o.point = kind === 'point'; o.story = kind === 'story';
@@ -182,7 +186,7 @@ export function buildStar(raw) {
     if (sts.length > 1) P.push(`steps 分頁 ${md}/${sl} 最多一個 story`);
     if (sl === 'M' && list.some(o => o.home)) P.push(`steps 分頁 ${md}/M 不能有 days=home（只有晚上分在家／外食）`);
     if (sl === 'N' && list.some(o => o.wed)) P.push(`steps 分頁 ${md}/N 不能有 days=wed`);
-    list.forEach(o => { if (o.after && (o.after === o.k || !list.some(x => x.k === o.after))) P.push(`steps 分頁 ${md}/${sl} 的「${o.k}」after「${o.after}」不是同一格的步驟`); });
+    list.forEach(o => o.afters.forEach(a => { if (a === o.k || !list.some(x => x.k === a)) P.push(`steps 分頁 ${md}/${sl} 的「${o.k}」after「${a}」不是同一格的步驟`); }));
     list.forEach(o => { if (o.endsOn && (o.endsOn === o.k || !list.some(x => x.k === o.endsOn))) P.push(`steps 分頁 ${md}/${sl} 的「${o.k}」ends_on「${o.endsOn}」不是同一格的步驟`); });
   }));
   ['M', 'N'].forEach(sl => steps.old['legacy' + sl].sort((a, b) => a.order - b.order));
@@ -243,6 +247,10 @@ export function buildStar(raw) {
   }
 
   const move = optMove(meta, P);
+  // v12.12.0（選填）：manager_poll_sec＝管理室讀 kid.json 的間隔秒數（預設 1，最少 0.5）；music_quiet_ratio＝平板音樂「小聲」是大聲的幾倍（預設 0.5，大於 0、最多 1）
+  const optNum = (k, def, ok, msg) => { const t = String(meta[k] ?? '').trim(); if (!t) return def; if (/^\d+(\.\d+)?$/.test(t) && ok(+t)) return +t; P.push(`meta 分頁 ${k}「${t}」${msg}`); return def; };
+  const managerPollSec = optNum('manager_poll_sec', 1, v => v >= 0.5, '要是 0.5 以上的秒數，或留白');
+  const musicQuietRatio = optNum('music_quiet_ratio', 0.5, v => v > 0 && v <= 1, '要是大於 0、最多 1 的數字，或留白');
 
   if (P.length) throw new SettingsMapError(P);
 
@@ -268,7 +276,7 @@ export function buildStar(raw) {
     lateExtraUntil, dl: dl.line3 ? dl : null,
     // v12.11.0（選填）：搬平板的待命。move_wait_sec＝等幾秒沒按就自動開始（預設 30）、move_warn_sec＝待命第幾秒提醒一次（預設 15）、
     // move_lead_sec＝按下（或自動）到真正開始計時的固定秒數（預設 8，給語音與倒數）
-    move,
+    move, managerPollSec, musicQuietRatio,
     kidPause: { maxMin: m.kid_pause_max_min || 0, perStep: m.kid_pause_per_step || 0, reasons: split(texts.kid_pause_reasons) },
     urls: { dashboard: m.url_dashboard, schedule: m.url_schedule, self: m.url_self },
     reportProject: m.report_project,

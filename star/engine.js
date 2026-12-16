@@ -7,6 +7,7 @@
     v12.10.0：segs 補做前的各段 [{s,e,sAt,eAt}]（s、e、sAt、eAt 是最後一段；pausedMs 是全部段的暫停合計）, hold 截止型步驟被別的步驟自動暫停的時刻（毫秒）,
     pkMs 選任務的毫秒（上一個步驟完成 → 他在平板選定或大人按開始）, mAt 起點、終點在進行中的時段記的毫秒}
    整格草稿 v12.10.0 另有 late（晚歸模式）；v12.11.0 asWed（當作週三，說明多一行 WED_LINE）。
+   v12.12.0：after 可以有兩步以上（def.afters），全部都好了才開放；blockedAll 回還沒好的清單。
    步驟名稱、參考分鐘、星數規則的數字全部來自設定（STAR），這裡只有通用邏輯。 */
 (function (root) {
   'use strict';
@@ -257,15 +258,21 @@
 
   /** 這一步算「好了」：完成，或沒做、前晚做好、大人代做、早醒先做（給 after 規則與駕駛艙用）。 */
   function settled(st) { return !!st && (!!st.e || ['skip', 'prev', 'adult', 'early'].indexOf(st.st) >= 0); }
-  /** after 規則：這一步的 after 步驟當天有、而且還沒好 → 回傳那一步的名稱；否則回 null。 */
-  function blockedBy(STAR, slot, date, draft, def) {
-    if (!def || !def.after) return null;
+  /** v12.12.0 after 欄的名稱清單（settings-map 的 afters；沒有就把 after 用「、」拆開） */
+  function aftersOf(def) { if (!def) return []; if (Array.isArray(def.afters)) return def.afters; return String(def.after || '').split(/[、,，]/).map(function (x) { return x.trim(); }).filter(Boolean); }
+  /** after 規則：after 清單裡當天有、而且還沒好的步驟名稱（照清單順序；當天沒有的略過）；都好了回空陣列。 */
+  function blockedAll(STAR, slot, date, draft, def) {
+    var list = aftersOf(def); if (!list.length) return [];
     var day = daySteps(STAR, slot, date, draft && draft.mode, draft && draft.asWed);
-    if (!day.some(function (d) { return d.k === def.after; })) return null;
-    var a = firstOf(draft, def.after), ad = defOf(STAR, slot, def.after);
-    if (ad && ad.kind === 'wait' && a && a.s) return null; /* v12.10.0 等候步驟開始了就不擋 */
-    return settled(a) ? null : def.after;
+    return list.filter(function (k) {
+      if (!day.some(function (d) { return d.k === k; })) return false;
+      var a = firstOf(draft, k), ad = defOf(STAR, slot, k);
+      if (ad && ad.kind === 'wait' && a && a.s) return false; /* v12.10.0 等候步驟開始了就不擋 */
+      return !settled(a);
+    });
   }
+  /** 還沒好的第一步名稱；都好了（或沒有 after）回 null。 */
+  function blockedBy(STAR, slot, date, draft, def) { var b = blockedAll(STAR, slot, date, draft, def); return b.length ? b[0] : null; }
   /** 駕駛艙的圖卡：pick 可選、locked 要等（after）、done 已好（照記錄先後）、running 正在做。 */
   /* v12.10.0：hm 有給、晚歸模式過了 late_extra_until 就只留 late=1 的步驟；截止型被別的步驟暫停（hold）時回到可選（held 列出） */
   function kidTiles(STAR, slot, date, draft, hm) {
@@ -277,8 +284,8 @@
       if (settled(st)) return;
       if (st && st.s && !st.e && !st.st && st.hold) { out.held.push(d.k); out.pick.push(d); return; }
       if (st && st.s && !st.e && !st.st) { out.running = d; return; }
-      var b = blockedBy(STAR, slot, date, draft, d);
-      if (b) out.locked.push({ def: d, after: b }); else out.pick.push(d);
+      var b = blockedAll(STAR, slot, date, draft, d);
+      if (b.length) out.locked.push({ def: d, after: b[0], afters: b }); else out.pick.push(d);
     });
     var all = daySteps(STAR, slot, date, draft && draft.mode, draft && draft.asWed).filter(function (d) { return d.kind === 'timed' || d.kind === 'untimed'; });
     ((draft && draft.steps) || []).forEach(function (st) {
@@ -288,7 +295,7 @@
     });
     return out;
   }
-  var api = { SYS_LINE: SYS_LINE, LATE_LINE: LATE_LINE, WED_LINE: WED_LINE, recorded: recorded, capOf: capOf, fullOf: fullOf, maxOf: maxOf, dlStars: dlStars, lateCut: lateCut, segsOf: segsOf, pauseMin: pauseMin, rawDur: rawDur, exactMs: exactMs, hmOfMs: hmOfMs, fixSig: fixSig, fixedOk: fixedOk, overOf: overOf, settled: settled, blockedBy: blockedBy, kidTiles: kidTiles, WHO: WHO, isNew: isNew, daySteps: daySteps, defOf: defOf, refOf: refOf, durOf: durOf, nameOf: nameOf, repOf: repOf,
+  var api = { SYS_LINE: SYS_LINE, LATE_LINE: LATE_LINE, WED_LINE: WED_LINE, recorded: recorded, capOf: capOf, fullOf: fullOf, maxOf: maxOf, dlStars: dlStars, lateCut: lateCut, segsOf: segsOf, pauseMin: pauseMin, rawDur: rawDur, exactMs: exactMs, hmOfMs: hmOfMs, fixSig: fixSig, fixedOk: fixedOk, overOf: overOf, settled: settled, blockedBy: blockedBy, blockedAll: blockedAll, aftersOf: aftersOf, kidTiles: kidTiles, WHO: WHO, isNew: isNew, daySteps: daySteps, defOf: defOf, refOf: refOf, durOf: durOf, nameOf: nameOf, repOf: repOf,
     stepStars: stepStars, cellScore: cellScore, firstOf: firstOf, lineOrder: lineOrder, stepLine: stepLine, cellLines: cellLines, parseStepLine: parseStepLine, parseCell: parseCell, hm2m: hm2m, wdOf: wdOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.STAR_ENGINE = api;
 })(this);
