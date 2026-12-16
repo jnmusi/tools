@@ -119,7 +119,7 @@ function mapStep(r, P) {
   // v12.10.0（選填）：deadline＝1 表示截止型（只能用在新制 untimed）：照完成時刻給星（meta dl_line3、dl_line2），駕駛艙不跑碼表
   { const t = String(r.deadline ?? '').trim(); o.deadline = t === '1'; if (t && t !== '1' && t !== '0') P.push(`${where} deadline「${t}」只能留白、0 或 1`);
     else if (o.deadline && !(mode === 'new' && kind === 'untimed')) P.push(`${where} deadline=1 只能用在新制 untimed 的步驟`); }
-  // v12.10.0（選填）：ends_on＝等候步驟（kind wait）在哪一步開始時自動結束（填同一格另一步的名稱）；留白＝任何計時步驟開始就結束
+  // v12.10.0（選填）：ends_on＝等候步驟（kind wait）在哪一步開始時自動結束（填同一格另一步的名稱）；留白＝計時步驟或截止型步驟開始就結束
   { const t = String(r.ends_on ?? '').trim(); o.endsOn = t; if (t && kind !== 'wait') P.push(`${where} ends_on 只能用在 kind wait 的步驟`); }
   if (o.refAlt != null && !o.refAltLabel) P.push(`${where} 有 ref_alt_min 但沒有 ref_alt_label`);
   // 舊制旗標（v1.23 的 anchor/point/story/last/noskip/wed/home 由 kind 與 days 推出）

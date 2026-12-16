@@ -540,9 +540,9 @@ function runningOf(d,slot){ for(var i=0;i<d.steps.length;i++){ var st=d.steps[i]
 /* v12.10.0 截止型步驟（steps deadline=1）在計時中時，開始別的步驟不問「先完成再開始」，改成自動暫停它（hold） */
 function isDl(slot,k){ var df=E.defOf(ST,slot,k); return !!(df&&df.deadline); }
 function askRun(d,slot,sk){ var ru=runningOf(d,slot); return ru&&skey(ru)!==sk&&!isDl(slot,ru.k)?ru:null; }
-/* 開始一步時：等候步驟（kind wait）照 ends_on 自動結束（留白＝計時步驟開始就結束）；計時中的截止型步驟自動暫停 */
+/* 開始一步時：等候步驟（kind wait）照 ends_on 自動結束（留白＝計時步驟或截止型步驟開始就結束，一般不計時步驟不算）；計時中的截止型步驟自動暫停 */
 function autoYield(x,d,df,t0){ d.steps.forEach(function(q){ var qd=E.defOf(ST,x.slot,q.k); if(!qd||q.k===df.k||!q.s||q.e||q.st)return;
-  if(qd.kind==='wait'&&(qd.endsOn?qd.endsOn===df.k:df.kind==='timed')){ q.e=nowTP(t0).hm; q.eAt=t0; clearRunIf(x,q); }
+  if(qd.kind==='wait'&&(qd.endsOn?qd.endsOn===df.k:(df.kind==='timed'||df.deadline))){ q.e=nowTP(t0).hm; q.eAt=t0; clearRunIf(x,q); }
   else if(qd.deadline&&!q.hold){ q.hold=t0; clearRunIf(x,q); } }); }
 /* v12.10.0 選任務時間：上一個步驟完成（或起點記下、截止型暫停）的時刻 → 他在平板選定這一步（kid.json 的 at）；沒選就算到大人按開始。
    有等候步驟在等、或截止型正在計時時不算（他不是在選）。回傳毫秒，或 null（不算） */
@@ -625,7 +625,7 @@ function nRecBox(x){ var cur=ncurEff(x), h='<div class="recbox" id="nowcard">', 
     else h+='<div class="recbig"><span class="runclk">'+esc(rangeText(st))+'</span><span class="hint">'+(E.pauseMin(st)?'暫停 '+E.pauseMin(st)+' 分，實際 ':'')+E.durOf(st)+' 分'+(r.over?'，超過參考':'')+'</span>'+(E.repOf(st)<2?'<span class="stars">這步 '+r.stars+' 顆</span>':'<span class="hint">第 '+E.repOf(st)+' 次只記時間</span>')+'</div>'+pk;
   } else if(kd==='wait'){ /* v12.10.0 等候步驟：開始記時刻；按下一個計時步驟開始時自動結束；不計星 */
     if(!st.s)h+='<div class="recbig nops"><button class="btn primary huge" type="button" data-act="nstart" data-k="'+sk+'">開始等候</button>'+(live?'':'<span class="hint">補記：點了選開始時刻</span>')+'</div>'+pk;
-    else if(!st.e)h+='<div class="recbig nops"><span class="hint">等候中'+(df.endsOn?'，「'+esc(df.endsOn)+'」開始時自動結束':'，下一個計時步驟開始時自動結束')+'</span><button class="btn big" type="button" data-act="nfinish" data-k="'+sk+'">結束等候</button></div>'+pk;
+    else if(!st.e)h+='<div class="recbig nops"><span class="hint">等候中'+(df.endsOn?'，「'+esc(df.endsOn)+'」開始時自動結束':'，下一個計時或截止型步驟開始時自動結束')+'</span><button class="btn big" type="button" data-act="nfinish" data-k="'+sk+'">結束等候</button></div>'+pk;
     else h+='<div class="recbig"><span class="runclk">'+esc(st.s)+'–'+esc(st.e)+'</span><span class="hint">'+E.durOf(st)+' 分（不計星）</span></div>'+pk;
   } else {
     if(!st.e&&st.hold)h+='<div class="pzrow"><span class="pzlbl">暫停中（等別的步驟做完再繼續）</span></div><div class="recbig nops"><button class="btn primary big" type="button" data-act="ndlgo" data-k="'+sk+'">繼續</button>'+finBtn(x,st,sk)+'</div>'+pk;
