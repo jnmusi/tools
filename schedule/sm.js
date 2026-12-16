@@ -294,12 +294,13 @@ function ceil5(min){return Math.ceil(min/5)*5}
 function postpone(dayEvents,daySlots,work,church,nowMin){
   var stale=dayEvents.filter(function(e){return !e.allday&&!e.overdue&&e.movable&&!e.finished&&!e.noCount&&!e.isLeave&&!e.live&&e.e<=nowMin}).sort(function(a,b){return a.s-b.s});
   var out=[], byK={};
-  stale.forEach(function(e){ var k=column(e,work,church); (byK[k]=byK[k]||[]).push(e); });
+  stale.forEach(function(e){ var k=column(e,work,church), sl0=daySlots.filter(function(x){return x.k===k})[0]; if(sl0&&sl0.w[1]>nowMin&&e.kind!=='claude'&&!e.oldRev&&!e.legacy&&!e.fmtBad)return; (byK[k]=byK[k]||[]).push(e); }); /* v1.2.4 規格 v4.44【三】第 2 條 (9)(10)：所在時段還沒結束時，自建的事留在原時段、不標逾時 */
   Object.keys(byK).forEach(function(k){ var sl=daySlots.filter(function(x){return x.k===k})[0];
     if(!sl||sl.fixed||sl.w[1]<=ceil5(nowMin)){ byK[k].forEach(function(e){out.push({e:e,to:{allday:true}})}); return; }
+    var open=sl.w[1]>nowMin; /* 時段還沒結束：Claude 事件放得下就順延，放不下的留在原時段，等時段結束 */
     var fixed=dayEvents.filter(function(x){return !x.allday&&!x.overdue&&((!x.finished&&!x.noCount)||x.keepCount)&&byK[k].indexOf(x)<0&&x.e>nowMin}).map(function(x){return {id:x.id,fixed:true,s:x.s,e:x.e,dur:x.dur}});
     var items=fixed.concat(byK[k].map(function(e){return {id:e.id,fixed:false,s:e.s,e:e.e,dur:e.dur}}));
-    planColumn(items,sl.w,ceil5(nowMin)).forEach(function(r){ var e=byK[k].filter(function(x){return x.id===r.id})[0]; if(!e)return; out.push({e:e,to:r.over?{allday:true}:{allday:false,s:r.s,e:r.e}}); }); });
+    planColumn(items,sl.w,ceil5(nowMin)).forEach(function(r){ var e=byK[k].filter(function(x){return x.id===r.id})[0]; if(!e)return; if(r.over&&open)return; out.push({e:e,to:r.over?{allday:true}:{allday:false,s:r.s,e:r.e}}); }); });
   return out.sort(function(a,b){return a.e.s-b.e.s}); }
 /* v1.6 上下移：只和相鄰的可移動事件互換，從兩者中較早的開始時間依新順序排，其他事件不動 */
 function swapPair(colEvents,a,b,slot,startMin){ /* a 原在前、b 原在後；回傳時間有變的 */
