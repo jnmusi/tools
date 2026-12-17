@@ -1,4 +1,4 @@
-/* 行程管理器 GitHub 版 v1.2.5（規格 v4.45；v1.2.5：規劃排程替日期固定的事預留時間、之後幾天容量分上班與晨間晚上兩份、對話類照同時件數打折；v1.2.4：今天過時的自建事件與順延不下的 Claude 事件留在原時段，整個時段結束才移到待安排；v1.2.3：「開到：」選擇列換到卡片下一行靠右、頁尾顯示版號補改；v1.2.2：桌面版改成先複製開場白、再開該專案頁由本人貼上（桌面版連結帶不了專案加預填）；v1.2.1：略過提問沿用上次的同時件數；Claude 版停在 v3.91、不再同步，見規格【十九】第 2 條；v1.2.0：同時件數分上班時段與上班以外、排法上方三種提醒、重要度改判與手動標記；v1.1.x 領先處：可重疊類同一時刻最多 3 件、工作日白天只排 CTX 與 NDESS，規格 v4.36 已寫入、Claude 版未實作，2026-12-14 Anders 指示）；改版歷程見 git log 與 Drive 機制變更紀錄 */
+/* 行程管理器 GitHub 版 v1.2.6（規格 v4.46；v1.2.6：規劃排程與之後幾天容量不再算晨間；v1.2.5：規劃排程替日期固定的事預留時間、之後幾天容量分上班與晨間晚上兩份、對話類照同時件數打折；v1.2.4：今天過時的自建事件與順延不下的 Claude 事件留在原時段，整個時段結束才移到待安排；v1.2.3：「開到：」選擇列換到卡片下一行靠右、頁尾顯示版號補改；v1.2.2：桌面版改成先複製開場白、再開該專案頁由本人貼上（桌面版連結帶不了專案加預填）；v1.2.1：略過提問沿用上次的同時件數；Claude 版停在 v3.91、不再同步，見規格【十九】第 2 條；v1.2.0：同時件數分上班時段與上班以外、排法上方三種提醒、重要度改判與手動標記；v1.1.x 領先處：可重疊類同一時刻最多 3 件、工作日白天只排 CTX 與 NDESS，規格 v4.36 已寫入、Claude 版未實作，2026-12-14 Anders 指示）；改版歷程見 git log 與 Drive 機制變更紀錄 */
 /* 畫面與呼叫層；一般 script，載入前 window.SETTINGS、window.GAPI 與 sm.js 必須已備好 */
 /* ========== 行程管理器：畫面與呼叫層 ========== */
 (function(){
@@ -303,12 +303,12 @@ function capAllMin(e,d){ return (e.est!=null?e.est:SM.EST_GUESS)*60*capF(e,d); }
 function capUnion(iv){ iv=iv.slice().sort(function(a,b){return a[0]-b[0]}); var n=0,s=0,t=-1; iv.forEach(function(x){ if(t<0||x[0]>t){ if(t>s)n+=t-s; s=x[0]; t=x[1]; } else if(x[1]>t)t=x[1]; }); if(t>s)n+=t-s; return n; }
 function capAllSum(d){ var o={w:0,o:0}; d.events.forEach(function(e){ if(!e.allday||(e.finished&&!e.keepCount)||e.holiday||e.isLeave||e.isMakeup||(e.noCount&&!e.keepCount)||e.isNoChurch||e.isNoOp||e.isWs||e.overdue||e.stale||(e.span||1)>1||!e.movable)return; o[capPool(e,d)]+=capAllMin(e,d); }); /* 篩選同 SM.hours 的待安排 */
   fixList(d.date).forEach(function(e){ if(e.allday&&e.date===d.date)o[capPool(e,d)]+=capAllMin(e,d); }); return o; } /* 當天的日期固定事件也扣（第 16 條 (1)） */
-function capOffSlots(d){ return d.slots.filter(function(x){ return !x.fixed&&x.k!=='am'&&x.k!=='pm'; }); }
+function capOffSlots(d){ return d.slots.filter(function(x){ return !x.fixed&&x.k!=='am'&&x.k!=='pm'&&x.k!=='morn'; }); } /* GitHub v1.2.6 規格 v4.46：晨間不算容量，工作日這份只剩晚上 */
 function capOf(d){ var all=capAllSum(d), tot, left, r; /* (1) 時間尺：分鐘，無條件捨去到整分 */
   if(d.work){ tot=d.h.avail*60; left=tot-d.h.booked*60-all.w; /* 上班：總量＝上班時段；定時照時間聯集（只算上班時段內，週一 OP 照扣） */
     var S=capOffSlots(d), totO=S.reduce(function(n,x){ return n+Math.max(0,x.w[1]-x.w[0]); },0), leftO=S.reduce(function(n,x){ return n+Math.max(0,SM.slotCap(d.events,x,d.date,model.today,nowMin()).left); },0)-all.o; /* 晨間晚上：總量＝兩段長度，扣已排定時事件與個人、家庭、兒子的全天事件 */
     r={tot:Math.round(tot),left:Math.floor(left+1e-6),totO:Math.round(totO),leftO:Math.floor(leftO+1e-6)}; }
-  else { var A=all.w+all.o; tot=nwCap(d.date)*60; var iv=d.events.filter(function(e){ return !e.allday&&!e.finished&&e.movable&&!e.holiday&&!e.isLeave&&!e.noCount&&e.date===d.date; }).map(function(e){return [e.s,e.e]}); var free=d.slots.reduce(function(n,x){ return x.fixed?n:n+Math.max(0,SM.slotCap(d.events,x,d.date,model.today,nowMin()).left); },0)-A; left=Math.min(tot-capUnion(iv)-A,free); r={tot:Math.round(tot),left:Math.floor(left+1e-6)}; } /* 非工作日：上限只扣可移動的事，固定行程只限制實際空檔（2026-11-16 並行容量 2 執行 1A） */
+  else { var A=all.w+all.o; tot=nwCap(d.date)*60; var iv=d.events.filter(function(e){ return !e.allday&&!e.finished&&e.movable&&!e.holiday&&!e.isLeave&&!e.noCount&&e.date===d.date; }).map(function(e){return [e.s,e.e]}); var free=d.slots.reduce(function(n,x){ return (x.fixed||x.k==='morn')?n:n+Math.max(0,SM.slotCap(d.events,x,d.date,model.today,nowMin()).left); },0)-A; /* v1.2.6：晨間不算 */ left=Math.min(tot-capUnion(iv)-A,free); r={tot:Math.round(tot),left:Math.floor(left+1e-6)}; } /* 非工作日：上限只扣可移動的事，固定行程只限制實際空檔（2026-11-16 並行容量 2 執行 1A） */
   return r; }
 function capToAll(e){ if(e.allday)return true; var k=SM.column(e,true); return k==='am'||k==='pm'; } /* 改天寫入時會轉全天的（同 restOps） */
 function capNeed(e,d){ var o={w:0,o:0}; if(!d)return o; if(capToAll(e)){ o[capPool(e,d)]+=e.allday?capAllMin(e,d):e.dur*capF(e,d); } else if(d.work)o.o+=e.dur; else o.w+=e.dur; return o; } /* 這件改到 d 要扣的分鐘：轉全天的照日曆分份並打折；工時外的定時事件改到工作日保留原時刻，扣晨間晚上 */
@@ -1708,7 +1708,7 @@ function pendOps(day,R){ R=R||restRows(day); var w=(plan&&plan.wIds)||[], keep=f
   var T=T0.filter(keep), L=L0.filter(function(r){ return keep(restOps([r])[0]); }); return {R:R,T0:T0,L0:L0,T:T,L:L,ops:T.concat(restOps(L)),done:w.length}; } /* v2.99：按鈕件數、寫入清單、實際寫入共用 */
 function restBackRows(R){ return R.must.concat(R.later).filter(function(r){return r.date==='today'&&!r.follow}); } /* v1.62：選「排回今天」的事 */
 function rmxCell(v,R,x){ var m=R&&R.left[v]!=null?R.left[v]:null, mo=R&&R.leftO&&R.leftO[v]!=null?R.leftO[v]:null; if(m==null){ var c=capOf(x||dayFor(v)); m=c.left; mo=c.leftO!=null?c.leftO:null; } m=Math.floor(m);
-  if(mo!=null){ mo=Math.floor(mo); return {v:v,a:md(v)+' '+SM.wdName(v),m:v.slice(8).replace(/^0/,'')+SM.wdName(v),b:'上班 '+capFmt(m),bs:capFmt(m),k:'晨晚 '+capFmt(mo),ks:capFmt(mo),tO:m<=0,bO:mo<=0}; } /* GitHub v1.2.5 規格 v4.45【十三】第 16 條 (5)：工作日兩行——上班、晨間晚上 */
+  if(mo!=null){ mo=Math.floor(mo); return {v:v,a:md(v)+' '+SM.wdName(v),m:v.slice(8).replace(/^0/,'')+SM.wdName(v),b:'上班 '+capFmt(m),bs:capFmt(m),k:'晚上 '+capFmt(mo),ks:capFmt(mo),tO:m<=0,bO:mo<=0}; } /* GitHub v1.2.5 規格 v4.45【十三】第 16 條 (5)：工作日兩行——上班、晨間晚上 */
   return {v:v,a:md(v)+' '+SM.wdName(v),m:v.slice(8).replace(/^0/,'')+SM.wdName(v),b:m<0?'超 '+dur(-m):'剩 '+dur(m),bs:capFmt(m),k:'',ks:'',tO:m<=0,bO:false} /* v2.90：表頭不寫棒數 */; } /* v2.57 第 16 條 (5)：日期／時間剩餘；剩 0 以下那行紅字（v3.08 註解更正：棒數剩餘已刪） */
 function rmxCols(day,R){ var c=model.days.filter(function(d){return d.date>day.date}).map(function(d){ return rmxCell(d.date,R,d); });
   (function(n){ if(!n||n<=day.date)return; var f=c.filter(function(x){return x.v===n})[0]; if(f){ f.nw=1; return; } var x=rmxCell(n,R); x.nw=1; c.push(x); })(nextWeekDay());

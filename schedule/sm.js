@@ -1,4 +1,4 @@
-/* 行程管理器 GitHub 版 v1.2.5（規格 v4.45；v1.2.5：RS 加日期固定預留，預留區段不讓任何事疊上）；原 v1.1.0 註記：對應 Claude 版 v3.89、規格 v4.32；改版歷程見 git log 與 Drive 機制變更紀錄 */
+/* 行程管理器 GitHub 版 v1.2.6（規格 v4.46；v1.2.6：晨間不排；v1.2.5：RS 加日期固定預留，預留區段不讓任何事疊上）；原 v1.1.0 註記：對應 Claude 版 v3.89、規格 v4.32；改版歷程見 git log 與 Drive 機制變更紀錄 */
 /* 純邏輯：SM（解析事件、時段、寫入內容）與 RS（規則排程）；一般 script，載入前 window.SETTINGS 必須已備好 */
 (function(){ function upd(){ var p=document.getElementById('pin'); if(p)document.documentElement.style.setProperty('--pin-h',p.offsetHeight+'px'); } try{ var p=document.getElementById('pin'); if(p&&window.ResizeObserver)new ResizeObserver(upd).observe(p); }catch(_){} window.addEventListener('resize',upd); upd(); })(); /* v1.85：排法標頭貼在凍結頁首下方 */
 /* v3.25 規格【三】第 1 條：日期頁籤捲過原位後縮成一行；縮小省下的高度補在下方，畫面不跳 */
@@ -565,7 +565,7 @@ function noteKind(text,on,day){ var t=String(text||'').trim(), o={raw:t,on:on||'
   return o; }
 function noteLabel(n){ return !n||!n.raw?'':n.raw; }
 /* 時段偏好（第 18 條 (2)）：公司、品牌 只排上午下午；家庭、小孩排晨間與晚上；其他照 prefSlots（工作日：等人回覆的先下午；非工作日上午、下午、晚上） */
-function prefOf(it,work){ var c=it.cal, wk=c==='ctx'||c==='ndess'||c==='company', P; if(work)P=wk?['am','pm']:['morn','eve']; else P=['morn','am','pm','eve'];
+function prefOf(it,work){ var c=it.cal, wk=c==='ctx'||c==='ndess'||c==='company', P; if(work)P=wk?['am','pm']:['eve']; else P=['am','pm','eve']; /* GitHub v1.2.6 規格 v4.46：晨間不排（Anders 2026-12-17：晨間沒辦法好好做事），晨間已排的事照舊當固定 */
   if(it.rcK&&P.indexOf(it.rcK)>0)P=[it.rcK].concat(P.filter(function(k){return k!==it.rcK})); return P; } /* GitHub v1.1.2 試用（Anders 2026-12-14 定，規格未寫入）：工作日白天（上午、下午）只排 CTX、NDESS 的事；個人、家庭、兒子日曆的事只排晨間與晚上，排滿就改期、不回頭佔白天。非工作日 CTX 不排（前面已擋），其餘全天可排。今天已排的定時事件只在原時段合乎規則時先留原時段 */
 function isWork(it){ return it.cal==='ctx'||it.cal==='ndess'; } /* it.cal＝日曆 role（toIt 帶 e.crole） */
 function isFam(it){ return it.cal==='family'||it.cal==='kid'; }

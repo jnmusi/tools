@@ -58,8 +58,8 @@ async function start() {
     fillLinks(S);
     $('gate').hidden = true;
     $('wrap').classList.remove('pre-auth');
-    await loadScript('./sm.js?v=1.2.5');
-    await loadScript('./app.js?v=1.2.5');
+    await loadScript('./sm.js?v=1.2.6');
+    await loadScript('./app.js?v=1.2.6');
     appLoaded = true;
   } catch (e) {
     let msg;
