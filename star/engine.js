@@ -52,7 +52,7 @@
   /** v12.13.0 會被離家上限影響的步驟：計時與不計時（截止型、等候、起點終點、故事不算） */
   function leaveCapDef(def) { return !!def && (def.kind === 'timed' || def.kind === 'untimed') && !def.deadline; }
   /** v12.13.0 完成時刻（時:分）到了或過了離家時刻（同一分鐘也算過了，同截止型的界線） */
-  function pastLeave(lc, e) { var m = hm2m(normHM(e)); return !!lc && m != null && m >= hm2m(lc.at); }
+  function pastLeave(lc, e) { var m = hm2m(normHM(e)); return !!lc && m != null && m > hm2m(lc.at); }  /* 1A：離家那一分鐘內完成仍算準時，下一分鐘起才算過 */
   /** v12.10.0 截止型步驟：照完成時刻給星（meta dl_line3 之前 star_full、dl_line2 之前 2、之後 1；到了 dl_stop（大人收起來）一律 1） */
   function dlStars(STAR, e) { var L = STAR.dl, m = hm2m(normHM(e)); if (!L || m == null) return STAR.untimedStar; if (L.stop && m >= hm2m(L.stop)) return 1; return m < hm2m(L.line3) ? STAR.starFull : m < hm2m(L.line2) ? 2 : 1; }
   /** v12.10.0 晚歸模式過了 late_extra_until（HH:MM）：駕駛艙只顯示 late=1 的步驟 */

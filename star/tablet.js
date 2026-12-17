@@ -206,7 +206,7 @@ function projStars(r,df,el){ if(!df||df.kind!=='timed')return null; var d=draftO
   return E.stepStars(ST,df,{k:r.k,rep:1,s:E.hmOfMs(0),e:E.hmOfMs(el),sAt:0,eAt:el,came:st&&st.came==='no'?'no':'yes','var':st?st['var']:null,pausedMs:0},false).stars; }
 /* v12.13.0 過了離家時刻、這一步現在完成最多幾顆（不適用回 0） */
 function capNow(r,now){ if(!r||r.wait||r.dl||(+r.rep||1)>1)return 0; var df=defOf(r.slot,r.k), lc=E.leaveCapOf(ST,r.slot,r.date); if(!lc||!E.leaveCapDef(df))return 0;
-  if(now<Date.parse(r.date+'T'+lc.at+':00+08:00'))return 0; return E.maxOf(ST,df)>lc.cap?lc.cap:0; }
+  if(now<Date.parse(r.date+'T'+lc.at+':00+08:00')+60000)return 0; return E.maxOf(ST,df)>lc.cap?lc.cap:0; }
 function capHtml(n){ return ST.texts.kid_leave_cap?TZ('kid_leave_cap',{n:n}):ZY.join(['現在最多',' '+n+' ','顆','星']); }
 /* v12.10.0 截止型：開始講一次，之後只在 dl_warn、dl_stop 各講一次（每一格每一步一次，到點後 1 分鐘內） */
 S.dlSpoken={};
