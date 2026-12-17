@@ -1,4 +1,4 @@
-/* 行程管理器 GitHub 版 v1.2.6（規格 v4.46；v1.2.6：晨間不排；v1.2.5：RS 加日期固定預留，預留區段不讓任何事疊上）；原 v1.1.0 註記：對應 Claude 版 v3.89、規格 v4.32；改版歷程見 git log 與 Drive 機制變更紀錄 */
+/* 行程管理器 GitHub 版 v1.2.7（規格 v4.47；v1.2.7：預留占一條道；v1.2.6：晨間不排；v1.2.5：RS 加日期固定預留，預留區段不讓任何事疊上）；原 v1.1.0 註記：對應 Claude 版 v3.89、規格 v4.32；改版歷程見 git log 與 Drive 機制變更紀錄 */
 /* 純邏輯：SM（解析事件、時段、寫入內容）與 RS（規則排程）；一般 script，載入前 window.SETTINGS 必須已備好 */
 (function(){ function upd(){ var p=document.getElementById('pin'); if(p)document.documentElement.style.setProperty('--pin-h',p.offsetHeight+'px'); } try{ var p=document.getElementById('pin'); if(p&&window.ResizeObserver)new ResizeObserver(upd).observe(p); }catch(_){} window.addEventListener('resize',upd); upd(); })(); /* v1.85：排法標頭貼在凍結頁首下方 */
 /* v3.25 規格【三】第 1 條：日期頁籤捲過原位後縮成一行；縮小省下的高度補在下方，畫面不跳 */
@@ -608,9 +608,8 @@ function plan(inp){
   if(reqA&&reqB&&reqRel==='after'){ var ia=-1, ib=-1; L.forEach(function(x,i){ if(x.id===reqA)ia=i; if(x.id===reqB)ib=i; }); if(ia>=0&&ib>ia){ var A=L.splice(ia,1)[0]; L.splice(ib,0,A); } } /* A 排在 B 之後：A 移到 B 後面再放 */
   var rank={}; L.forEach(function(x,i){ rank[x.id]=i+1; });
   /* GitHub v1.2.5 規格 v4.45【十三】第 18 條 (2)、第 19 條 (1)：日期固定的事先在時段最前面預留時間（公司、品牌 從上午起，其他從晨間、晚上起；非工作日全天），不讓其他事疊上、不寫日曆；放不下的只計件數 */
-  var resv=[], resvMiss=[]; (inp.resv||[]).forEach(function(r){ var it={id:r.id,cal:r.cal,min:Math.max(5,r.min||30),ovl:false}, keys=prefOf(it,work).filter(function(k){ return !!SL[k]&&SL[k].dir!=='留白不排'; }), p=null, d=it.min;
-    for(var i=0;i<keys.length&&!p;i++){ var sl=SL[keys[i]], a=Math.max(sl.w[0],lo), b=sl.w[1], cs=[a].concat(busy.map(function(z){return z.e}).filter(function(t){return t>a&&t<b})).sort(function(x,y){return x-y}); for(var j=0;j<cs.length;j++){ var s0=Math.ceil(cs[j]/5)*5; if(s0+d<=b&&busy.every(function(z){ return s0+d<=z.s||s0>=z.e; })){ p={k:keys[i],s:s0,e:s0+d}; break; } } }
-    if(!p){ resvMiss.push(r.id); return; } busy.push({s:p.s,e:p.e,ovl:false,hard:true,id:r.id}); resv.push({id:r.id,slot:p.k,s:p.s,e:p.e}); });
+  var resv=[], resvMiss=[]; (inp.resv||[]).forEach(function(r){ var it={id:r.id,cal:r.cal,min:Math.max(5,r.min||30),ovl:true}, p=find(it,prefOf(it,work),0,null); /* GitHub v1.2.7 規格 v4.47：預留占一條道，照該時段的同時件數，先找不重疊的空檔、找不到才疊；選 1 件的時段不疊 */
+    if(!p){ resvMiss.push(r.id); return; } busy.push({s:p.s,e:p.e,ovl:true,id:r.id}); resv.push({id:r.id,slot:p.k,s:p.s,e:p.e}); });
   var minS={};
   L.forEach(function(it){ var tg='#'+rank[it.id]+'｜'+tagsOf(it,opt)+' ', n=it.note||null, lk=it.lock||null;
     if(lk&&lk.kind==='drop'){ toRest(it,'drop','你要：今天不排'); return; }

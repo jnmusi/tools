@@ -1,4 +1,4 @@
-/* 行程管理器 GitHub 版 v1.2.6（規格 v4.46；v1.2.6：規劃排程與之後幾天容量不再算晨間；v1.2.5：規劃排程替日期固定的事預留時間、之後幾天容量分上班與晨間晚上兩份、對話類照同時件數打折；v1.2.4：今天過時的自建事件與順延不下的 Claude 事件留在原時段，整個時段結束才移到待安排；v1.2.3：「開到：」選擇列換到卡片下一行靠右、頁尾顯示版號補改；v1.2.2：桌面版改成先複製開場白、再開該專案頁由本人貼上（桌面版連結帶不了專案加預填）；v1.2.1：略過提問沿用上次的同時件數；Claude 版停在 v3.91、不再同步，見規格【十九】第 2 條；v1.2.0：同時件數分上班時段與上班以外、排法上方三種提醒、重要度改判與手動標記；v1.1.x 領先處：可重疊類同一時刻最多 3 件、工作日白天只排 CTX 與 NDESS，規格 v4.36 已寫入、Claude 版未實作，2026-12-14 Anders 指示）；改版歷程見 git log 與 Drive 機制變更紀錄 */
+/* 行程管理器 GitHub 版 v1.2.7（規格 v4.47；v1.2.7：日期固定預留占一條道、已過固定日的定時事件也預留；v1.2.6：規劃排程與之後幾天容量不再算晨間；v1.2.5：規劃排程替日期固定的事預留時間、之後幾天容量分上班與晨間晚上兩份、對話類照同時件數打折；v1.2.4：今天過時的自建事件與順延不下的 Claude 事件留在原時段，整個時段結束才移到待安排；v1.2.3：「開到：」選擇列換到卡片下一行靠右、頁尾顯示版號補改；v1.2.2：桌面版改成先複製開場白、再開該專案頁由本人貼上（桌面版連結帶不了專案加預填）；v1.2.1：略過提問沿用上次的同時件數；Claude 版停在 v3.91、不再同步，見規格【十九】第 2 條；v1.2.0：同時件數分上班時段與上班以外、排法上方三種提醒、重要度改判與手動標記；v1.1.x 領先處：可重疊類同一時刻最多 3 件、工作日白天只排 CTX 與 NDESS，規格 v4.36 已寫入、Claude 版未實作，2026-12-14 Anders 指示）；改版歷程見 git log 與 Drive 機制變更紀錄 */
 /* 畫面與呼叫層；一般 script，載入前 window.SETTINGS、window.GAPI 與 sm.js 必須已備好 */
 /* ========== 行程管理器：畫面與呼叫層 ========== */
 (function(){
@@ -1003,7 +1003,7 @@ function fixList(td){ return (ALL||[]).filter(function(e){ return e.fixDate&&e.k
 function planNotes(day){ if(!day||!model)return ''; var td=day.date, out='';
   function li(e,sm){ return '<li>'+(e.url?'<a target="_blank" rel="noopener" href="'+esc(e.url)+'">'+esc(dsum(e))+'</a>':esc(dsum(e)))+'<small>'+esc(sm)+'</small></li>'; }
   var fx=fixList(td);
-  if(fx.length)out+='<div class="td-fix"><h4>'+(td===model.today?'今天':md(td))+'該處理（日期固定）<span>'+fx.length+' 件</span></h4><ul>'+fx.map(function(e){ var n=dayDiff(e.date,td); return li(e,n>0?'固定 '+md(e.date)+'，已過 '+n+' 天｜'+e.cal:'固定在這天｜'+e.cal); }).join('')+'</ul><p class="pq-hint">日期固定的事不改期；規劃時先在時段最前面替它們預留時間（不寫日曆），過了固定日還沒打勾的也列在這裡。</p></div>';
+  if(fx.length)out+='<div class="td-fix"><h4>'+(td===model.today?'今天':md(td))+'該處理（日期固定）<span>'+fx.length+' 件</span></h4><ul>'+fx.map(function(e){ var n=dayDiff(e.date,td); return li(e,n>0?'固定 '+md(e.date)+'，已過 '+n+' 天｜'+e.cal:'固定在這天｜'+e.cal); }).join('')+'</ul><p class="pq-hint">日期固定的事不改期；規劃時先在時段最前面替它們預留時間（不寫日曆，占一條道），過了固定日還沒打勾的也列在這裡。</p></div>';
   var ct=(WAITL||[]).filter(function(e){ return e.wt&&e.wt.cont&&!e.finished&&e.date<=td; });
   if(ct.length)out+='<div class="td-fix"><h4>寫了字但按的是待續<span>'+ct.length+' 件</span></h4><ul>'+ct.map(function(e){ var w=e.wt, u=w.meet&&w.meet['會議 id']?MEET_URL+'#'+encodeURIComponent(w.meet['會議 id']):''; return '<li>'+esc(dsum(e))+'<small>個人記事 '+esc(w.contD||'')+' 有寫字、離開時按待續，所以還在等待中、沒進排法；寫完了請到會議頁按「完成」再重新讀取'+(u?'｜<a target="_blank" rel="noopener" href="'+esc(u)+'">開會議頁</a>':'')+'</small></li>'; }).join('')+'</ul></div>';
   var dl=planCands(day).map(function(e){ return {e:e,n:SM.delayN(e)}; }).filter(function(x){ return x.n>=5; }).sort(function(x,y){ return y.n-x.n; });
@@ -1201,7 +1201,7 @@ async function askClaude(force,go){ /* v3.86 規格 v4.28【十三】第 1、18 
   var IT=cands.map(function(e){return toIt(e,false)}), EI=EP.map(function(e){return toIt(e,true)});
   var o={dir:ans0.dir||'',par:!!ans0.par,parBy:(ans0.parW!=null&&ans0.parO!=null)?{work:ans0.parW,off:ans0.parO}:null,plan:PLAN,focusOnly:!!ans0.fonly&&focus.length>0,tmr:!!(ans0.tmr||ans0.night),bar:UZ_BAR,avail:avail,ahead:ahead,aheadN:aheadN,usedBars:usedBars,usageBars:(isMax&&uN!=null)?Math.max(0,Math.floor((UZ_FULL-uN)/UZ_BAR+1e-9)):null}; /* ⑥ 用量棒數＝本週到 95% 還能開幾棒（每棒 UZ_BAR 點） */
   if(rq&&rq.a&&rq.b&&rq.a!==rq.b&&rest&&EVX[rq.a]&&reqB){ o.req={a:rq.a,rel:rq.rel,b:rq.b}; o.reqBT=dsum(reqB); if(reqFixed)o.reqFixed=reqFixed; }
-  var RV=fixList(day.date).filter(function(e){ return e.allday&&!skipIds[e.id]; }).map(function(e){ return {id:e.id,cal:e.crole,min:rsMin(e)}; }); /* GitHub v1.2.5 規格 v4.45【十三】第 18 條 (2)：日期固定的事先預留 */
+  var RV=fixList(day.date).filter(function(e){ return (e.allday||e.date<day.date)&&!skipIds[e.id]; }) /* v1.2.7：固定日已過的定時事件也照原長度預留；當天的定時事件本來就占時段 */.map(function(e){ return {id:e.id,cal:e.crole,min:rsMin(e)}; }); /* GitHub v1.2.5 規格 v4.45【十三】第 18 條 (2)：日期固定的事先預留 */
   var res=RS.plan({date:day.date,work:day.work,lo:lo,slots:SLS,busy:busy,items:IT,early:EI,resv:RV,opt:o});
   var items=cands.map(function(e){ return {id:e.id,how:'',opts:[{act:'keep',reason:''}],pick:0,on:false,early:false}; }).concat(EP.map(function(e){ return {id:e.id,how:'',opts:[{act:'keep',reason:''}],pick:0,on:false,early:true}; }));
   items=planExtras(items,day).map(function(p){ return normOpts(p,day); });
@@ -1252,7 +1252,7 @@ function tdayLayout(day){ var par=!!(plan.ans&&plan.ans.par), out=[], ids={}; (p
     var lo=Math.max(sl.w[0],floor0), hi=sl.w[1];
     var occ=colItems(day,sl.k).filter(function(x){return !ids[x.id]&&!(plan.rc&&plan.rc.indexOf(x.id)>=0)&&((!x.finished&&!x.noCount)||x.keepCount)&&(plan.skip||[]).indexOf(x.id)<0&&x.e>lo}).map(function(x){return {s:x.s,e:x.e,ev:x}});
     var rows=occ.map(function(o){return {fixed:true,ev:o.ev,s:o.s,e:o.e}}), busy=occ.map(function(o){return [o.s,o.e,o.ev.cls==='ovl']}); /* v2.98：z[2]＝可重疊類 */
-    rv.forEach(function(t){ rows.push({fixed:true,resv:true,ev:EVX[t.id],s:t.s,e:t.e}); busy.push([t.s,t.e,false,true]); }); /* GitHub v1.2.5：日期固定預留，z[3]＝不讓任何事疊上 */
+    rv.forEach(function(t){ rows.push({fixed:true,resv:true,ev:EVX[t.id],s:t.s,e:t.e}); busy.push([t.s,t.e,true]); }); /* GitHub v1.2.7：日期固定預留占一條道（同可重疊類） */
     var capK=parCap(day,sl.k,plan.ans); /* GitHub v1.2.0：核對也照這個時段選的同時件數 */
     function free(a,b,ev){ if(!(a>=lo&&b<=hi))return false; if(busy.some(function(z){ return z[3]&&!(b<=z[0]||a>=z[1]); }))return false; if(!par||capK<=1)return busy.every(function(z){return b<=z[0]||a>=z[1]}); if(ev&&ev.cls==='ovl'){ return RS.ivMaxOvl(busy.map(function(z){return {s:z[0],e:z[1],ovl:z[2]}}),a,b)<capK; } /* GitHub v1.1.1 試用：今日排程核對同一時刻最多 SM.PAR_MAX 件可重疊類 */ return busy.every(function(z){return z[2]||b<=z[0]||a>=z[1]}); } /* v3.86 規格 v4.28【三】第 16 條 (13) ②：方案為 Max 時同一時刻最多 5 件可重疊類 */ /* v2.98 規格 v3.32【十四】第 14 條：允許並行時，可重疊類可疊在任何事上（件數不設限）；獨立類只能疊在可重疊類上，不疊獨立類 */
     ts.slice().sort(function(a,b){return a.cs-b.cs}).forEach(function(t){ var e=EVX[t.id]; if(!e||e.finished)return; var est=Math.round((e.allday?(e.est!=null?e.est:(e.rule&&e.rule.est?e.rule.est[0]:SM.EST_GUESS)):e.dur/60)*60), d=(t.ce-t.cs>=5&&t.ce-t.cs<=240)?t.ce-t.cs:est, s=t.cs, over=false;
@@ -1358,7 +1358,7 @@ function tdayItems(day,L){ var all=[]; L.forEach(function(g){ g.items=[]; g.rows
       var x={id:e.id,s:r.s,e:r.e,rsv:!!r.resv,ind:r.resv||e.cls!=='ovl',title:dsum(e),st:st,stBad:bad,off:!r.fixed&&!r.t.on,r:r,g:g}; r.x=x; g.items.push(x); all.push(x); }); });
   gridGroups(all); return {all:all,ncol:gridAssign(all)}; }
 function tdayPanel(day,x,TV){ var r=x.r, e=r.ev, cx='<button type="button" class="ic" data-gx="1" aria-label="關閉詳細面板">×</button>', hd='<header><b>'+hm(r.s)+'–'+hm(r.e)+'</b><span>'+dur(r.e-r.s)+'</span>'+cx+'</header><h4>'+esc(dsum(e))+'</h4>';
-  if(r.fixed)return '<aside class="gpanel" aria-label="詳細面板">'+hd+'<p class="gp-tags"><span>'+(r.resv?'日期固定預留（固定 '+md(e.date)+'，不寫日曆、不讓其他事疊上）':(!e.appt&&(e.kind==='claude'||e.oldRev||e.legacy))?'已排好的對話事件（這輪不重排）':'既定行程')+'</span><span>'+esc(e.cal)+'</span>'+(x.pg?'<span>並行</span>':'')+'</p></aside>'; /* 執行棒 2A：既定行程唯讀 */
+  if(r.fixed)return '<aside class="gpanel" aria-label="詳細面板">'+hd+'<p class="gp-tags"><span>'+(r.resv?'日期固定預留（固定 '+md(e.date)+'，不寫日曆，占一條道）':(!e.appt&&(e.kind==='claude'||e.oldRev||e.legacy))?'已排好的對話事件（這輪不重排）':'既定行程')+'</span><span>'+esc(e.cal)+'</span>'+(x.pg?'<span>並行</span>':'')+'</p></aside>'; /* 執行棒 2A：既定行程唯讀 */
   var p=plan.items.filter(function(q){return q.id===e.id})[0]||{}, i=plan.tday.indexOf(r.t), src=e.stale?'逾時 '+e.endTime:e.overdue?ovTxt(e):e.date!==day.date?'原 '+md(e.date):(e.allday?'今天':'');
   return '<aside class="gpanel" aria-label="詳細面板">'+hd+'<p class="gp-tags">'+(src?'<span'+(/^(逾期|已過|逾時)/.test(src)?' class="hot"':'')+'>'+esc(src)+'</span>':'')+'<span>'+esc(e.cal)+'</span>'+(r.done?'<span>已排好</span>':'')+(x.pg?'<span>並行</span>':'')+'</p>'
     +(r.t.req?'<p class="td-q">你要：'+esc(reqText(r.t.req,day))+'</p>':r.t.locked?'<p class="td-l">依你的調整：'+esc(r.t.locked)+'</p>':'')+(plan.why&&plan.why[e.id]?'<p class="gp-how"><b>為什麼</b>　'+esc(plan.why[e.id])+'</p>':'')+(uzScope(e)?'<p class="gp-uz">'+uzTag(e,plan)+'</p>':'')
