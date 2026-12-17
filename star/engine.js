@@ -10,6 +10,7 @@
    v12.12.0：after 可以有兩步以上（def.afters），全部都好了才開放；blockedAll 回還沒好的清單。
    v12.13.0：早上過了離家時刻才完成的步驟有星數上限（leaveCapOf；stepStars 第五個參數 at＝{slot, date} 才套用，
             cellScore、cellLines、kidTiles 自己會帶）；放假日由頁面用 setOffDays 告訴引擎。
+   v12.14.0：meta dl_judge＝0 時截止型步驟完成一律 untimed_star（dlStars、maxOf）。
    步驟名稱、參考分鐘、星數規則的數字全部來自設定（STAR），這裡只有通用邏輯。 */
 (function (root) {
   'use strict';
@@ -35,7 +36,7 @@
   /** 這一步滿分算幾顆（star_full，有 star_max 取小的） */
   function fullOf(STAR, def) { var c = capOf(def); return c != null ? Math.min(STAR.starFull, c) : STAR.starFull; }
   /** 這一步最多拿得到幾顆（駕駛艙長條用：計時與截止型照 star_full、其他不計時照 untimed_star，再套 star_max） */
-  function maxOf(STAR, def) { var m = def && (def.kind === 'timed' || def.deadline) ? STAR.starFull : STAR.untimedStar, c = capOf(def); return c != null ? Math.min(m, c) : m; }
+  function maxOf(STAR, def) { var m = def && (def.kind === 'timed' || (def.deadline && dlJudge(STAR))) ? STAR.starFull : STAR.untimedStar, c = capOf(def); return c != null ? Math.min(m, c) : m; }
   /* v12.13.0 放假日判斷：頁面用 setOffDays(fn) 設，fn(date) 回 true＝放假（上限不套用）；沒設只看週末 */
   var OFF = null;
   function setOffDays(fn) { OFF = typeof fn === 'function' ? fn : null; }
@@ -51,10 +52,12 @@
   }
   /** v12.13.0 會被離家上限影響的步驟：計時與不計時（截止型、等候、起點終點、故事不算） */
   function leaveCapDef(def) { return !!def && (def.kind === 'timed' || def.kind === 'untimed') && !def.deadline; }
-  /** v12.13.0 完成時刻（時:分）到了或過了離家時刻（同一分鐘也算過了，同截止型的界線） */
+  /** v12.13.0 完成時刻（時:分）過了離家時刻：離家那一分鐘內完成仍算準時，下一分鐘起才算過（跟截止型「到了就算」的界線不同） */
   function pastLeave(lc, e) { var m = hm2m(normHM(e)); return !!lc && m != null && m > hm2m(lc.at); }  /* 1A：離家那一分鐘內完成仍算準時，下一分鐘起才算過 */
-  /** v12.10.0 截止型步驟：照完成時刻給星（meta dl_line3 之前 star_full、dl_line2 之前 2、之後 1；到了 dl_stop（大人收起來）一律 1） */
-  function dlStars(STAR, e) { var L = STAR.dl, m = hm2m(normHM(e)); if (!L || m == null) return STAR.untimedStar; if (L.stop && m >= hm2m(L.stop)) return 1; return m < hm2m(L.line3) ? STAR.starFull : m < hm2m(L.line2) ? 2 : 1; }
+  /** v12.10.0 截止型步驟：照完成時刻給星（meta dl_line3 之前 star_full、dl_line2 之前 2、之後 1；到了 dl_stop（大人收起來）一律 1）
+      v12.14.0 meta dl_judge＝0（dl.judge false）：不看完成時刻，一律 untimed_star */
+  function dlJudge(STAR) { return !(STAR.dl && STAR.dl.judge === false); }
+  function dlStars(STAR, e) { var L = STAR.dl, m = hm2m(normHM(e)); if (!L || m == null || !dlJudge(STAR)) return STAR.untimedStar; if (L.stop && m >= hm2m(L.stop)) return 1; return m < hm2m(L.line3) ? STAR.starFull : m < hm2m(L.line2) ? 2 : 1; }
   /** v12.10.0 晚歸模式過了 late_extra_until（HH:MM）：駕駛艙只顯示 late=1 的步驟 */
   function lateCut(STAR, draft, hm) { return !!(draft && draft.late && STAR.lateExtraUntil && hm && hm >= STAR.lateExtraUntil); }
   function defOf(STAR, slot, k) { var a = STAR.steps['new'][slot]; for (var i = 0; i < a.length; i++) if (a[i].k === k) return a[i]; return null; }

@@ -40,6 +40,8 @@
    v12.13.0：平日早上過了離家時刻（meta leave_m）、這一格有離家上限（meta leave_cap_m）時，計時畫面參考那一行下面多一行「最多 N 顆星」
             （texts kid_leave_cap，可用 {n}；沒填用內建通用說法）；截止型、等候、第二次以上、上限不比滿分少的步驟不顯示。
             完成的語音與畫面照手機算好的星數（lastDone.stars）；放假日讀 live.json 的 off（手機寫的），放假不套用。
+   v12.14.0：分段引導的倒數段（guide 段名整個用方括號包起來，例「[5、4、3、2、1] 5s」）從那段開始每秒唸一個（同搬平板倒數的分段）；
+            晚上故事步驟記了有聽時講一次 texts voice_story_rule（空白不講）；截止型 meta dl_judge=0 時收尾時刻顯示 dl_stop。
    v12.10.0：等候步驟（running.wait）顯示等候畫面：圖、名稱、「等候中」，不跑碼表與進度環、不講話；
             截止型步驟（running.dl）顯示「某某中」與收尾時刻，不跑碼表與進度環、不講一般提醒，只在 meta dl_warn 講一次 voice_dl_warn、dl_stop 講一次 voice_dl_stop；
             被別的步驟暫停的截止型步驟回到圖卡（小標「繼續」）；晚歸模式（草稿 late）過了 meta late_extra_until 只顯示 late=1 的步驟，「還有 N 步」只算 late=1；
@@ -185,7 +187,7 @@ function segMs(x){ return x.ms!=null?x.ms:x.min*60000; } /* v12.11.0 段長（�
 function guideOf(df){ return df&&df.guide&&df.guide.length?df.guide:null; }
 function cuePlan(r,df){ var c=[], g=guideOf(df), refMs=(!r.untimed&&r.ref)?r.ref*60000:0, ok=[{t:0,kind:'start'}];
   if(refMs){ c.push({t:refMs,kind:'ref'},{t:refMs/2,kind:'half'}); if(refMs>10000)c.push({t:refMs-10000,kind:'pre10'}); if(refMs>=120000)c.push({t:refMs-60000,kind:'pre1'}); }
-  if(g){ var acc=0; g.forEach(function(x,i){ c.push({t:acc,kind:'guide',i:i}); acc+=segMs(x); }); }
+  if(g){ var acc=0; g.forEach(function(x,i){ if(!x.cd)c.push({t:acc,kind:'guide',i:i}); acc+=segMs(x); }); } /* v12.14.0 倒數段不唸段名，由 cdVoice 每秒唸一個 */
   var rs=repSecOf(r,df); if(rs>0&&df&&(df.kind==='timed'||df.kind==='untimed')){ var rp=rs*1000; for(var tr=rp;tr<=REPEAT_SPAN;tr+=rp)c.push({t:tr,kind:'repeat'}); } /* v12.11.0；v12.12.0 管理室提醒設定可蓋過 */
   if(!r.untimed&&df&&df.kind==='timed'&&df.nudge>0)c.push({t:df.nudge*60000,kind:'nudge'}); /* v12.9.0 只有計時步驟；暫停中 voiceTick 不講 */
   c.sort(function(a,b){ return PRI[b.kind]-PRI[a.kind]||a.t-b.t; }).forEach(function(x){ if((x.kind==='guide'&&x.i===0)||!ok.some(function(y){ return Math.abs(y.t-x.t)<GAP; }))ok.push(x); }); /* 第一段緊接在開始後面講 */
@@ -222,7 +224,10 @@ function effRun(r,now){ if(!r||!r.mv||!(+r.mv.at>0))return r; var at=+r.mv.at, k
   if(!go&&now>=auto)go=auto;
   var start=r.s?Date.parse(r.s):go?go+MV.leadSec*1000:null;
   return Object.assign({},r,{s:start?new Date(start).toISOString():null,_mv:{key:key,at:at,go:go,start:start||Infinity,auto:auto,phase:start==null?'wait':now<start?'lead':'run'}}); }
-function mvToks(){ return String(T('voice_countdown')).split(/[、，,]/).map(function(x){ return x.trim(); }).filter(Boolean); }
+function cdToks(t){ return String(t||'').split(/[、，,]/).map(function(x){ return x.trim(); }).filter(Boolean); } /* v12.14.0 分段引導的倒數段也用 */
+function mvToks(){ return cdToks(T('voice_countdown')); }
+/* v12.14.0 分段引導的倒數段（guide 段名寫成 [5、4、3、2、1]）：從這段開始每秒唸一個（照扣掉暫停的經過時間；已經過了 1.5 秒以上的不補唸） */
+function cdVoice(sp,g,el){ if(!g)return; var acc=0; sp.cd=sp.cd||{}; g.forEach(function(x,gi){ if(x.cd){ cdToks(x.cd).forEach(function(tk,i){ var tt=acc+i*1000, k=gi+'|'+i; if(!sp.cd[k]&&el>=tt){ sp.cd[k]=1; if(el<tt+1500)speak(tk); } }); } acc+=segMs(x); }); }
 function mvVoice(r,now){ var m=r._mv, sp=S.mvSpoken[m.key]||(S.mvSpoken[m.key]={}), step=stepName(r);
   if(!sp.intro){ sp.intro=1; if(m.phase==='wait'&&now<m.at+Math.max(3000,MV.warnSec*1000))speak(T('voice_move',{step:step})); } /* 平板中途重開就不補講 */
   if(m.phase==='wait'){ var wt=m.at+MV.warnSec*1000; if(MV.warnSec>0&&!sp.warn&&now>=wt){ sp.warn=1; if(now<wt+3000)speak(T('voice_move_warn',{step:step})); } return; }
@@ -242,10 +247,11 @@ function voiceTick(now){ var r=S.running; if(!r)return; if(r._mv&&now<r._mv.star
     sp.plan.forEach(function(c,i){ if(c.t<=el)sp.done[i]=1; }); /* 已經過了的不補講 */
     if(!first)return;
     if(!r.mv)speak(r.untimed?TV('voice_start_untimed',{step:stepName(r)}):TV('voice_start',{step:stepName(r),min:r.ref})); /* v12.11.0 搬平板的步驟倒數已經說了開始 */
-    var g=guideOf(df); if(g&&!pz){ var acc=0; for(var i=0;i<g.length;i++){ if(el<acc+segMs(g[i])){ if(el-acc<15000)speak(guideLine(g,i)); break; } acc+=segMs(g[i]); } } /* 這一段剛開始就接著唸 */
+    var g=guideOf(df); if(g&&!pz){ var acc=0; for(var i=0;i<g.length;i++){ if(el<acc+segMs(g[i])){ if(el-acc<15000&&!g[i].cd)speak(guideLine(g,i)); break; } acc+=segMs(g[i]); } } /* 這一段剛開始就接著唸（倒數段由 cdVoice 唸） */
     return; }
   if(pz!==sp.paused){ sp.paused=pz; speak(T(pz?'voice_pause':'voice_resume',{step:stepName(r)})); return; }
   if(pz)return;
+  cdVoice(sp,guideOf(df),el); /* v12.14.0 */
   var due=null; sp.plan.forEach(function(c,i){ if(!sp.done[i]&&c.t<=el){ sp.done[i]=1; if(!due||c.t>due.t||(c.t===due.t&&PRI[c.kind]>PRI[due.kind]))due=c; } }); /* 一次到好幾句（平板睡著過）只講最後一句 */
   if(due){ speak(cueText(due,r,df)); return; }
   if(r.untimed||!r.ref)return;
@@ -303,7 +309,7 @@ function render(){ var now=Date.now(), r=S.running, showDone=S.doneUntil>now;
       if($('tb-mvsub'))setHtml($('tb-mvsub'),'mvSubSig',mvSub(r._mv,now));
       dn.hidden=false; $('tb-ring').hidden=true; ref.hidden=true; setHtml($('tb-kp'),'kpSig',''); }
     else if(r.wait||r.dl){ /* v12.10.0 等候、截止型：圖、名稱、一行狀態（截止型加收尾時刻），沒有碼表與進度環 */
-      var dfw=defOf(r.slot,r.k), wsg=r.wait?'w':'d', dle=r.dl&&ST.dl&&ST.dl.line3||''; /* v12.10.2 收尾時刻顯示 meta dl_line3（語音照舊看 running.dl） */ sig='x|'+wsg+'|'+r.k+'|'+(r.rep||1)+'|'+r.s+'|'+dle; $('tb-main').classList.remove('isdone'); $('tb-main').classList.remove('paused'); $('tb-main').classList.add('isdl');
+      var dfw=defOf(r.slot,r.k), wsg=r.wait?'w':'d', dle=r.dl&&ST.dl&&(ST.dl.judge===false?ST.dl.stop||ST.dl.line3:ST.dl.line3)||''; /* v12.10.2 收尾時刻顯示 meta dl_line3（語音照舊看 running.dl）；v12.14.0 dl_judge=0 顯示 dl_stop */ sig='x|'+wsg+'|'+r.k+'|'+(r.rep||1)+'|'+r.s+'|'+dle; $('tb-main').classList.remove('isdone'); $('tb-main').classList.remove('paused'); $('tb-main').classList.add('isdl');
       if(S.mainSig!==sig){ S.mainSig=sig; ic.innerHTML=artHtml(dfw,'big'); step.innerHTML=nameHtml(r.k,dfw,+r.rep||1); step.setAttribute('data-step',stepName(r));
         dn.innerHTML=r.wait?'<span class="dtxt">'+ZY.fixed('等候中')+'</span>':'<span class="dtxt">'+ZY.join([stepSeg(r.k,dfw),'中'])+'</span>'+(dle?'<span class="dsub">'+ZY.join(['收尾',' '+String(dle).replace(/^0/,'')])+'</span>':''); }
       dn.hidden=false; $('tb-ring').hidden=true; ref.hidden=true; setHtml($('tb-kp'),'kpSig',''); }
@@ -508,6 +514,7 @@ async function poll(){ clearTimeout(S.timer); if(S.authLost)return;
     if(S.running&&!prevRun&&S.pick){ S.pick=null; writePick(null); } /* 大人開始了：他選的清掉 */
     kpSync(S.running);
     S.cell=openCell(f);
+    storyRuleTick(f); /* v12.14.0 */
     if(!S.cell||S.cell.key!==S.pickCell){ S.pick=null; S.pickCell=S.cell?S.cell.key:null; }
     autoCheck();
     var ld=f&&f.lastDone?f.lastDone:null, lk=ld?JSON.stringify(ld):null;
@@ -530,6 +537,14 @@ async function poll(){ clearTimeout(S.timer); if(S.authLost)return;
     var em=e&&e.message?e.message:String(e); console.error('讀不到同步檔（S1）',e); S.err='S1'; reportErr('S1','讀不到同步檔（'+em+'）');
     render(); }
   S.timer=setTimeout(poll,POLL); }
+/* v12.14.0 晚上的故事步驟（kind=story）記了「有聽」時講一次 texts voice_story_rule（可用「|」寫幾種說法；空白＝不講，沒有內建句子）。
+   故事步驟沒有開始事件，平板看得到的最近時機是今天晚上草稿裡那一步從沒聽到變成有聽（手機按記錄或「有聽」）；
+   這台第一次讀到時已經是有聽的（平板中途重開）不講，同一格只講一次 */
+S.storyHeard={}; S.storySaid={};
+function storyRuleTick(f){ var fd=(f&&f.drafts)||{}, td=todayTP(), ks=ST.steps['new'].N.filter(function(o){ return o.kind==='story'; }).map(function(o){ return o.k; }); if(!ks.length)return;
+  Object.keys(fd).forEach(function(k){ var c=cellOf(f,k); if(c.date!==td||c.slot!=='N'||!c.d||c.d.sys!==12)return;
+    var on=ks.some(function(sk){ var st=E.firstOf(c.d,sk); return !!(st&&st.heard); }), was=S.storyHeard[k]; S.storyHeard[k]=on;
+    if(on&&was===false&&!S.storySaid[k]){ S.storySaid[k]=1; var t=TV('voice_story_rule'); if(String(t||'').trim())speak(t); } }); }
 /* 權杖失效：全螢幕「點一下繼續」，點了重新登入再繼續輪詢 */
 function authLost(){ S.authLost=true; clearTimeout(S.timer); var c=$('tb-cover'); c.hidden=false; c.innerHTML=ZY.fixed('點一下繼續'); }
 $('tb-cover').addEventListener('click',async function(){ var c=$('tb-cover'); c.innerHTML=ZY.fixed('正在登入…');

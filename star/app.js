@@ -1,11 +1,12 @@
-/* 星星管理室 GitHub 版 v12.13.0（規格 v1.24）頁面程式：Claude 版 v1.23 的 IIFE 移植＋新制。
+/* 星星管理室 GitHub 版 v12.14.0（規格 v1.24）頁面程式：Claude 版 v1.23 的 IIFE 移植＋新制。
    設定一律讀 window.STAR（boot.js 由私人設定試算表建好、已凍結）；這個檔只有通用邏輯，不含名字、步驟、價目、家規時刻。
    日曆讀寫走 window.GAPI（Calendar REST 轉接層），兩台同步走 window.SYNC（Drive 應用程式資料區），兌換庫走 window.LIBRARY。
    舊制格（日期 < effective_date）的記錄、解析與參考星數照 v1.23；新制格每步給星（star/engine.js）。
    v12.12.0：after 可填兩步以上、提醒設定頁（live.json remind）、平板音樂大小聲（live.json musicQuiet）、提示音與震動、讀 kid.json 改 manager_poll_sec（預設 1 秒）、
             他選的步驟前面有等候步驟時下一步先帶等候、試跑中也顯示照週三排的勾選、背景音樂兩組歌單（新增多首、刪單首）。
    v12.13.0：平日早上過了離家時刻（meta leave_m）才完成的步驟最多 meta leave_cap_m 顆（engine stepStars 帶 {slot,date}）；
-            被它降星時現在這一步卡、已記摘要、完成那一行標 texts leave_cap_tag；放假日（假日日曆的國定假日）不套用，寫進 live.json 的 off 給平板。 */
+            被它降星時現在這一步卡、已記摘要、完成那一行標 texts leave_cap_tag；放假日（假日日曆的國定假日）不套用，寫進 live.json 的 off 給平板。
+   v12.14.0：今天還沒到 meta effective_date 時，今天卡片上面加小標（texts label_today_old，{md}＝生效日 M/D）。 */
 (function(){
 'use strict';
 var ST=window.STAR, GA=window.GAPI, SY=window.SYNC, LIB=window.LIBRARY, AUTH=window.STAR_AUTH, E=window.STAR_ENGINE, fillT=window.STAR_TEXT;
@@ -1010,7 +1011,9 @@ function tcard(x,slot){ var s=x[slot], key=x.date+'|'+slot, ex=x['ex'+slot], op=
 function missList(){ var out=[]; M.regDays.forEach(function(x){ ['M','N'].forEach(function(sl){ if(x['due'+sl]&&!x[sl]&&!x['ex'+sl])out.push({x:x,slot:sl}); }); }); return out; }
 function renderToday(){ var p=$('pane-today'); if(!p||!M)return; var td=M.today, w=wd(td), reh=!!REHEARSAL[td], off=M.off[td], x=M.regDays.filter(function(d){return d.date===td})[0];
   /* v12.9.0 日期移到頁首那一行；這裡只留演練、放假原因 */
-  var h=reh||off?'<div class="tdh">'+(reh?'<span class="tag situ">演練</span>':'')+(off&&!reh?'<span class="hint">'+esc(off)+'</span>':'')+'</div>':'';
+  /* v12.14.0 還沒到新制生效日（meta effective_date）：小標「今天：舊制正式登記｜新制 {md} 起」（texts label_today_old，{md}＝生效日 M/D） */
+  var old=td<EFF?fillT(ST.texts.label_today_old||'今天：舊制正式登記｜新制 {md} 起',{md:(+EFF.slice(5,7))+'/'+(+EFF.slice(8,10))}):'';
+  var h=reh||off||old?'<div class="tdh">'+(reh?'<span class="tag situ">演練</span>':'')+(off&&!reh?'<span class="hint">'+esc(off)+'</span>':'')+(old?'<span class="hint todayold">'+esc(old)+'</span>':'')+'</div>':'';
   if((ST.zyMissing||[]).length)h+='<div class="warnline" id="zymiss">駕駛艙有字還沒有注音（或音節數對不上），平板會只顯示字：'+esc(ST.zyMissing.join('、'))+'。到設定試算表該列的 zhuyin 欄補上，一個字一個音節、空白分隔。</div>';
   if(UI.try)h+='<article class="day" data-try="1">'+nFlowHtml()+'</article>';
   else if(UI.tryPick)h+=tryPickHtml();

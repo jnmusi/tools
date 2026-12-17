@@ -2,7 +2,7 @@
 // 純函式、不碰畫面與網路，可在 node 測試。缺鍵或格式錯一律丟出 SettingsMapError，列出全部問題，不默默用預設值。
 // 程式碼不含任何家庭資料：名字、日曆、步驟、價目、提醒文字與家規時刻全部來自擁有者私人的設定試算表。
 
-export const VERSION = '12.13.0';
+export const VERSION = '12.14.0';
 export const SPEC_VERSION = '1.27';
 export const TABS = ['steps', 'prices', 'library', 'old_prices', 'situations', 'texts'];
 export const TIERS = ['home', 'half', 'day'];
@@ -13,6 +13,8 @@ export const TEXT_KEYS = ['voice_start', 'voice_start_untimed', 'voice_half', 'v
 // v12.4.0：駕駛艙畫面會顯示的 texts，zhuyin 欄要填（一個中文字一個音節、空白分隔，{變數} 不算）；缺的列在 zyMissing，大人頁提醒，不擋載入
 // kid_pause_reasons（選填，v12.4.1）：他自己暫停能選的原因（「、」分隔，可帶表情符號）
 // kid_leave_cap（選填，v12.13.0）：早上過了離家時刻、計時畫面的「最多 {n} 顆星」那一行（沒填用內建通用說法）
+// v12.14.0（選填）：label_today_old＝今天還沒到 effective_date 時管理室今天卡片上面的小標（{md}＝生效日 M/D，沒填用內建通用說法）；
+// voice_story_rule＝晚上故事步驟記了有聽時平板講的一句（空白＝不講）
 export const KID_TEXT_KEYS = ['kid_wait_title', 'tablet_idle', 'kid_pick_hint', 'kid_picked', 'pause_reasons', 'kid_pause_reasons', 'kid_leave_cap'];
 const HAN = /\p{Script=Han}/u;
 /** 中文字數（{變數} 不算） */
@@ -57,7 +59,8 @@ export const META_KEYS = [...META_TEXT, ...META_DATES, ...META_TIMES, ...META_NU
 
 /** v12.8.0 guide 欄：「段名 分鐘|段名 分鐘」→ [{name, min, ms}]；格式不對回 null。
     v12.11.0：段長也可以直接寫秒，數字後面加 s 或「秒」（例「段名 20s」「段名 20秒」），ms 是整數毫秒、沒有小數分鐘的誤差；
-    只寫數字（或加「分」）照舊是分鐘。段名可以是整句話（中間有空白也可以），最後一個空白後面的數字才是段長。 */
+    只寫數字（或加「分」）照舊是分鐘。段名可以是整句話（中間有空白也可以），最後一個空白後面的數字才是段長。
+    v12.14.0：段名整個用方括號包起來是倒數段（例「[5、4、3、2、1] 5s」）：cd＝括號裡的字，駕駛艙從這段開始每秒唸一個（「、」「，」分段，同搬平板的倒數），不唸段名。 */
 export function parseGuide(t) {
   const segs = String(t ?? '').split(/[|｜]/).map(x => x.trim()).filter(Boolean);
   if (!segs.length) return null;
@@ -66,7 +69,9 @@ export function parseGuide(t) {
     const m = x.match(/^(.+?)[\s\u3000]+(\d+(?:\.\d+)?)\s*(s|S|秒|分|分鐘)?$/);
     if (!m || !(+m[2] > 0) || !m[1].trim()) return null;
     const sec = m[3] === 's' || m[3] === 'S' || m[3] === '秒';
-    out.push(sec ? { name: m[1].trim(), min: +m[2] / 60, ms: Math.round(+m[2] * 1000) } : { name: m[1].trim(), min: +m[2], ms: +m[2] * 60000 });
+    const o = sec ? { name: m[1].trim(), min: +m[2] / 60, ms: Math.round(+m[2] * 1000) } : { name: m[1].trim(), min: +m[2], ms: +m[2] * 60000 };
+    const cd = o.name.match(/^[\[［](.*[^\s\u3000].*)[\]］]$/); if (cd) { o.name = cd[1].trim(); o.cd = o.name; }
+    out.push(o);
   }
   return out;
 }
@@ -242,7 +247,10 @@ export function buildStar(raw) {
   const optTime = k => { const t = String(meta[k] ?? '').trim(); if (!t) return null; const v = normTime(t); if (!v) P.push(`meta 分頁 ${k}「${t}」不是 H:MM 時刻`); return v; };
   const lateExtraUntil = optTime('late_extra_until');
   const dl = { line3: optTime('dl_line3'), line2: optTime('dl_line2') || normTime(meta.leave_m), stop: optTime('dl_stop'), warn: optTime('dl_warn') };
-  if (['M', 'N'].some(sl => steps.new[sl].some(o => o.deadline))) {
+  // v12.14.0（選填）：dl_judge＝留白或 1 照完成時刻給星（同 v12.10.0）；0＝截止型步驟完成一律 untimed_star（到了 dl_stop 也不降星），
+  // dl_warn、dl_stop 的語音、自動暫停與收尾時刻照舊（駕駛艙收尾時刻改顯示 dl_stop）；這時 dl_line3、dl_line2 不必填
+  { const t = String(meta.dl_judge ?? '').trim(); dl.judge = t !== '0'; if (t && t !== '0' && t !== '1') P.push(`meta 分頁 dl_judge「${t}」只能留白、0 或 1`); }
+  if (dl.judge && ['M', 'N'].some(sl => steps.new[sl].some(o => o.deadline))) {
     if (!dl.line3) P.push('有 deadline=1 的步驟，meta 分頁要有 dl_line3（之前完成拿滿分）');
     if (!dl.line2) P.push('有 deadline=1 的步驟，meta 分頁要有 dl_line2 或 leave_m（之前完成拿 2 顆）');
   }
@@ -282,7 +290,7 @@ export function buildStar(raw) {
     screenPerWeek: m.screen_per_week, maxItems: m.max_items_per_settle, shelfPerTier: m.shelf_per_tier, priceTag: String(meta.price_tag ?? '').trim(), libraryOwner: String(meta.library_owner ?? '').trim(),
     old: { wedNew: m.old_wed_new, line3: m.old_line3, line2: m.old_line2, wedLine3: m.old_wed_line3, wedLine2: m.old_wed_line2, targetHome: m.old_target_home, targetOut: m.old_target_out, over2: m.old_over2, slotFull: m.old_slot_full },
     tabletPollSec: m.tablet_poll_sec, specDocId: m.spec_doc_id,
-    lateExtraUntil, dl: dl.line3 ? dl : null,
+    lateExtraUntil, dl: dl.line3 || !dl.judge ? dl : null,
     // v12.11.0（選填）：搬平板的待命。move_wait_sec＝等幾秒沒按就自動開始（預設 30）、move_warn_sec＝待命第幾秒提醒一次（預設 15）、
     // move_lead_sec＝按下（或自動）到真正開始計時的固定秒數（預設 8，給語音與倒數）
     move, managerPollSec, musicQuietRatio, leaveCap,
