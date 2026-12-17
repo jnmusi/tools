@@ -2,7 +2,7 @@
 // 純函式、不碰畫面與網路，可在 node 測試。缺鍵或格式錯一律丟出 SettingsMapError，列出全部問題，不默默用預設值。
 // 程式碼不含任何家庭資料：名字、日曆、步驟、價目、提醒文字與家規時刻全部來自擁有者私人的設定試算表。
 
-export const VERSION = '12.12.0';
+export const VERSION = '12.13.0';
 export const SPEC_VERSION = '1.27';
 export const TABS = ['steps', 'prices', 'library', 'old_prices', 'situations', 'texts'];
 export const TIERS = ['home', 'half', 'day'];
@@ -12,7 +12,8 @@ export const TEXT_KEYS = ['voice_start', 'voice_start_untimed', 'voice_half', 'v
   'pause_reasons', 'voice_pause', 'voice_resume', 'voice_done', 'voice_slot_done', 'kid_pick_hint', 'kid_picked', 'kid_wait_title'];
 // v12.4.0：駕駛艙畫面會顯示的 texts，zhuyin 欄要填（一個中文字一個音節、空白分隔，{變數} 不算）；缺的列在 zyMissing，大人頁提醒，不擋載入
 // kid_pause_reasons（選填，v12.4.1）：他自己暫停能選的原因（「、」分隔，可帶表情符號）
-export const KID_TEXT_KEYS = ['kid_wait_title', 'tablet_idle', 'kid_pick_hint', 'kid_picked', 'pause_reasons', 'kid_pause_reasons'];
+// kid_leave_cap（選填，v12.13.0）：早上過了離家時刻、計時畫面的「最多 {n} 顆星」那一行（沒填用內建通用說法）
+export const KID_TEXT_KEYS = ['kid_wait_title', 'tablet_idle', 'kid_pick_hint', 'kid_picked', 'pause_reasons', 'kid_pause_reasons', 'kid_leave_cap'];
 const HAN = /\p{Script=Han}/u;
 /** 中文字數（{變數} 不算） */
 export function hanCount(t) { return Array.from(String(t ?? '').replace(/\{\w+\}/g, '')).filter(c => HAN.test(c)).length; }
@@ -251,6 +252,14 @@ export function buildStar(raw) {
   const optNum = (k, def, ok, msg) => { const t = String(meta[k] ?? '').trim(); if (!t) return def; if (/^\d+(\.\d+)?$/.test(t) && ok(+t)) return +t; P.push(`meta 分頁 ${k}「${t}」${msg}`); return def; };
   const managerPollSec = optNum('manager_poll_sec', 1, v => v >= 0.5, '要是 0.5 以上的秒數，或留白');
   const musicQuietRatio = optNum('music_quiet_ratio', 0.5, v => v > 0 && v <= 1, '要是大於 0、最多 1 的數字，或留白');
+  // v12.13.0（選填）：leave_cap_m＝平日早上過了 leave_m 才完成的步驟最多幾顆（整數，最多 star_full；留白或 0＝不啟用）；
+  // leave_cap_from＝從哪一天的格開始套用（YYYY-MM-DD；留白＝不限日期，已送出的格沒改過的步驟照說明寫的星數）
+  const leaveCap = (() => { const t = String(meta.leave_cap_m ?? '').trim(), f = String(meta.leave_cap_from ?? '').trim();
+    if (f && !validDate(f)) P.push(`meta 分頁 leave_cap_from「${f}」不是 YYYY-MM-DD 日期，或留白`);
+    if (!t || t === '0') return null;
+    if (!/^\d+$/.test(t) || !(+t <= m.star_full)) { P.push(`meta 分頁 leave_cap_m「${t}」要是 0 到 star_full 的整數，或留白`); return null; }
+    if (!normTime(meta.leave_m)) { P.push('meta 分頁有 leave_cap_m，也要有 leave_m（H:MM）'); return null; }
+    return { cap: +t, from: f && validDate(f) ? f : null }; })();
 
   if (P.length) throw new SettingsMapError(P);
 
@@ -276,7 +285,7 @@ export function buildStar(raw) {
     lateExtraUntil, dl: dl.line3 ? dl : null,
     // v12.11.0（選填）：搬平板的待命。move_wait_sec＝等幾秒沒按就自動開始（預設 30）、move_warn_sec＝待命第幾秒提醒一次（預設 15）、
     // move_lead_sec＝按下（或自動）到真正開始計時的固定秒數（預設 8，給語音與倒數）
-    move, managerPollSec, musicQuietRatio,
+    move, managerPollSec, musicQuietRatio, leaveCap,
     kidPause: { maxMin: m.kid_pause_max_min || 0, perStep: m.kid_pause_per_step || 0, reasons: split(texts.kid_pause_reasons) },
     urls: { dashboard: m.url_dashboard, schedule: m.url_schedule, self: m.url_self },
     reportProject: m.report_project,

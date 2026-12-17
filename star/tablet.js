@@ -37,6 +37,9 @@
    v12.12.0：鎖住的圖卡更暗全灰，小標列出 after 裡還沒好的步驟（兩步以上一步一行、用「、」接，三步以上只列前兩步加「等」）；
             定時提醒句先用 steps repeat_text（只用填的那幾句），沒填照 texts voice_repeat；間隔先看管理室提醒設定（live.json remind，0＝不提醒），沒設定照 repeat_sec，
             正在計時時設定改了就照新間隔重排（已經過了的不補講）；live.json musicQuiet＝true 時等待與計時音樂乘 meta music_quiet_ratio（預設 0.5），語音與完成音效不變。
+   v12.13.0：平日早上過了離家時刻（meta leave_m）、這一格有離家上限（meta leave_cap_m）時，計時畫面參考那一行下面多一行「最多 N 顆星」
+            （texts kid_leave_cap，可用 {n}；沒填用內建通用說法）；截止型、等候、第二次以上、上限不比滿分少的步驟不顯示。
+            完成的語音與畫面照手機算好的星數（lastDone.stars）；放假日讀 live.json 的 off（手機寫的），放假不套用。
    v12.10.0：等候步驟（running.wait）顯示等候畫面：圖、名稱、「等候中」，不跑碼表與進度環、不講話；
             截止型步驟（running.dl）顯示「某某中」與收尾時刻，不跑碼表與進度環、不講一般提醒，只在 meta dl_warn 講一次 voice_dl_warn、dl_stop 講一次 voice_dl_stop；
             被別的步驟暫停的截止型步驟回到圖卡（小標「繼續」）；晚歸模式（草稿 late）過了 meta late_extra_until 只顯示 late=1 的步驟，「還有 N 步」只算 late=1；
@@ -56,6 +59,7 @@ var $=function(id){return document.getElementById(id)};
 var POLL=Math.max(1,+ST.tabletPollSec||2)*1000, DONE_MS=10000;
 var S={running:null,cell:null,live:null,pick:null,pickCell:null,lastDoneKey:null,slotDoneKey:null,lastDone:null,first:true,spoken:{},doneUntil:0,doneTry:false,authLost:false,unlocked:false,lastRead:'',err:'',timer:null,tilesSig:'',floatSig:'',mainSig:'',doneSig:'',view:'',refSig:'',hintSig:'',waitSig:'',footSig:'',ringSig:'',kpick:null,kerr:null,kerrSent:0,kp:null,kpUsed:{},kpPicking:null,kpSig:'',mute:false,mus:{at:0,capped:false},waitN:0,waitSlot:'',seen:{},majorLeft:{},autoDone:{},pendSum:null,rawRun:null,mvGo:{},mvSpoken:{},kmv:null};
 S.mute=false; /* v12.6.0 由管理室控制（live.json musicOff） */
+E.setOffDays(function(d){ var o=S.live&&S.live.off; return Array.isArray(o)&&o.indexOf(d)>=0; }); /* v12.13.0 放假日（手機寫進 live.json） */
 var T_DEFAULT={voice_picked:'{step}',voice_leave:'還有 {min} 分鐘就要出門了。',voice_leave_now:'出門時間到了！',voice_story_leave:'還有 {min} 分鐘就要聽故事了。',voice_story_now:'聽故事時間到了！',voice_kid_pause:'要暫停嗎？喝水還是上廁所，一次只能選一個喔。',voice_slot_sum:'你拿到 {stars} 顆星！',voice_streak:'連續 {days} 天達標，太厲害了！',voice_try_more:'明天再加油！'};
 T_DEFAULT.voice_dl_warn='快要收尾了，準備收拾喔。'; T_DEFAULT.voice_dl_stop='時間到，收起來囉。'; /* v12.10.0 截止型步驟的兩句（texts 可自訂） */
 /* v12.11.0 搬平板再開始的幾句（texts 可自訂） */
@@ -200,6 +204,10 @@ function draftOfRun(r){ var d=null; Object.keys((S.live&&S.live.drafts)||{}).for
 function projStars(r,df,el){ if(!df||df.kind!=='timed')return null; var d=draftOfRun(r), st=null;
   ((d&&d.steps)||[]).forEach(function(x){ if(x.k===r.k&&E.repOf(x)===(+r.rep||1))st=x; });
   return E.stepStars(ST,df,{k:r.k,rep:1,s:E.hmOfMs(0),e:E.hmOfMs(el),sAt:0,eAt:el,came:st&&st.came==='no'?'no':'yes','var':st?st['var']:null,pausedMs:0},false).stars; }
+/* v12.13.0 過了離家時刻、這一步現在完成最多幾顆（不適用回 0） */
+function capNow(r,now){ if(!r||r.wait||r.dl||(+r.rep||1)>1)return 0; var df=defOf(r.slot,r.k), lc=E.leaveCapOf(ST,r.slot,r.date); if(!lc||!E.leaveCapDef(df))return 0;
+  if(now<Date.parse(r.date+'T'+lc.at+':00+08:00'))return 0; return E.maxOf(ST,df)>lc.cap?lc.cap:0; }
+function capHtml(n){ return ST.texts.kid_leave_cap?TZ('kid_leave_cap',{n:n}):ZY.join(['現在最多',' '+n+' ','顆','星']); }
 /* v12.10.0 截止型：開始講一次，之後只在 dl_warn、dl_stop 各講一次（每一格每一步一次，到點後 1 分鐘內） */
 S.dlSpoken={};
 function dlVoice(r,now){ var key=runKey(r); if(!S.spoken[key]){ S.spoken[key]={plan:[],done:{},dl:1}; speak(TV('voice_start_untimed',{step:stepName(r)})); return; }
@@ -303,9 +311,10 @@ function render(){ var now=Date.now(), r=S.running, showDone=S.doneUntil>now;
       if(S.mainSig!==sig){ S.mainSig=sig; ic.innerHTML=artHtml(df,'big'); step.innerHTML=nameHtml(r.k,df,+r.rep||1); step.setAttribute('data-step',stepName(r)); }
       dn.hidden=true; $('tb-ring').hidden=false; clk.textContent=Math.floor(el/60)+':'+pad(el%60); clk.classList.toggle('over',!r.untimed&&!!r.ref&&el>r.ref*60); clk.classList.toggle('paused',pz);
       ringDraw(r,now);
-      ref.hidden=!(pz||(!r.untimed&&r.ref));
+      var lcap=capNow(r,now); /* v12.13.0 過了離家時刻：參考下面一行最多幾顆 */
+      ref.hidden=!(pz||(!r.untimed&&r.ref)||lcap);
       var left=kidPz?Math.max(0,Math.ceil((kk.s+CAP-now)/1000)):0;
-      setHtml(ref,'refSig',kidPz?ZY.join(['暫停中','（',kidReasonSeg(kk.reason),'）',' ','還有',' '+Math.floor(left/60)+':'+pad(left%60)]):pz?ZY.join(['暫停中'].concat(r.reason?['（',reasonSeg(r.reason),'）']:[])):(!r.untimed&&r.ref?(refSec(r.ref)?ZY.join(['參考 ',refSec(r.ref)+' ','秒']):ZY.join(['參考 ',r.ref+' ','分鐘'])):'')); $('tb-main').classList.toggle('paused',pz);
+      setHtml(ref,'refSig',kidPz?ZY.join(['暫停中','（',kidReasonSeg(kk.reason),'）',' ','還有',' '+Math.floor(left/60)+':'+pad(left%60)]):pz?ZY.join(['暫停中'].concat(r.reason?['（',reasonSeg(r.reason),'）']:[])):(!r.untimed&&r.ref?(refSec(r.ref)?ZY.join(['參考 ',refSec(r.ref)+' ','秒']):ZY.join(['參考 ',r.ref+' ','分鐘'])):'')+(lcap?'<span class="rcap">'+capHtml(lcap)+'</span>':'')); $('tb-main').classList.toggle('paused',pz);
       setHtml($('tb-kp'),'kpSig',kpHtml(r,now)); } }
   else if(S.cell){ show('tiles'); var tl=tilesHtml(S.cell);
     if(S.pick&&!tl.pick.some(function(df){return df.k===S.pick}))S.pick=null;

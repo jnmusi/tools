@@ -1,9 +1,11 @@
-/* 星星管理室 GitHub 版 v12.12.0（規格 v1.24）頁面程式：Claude 版 v1.23 的 IIFE 移植＋新制。
+/* 星星管理室 GitHub 版 v12.13.0（規格 v1.24）頁面程式：Claude 版 v1.23 的 IIFE 移植＋新制。
    設定一律讀 window.STAR（boot.js 由私人設定試算表建好、已凍結）；這個檔只有通用邏輯，不含名字、步驟、價目、家規時刻。
    日曆讀寫走 window.GAPI（Calendar REST 轉接層），兩台同步走 window.SYNC（Drive 應用程式資料區），兌換庫走 window.LIBRARY。
    舊制格（日期 < effective_date）的記錄、解析與參考星數照 v1.23；新制格每步給星（star/engine.js）。
    v12.12.0：after 可填兩步以上、提醒設定頁（live.json remind）、平板音樂大小聲（live.json musicQuiet）、提示音與震動、讀 kid.json 改 manager_poll_sec（預設 1 秒）、
-            他選的步驟前面有等候步驟時下一步先帶等候、試跑中也顯示照週三排的勾選、背景音樂兩組歌單（新增多首、刪單首）。 */
+            他選的步驟前面有等候步驟時下一步先帶等候、試跑中也顯示照週三排的勾選、背景音樂兩組歌單（新增多首、刪單首）。
+   v12.13.0：平日早上過了離家時刻（meta leave_m）才完成的步驟最多 meta leave_cap_m 顆（engine stepStars 帶 {slot,date}）；
+            被它降星時現在這一步卡、已記摘要、完成那一行標 texts leave_cap_tag；放假日（假日日曆的國定假日）不套用，寫進 live.json 的 off 給平板。 */
 (function(){
 'use strict';
 var ST=window.STAR, GA=window.GAPI, SY=window.SYNC, LIB=window.LIBRARY, AUTH=window.STAR_AUTH, E=window.STAR_ENGINE, fillT=window.STAR_TEXT;
@@ -15,6 +17,13 @@ var PAGE_URL=ST.urls.self, SPEC_URL='https://docs.google.com/document/d/'+encode
 var REM_VER='v1.10';
 var REM_RE=/^\s*(✓\s*)?(重複\s*)?(補登星數|補記結算)\s+(\d{2})\/(\d{2})\s*(早|晚|週)\s*$/;
 var REHEARSAL={}; ST.rehearsal.forEach(function(d){REHEARSAL[d]=1});
+/* v12.13.0 放假日（model() 由假日日曆填）：離家上限不套用；engine 用 setOffDays 查 */
+var OFFD={}; E.setOffDays(function(d){ return !!OFFD[d]; });
+var LCAP_TAG=ST.texts.leave_cap_tag||'過離家時刻';
+/* v12.13.0 一步的星數（帶這一格的 slot、date，才套離家上限） */
+function sStars(x,df,st,final){ return E.stepStars(ST,df,st,final,{slot:x.slot,date:x.date}); }
+function capTxt(r){ return r&&r.leaveCap?' '+LCAP_TAG:''; }
+function capBadge(r){ return r&&r.leaveCap?' <span class="badge lcap">'+esc(LCAP_TAG)+'</span>':''; }
 
 /* ---------- 由設定推出 v1.23 的步驟表與旗標 ---------- */
 /* 舊制：STEPS（不含 legacy 合併名）、ALIAS、SKIP_MIN；新制別名另表。起點／終點／故事由 kind 推出，不寫死名稱 */
@@ -101,7 +110,10 @@ function liveObj(remote){ var loc=fdAll(), before=JSON.stringify([loc,RUN_F.map(
   if(remote)RUN_F.forEach(function(f){ if(JSON.stringify(runVal(f,RUN[f]))===RUN_BASE[f])RUN[f]=runVal(f,remote[f]); });
   if(JSON.stringify([m.drafts,RUN_F.map(function(f){return runVal(f,RUN[f])})])!==before)setTimeout(onMerged,0);
   sentSeq=unsyncSeq;
-  var o={drafts:m.drafts,tomb:m.tomb,running:RUN.running,lastDone:RUN.lastDone,lastSlotDone:RUN.lastSlotDone,musicOff:!!RUN.musicOff}; if(RUN.goal)o.goal=RUN.goal; if(RUN.wedNext)o.wedNext=RUN.wedNext; if(RUN.musicQuiet)o.musicQuiet=true; if(runVal('remind',RUN.remind))o.remind=RUN.remind; return o; }
+  var o={drafts:m.drafts,tomb:m.tomb,running:RUN.running,lastDone:RUN.lastDone,lastSlotDone:RUN.lastSlotDone,musicOff:!!RUN.musicOff}; if(RUN.goal)o.goal=RUN.goal; if(RUN.wedNext)o.wedNext=RUN.wedNext; if(RUN.musicQuiet)o.musicQuiet=true; if(runVal('remind',RUN.remind))o.remind=RUN.remind;
+  var od=offList(remote); if(od.length)o.off=od; return o; }
+/* v12.13.0 給平板的放假日（前 3 天到之後；還沒讀到假日日曆時照檔案原本的） */
+function offList(remote){ var ks=Object.keys(OFFD); if(!ks.length)return remote&&Array.isArray(remote.off)?remote.off:[]; var from=addDays(nowTP().date,-3); return ks.filter(function(d){ return d>=from; }).sort(); }
 /* 合併後別台的內容進來了：重畫（試跑中的草稿被別台結束掉就跟著離開試跑） */
 function onMerged(){ if(UI.try&&!fdGet(UI.try.key)){ tryLeave(); return; } if(M)renderReg(); if(UI.remindOpen)renderRemind(); }
 /* 草稿：每一步記 at（這台最後改它的時刻），拿掉的步驟記在 sdel；開格子建的空草稿 at:0（fdSeed），不會蓋掉別台已經記的。
@@ -280,6 +292,7 @@ function model(){
   var t=nowTP(), today=t.date;
   var stars=[], sets=[], bonuses=[], off={}, exempt={};
   S.holidays.forEach(function(h){ if(/國定假日/.test(h.description||''))off[evDate(h)]=h.summary||'國定假日'; });
+  OFFD=off; /* v12.13.0 */
   S.events.forEach(function(ev){ var d=evDate(ev), m;
     if((m=ev.summary.match(STAR_RE))){ var sl0=m[1].toUpperCase(), p=parseNote(ev.description,sl0,d);
       var o={id:ev.id,date:d,slot:sl0,n:+m[2],url:ev.htmlLink,desc:ev.description,tags:p.tags,tmin:p.tmin,time:p.time,situ:p.situ,note:p.note,obs:p.obs,obsL:p.obsL,legacy:p.legacy.join('\n'),flow:p.flow,isNew:p.isNew,nsteps:p.nsteps,late:!!p.late,pickMs:p.pickMs}; if(p.asWed)o.asWed=true;
@@ -584,12 +597,12 @@ function nctx(){ var kp=fkParts(UI.fkey), date=kp.date, slot=kp.slot, d=curND(),
   return {date:date,slot:slot,isTry:kp.isTry,s:kp.isTry?null:M.byKey[UI.fkey],d:d,sc:sc,scF:scF,defs:E.daySteps(ST,slot,date,d.mode,d.asWed,d),live:kp.isTry?true:liveNow(date,slot),local:!!fdGet(UI.fkey)}; }
 function ncur(){ return ((UI.ncur||{})[UI.fkey])||null; }
 function setNcur(v){ (UI.ncur=UI.ncur||{})[UI.fkey]=v; }
-function stStatus(x,st){ var df=E.defOf(ST,x.slot,st.k); if(!df)return ''; var r=E.stepStars(ST,df,st,false), kd=df.kind;
+function stStatus(x,st){ var df=E.defOf(ST,x.slot,st.k); if(!df)return ''; var r=sStars(x,df,st,false), kd=df.kind;
   if(kd==='anchor'||kd==='point')return st.e||st.s||'';
   if(kd==='story')return st.heard?'有聽':st.st==='skip'?'沒聽':'';
   var stt={skip:'沒做',prev:'前晚做好',adult:'大人代做',early:'早醒先做'}[st.st]||'';
   var t=stt||(st.s&&st.e?rangeText(st)+'（'+E.durOf(st)+' 分）':st.s?st.s+(st.hold?' 起，暫停中（等別的步驟）':kd==='wait'?' 起，等候中':st.pausedAt?' 起，暫停中':' 起，計時中'):kd==='untimed'&&st.e?'完成':'');
-  return t+(r.stars!=null?' ★'+r.stars:'')+(r.overridden?' 改過':''); }
+  return t+(r.stars!=null?' ★'+r.stars+capTxt(r):'')+(r.overridden?' 改過':''); }
 function runClock(st){ return st.sAt?'<span class="runclk'+(st.pausedAt?' paused':'')+'" data-s0="'+(+st.sAt-segNet(st))+'" data-pms="'+runPms(st)+'" data-pat="'+(st.pausedAt||'')+'" data-ref="'+(E.refOf(E.defOf(ST,fkParts(UI.fkey).slot,st.k),st)||0)+'">0:00</span>':''; }
 /* 剛做完的那一步：面板回到選下一步，上方留一行結果與「改這步」 */
 function nFlash(){ var f=(UI.nflash||{})[UI.fkey], u=UI.nundoF, canU=f&&u&&u.fkey===UI.fkey&&u.sk===f.sk&&Date.now()-u.at<UNDO_MS;
@@ -619,10 +632,10 @@ function nRecBox(x){ var cur=ncurEff(x), h='<div class="recbox" id="nowcard">', 
   if(UI.kidErr)h+='<div class="warnline" id="kiderr">平板 '+esc(UI.kidErr.hm)+' 出問題：'+esc(UI.kidErr.msg)+'</div>';
   if(!cur){ h+=nFlash()+(UI.kidPick&&!runningOf(x.d,x.slot)?'<div class="kidnote">他選了「'+esc(UI.kidPick)+'」</div>':'')+'<div class="recempty">點下一步開始</div>'; return fin(); }
   var pp=cur.split('|'), k=pp[0], rep=+pp[1]||1, df=E.defOf(ST,x.slot,k); if(!df)return fin();
-  var st=findSt(x.d,cur)||newStep(k,rep), kd=df.kind, r=E.stepStars(ST,df,st,false), ref=E.refOf(df,st), pick=(UI.npick||{})[UI.fkey]||{}, live=x.live, sk=esc(cur), step=kd==='timed'||kd==='untimed', mine=!!findSt(x.d,cur);
+  var st=findSt(x.d,cur)||newStep(k,rep), kd=df.kind, r=sStars(x,df,st,false), ref=E.refOf(df,st), pick=(UI.npick||{})[UI.fkey]||{}, live=x.live, sk=esc(cur), step=kd==='timed'||kd==='untimed', mine=!!findSt(x.d,cur);
   var mvp=step&&mvPending(st), going=step&&!st.st&&!!st.s&&!st.e, run=live&&going&&!!st.sAt&&!st.hold&&!mvp; /* run＝正在計時（含暫停中），才有暫停與改步驟；v12.10.0 截止型被暫停（hold）時不算；v12.11.0 搬平板待命與倒數中不算 */
   var sgn=E.segsOf(st).length;
-  h+='<div class="rechd"><span class="recname">'+esc(E.nameOf(st))+'</span>'+(kd==='timed'&&ref!=null?'<span class="hint">參考 '+refTxt(ref)+(df.refAlt!=null?'（'+esc(st['var']==='alt'?df.refAltLabel:df.refLabel||'一般')+'）':'')+'</span>':'')+(df.deadline&&ST.dl&&ST.dl.stop?'<span class="hint">收尾 '+esc(ST.dl.stop)+'</span>':'')+(kd==='wait'&&st.s&&!st.e?'<span class="hint">'+esc(st.s)+' 起</span>'+runClock(st):'')+(going&&!st.hold&&!mvp?(kd==='timed'?'<span class="hint">'+(sgn?'補做，':'')+esc(st.s)+' 開始</span>':'')+runClock(st):'')+(st.redo?'<span class="badge">有漏補回（舊紀錄）</span>':'')+(r.stars!=null?'<span class="rect stars">★ '+r.stars+(r.overridden?' <span class="badge ovr">改過</span>':'')+'</span>':'')+'</div>';
+  h+='<div class="rechd"><span class="recname">'+esc(E.nameOf(st))+'</span>'+(kd==='timed'&&ref!=null?'<span class="hint">參考 '+refTxt(ref)+(df.refAlt!=null?'（'+esc(st['var']==='alt'?df.refAltLabel:df.refLabel||'一般')+'）':'')+'</span>':'')+(df.deadline&&ST.dl&&ST.dl.stop?'<span class="hint">收尾 '+esc(ST.dl.stop)+'</span>':'')+(kd==='wait'&&st.s&&!st.e?'<span class="hint">'+esc(st.s)+' 起</span>'+runClock(st):'')+(going&&!st.hold&&!mvp?(kd==='timed'?'<span class="hint">'+(sgn?'補做，':'')+esc(st.s)+' 開始</span>':'')+runClock(st):'')+(st.redo?'<span class="badge">有漏補回（舊紀錄）</span>':'')+(r.stars!=null?'<span class="rect stars">★ '+r.stars+capBadge(r)+(r.overridden?' <span class="badge ovr">改過</span>':'')+'</span>':'')+'</div>';
   var swb=run?'<button class="btn big" type="button" data-act="nswopen" data-k="'+sk+'" aria-expanded="'+((UI.nsw||{})[UI.fkey]===cur)+'">改步驟</button>':'';
   var pk=pick.sk===cur?'<div class="wzrow"><span class="wzl">'+(pick.field==='s'?'開始時刻':step?'完成時刻':'時刻')+'</span>'+hmPick(x.slot,cur+'|'+pick.field,st[pick.field]||'','nt')+(live&&step&&pick.field==='e'&&st.e&&!st.st?'<button class="btn" type="button" data-act="nnow" data-k="'+sk+'" data-f="e">現在</button>':'')+'<button class="btn" type="button" data-act="npickx">不改了</button></div>':''; /* v12.10.1 改完成多一個「現在」（同原本的「完成改成現在」） */
   if(kd==='anchor'||kd==='point'){
@@ -642,7 +655,7 @@ function nRecBox(x){ var cur=ncurEff(x), h='<div class="recbox" id="nowcard">', 
         +(KPA?'<span class="pzkl">平板的暫停（平板同步顯示，'+KPA_MIN+' 分後自動繼續）</span>'+KPA.map(function(o){return '<button class="btn kpb" type="button" data-act="nkpause" data-k="'+sk+'" data-v="'+esc(o.v)+'">'+esc(o.t)+'</button>'}).join(''):'')
         +'<button class="btn ghost" type="button" data-act="npausex">取消</button></div>';
       h+=nSwAsk(x,st,cur); }
-    else h+='<div class="recbig"><span class="runclk">'+esc(rangeText(st))+'</span><span class="hint">'+(E.pauseMin(st)?'暫停 '+E.pauseMin(st)+' 分，實際 ':'')+E.durOf(st)+' 分'+(r.over?'，超過參考':'')+'</span>'+(E.repOf(st)<2?'<span class="stars">這步 '+r.stars+' 顆</span>':'<span class="hint">第 '+E.repOf(st)+' 次只記時間</span>')+'</div>'+pk;
+    else h+='<div class="recbig"><span class="runclk">'+esc(rangeText(st))+'</span><span class="hint">'+(E.pauseMin(st)?'暫停 '+E.pauseMin(st)+' 分，實際 ':'')+E.durOf(st)+' 分'+(r.over?'，超過參考':'')+'</span>'+(E.repOf(st)<2?'<span class="stars">這步 '+r.stars+' 顆'+capBadge(r)+'</span>':'<span class="hint">第 '+E.repOf(st)+' 次只記時間</span>')+'</div>'+pk;
   } else if(kd==='wait'){ /* v12.10.0 等候步驟：開始記時刻；按下一個計時步驟開始時自動結束；不計星 */
     if(!st.s)h+='<div class="recbig nops"><button class="btn primary huge" type="button" data-act="nstart" data-k="'+sk+'">開始等候</button>'+(live?'':'<span class="hint">補記：點了選開始時刻</span>')+'</div>'+pk;
     else if(!st.e)h+='<div class="recbig nops"><span class="hint">等候中'+(df.endsOn?'，「'+esc(df.endsOn)+'」開始時自動結束':'，下一個計時或截止型步驟開始時自動結束')+'</span><button class="btn big" type="button" data-act="nfinish" data-k="'+sk+'">結束等候</button></div>'+pk;
@@ -650,7 +663,7 @@ function nRecBox(x){ var cur=ncurEff(x), h='<div class="recbox" id="nowcard">', 
   } else {
     if(!st.e&&st.hold)h+='<div class="pzrow"><span class="pzlbl">暫停中（等別的步驟做完再繼續）</span></div><div class="recbig nops"><button class="btn primary big" type="button" data-act="ndlgo" data-k="'+sk+'">繼續</button>'+finBtn(x,st,sk)+'</div>'+pk;
     else if(!st.e)h+=(st.sAt?checksHtml(x,st,sk):'')+'<div class="recbig nops">'+finBtn(x,st,sk)+swb+'</div>'+pk+nSwAsk(x,st,cur);
-    else h+='<div class="recbig">'+(df.deadline&&st.e!=='—'?'<span class="runclk">'+esc(st.e)+'</span>':'')+'<span class="stars">完成，這步 '+r.stars+' 顆</span></div>'+pk;
+    else h+='<div class="recbig">'+(df.deadline&&st.e!=='—'?'<span class="runclk">'+esc(st.e)+'</span>':'')+'<span class="stars">完成，這步 '+r.stars+' 顆'+capBadge(r)+'</span></div>'+pk;
   }
   var tg=kd==='timed'&&!st.st&&E.repOf(st)<2?'<button type="button" class="chipt big calln" data-act="ncame" data-k="'+sk+'" data-v="'+(st.came==='no'?'yes':'no')+'" aria-pressed="'+(st.came==='no'?'true':'false')+'">沒來叫</button><button type="button" class="chipt big bzb" data-act="nbusy" data-k="'+sk+'" aria-pressed="'+(st.busy?'true':'false')+'">大人沒空</button>':'';
   var canMore=step||mine||kd==='wait', open=canMore&&!!(UI.nmore||{})[UI.fkey];
@@ -735,12 +748,12 @@ function nWakeLine(x,df,cur){ var wk=df.k+'|1', st=findSt(x.d,wk), ob=x.d.obs, s
   if(sw)h+='<div class="wzrow"><span class="wzl">自己醒來幾點（選填）</span>'+wakePick(ob.wake,'nwh','nwm')+'</div>';
   return h; }
 /* v12.9.0 已記收成一行摘要（例：起點時刻・某步 ★3）；計時中、暫停中照實寫 */
-function doneShort(x,st){ var df=E.defOf(ST,x.slot,st.k), kd=df?df.kind:'', r=df?E.stepStars(ST,df,st,false):{}, nm=E.nameOf(st), stt={skip:'沒做',prev:'前晚做好',adult:'大人代做',early:'早醒先做'}[st.st]||'';
+function doneShort(x,st){ var df=E.defOf(ST,x.slot,st.k), kd=df?df.kind:'', r=df?sStars(x,df,st,false):{}, nm=E.nameOf(st), stt={skip:'沒做',prev:'前晚做好',adult:'大人代做',early:'早醒先做'}[st.st]||'';
   if(kd==='anchor'||kd==='point')return nm+' '+(st.e||st.s||'');
   if(kd==='story')return nm+' '+(st.heard?'有聽':st.st==='skip'?'沒聽':'');
   if(!stt&&st.s&&!st.e)return nm+' '+(st.hold||st.pausedAt?'暫停中':kd==='wait'?'等候中':'計時中');
   if(kd==='wait')return nm+(st.e?' '+E.durOf(st)+' 分':'');
-  if(r.stars!=null)return nm+(stt?' '+stt:'')+' ★'+r.stars;
+  if(r.stars!=null)return nm+(stt?' '+stt:'')+' ★'+r.stars+capTxt(r);
   if(stt)return nm+' '+stt;
   var du=E.durOf(st); return nm+(du!=null?' '+du+' 分':st.e?' 完成':''); }
 /* v12.9.0 面板最下面獨立一顆「送出這一格」；還有步驟在計時（含暫停中）就先問：先完成再送／仍要送出／取消 */
@@ -855,10 +868,10 @@ function unfix(st){ if(st){ delete st.starsFixed; delete st.starsFixedSig; } }
 function isRunOf(x,st){ return !!(RUN.running&&RUN.running.date===x.date&&RUN.running.slot===x.slot&&RUN.running.k===st.k&&(RUN.running.rep||1)===E.repOf(st)); }
 /* 完成：記 e（時:分）與 eAt（同一刻的毫秒）。v12.8.2 起 sAt、eAt 都在而且對得上 s、e 時，給星的超時判斷算到秒（engine exactMs）；手動改時刻會清掉 eAt，改回整分鐘 */
 function nDoFinish(x,d,st){ var df=E.defOf(ST,x.slot,st.k); unfix(st); if(st.pausedAt)nResume(x,st); delete st.hold; var t1=Date.now(); st.e=nowTP(t1).hm; st.eAt=t1; if(x.live&&st.sAt)UI.nundoF={fkey:UI.fkey,sk:skey(st),at:Date.now()};
-  var r=E.stepStars(ST,df,st,false);
+  var r=sStars(x,df,st,false);
   if(RUN.running&&RUN.running.date===x.date&&RUN.running.slot===x.slot&&RUN.running.k===st.k&&(RUN.running.rep||1)===E.repOf(st))RUN.running=null;
   RUN.lastDone={date:x.date,slot:x.slot,k:E.nameOf(st),stars:r.stars,at:nowIso(),rs:st.sAt?new Date(+st.sAt).toISOString():null}; if(x.isTry)RUN.lastDone['try']=true; }
-function doneFlash(x,st){ var r=E.stepStars(ST,E.defOf(ST,x.slot,st.k),st,false); setFlash(E.nameOf(st)+' 完成'+(r.stars!=null?'，'+r.stars+' 顆':''),skey(st)); }
+function doneFlash(x,st){ var r=sStars(x,E.defOf(ST,x.slot,st.k),st,false); setFlash(E.nameOf(st)+' 完成'+(r.stars!=null?'，'+r.stars+' 顆'+capTxt(r):''),skey(st)); }
 function clearRunIf(x,st){ if(RUN.running&&RUN.running.date===x.date&&RUN.running.slot===x.slot&&RUN.running.k===st.k&&(RUN.running.rep||1)===E.repOf(st))RUN.running=null; }
 var PAUSE_REASONS=String(ST.texts.pause_reasons||'').split(/[、,，]/).map(function(x){return x.trim()}).filter(Boolean);
 /* v12.8.2 管理室幫他按「平板的暫停」：原因就是 texts kid_pause_reasons（他在平板上自己能選的那幾個）；meta kid_pause_max_min 沒填或沒有原因就不出現。

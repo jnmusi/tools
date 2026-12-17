@@ -927,3 +927,7 @@ body.kid .tile .tl.multi .tlw{display:flex;flex-direction:column;align-items:cen
 .musl .mlist li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;padding:5px 0;border-bottom:1px solid var(--line-soft,#eee)}
 .musl .mlist .mn{font-weight:600;word-break:break-all;flex:1 1 auto;min-width:8em}
 .musl h3 small{font-weight:400}
+/* v12.13.0 過了離家時刻的星數上限：管理室星數旁的小標、駕駛艙參考下面一行 */
+.badge.lcap{background:var(--warn-soft);color:var(--warn);font-size:11px;padding:1px 6px;border-radius:4px;margin-left:4px}
+.tb-ref .rcap{display:block;margin-top:.2em;color:#ffb347;font-weight:900;font-size:.85em}
+body.kid .tb-ref .rcap{color:#ffb347}
