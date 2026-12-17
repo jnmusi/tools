@@ -1,4 +1,4 @@
-/* 行程管理器 GitHub 版 v1.1.0（對應 Claude 版 v3.89、規格 v4.32）；改版歷程見 git log 與 Drive 機制變更紀錄 */
+/* 行程管理器 GitHub 版 v1.2.5（規格 v4.45；v1.2.5：RS 加日期固定預留，預留區段不讓任何事疊上）；原 v1.1.0 註記：對應 Claude 版 v3.89、規格 v4.32；改版歷程見 git log 與 Drive 機制變更紀錄 */
 /* 純邏輯：SM（解析事件、時段、寫入內容）與 RS（規則排程）；一般 script，載入前 window.SETTINGS 必須已備好 */
 (function(){ function upd(){ var p=document.getElementById('pin'); if(p)document.documentElement.style.setProperty('--pin-h',p.offsetHeight+'px'); } try{ var p=document.getElementById('pin'); if(p&&window.ResizeObserver)new ResizeObserver(upd).observe(p); }catch(_){} window.addEventListener('resize',upd); upd(); })(); /* v1.85：排法標頭貼在凍結頁首下方 */
 /* v3.25 規格【三】第 1 條：日期頁籤捲過原位後縮成一行；縮小省下的高度補在下方，畫面不跳 */
@@ -585,11 +585,11 @@ function order(items,opt){ var cmp=cmpOf(opt), L=items.slice().sort(cmp);
 function tagsOf(it,opt){ var t=[], dir=(opt&&opt.dir)||''; if(it.must)t.push('你指定：'+(it.mustWhy||'排進今天')); if(dir==='清理積壓'&&(it.overdue||it.stale))t.push(it.stale?'逾時先清':'逾期先清'); if(dir==='先做別人在等的'&&it.block)t.push('別人在等，先做'); if(dir==='陪伴家人'&&isFam(it))t.push('陪伴家人・家庭的事先'); t.push((it.imp||'中')+((it.impWhy&&it.imp!=='中'&&!it.block)?'（'+it.impWhy+'）':'')); if(it.block&&dir!=='先做別人在等的')t.push('他人在等這件'); if(it.focus)t.push('優先推進'); if(it.rev)t.push('回訪'); if(it.overdue&&dir!=='清理積壓')t.push('逾期 '+md(it.date)); return t.join('・'); }
 function ivMaxOvl(busy,s,e){ var pts=[s]; busy.forEach(function(z){ if(z.ovl&&z.s>s&&z.s<e)pts.push(z.s); }); var mx=0; pts.forEach(function(p){ var n=0; busy.forEach(function(z){ if(z.ovl&&z.s<=p&&z.e>p)n++; }); if(n>mx)mx=n; }); return mx; }
 /* 放得下：不允許並行時不可重疊；允許並行時可重疊類可疊在任何事上（方案為 Max 時同一時刻最多 parMax 件），獨立類只疊在可重疊類上（同【十四】第 2、14 條） */
-function fitsAt(busy,s,e,it,loose,parMax){ if(!loose)return busy.every(function(z){ return e<=z.s||s>=z.e; }); if(it.ovl){ if(!(parMax<Infinity))return true; return ivMaxOvl(busy,s,e)<parMax; } return busy.every(function(z){ return z.ovl||e<=z.s||s>=z.e; }); }
+function fitsAt(busy,s,e,it,loose,parMax){ if(busy.some(function(z){ return z.hard&&!(e<=z.s||s>=z.e); }))return false; /* GitHub v1.2.5 規格 v4.45【十三】第 18 條 (2)：日期固定預留不讓任何事疊上 */ if(!loose)return busy.every(function(z){ return e<=z.s||s>=z.e; }); if(it.ovl){ if(!(parMax<Infinity))return true; return ivMaxOvl(busy,s,e)<parMax; } return busy.every(function(z){ return z.ovl||e<=z.s||s>=z.e; }); }
 function plan(inp){
   var opt=inp.opt||{}, work=!!inp.work, lo=inp.lo||0, day=inp.date, par=!!opt.par, isMax=opt.plan==='Max', parMax=Math.min(isMax?MAX.par:Infinity,SM.PAR_MAX), dir=opt.dir||'';
   var slots=(inp.slots||[]).filter(function(x){ return !x.fixed&&(!x.dir||x.dir!=='留白不排'); }), SL={}; slots.forEach(function(x){ SL[x.k]=x; });
-  var busy=(inp.busy||[]).map(function(z){ return {s:z.s,e:z.e,ovl:!!z.ovl,id:z.id||''}; });
+  var busy=(inp.busy||[]).map(function(z){ return {s:z.s,e:z.e,ovl:!!z.ovl,hard:!!z.hard,id:z.id||''}; });
   var today=[], rest=[], placedBy={}, restBy={}, bars=+(opt.usedBars||0), quota=null, nofit=0;
   if(isMax){ var cap=work?MAX.barW:MAX.barR; quota=cap; if(opt.usageBars!=null)quota=Math.min(cap,Math.max(0,opt.usageBars)); } /* ⑥ 配額＝每日棒數與用量棒數（本週到 95% 還能開幾棒）較小者 */
   var ahead=isMax&&!!opt.ahead;
@@ -607,6 +607,10 @@ function plan(inp){
   var L=order(inp.items||[],opt), reqA=opt.req&&opt.req.a, reqB=opt.req&&opt.req.b, reqRel=opt.req&&opt.req.rel;
   if(reqA&&reqB&&reqRel==='after'){ var ia=-1, ib=-1; L.forEach(function(x,i){ if(x.id===reqA)ia=i; if(x.id===reqB)ib=i; }); if(ia>=0&&ib>ia){ var A=L.splice(ia,1)[0]; L.splice(ib,0,A); } } /* A 排在 B 之後：A 移到 B 後面再放 */
   var rank={}; L.forEach(function(x,i){ rank[x.id]=i+1; });
+  /* GitHub v1.2.5 規格 v4.45【十三】第 18 條 (2)、第 19 條 (1)：日期固定的事先在時段最前面預留時間（公司、品牌 從上午起，其他從晨間、晚上起；非工作日全天），不讓其他事疊上、不寫日曆；放不下的只計件數 */
+  var resv=[], resvMiss=[]; (inp.resv||[]).forEach(function(r){ var it={id:r.id,cal:r.cal,min:Math.max(5,r.min||30),ovl:false}, keys=prefOf(it,work).filter(function(k){ return !!SL[k]&&SL[k].dir!=='留白不排'; }), p=null, d=it.min;
+    for(var i=0;i<keys.length&&!p;i++){ var sl=SL[keys[i]], a=Math.max(sl.w[0],lo), b=sl.w[1], cs=[a].concat(busy.map(function(z){return z.e}).filter(function(t){return t>a&&t<b})).sort(function(x,y){return x-y}); for(var j=0;j<cs.length;j++){ var s0=Math.ceil(cs[j]/5)*5; if(s0+d<=b&&busy.every(function(z){ return s0+d<=z.s||s0>=z.e; })){ p={k:keys[i],s:s0,e:s0+d}; break; } } }
+    if(!p){ resvMiss.push(r.id); return; } busy.push({s:p.s,e:p.e,ovl:false,hard:true,id:r.id}); resv.push({id:r.id,slot:p.k,s:p.s,e:p.e}); });
   var minS={};
   L.forEach(function(it){ var tg='#'+rank[it.id]+'｜'+tagsOf(it,opt)+' ', n=it.note||null, lk=it.lock||null;
     if(lk&&lk.kind==='drop'){ toRest(it,'drop','你要：今天不排'); return; }
@@ -642,11 +646,12 @@ function plan(inp){
   var overN=0; if(isMax&&opt.avail!=null&&opt.bar>0){ var all=(inp.items||[]).concat(inp.early||[]), byId={}; all.forEach(function(x){ byId[x.id]=x; }); var tl=today.slice().reverse();
     for(var i=0;i<tl.length&&(bars*opt.bar-opt.avail)>=MAX.over;i++){ var t=tl[i], it=byId[t.id]; if(!it||!it.claude||it.must||it.lock)continue; today.splice(today.indexOf(t),1); delete placedBy[t.id]; bars--; overN++; busy=busy.filter(function(z){return z.id!==t.id}); if(t.early){ early.splice(early.indexOf(t.id),1); continue; } toRest(it,'over','用量超出：已排 '+(Math.round((bars+1)*opt.bar*10)/10)+' 點、今天可用 '+opt.avail+' 點，往後移',{over:true}); } }
   today.sort(function(a,b){ return a.s-b.s||sc(a.id,b.id); });
-  return {today:today,rest:rest,early:early,rank:rank,free:freeMin(),bars:bars,quota:quota,overN:overN,earlyWhy:why0,nofit:nofit}; }
+  return {today:today,rest:rest,early:early,rank:rank,free:freeMin(),bars:bars,quota:quota,overN:overN,earlyWhy:why0,nofit:nofit,resv:resv,resvMiss:resvMiss}; }
 /* 改期預選（【十三】第 9 條 (3)、第 16 條 (4)）：從明天起，先在放得下的工作日選最空（寬裕度最高）的一天，同樣空選較早；工作日都放不下才選放得下的非工作日；公司 的事不選非工作日；同事整天請假的日子跳過；都放不下選最空的工作日。o.fits(d)、o.slk(d)、o.peer(d) 由頁面給 */
 function pickDay(cols,o){ var c0=cols.filter(function(d){ return !o.minD||d.date>=o.minD; }), fit=c0.filter(function(d){ return (!o.ctx||d.work)&&o.fits(d.date)&&!o.peer(d.date); }), fitW=fit.filter(function(d){return d.work}), pool=fitW.length?fitW:fit.length?fit:c0.filter(function(d){ return d.work&&!o.peer(d.date); }), best=null; pool.forEach(function(d){ if(!best||o.slk(d.date)>o.slk(best.date))best=d; }); return best?best.date:''; }
 var DIRS={'全力推進':'空檔排滿，可提前的事最多 3 件','清理積壓':'逾期與逾時的事先排','穩健進行':'照重要度排，可提前最多 2 件','從容進行':'只排待安排，不提前之後的事','陪伴家人':window.SETTINGS.cal.family.name+'、'+window.SETTINGS.cal.kid.name+'日曆的事先排，其餘照重要度，可提前最多 2 件','照原本的排':'今天已排的事保留原先後，整串往前補空檔','先做別人在等的':'會卡住別人的事先排'};
 function summary(res,opt){ var d=(opt&&opt.dir)||'', s=(d?'依「'+d+'」：'+DIRS[d]:'沒選方向：照重要度排，可提前最多 2 件')+'。排進'+(opt&&opt.tmr?'這天':'今天')+' '+res.today.length+' 件'+(res.early.length?'（含提前 '+res.early.length+' 件）':'')+'，改期 '+res.rest.length+' 件'+(res.nofit?'（其中 '+res.nofit+' 件排不下）':'')+'。';
+  if(res.resv&&res.resv.length){ var rm=res.resv.reduce(function(n,r){ return n+r.e-r.s; },0); s+='先預留日期固定的事 '+res.resv.length+' 件共 '+durT(rm)+'。'; } if(res.resvMiss&&res.resvMiss.length)s+='另有 '+res.resvMiss.length+' 件日期固定的事放不下預留。';
   if(res.earlyWhy&&!res.early.length)s+=res.earlyWhy+'。'; if(res.overN)s+='用量超出：自動移走 '+res.overN+' 件。'; return s; }
 return {plan:plan,order:order,cmpOf:cmpOf,stepCmp:stepCmp,noteKind:noteKind,noteLabel:noteLabel,NOTE_OPTS:NOTE_OPTS,prefOf:prefOf,fitsAt:fitsAt,ivMaxOvl:ivMaxOvl,summary:summary,pickDay:pickDay,MAX:MAX,EARLY_MIN:EARLY_MIN,durT:durT};
 })();

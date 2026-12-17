@@ -701,3 +701,5 @@ body.is-drag #app .hub>summary{outline:1px dashed var(--accent);outline-offset:-
 
 /* GitHub v1.2.0：排法上方提醒（沿用 .td-fix），可收合的那塊標題與箭頭同一行 */
 details.td-fix>summary{cursor:pointer} details.td-fix>summary h4{display:inline}
+
+.gb.rsv{background:repeating-linear-gradient(135deg,var(--line-soft) 0 6px,transparent 6px 12px);border-style:dashed;color:var(--muted)} /* GitHub v1.2.5 規格 v4.45：日期固定預留 */
