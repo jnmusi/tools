@@ -1,4 +1,4 @@
-/* 星星管理室 GitHub 版 v12.14.0（規格 v1.24）頁面程式：Claude 版 v1.23 的 IIFE 移植＋新制。
+/* 星星管理室 GitHub 版 v12.14.1（規格 v1.24）頁面程式：Claude 版 v1.23 的 IIFE 移植＋新制。
    設定一律讀 window.STAR（boot.js 由私人設定試算表建好、已凍結）；這個檔只有通用邏輯，不含名字、步驟、價目、家規時刻。
    日曆讀寫走 window.GAPI（Calendar REST 轉接層），兩台同步走 window.SYNC（Drive 應用程式資料區），兌換庫走 window.LIBRARY。
    舊制格（日期 < effective_date）的記錄、解析與參考星數照 v1.23；新制格每步給星（star/engine.js）。
@@ -6,7 +6,8 @@
             他選的步驟前面有等候步驟時下一步先帶等候、試跑中也顯示照週三排的勾選、背景音樂兩組歌單（新增多首、刪單首）。
    v12.13.0：平日早上過了離家時刻（meta leave_m）才完成的步驟最多 meta leave_cap_m 顆（engine stepStars 帶 {slot,date}）；
             被它降星時現在這一步卡、已記摘要、完成那一行標 texts leave_cap_tag；放假日（假日日曆的國定假日）不套用，寫進 live.json 的 off 給平板。
-   v12.14.0：今天還沒到 meta effective_date 時，今天卡片上面加小標（texts label_today_old，{md}＝生效日 M/D）。 */
+   v12.14.0：今天還沒到 meta effective_date 時，今天卡片上面加小標（texts label_today_old，{md}＝生效日 M/D）。
+   v12.14.1：管理室提示音改成三個音一組、響 meta alert_repeat 輪（預設 4 輪、每輪約 0.7 秒），音量加大不破音；震動跟著同樣輪數。 */
 (function(){
 'use strict';
 var ST=window.STAR, GA=window.GAPI, SY=window.SYNC, LIB=window.LIBRARY, AUTH=window.STAR_AUTH, E=window.STAR_ENGINE, fillT=window.STAR_TEXT;
@@ -1036,7 +1037,7 @@ function renderHead(){ var mb=$('btn-music'); if(mb){ mb.setAttribute('aria-pres
   var el=$('hinfo'); if(!el||!M)return; var td=M.today, h='<span class="hdate">'+md(td)+' 週'+WD[wd(td)]+'</span>', kp=UI.fkey?fkParts(UI.fkey):null;
   if(kp&&(UI.try||panelIn('today'))&&kp.date===td&&(kp.isTry||isNewCell(kp.date,(M.byKey[UI.fkey]||{}).desc))){ var x=nctx(); h+='<span class="hslot">'+(kp.slot==='M'?'早上':'晚上')+(x.d.asWed?'（週三）':'')+'</span><span class="hstar stars">★ '+x.sc.total+'</span>'; }
   el.innerHTML=h; }
-/* ---------- v12.12.0 管理室提示音與震動：他在駕駛艙選了下一步、按了平板暫停、平板開始鈕被按或待命自動開始時響一聲＋震動 ----------
+/* ---------- v12.12.0 管理室提示音與震動：他在駕駛艙選了下一步、按了平板暫停、平板開始鈕被按或待命自動開始時響一聲＋震動（v12.14.1 改成響 alert_repeat 輪） ----------
    瀏覽器要有過使用者手勢才能出聲：第一次點畫面時建立並解鎖 Web Audio；還沒解鎖時頁首顯示「點一下開啟提示音」。
    ⋯ 選單「提示音」開關（預設開，只存這台 localStorage）。同一件事只響一次（UI.chimeSeen 記事件鍵；事件發生超過 CHIME_FRESH 才讀到的不響，例如重開頁面） */
 var CHIME_KEY='star12-chime', CHIME_FRESH=120000, CH={ctx:null};
@@ -1049,13 +1050,19 @@ function chimeUnlock(){ if(chimeReady())return; try{ var AC=window.AudioContext|
 document.addEventListener('pointerdown',chimeUnlock,true); document.addEventListener('click',chimeUnlock,true);
 try{ if(navigator.userActivation&&navigator.userActivation.hasBeenActive)chimeUnlock(); }catch(e){} /* 登入那一下已經算手勢的瀏覽器（Chrome 等）：不用再點一次 */
 function chimeHead(){ var h=$('chimehint'); if(h)h.hidden=!chimeOn()||chimeReady(); var cb=$('btn-chime'); if(cb){ var on=chimeOn(); cb.setAttribute('aria-pressed',on?'true':'false'); cb.innerHTML='<span>提示音</span><span class="mst">'+(on?'開著，按了關掉':'關著，按了打開')+'</span>'; } }
-function chimeBeep(){ var c=CH.ctx; if(!chimeReady())return false; try{ var t0=c.currentTime+0.02;
-  [[880,0],[1320,0.16]].forEach(function(n){ var o=c.createOscillator(), g=c.createGain(), t=t0+n[1]; o.type='sine'; o.frequency.value=n[0]; g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(0.35,t+0.015); g.gain.exponentialRampToValueAtTime(0.0001,t+0.22); o.connect(g); g.connect(c.destination); o.start(t); o.stop(t+0.25); });
+/* v12.14.1 一輪＝三個往上的音（0.7 秒），響 meta alert_repeat 輪（預設 4）；每個音最大 0.5，前一個音到下一個音開始時已幾乎消失，加總不超過 1（不破音），
+   最後再過一個壓縮器保險。震動照同樣輪數：每輪震 250、停 100、震 250、停 100 毫秒 */
+var CH_CYCLE=0.7, CH_NOTES=[[880,0],[1175,0.14],[1568,0.28]], CH_PEAK=0.5;
+function chimeRep(){ var n=+ST.alertRepeat; return n>=1&&n<=10?Math.round(n):4; }
+function chimeVib(rep){ var p=[]; for(var i=0;i<rep;i++)p.push(250,100,250,100); p.pop(); return p; }
+function chimeBeep(rep){ var c=CH.ctx; if(!chimeReady())return false; try{ var t0=c.currentTime+0.02, out=c.destination;
+  if(c.createDynamicsCompressor){ if(!CH.comp){ CH.comp=c.createDynamicsCompressor(); CH.comp.threshold.value=-6; CH.comp.ratio.value=8; CH.comp.connect(c.destination); } out=CH.comp; }
+  for(var r=0;r<rep;r++)CH_NOTES.forEach(function(n){ var o=c.createOscillator(), g=c.createGain(), t=t0+r*CH_CYCLE+n[1]; o.type='triangle'; o.frequency.value=n[0]; g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(CH_PEAK,t+0.015); g.gain.exponentialRampToValueAtTime(0.0001,t+0.3); o.connect(g); g.connect(out); o.start(t); o.stop(t+0.32); });
   return true; }catch(e){ return false; } }
 /* kind：pick（他選了下一步）、kpause（他按了平板暫停）、move（平板開始鈕或待命自動開始）；key＝事件鍵；at＝事件發生的毫秒 */
 function chime(kind,key,at){ UI.chimeSeen=UI.chimeSeen||{}; if(UI.chimeSeen[key])return; UI.chimeSeen[key]=1; if(at&&Date.now()-at>CHIME_FRESH)return; if(!chimeOn())return;
-  var sound=chimeBeep(), vib=false; try{ if(navigator.vibrate)vib=!!navigator.vibrate([140,70,140]); }catch(e){}
-  (UI.chimeLog=UI.chimeLog||[]).push({kind:kind,key:key,at:Date.now(),sound:sound,vib:vib}); if(UI.chimeLog.length>30)UI.chimeLog.shift(); }
+  var rep=chimeRep(), pat=chimeVib(rep), sound=chimeBeep(rep), vib=false; try{ if(navigator.vibrate)vib=!!navigator.vibrate(pat); }catch(e){} /* v12.14.1 多輪、震動跟著拉長 */
+  (UI.chimeLog=UI.chimeLog||[]).push({kind:kind,key:key,at:Date.now(),sound:sound,vib:vib,rep:rep,ms:Math.round(rep*CH_CYCLE*1000),pat:pat}); if(UI.chimeLog.length>30)UI.chimeLog.shift(); }
 
 /* ---------- v12.12.0 提醒設定：當天新制的計時步驟（早上、晚上分組），每步可選照設定表（預設）、關、30 秒、1 分、2 分，存 live.json 的 remind（兩台同步），
    平板照這個算定時提醒（蓋過 steps repeat_sec；正在計時的那一步下一次提醒就照新頻率）。
