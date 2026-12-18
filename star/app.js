@@ -1,4 +1,4 @@
-/* 星星管理室 GitHub 版 v12.15.0（規格 v1.24）頁面程式：Claude 版 v1.23 的 IIFE 移植＋新制。
+/* 星星管理室 GitHub 版 v12.15.1（規格 v1.24）頁面程式：Claude 版 v1.23 的 IIFE 移植＋新制。
    設定一律讀 window.STAR（boot.js 由私人設定試算表建好、已凍結）；這個檔只有通用邏輯，不含名字、步驟、價目、家規時刻。
    日曆讀寫走 window.GAPI（Calendar REST 轉接層），兩台同步走 window.SYNC（Drive 應用程式資料區），兌換庫走 window.LIBRARY。
    舊制格（日期 < effective_date）的記錄、解析與參考星數照 v1.23；新制格每步給星（star/engine.js）。
@@ -7,7 +7,8 @@
    v12.13.0：平日早上過了離家時刻（meta leave_m）才完成的步驟套用離家規則（engine stepStars 帶 {slot,date}；v12.15.0 起照規則算完再扣一顆、最少留一顆，可與超時疊加，meta leave_cap_m 只當開關）；
             被它降星時現在這一步卡、已記摘要、完成那一行標 texts leave_cap_tag；放假日（假日日曆的國定假日）不套用，寫進 live.json 的 off 給平板。
    v12.14.0：今天還沒到 meta effective_date 時，今天卡片上面加小標（texts label_today_old，{md}＝生效日 M/D）。
-   v12.14.1：管理室提示音改成三個音一組、響 meta alert_repeat 輪（預設 4 輪、每輪約 0.7 秒），音量加大不破音；震動跟著同樣輪數。 */
+   v12.14.1：管理室提示音改成三個音一組、響 meta alert_repeat 輪（預設 4 輪、每輪約 0.7 秒），音量加大不破音；震動跟著同樣輪數。
+   v12.15.1：新帳本的上月剩餘併入本月、不歸零（與舊星保留期間同樣走 keepFrom）；後批訂好結轉規則前照此。 */
 (function(){
 'use strict';
 var ST=window.STAR, GA=window.GAPI, SY=window.SYNC, LIB=window.LIBRARY, AUTH=window.STAR_AUTH, E=window.STAR_ENGINE, fillT=window.STAR_TEXT;
@@ -309,13 +310,13 @@ function model(){
       var p2=parseNote(ev.description), sm=String(ev.description||'').match(/所屬週六\s*(\d{4}-\d{2}-\d{2})/);
       sets.push({id:ev.id,book:/帳本：舊星/.test(ev.description||'')?'old':'',date:d,sat:sm?sm[1]:'',q:q,bonus:q>0,r:+m[1],items:items,delay:/延後/.test(rest),save:/儲存/.test(rest),url:ev.htmlLink,note:p2.note,obs:p2.obs}); } });
   var byKey={}; stars.forEach(function(s){ var k=s.date+'|'+s.slot; if(!byKey[k])byKey[k]=s; });
-  /* 帳本：逐月模擬，上月剩餘只在本月第一次（非延後）結算可用。舊帳本＝new_ledger_start 以前；新帳本從那天起算 */
+  /* 帳本：逐月模擬，上月剩餘只在本月第一次（非延後）結算可用（keepFrom 起的月份改成併入本月、不歸零）。舊帳本＝new_ledger_start 以前；新帳本從那天起算 */
   function sim(L,mk,carryIn,until){ var ev=[];
     L.stars.forEach(function(s){ if(s.date.slice(0,7)===mk&&(!until||s.date<until))ev.push({d:s.date,t:0,v:s.n}); });
     L.sets.forEach(function(x){ if(x.date.slice(0,7)===mk&&(!until||x.date<until))ev.push({d:x.date,t:1,x:x}); });
     ev.sort(function(a,b){return a.d<b.d?-1:a.d>b.d?1:a.t-b.t});
     var bal=0,carry=carryIn,open=carryIn>0,used=0,expired=0,earned=0,red=0,kept=false;
-    if(L.keepFrom&&mk>=L.keepFrom){ bal=carryIn; carry=0; open=false; kept=carryIn>0; } /* 舊星保留期間：上月結轉併入本月，不歸零 */
+    if(L.keepFrom&&mk>=L.keepFrom){ bal=carryIn; carry=0; open=false; kept=carryIn>0; } /* 舊星保留期間、v12.15.1 起新帳本：上月結轉併入本月，不歸零 */
     ev.forEach(function(e){ if(!e.t){bal+=e.v;earned+=e.v;return;}
       var x=e.x; x.avail=bal+(open?carry:0); var rm=x.r-(x.q||0); var use=open?Math.min(carry,rm):0; carry-=use; used+=use; bal-=(rm-use); red+=rm; x.firstUse=open;
       if(open&&!x.delay){ expired=carry; carry=0; open=false; } x.after=bal+(open?carry:0); });
@@ -330,7 +331,9 @@ function model(){
   var cur=today.slice(0,7), nlsMk=NLS.slice(0,7), OLDU=ST.oldLedgerUntil||'', keep=!!OLDU&&today>=NLS, untilMk=OLDU.slice(0,7), oldEnd=today<NLS?cur:(keep?(cur<untilMk?cur:untilMk):addDays(NLS,-1).slice(0,7));
   var OLDL=ledger('old',SINCE.slice(0,7),oldEnd,0,stars.filter(function(s){return s.date<NLS}),sets.filter(function(x){return setLedger(x)==='old'}),bonuses.filter(function(b){return b.date<NLS}),keep?null:NLS,OLDU?nlsMk:'');
   var oldRemain=OLDL.last?OLDL.last.remain+OLDL.bonus.left:0;
-  var NEWL=today>=NLS?ledger('new',nlsMk,cur,Math.max(0,Math.round(oldRemain*ST.oldLedgerCarry)),stars.filter(function(s){return s.date>=NLS}),sets.filter(function(x){return setLedger(x)==='new'}),bonuses.filter(function(b){return b.date>=NLS}),null):null;
+  /* v12.15.1 新帳本也帶 keepFrom＝起算月份：上月剩餘直接併入本月、永不歸零（家庭規則母本 v12 第九章第 9 條：後批訂好結轉規則前新星不歸零；後批定了再改這裡）。
+     起算月份的上月結轉（舊帳本剩餘 × old_ledger_carry）也一起併入、不歸零 */
+  var NEWL=today>=NLS?ledger('new',nlsMk,cur,Math.max(0,Math.round(oldRemain*ST.oldLedgerCarry)),stars.filter(function(s){return s.date>=NLS}),sets.filter(function(x){return setLedger(x)==='new'}),bonuses.filter(function(b){return b.date>=NLS}),null,nlsMk):null;
   var oldLeft=OLDL.last?OLDL.last.remain+OLDL.bonus.left:0, keepOpen=keep&&today<=OLDU&&oldLeft>0;
   var LG=NEWL||OLDL;
   function ledgerFor(d){ return d>=NLS&&NEWL?NEWL:OLDL; }
@@ -1157,7 +1160,7 @@ function renderSet(){ if(!M)return; var p=$('pane-set'); var h='';
   p.innerHTML=h; var bo=$('book-old'); if(bo)bo.innerHTML=M.NEWL?ledgerBlock(M.OLDL,M.keep?'舊星帳本（舊價目，用到 '+md(M.oldUntil)+'）':'舊制帳本（到 '+md(addDays(NLS,-1))+'）'):''; }
 function checkSet(s,st,av){ if(!st.mode)return {ok:false};
   var bk=bookOf(s,st); if(bk==='old'&&s.isNew&&M.oldUntil&&(st.date||s.defDate)>M.oldUntil)return {ok:false,msg:'舊星用到 '+md(M.oldUntil)+'，這個結算日已經過了。'};
-  /* 結轉歸零：當月第一次非延後結算後，沒用到的上月結轉清零（延後不清零）；exp＝這次會歸零的顆數，after＝結算後本月剩餘（不含補回） */
+  /* 結轉歸零：當月第一次非延後結算後，沒用到的上月結轉清零（延後不清零）；exp＝這次會歸零的顆數，after＝結算後本月剩餘（不含補回）；v12.15.1 新帳本的結轉已併入本月（carryOpen 一律 false），不會走到歸零 */
   var cOpen=av.carryOpen&&av.carryLeft>0, B=M.bonusFor(s.date,bk);
   if(st.mode==='delay')return {ok:true,total:0,exp:0,after:av.avail};
   if(st.mode==='save'){ var ex0=cOpen?av.carryLeft:0; return {ok:true,total:0,exp:ex0,after:av.avail-ex0,msg:ex0?'上月結轉 '+ex0+' 顆這次沒用到，存起來後會歸零，留下本月的 '+(av.avail-ex0)+' 顆。想留住結轉，改選「延後兌換」（延後不會清零，留到下次結算再用）。':''}; }
