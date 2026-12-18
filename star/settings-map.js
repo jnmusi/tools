@@ -2,7 +2,7 @@
 // 純函式、不碰畫面與網路，可在 node 測試。缺鍵或格式錯一律丟出 SettingsMapError，列出全部問題，不默默用預設值。
 // 程式碼不含任何家庭資料：名字、日曆、步驟、價目、提醒文字與家規時刻全部來自擁有者私人的設定試算表。
 
-export const VERSION = '12.14.1';
+export const VERSION = '12.15.0';
 export const SPEC_VERSION = '1.27';
 export const TABS = ['steps', 'prices', 'library', 'old_prices', 'situations', 'texts'];
 export const TIERS = ['home', 'half', 'day'];
@@ -262,7 +262,8 @@ export function buildStar(raw) {
   const musicQuietRatio = optNum('music_quiet_ratio', 0.5, v => v > 0 && v <= 1, '要是大於 0、最多 1 的數字，或留白');
   // v12.14.1（選填）：alert_repeat＝管理室提示音（他選了下一步、按了平板暫停、平板開始）一次響幾輪，每輪約 0.7 秒、震動跟著同樣輪數（1 到 10 的整數，留白＝4，約 2.8 秒）
   const alertRepeat = (() => { const t = String(meta.alert_repeat ?? '').trim(); if (!t) return 4; if (/^\d+$/.test(t) && +t >= 1 && +t <= 10) return +t; P.push(`meta 分頁 alert_repeat「${t}」要是 1 到 10 的整數，或留白`); return 4; })();
-  // v12.13.0（選填）：leave_cap_m＝平日早上過了 leave_m 才完成的步驟最多幾顆（整數，最多 star_full；留白或 0＝不啟用）；
+  // v12.13.0（選填）：leave_cap_m＝離家扣星的開關（v12.15.0 起：填 1 以上＝啟用，平日早上過了 leave_m 才完成的步驟照規則算完再扣一顆、最少留一顆；
+  // 0 或留白＝不啟用；數值不再是上限，扣幾顆、最少留幾顆寫死在 engine.js。驗證照舊收 0 到 star_full 的整數）；
   // leave_cap_from＝從哪一天的格開始套用（YYYY-MM-DD；留白＝不限日期，已送出的格沒改過的步驟照說明寫的星數）
   const leaveCap = (() => { const t = String(meta.leave_cap_m ?? '').trim(), f = String(meta.leave_cap_from ?? '').trim();
     if (f && !validDate(f)) P.push(`meta 分頁 leave_cap_from「${f}」不是 YYYY-MM-DD 日期，或留白`);

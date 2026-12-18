@@ -11,6 +11,8 @@
    v12.13.0：早上過了離家時刻才完成的步驟有星數上限（leaveCapOf；stepStars 第五個參數 at＝{slot, date} 才套用，
             cellScore、cellLines、kidTiles 自己會帶）；放假日由頁面用 setOffDays 告訴引擎。
    v12.14.0：meta dl_judge＝0 時截止型步驟完成一律 untimed_star（dlStars、maxOf）。
+   v12.15.0：離家規則從「上限」改成「扣一顆」：過了離家時刻才照規則完成的步驟，照規則算完（超時、沒來叫、star_max）再扣 1 顆、最少留 1 顆
+            （leaveCut；扣幾顆、最少留幾顆寫死在 LEAVE_MINUS、LEAVE_FLOOR），可與超時疊加；meta leave_cap_m 只當開關（1 以上＝啟用）。
    步驟名稱、參考分鐘、星數規則的數字全部來自設定（STAR），這裡只有通用邏輯。 */
 (function (root) {
   'use strict';
@@ -37,11 +39,11 @@
   function fullOf(STAR, def) { var c = capOf(def); return c != null ? Math.min(STAR.starFull, c) : STAR.starFull; }
   /** 這一步最多拿得到幾顆（駕駛艙長條用：計時與截止型照 star_full、其他不計時照 untimed_star，再套 star_max） */
   function maxOf(STAR, def) { var m = def && (def.kind === 'timed' || (def.deadline && dlJudge(STAR))) ? STAR.starFull : STAR.untimedStar, c = capOf(def); return c != null ? Math.min(m, c) : m; }
-  /* v12.13.0 放假日判斷：頁面用 setOffDays(fn) 設，fn(date) 回 true＝放假（上限不套用）；沒設只看週末 */
+  /* v12.13.0 放假日判斷：頁面用 setOffDays(fn) 設，fn(date) 回 true＝放假（離家規則不套用）；沒設只看週末 */
   var OFF = null;
   function setOffDays(fn) { OFF = typeof fn === 'function' ? fn : null; }
-  /** v12.13.0 這一格有沒有離家上限：早上（M）、平日、不是放假、日期 >= meta leave_cap_from（沒填不限），而且 meta leave_m、leave_cap_m 都有。
-      回 {at 離家時:分, cap 上限}；沒有回 null */
+  /** v12.13.0 這一格有沒有離家扣星：早上（M）、平日、不是放假、日期 >= meta leave_cap_from（沒填不限），而且 meta leave_m、leave_cap_m 都有。
+      回 {at 離家時:分, cap}；沒有回 null。v12.15.0：cap 不再當上限用，只表示有啟用（扣幾顆看 leaveCut） */
   function leaveCapOf(STAR, slot, date) {
     var L = STAR.leaveCap, at = STAR.leave && STAR.leave.M && STAR.leave.M.at;
     if (!L || !L.cap || !at || slot !== 'M' || !date) return null;
@@ -50,10 +52,13 @@
     if (OFF && OFF(date)) return null;
     return { at: normHM(at) || at, cap: L.cap };
   }
-  /** v12.13.0 會被離家上限影響的步驟：計時與不計時（截止型、等候、起點終點、故事不算） */
+  /** v12.13.0 會被離家扣星影響的步驟：計時與不計時（截止型、等候、起點終點、故事不算） */
   function leaveCapDef(def) { return !!def && (def.kind === 'timed' || def.kind === 'untimed') && !def.deadline; }
   /** v12.13.0 完成時刻（時:分）過了離家時刻：離家那一分鐘內完成仍算準時，下一分鐘起才算過（跟截止型「到了就算」的界線不同） */
   function pastLeave(lc, e) { var m = hm2m(normHM(e)); return !!lc && m != null && m > hm2m(lc.at); }  /* 1A：離家那一分鐘內完成仍算準時，下一分鐘起才算過 */
+  /** v12.15.0 過了離家時刻的扣星：扣 LEAVE_MINUS 顆、最少留 LEAVE_FLOOR 顆；本來就不到兩顆（1、0）或沒有星數的不動 */
+  var LEAVE_MINUS = 1, LEAVE_FLOOR = 1;
+  function leaveCut(stars) { if (stars == null) return null; return stars > LEAVE_FLOOR ? Math.max(LEAVE_FLOOR, stars - LEAVE_MINUS) : stars; }
   /** v12.10.0 截止型步驟：照完成時刻給星（meta dl_line3 之前 star_full、dl_line2 之前 2、之後 1；到了 dl_stop（大人收起來）一律 1）
       v12.14.0 meta dl_judge＝0（dl.judge false）：不看完成時刻，一律 untimed_star */
   function dlJudge(STAR) { return !(STAR.dl && STAR.dl.judge === false); }
@@ -99,7 +104,7 @@
    * 一步的星數。final=true 是送出時：缺時刻、沒狀態的記成「忘了記」0 顆。
    * 回傳 {stars:null|n, counts:是否算進滿分, state, dur, ref, over, overridden}
    * state：na（起點／終點／故事）、rep、prev、adult、skip、early、done、running（開始了還沒完成）、forgot、empty
-   * v12.13.0 at＝{slot, date}（選填）：有給才套用離家上限；被它降星時 r.leaveCap＝true
+   * v12.13.0 at＝{slot, date}（選填）：有給才套用離家規則；被它降星時 r.leaveCap＝true（v12.15.0 規則改成照規則算完再扣一顆、最少留一顆）
    */
   function stepStars(STAR, def, step, final, at) {
     var r = { stars: null, counts: false, state: 'na', dur: durOf(step), ref: def ? refOf(def, step) : null, over: false, overridden: false };
@@ -123,15 +128,17 @@
     }
     /* v12.10.0 單步星數上限：照規則算完取 min(星數, star_max) */
     if (r.stars != null && capOf(def) != null) r.stars = Math.min(r.stars, capOf(def));
-    /* v12.13.0 早上過了離家時刻才完成：取 min(星數, leave_cap_m)（只有照規則完成的；早醒先做、沒做、前晚做好、大人代做不算） */
+    /* v12.13.0 早上過了離家時刻才完成（只有照規則完成的；早醒先做、沒做、前晚做好、大人代做不算）。
+       v12.15.0 從取 min(星數, leave_cap_m) 改成照規則算完（超時、沒來叫、star_max）再扣一顆、最少留一顆（leaveCut），可與超時疊加 */
     var lc = at && r.state === 'done' && leaveCapDef(def) ? leaveCapOf(STAR, at.slot, at.date) : null, late = !!(lc && step && pastLeave(lc, step.e));
-    if (late && r.stars != null && r.stars > lc.cap) { r.stars = lc.cap; r.leaveCap = true; }
+    if (late) { var cut = leaveCut(r.stars); if (cut !== r.stars) { r.stars = cut; r.leaveCap = true; } }
     /* 重開已送出的格：沒改過的步驟照日曆說明寫的「N顆」，不用整分鐘重算（說明只存時:分，秒級超時重算會不一樣） */
     if (r.stars != null && (r.state === 'done' || r.state === 'early') && fixedOk(step)) {
+      var computed = r.stars; /* v12.15.0 改成說明的星數之前算出的星數（判斷扣星標記用） */
       r.stars = +step.starsFixed; r.fixed = true;
-      /* v12.13.0 過了離家時刻的步驟：說明的星數分不出超時或上限，超時照整分鐘判斷 */
-      if (def.kind === 'timed' && r.state === 'done' && step.came !== 'no' && !step.redo && capOf(def) == null && !late) r.over = r.stars < STAR.starFull;
-      if (r.leaveCap && r.stars !== lc.cap) r.leaveCap = false;
+      /* v12.13.0 超時照說明的星數判斷；v12.15.0 過了離家時刻的已扣過一顆：1＝超時、2＝準時（滿分少一顆才算超時） */
+      if (def.kind === 'timed' && r.state === 'done' && step.came !== 'no' && !step.redo && capOf(def) == null) r.over = r.stars < (late ? STAR.starFull - 1 : STAR.starFull);
+      if (r.leaveCap && r.stars !== computed) r.leaveCap = false;
     }
     if (step && step.starsOverride != null && step.starsOverride !== '' && r.stars != null) { r.stars = +step.starsOverride; r.overridden = true; r.leaveCap = false; }
     return r;
@@ -323,7 +330,7 @@
     });
     return out;
   }
-  var api = { SYS_LINE: SYS_LINE, LATE_LINE: LATE_LINE, WED_LINE: WED_LINE, recorded: recorded, capOf: capOf, fullOf: fullOf, maxOf: maxOf, dlStars: dlStars, lateCut: lateCut, segsOf: segsOf, pauseMin: pauseMin, rawDur: rawDur, exactMs: exactMs, hmOfMs: hmOfMs, fixSig: fixSig, fixedOk: fixedOk, overOf: overOf, settled: settled, blockedBy: blockedBy, blockedAll: blockedAll, aftersOf: aftersOf, kidTiles: kidTiles, setOffDays: setOffDays, leaveCapOf: leaveCapOf, leaveCapDef: leaveCapDef, pastLeave: pastLeave, WHO: WHO, isNew: isNew, daySteps: daySteps, defOf: defOf, refOf: refOf, durOf: durOf, nameOf: nameOf, repOf: repOf,
+  var api = { SYS_LINE: SYS_LINE, LATE_LINE: LATE_LINE, WED_LINE: WED_LINE, recorded: recorded, capOf: capOf, fullOf: fullOf, maxOf: maxOf, dlStars: dlStars, lateCut: lateCut, segsOf: segsOf, pauseMin: pauseMin, rawDur: rawDur, exactMs: exactMs, hmOfMs: hmOfMs, fixSig: fixSig, fixedOk: fixedOk, overOf: overOf, settled: settled, blockedBy: blockedBy, blockedAll: blockedAll, aftersOf: aftersOf, kidTiles: kidTiles, setOffDays: setOffDays, leaveCapOf: leaveCapOf, leaveCapDef: leaveCapDef, pastLeave: pastLeave, leaveCut: leaveCut, WHO: WHO, isNew: isNew, daySteps: daySteps, defOf: defOf, refOf: refOf, durOf: durOf, nameOf: nameOf, repOf: repOf,
     stepStars: stepStars, cellScore: cellScore, firstOf: firstOf, lineOrder: lineOrder, stepLine: stepLine, cellLines: cellLines, parseStepLine: parseStepLine, parseCell: parseCell, hm2m: hm2m, wdOf: wdOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.STAR_ENGINE = api;
 })(this);
