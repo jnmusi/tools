@@ -865,7 +865,8 @@ var TAB_TIMEOUT=(function(){ var t=String((ST.meta||{}).tablet_timeout_sec||'').
 function tabletState(){ var hb=NET.hb||0; if(!hb)return {known:false}; var age=Math.max(0,Date.now()-hb); return {known:true,age:age,down:age>TAB_TIMEOUT*1000,seen:NET.kid?NET.kid.seen:null}; }
 function tabletWatch(watching){ var t=tabletState(); var was=!!UI.tabDown; UI.tabDown=watching&&t.known&&t.down; if(UI.tabDown&&!was)H.chime('offline','o|'+(NET.hb||0),Date.now(),{}); if(UI.tabDown!==was)H.render(); }
 /* 平板已收到：kid.json 的 seen（平板最後讀到的 live.json 更新時刻）不早於這台最後寫成的那一版 */
-function tabletGot(){ var b=NET.lastBody, k=NET.kid; if(!b||!b.updatedAt||!k||k.seen==null)return null; var s=Date.parse(k.seen)||+k.seen||0; return s>=(Date.parse(b.updatedAt)||0); }
+var SEEN_GRACE_MS=15000; // 剛寫入 15 秒內平板還沒讀到不算「還沒收到」（平板每 2 秒讀一次、送出後這裡每 10 秒讀一次 kid）
+function tabletGot(){ var b=NET.lastBody, k=NET.kid; if(!b||!b.updatedAt||!k||k.seen==null)return null; var s=Date.parse(k.seen)||+k.seen||0, u=Date.parse(b.updatedAt)||0; if(s>=u)return true; return (Date.now()-u<SEEN_GRACE_MS)?null:false; }
 
 /* ---------- 對外 ---------- */
 function setHooks(h){ Object.assign(H,h||{}); }
