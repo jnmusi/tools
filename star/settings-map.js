@@ -2,7 +2,7 @@
 // 純函式、不碰畫面與網路，可在 node 測試。缺鍵或格式錯一律丟出 SettingsMapError，列出全部問題，不默默用預設值。
 // 程式碼不含任何家庭資料：名字、日曆、步驟、價目、提醒文字與家規時刻全部來自擁有者私人的設定試算表。
 
-export const VERSION = '12.15.1';
+export const VERSION = '12.16.0';
 export const SPEC_VERSION = '1.27';
 export const TABS = ['steps', 'prices', 'library', 'old_prices', 'situations', 'texts'];
 export const TIERS = ['home', 'half', 'day'];
@@ -16,6 +16,9 @@ export const TEXT_KEYS = ['voice_start', 'voice_start_untimed', 'voice_half', 'v
 // v12.14.0（選填）：label_today_old＝今天還沒到 effective_date 時管理室今天卡片上面的小標（{md}＝生效日 M/D，沒填用內建通用說法）；
 // voice_story_rule＝晚上故事步驟記了有聽時平板講的一句（空白＝不講）
 export const KID_TEXT_KEYS = ['kid_wait_title', 'tablet_idle', 'kid_pick_hint', 'kid_picked', 'pause_reasons', 'kid_pause_reasons', 'kid_leave_cap'];
+// v12.16.0（選填）：news_1–news_3＝等候步驟（steps news=1）時駕駛艙輪流顯示的新聞，每則一句話（text 欄；zhuyin 欄一字一音節）；
+// news_1_art–news_3_art＝那一則的插圖（text 欄放 SVG 原始碼，同 steps art 只當 data: 圖片顯示）
+export const NEWS_KEYS = ['news_1', 'news_2', 'news_3'];
 const HAN = /\p{Script=Han}/u;
 /** 中文字數（{變數} 不算） */
 export function hanCount(t) { return Array.from(String(t ?? '').replace(/\{\w+\}/g, '')).filter(c => HAN.test(c)).length; }
@@ -141,6 +144,13 @@ function mapStep(r, P) {
   { const t = String(r.repeat_sec ?? '').trim(); o.repeatSec = null; if (t) { if (/^\d+(\.\d+)?$/.test(t) && +t >= 7) o.repeatSec = +t; else P.push(`${where} repeat_sec「${t}」要是 7 以上的秒數，或留白`); } }
   // v12.12.0（選填）：repeat_text＝這一步自己的定時提醒句（「|」分隔多句，可用 {step}）；有填就只用它，沒填用 texts voice_repeat
   o.repeatText = String(r.repeat_text ?? '').split(/[|｜]/).map(x => x.trim()).filter(Boolean);
+  // v12.16.0（選填）：quiet＝1 表示安靜模式（只能用在新制 timed 或 untimed）：這一步計時中駕駛艙不唸計時進度類的提醒（過一半、快到、到參考時間、超時鼓勵、
+  // 定時重複提醒、分段引導、問一句），也不放這一步的計時音樂；開始、暫停、繼續、完成與離家倒數照講，畫面與星數不變；留白或 0＝照舊
+  { const t = String(r.quiet ?? '').trim(); o.quiet = t === '1'; if (t && t !== '1' && t !== '0') P.push(`${where} quiet「${t}」只能留白、0 或 1`);
+    else if (o.quiet && !(mode === 'new' && (kind === 'timed' || kind === 'untimed'))) P.push(`${where} quiet=1 只能用在新制 timed 或 untimed 的步驟`); }
+  // v12.16.0（選填）：news＝1 表示這一步（只能用在 kind wait）等候時駕駛艙顯示新聞（texts news_1–news_3）；留白或 0＝照舊等候畫面
+  { const t = String(r.news ?? '').trim(); o.news = t === '1'; if (t && t !== '1' && t !== '0') P.push(`${where} news「${t}」只能留白、0 或 1`);
+    else if (o.news && kind !== 'wait') P.push(`${where} news=1 只能用在 kind wait 的步驟`); }
   if (o.refAlt != null && !o.refAltLabel) P.push(`${where} 有 ref_alt_min 但沒有 ref_alt_label`);
   // 舊制旗標（v1.23 的 anchor/point/story/last/noskip/wed/home 由 kind 與 days 推出）
   o.anchor = kind === 'anchor'; o.point = kind === 'point'; o.story = kind === 'story';
@@ -242,6 +252,10 @@ export function buildStar(raw) {
   const zyMissing = [];
   ['M', 'N'].forEach(sl => steps.new[sl].forEach(o => { if ((o.kind === 'timed' || o.kind === 'untimed' || o.kind === 'wait') && o.days !== 'off' && sylCount(o.zhuyin) !== hanCount(o.k)) zyMissing.push(`steps「${o.k}」`); }));
   KID_TEXT_KEYS.forEach(k => { if (texts[k] && sylCount(textsZy[k]) !== hanCount(texts[k])) zyMissing.push(`texts「${k}」`); });
+  // v12.16.0 等候步驟的新聞（texts news_1–news_3，選填）：有字才算一則，zhuyin 對不上也列進來
+  NEWS_KEYS.forEach(k => { if (String(texts[k] ?? '').trim() && sylCount(textsZy[k]) !== hanCount(texts[k])) zyMissing.push(`texts「${k}」`); });
+  // v12.16.0 STAR.news＝[{text, zhuyin, art}]，依 1、2、3 順序、略過沒字的；art（texts news_N_art 的 text 欄）是 SVG 原始碼，駕駛艙只當 data: 圖片顯示、不插進頁面
+  const news = NEWS_KEYS.filter(k => String(texts[k] ?? '').trim()).map(k => ({ text: String(texts[k]).trim(), zhuyin: textsZy[k] || '', art: String(texts[k + '_art'] ?? '').trim() }));
 
   // ---- v12.10.0 選填時刻：晚歸模式、截止型步驟 ----
   const optTime = k => { const t = String(meta[k] ?? '').trim(); if (!t) return null; const v = normTime(t); if (!v) P.push(`meta 分頁 ${k}「${t}」不是 H:MM 時刻`); return v; };
@@ -260,6 +274,8 @@ export function buildStar(raw) {
   const optNum = (k, def, ok, msg) => { const t = String(meta[k] ?? '').trim(); if (!t) return def; if (/^\d+(\.\d+)?$/.test(t) && ok(+t)) return +t; P.push(`meta 分頁 ${k}「${t}」${msg}`); return def; };
   const managerPollSec = optNum('manager_poll_sec', 1, v => v >= 0.5, '要是 0.5 以上的秒數，或留白');
   const musicQuietRatio = optNum('music_quiet_ratio', 0.5, v => v > 0 && v <= 1, '要是大於 0、最多 1 的數字，或留白');
+  // v12.16.0（選填）：news_sec＝等候步驟的新聞幾秒自動換下一則（預設 15，最少 5）
+  const newsSec = optNum('news_sec', 15, v => v >= 5, '要是 5 以上的秒數，或留白');
   // v12.14.1（選填）：alert_repeat＝管理室提示音（他選了下一步、按了平板暫停、平板開始）一次響幾輪，每輪約 0.7 秒、震動跟著同樣輪數（1 到 10 的整數，留白＝4，約 2.8 秒）
   const alertRepeat = (() => { const t = String(meta.alert_repeat ?? '').trim(); if (!t) return 4; if (/^\d+$/.test(t) && +t >= 1 && +t <= 10) return +t; P.push(`meta 分頁 alert_repeat「${t}」要是 1 到 10 的整數，或留白`); return 4; })();
   // v12.13.0（選填）：leave_cap_m＝離家扣星的開關（v12.15.0 起：填 1 以上＝啟用，平日早上過了 leave_m 才完成的步驟照規則算完再扣一顆、最少留一顆；
@@ -305,6 +321,7 @@ export function buildStar(raw) {
     reportProject: m.report_project,
     files: access.files, accounts: access.accounts, picker: access.picker,
     steps, aliases, tiers: TIERS.slice(), prices, library, oldPrices, situations, texts, textsZy, zyMissing,
+    news, newsSec, // v12.16.0 等候步驟的新聞
     meta,
   };
 }
