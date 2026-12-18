@@ -8,11 +8,14 @@ import { loadSettings, SettingsError } from '../shared/settings.js';
 import { mountRenew } from '../shared/renew.js?v=2';
 import { buildStar, deepFreeze, fillText, TABS, SettingsMapError, VERSION, SPEC_VERSION } from './settings-map.js';
 import { makeGapi, CAL_SCOPE, SHEETS_SCOPE } from '../schedule/gapi.js';
-import { makeSync, APPDATA_SCOPE, KID_NAME } from './sync.js';
+import { makeSync, APPDATA_SCOPE, KID_NAME, accountEmail, accountAllowed, probeFiles } from './sync.js';
 import { makeLibrary, DRIVE_FILE_SCOPE } from './library.js';
 import { makeMusicFile } from './music-file.js';
 
+// 6-4：drive.appdata 留著（meta 還沒填 sync_live_id 時照舊用應用程式資料區），drive.file 讀寫固定 id 的同步檔、音樂格子、兌換庫
 const SCOPES = [CAL_SCOPE, SHEETS_SCOPE, APPDATA_SCOPE, DRIVE_FILE_SCOPE];
+// 6-4：帳號不在 meta allowed_admins、或固定 id 的同步檔這個帳號還讀不到：停在登入頁，不建同步、不寫任何檔
+class GateError extends Error { constructor(m) { super(m); this.name = 'GateError'; } }
 // 只拿本頁要的權限（include_granted_scopes=false），不帶同一用戶端在別頁同意過的範圍（會議頁的可寫試算表、星星的雲端硬碟等）
 const ONLY = { includeGrantedScopes: false };
 const V = '?v=' + VERSION;
@@ -60,15 +63,26 @@ async function start() {
     const S = deepFreeze(buildStar(raw));
     window.STAR = S;
     window.STAR_TEXT = fillText;
+    const F = S.files || {};
+    if (S.accounts && S.accounts.admins.length) {
+      gateMsg('確認登入帳號…');
+      const em = await accountEmail(googleFetch, DRIVE_FILE_SCOPE);
+      if (!accountAllowed(em, S.accounts.admins)) { await signOut(); throw new GateError('這個帳號（' + (em || '讀不到 email') + '）不是設定表允許的管理帳號；已登出，請換帳號再登入。'); }
+    }
+    if (F.live) {
+      gateMsg('確認同步檔…');
+      const pr = await probeFiles(googleFetch, { live: F.live, kid: F.kid });
+      if (!pr.ok) throw new GateError('這個帳號還不能使用同步檔（' + pr.missing.join('、') + '）：請先開設定頁（../setup/）選檔，或請建立者分享給這個帳號。');
+    }
     window.GAPI = makeGapi({ googleFetch, tz: S.tz, onAuthLost: () => showRelogin('Google 登入已失效，按這裡重新登入後再按「重新掃描」') });
     // v12.8.0：寫 live.json 前先讀檔合併（readFirst）；權杖失效或剩不到 1 分鐘就不寫、記成待補（canWrite），不在沒有手勢時跳登入視窗
-    window.SYNC = makeSync({ googleFetch, readFirst: true,
+    window.SYNC = makeSync({ googleFetch, readFirst: true, fileId: F.live || undefined,
       canWrite: () => { const st = getState(); return st.signedIn && st.minutesLeft >= 1; },
       onWritten: b => { if (window.STAR_ON_SYNC_OK) window.STAR_ON_SYNC_OK(b); },
       onError: e => { if (window.STAR_ON_SYNC_ERROR) window.STAR_ON_SYNC_ERROR(e); } });
-    window.KIDFILE = makeSync({ googleFetch, name: KID_NAME }); // 大人頁只讀：駕駛艙上他選的下一步
-    window.LIBRARY = makeLibrary({ googleFetch, seed: S.library, owner: S.libraryOwner });
-    window.MUSICFILE = makeMusicFile({ googleFetch, getToken }); // v12.4.1：平板等待音樂（應用程式資料區）
+    window.KIDFILE = makeSync({ googleFetch, name: KID_NAME, fileId: F.kid || undefined }); // 大人頁只讀：駕駛艙上他選的下一步
+    window.LIBRARY = makeLibrary({ googleFetch, seed: S.library, owner: S.libraryOwner, fileId: F.library || undefined });
+    window.MUSICFILE = makeMusicFile({ googleFetch, getToken, ids: F.music, ids2: F.music2 }); // v12.4.1：平板等待音樂（應用程式資料區；6-4 起 meta music_ids 有填就用固定格子）
     window.STAR_AUTH = Object.freeze({ relogin: () => signIn(SCOPES, ONLY), isAuthLost, getState, onChange });
     $('gate').hidden = true;
     fillLinks(S);
@@ -78,7 +92,7 @@ async function start() {
     appLoaded = true;
   } catch (e) {
     let msg;
-    if (e instanceof SettingsError || e instanceof SettingsMapError) msg = e.message;
+    if (e instanceof SettingsError || e instanceof SettingsMapError || e instanceof GateError) msg = e.message;
     else if (e instanceof AuthError) msg = e.message;
     else if (e && e.name === 'ApiError') msg = `設定試算表讀取失敗（${e.status}）：${e.message}`;
     else msg = '啟動失敗：' + (e && e.message ? e.message : String(e));

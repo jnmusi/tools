@@ -40,7 +40,8 @@ export function newId(tier, ms) { return tier + '-' + (ms == null ? Date.now() :
 export class LibraryError extends Error { constructor(m) { super(m); this.name = 'LibraryError'; } }
 
 /**
- * @param {{googleFetch:Function, seed:object[], owner?:string, now?:Function}} deps  owner＝設定試算表 library_owner（只有這個帳號能建立兌換庫）
+ * @param {{googleFetch:Function, seed:object[], owner?:string, now?:Function, fileId?:string}} deps  owner＝設定試算表 library_owner（只有這個帳號能建立兌換庫）
+ *   fileId（6-4，meta library_id）：兌換庫試算表的 id；有給就直接用這份（別的大人帳號選過檔就讀得到），不再照檔名找；沒給同 v12.14.1
  */
 export function makeLibrary(deps) {
   const gf = deps.googleFetch, now = deps.now || (() => Date.now());
@@ -52,6 +53,7 @@ export function makeLibrary(deps) {
   const json = (method, body) => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
 
   async function find() {
+    if (deps.fileId) return { file: { id: String(deps.fileId) }, count: 1 };
     const q = `name='${LIB_TITLE}' and mimeType='application/vnd.google-apps.spreadsheet' and trashed=false`;
     const r = await gf(`${DRIVE}?q=${enc(q)}&fields=${enc('files(id,name,createdTime)')}&orderBy=createdTime&pageSize=20`, S);
     const files = (r.files || []).slice().sort((a, b) => String(a.createdTime).localeCompare(String(b.createdTime)));

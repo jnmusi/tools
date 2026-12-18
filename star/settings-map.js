@@ -271,6 +271,9 @@ export function buildStar(raw) {
     if (!normTime(meta.leave_m)) { P.push('meta 分頁有 leave_cap_m，也要有 leave_m（H:MM）'); return null; }
     return { cap: +t, from: f && validDate(f) ? f : null }; })();
 
+  // 6-4（選填）：帳號與同步檔，見 parseAccess
+  const access = parseAccess(meta, P);
+
   if (P.length) throw new SettingsMapError(P);
 
   return {
@@ -299,9 +302,46 @@ export function buildStar(raw) {
     kidPause: { maxMin: m.kid_pause_max_min || 0, perStep: m.kid_pause_per_step || 0, reasons: split(texts.kid_pause_reasons) },
     urls: { dashboard: m.url_dashboard, schedule: m.url_schedule, self: m.url_self },
     reportProject: m.report_project,
+    files: access.files, accounts: access.accounts, picker: access.picker,
     steps, aliases, tiers: TIERS.slice(), prices, library, oldPrices, situations, texts, textsZy, zyMissing,
     meta,
   };
+}
+
+/**
+ * 6-4（選填）帳號與同步檔的 meta 鍵。全部留白＝照舊（同步檔在各帳號的應用程式資料區、兌換庫照檔名找、不檢查登入帳號）。
+ *   sync_live_id、sync_kid_id：兩台同步檔（live.json、kid.json）的雲端硬碟檔案 id，兩個要一起填
+ *   music_ids、music2_ids：等待音樂、第二首兩組歌單的格子檔 id（「,」或「、」分隔，每組最多 MUSIC_SLOTS_MAX 個）
+ *   library_id：兌換庫試算表 id；ticket_sheet_id：工單表 id（管理端回報問題用）
+ *   allowed_admins：可以登入管理端的帳號（email，「,」分隔）；kid_account：駕駛艙要登入的帳號（一個 email）
+ *   picker_api_key、picker_app_id：檔案選擇器（Google Picker）用的 API 金鑰與 Cloud 專案編號
+ * 回傳 {files:{live,kid,music[],music2[],library,ticket}, accounts:{admins[],kid}, picker:{apiKey,appId}}；格式錯的寫進 P。
+ */
+export const ACCESS_KEYS = ['sync_live_id', 'sync_kid_id', 'music_ids', 'music2_ids', 'library_id', 'ticket_sheet_id', 'allowed_admins', 'kid_account', 'picker_api_key', 'picker_app_id'];
+export const MUSIC_SLOTS_MAX = 10;
+const FILE_ID_RE = /^[A-Za-z0-9_-]{10,}$/;
+const EMAIL_RE = /^[^@\s,，、]+@[^@\s,，、]+\.[^@\s,，、]+$/;
+export function parseAccess(meta, P) {
+  P = P || [];
+  const g = k => String((meta || {})[k] ?? '').trim();
+  const id = k => { const v = g(k); if (v && !FILE_ID_RE.test(v)) { P.push(`meta 分頁 ${k}「${v}」不像雲端硬碟檔案 id`); return ''; } return v; };
+  const ids = k => { const L = split(g(k)); L.forEach(v => { if (!FILE_ID_RE.test(v)) P.push(`meta 分頁 ${k} 的「${v}」不像雲端硬碟檔案 id`); });
+    if (L.length > MUSIC_SLOTS_MAX) P.push(`meta 分頁 ${k} 最多 ${MUSIC_SLOTS_MAX} 個 id（現在 ${L.length} 個）`);
+    return L.filter(v => FILE_ID_RE.test(v)).slice(0, MUSIC_SLOTS_MAX); };
+  const files = { live: id('sync_live_id'), kid: id('sync_kid_id'), music: ids('music_ids'), music2: ids('music2_ids'), library: id('library_id'), ticket: id('ticket_sheet_id') };
+  if (!!files.live !== !!files.kid) P.push('meta 分頁 sync_live_id 與 sync_kid_id 要一起填（或都留白）');
+  const all = [files.live, files.kid, files.library, files.ticket, ...files.music, ...files.music2].filter(Boolean);
+  const dup = all.filter((v, i) => all.indexOf(v) !== i);
+  if (dup.length) P.push(`meta 分頁同一個檔案 id 填在兩個地方：${[...new Set(dup)].join('、')}`);
+  const admins = split(g('allowed_admins'));
+  admins.forEach(v => { if (!EMAIL_RE.test(v)) P.push(`meta 分頁 allowed_admins 的「${v}」不是 email`); });
+  const kid = g('kid_account');
+  if (kid && !EMAIL_RE.test(kid)) P.push(`meta 分頁 kid_account「${kid}」不是一個 email`);
+  if (kid && admins.some(a => a.toLowerCase() === kid.toLowerCase())) P.push('meta 分頁 kid_account 不能同時在 allowed_admins 裡');
+  const apiKey = g('picker_api_key'), appId = g('picker_app_id');
+  if (apiKey && !/^[A-Za-z0-9_-]{20,}$/.test(apiKey)) P.push('meta 分頁 picker_api_key 格式不對');
+  if (appId && !/^\d{6,}$/.test(appId)) P.push(`meta 分頁 picker_app_id「${appId}」要是 Cloud 專案編號（一串數字）`);
+  return { files, accounts: { admins: admins.filter(v => EMAIL_RE.test(v)), kid: kid && EMAIL_RE.test(kid) ? kid : '' }, picker: { apiKey, appId } };
 }
 
 /** v12.11.0 搬平板待命的秒數（meta 選填）。 */

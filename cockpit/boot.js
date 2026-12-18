@@ -7,10 +7,12 @@ import { isConfigured, STAR_SETTINGS_SHEET_ID } from '../shared/config.js';
 import { signIn, signOut, getState, onChange, googleFetch, getToken, AuthError } from '../shared/auth.js';
 import { loadSettings, SettingsError, SHEETS_READONLY } from '../shared/settings.js';
 import { buildStar, deepFreeze, fillText, TABS, SettingsMapError, VERSION } from '../star/settings-map.js';
-import { makeSync, APPDATA_SCOPE, KID_NAME } from '../star/sync.js';
+import { makeSync, APPDATA_SCOPE, FILE_SCOPE, KID_NAME, accountEmail, accountAllowed, probeFiles } from '../star/sync.js';
 import { makeMusicFile } from '../star/music-file.js';
 
-const SCOPES = [SHEETS_READONLY, APPDATA_SCOPE];
+// 6-4：加 drive.file（meta 有 sync_live_id 時讀寫固定 id 的同步檔與音樂格子）；drive.appdata 留到大家都換成固定 id 為止
+// 代碼另加：E6 固定 id 的同步檔這個帳號讀不到（還沒在設定頁選檔或沒分享）、E7 登入的不是 meta kid_account 那個帳號（已登出，不寫任何檔）
+const SCOPES = [SHEETS_READONLY, APPDATA_SCOPE, FILE_SCOPE];
 const ONLY = { includeGrantedScopes: false };
 const $ = id => document.getElementById(id);
 const isAuthLost = e => !!e && (e.name === 'AuthError' || e.status === 401 || e.code === 'needs_reauth' || e.code === 'not_signed_in');
@@ -37,9 +39,12 @@ async function start() {
     const S = deepFreeze(buildStar(await loadSettings(TABS, STAR_SETTINGS_SHEET_ID)));
     window.STAR = S;
     window.STAR_TEXT = fillText;
-    window.SYNC = makeSync({ googleFetch }); // live.json：只讀
-    window.KIDFILE = makeSync({ googleFetch, name: KID_NAME }); // kid.json：駕駛艙只寫這個
-    window.KIDMUSICFILE = makeMusicFile({ googleFetch, getToken }); // v12.4.1：大人頁上傳的等待音樂（只讀）
+    const F = S.files || {}, stop = (code, msg) => { const e = new Error(msg); e.kidCode = code; return e; };
+    if (S.accounts && S.accounts.kid && !accountAllowed(await accountEmail(googleFetch, FILE_SCOPE), [S.accounts.kid])) { await signOut(); throw stop('E7', '登入的不是 meta kid_account 指定的帳號，已登出'); }
+    if (F.live && !(await probeFiles(googleFetch, { live: F.live, kid: F.kid })).ok) throw stop('E6', '固定 id 的同步檔這個帳號讀不到：到設定頁（../setup/）選檔，或請建立者分享');
+    window.SYNC = makeSync({ googleFetch, fileId: F.live || undefined }); // live.json：只讀
+    window.KIDFILE = makeSync({ googleFetch, name: KID_NAME, fileId: F.kid || undefined }); // kid.json：駕駛艙只寫這個
+    window.KIDMUSICFILE = makeMusicFile({ googleFetch, getToken, ids: F.music, ids2: F.music2 }); // v12.4.1：大人頁上傳的等待音樂（只讀；6-4 起 meta music_ids 有填就用固定格子）
     window.STAR_AUTH = Object.freeze({ relogin: () => signIn(SCOPES, ONLY), isAuthLost, getState, onChange });
     $('gate').hidden = true;
     document.body.classList.add('tablet-mode');

@@ -4,7 +4,11 @@
 // v12.12.0：每組（等待音樂、第二首）改成歌單，最多 MAX_TRACKS 首。新加的歌一首一個檔，檔名 music-list.audio／music2-list.audio（同名多檔），
 //   舊的 music.audio／music2.audio（舊版頁面上傳的那一個）照樣讀，算成那一組的第一首；舊版頁面只看舊檔名，不受影響。
 //   tracks() 列清單、addTrack(file) 加一首、removeTrack(id) 刪一首、trackUrl(id) 平板下載一首成 blob: 網址（平板一次只抓一首）。
-import { APPDATA_SCOPE } from './sync.js';
+// 6-4 帳號與同步：設定試算表 meta 有 music_ids／music2_ids（「,」分隔的檔案 id）時，每組改用那幾個固定的檔當歌單的「格子」：
+//   每格是雲端硬碟裡一個普通檔（建立者的資料夾，範圍 drive.file）；加一首＝把音樂蓋進第一個空格，刪一首＝把那格內容清空（0 位元組）。
+//   檔案的 mimeType 固定 application/octet-stream（檔案選擇器只要認一種），真正的音樂格式記在 appProperties.type，下載時照它還原。
+//   格數＝id 個數（最多 MAX_TRACKS）。沒填就照舊用應用程式資料區（同 v12.14.1）。介面不變：deps 多收 ids（這一組的格子）與 ids2（第二首那組）。
+import { APPDATA_SCOPE, FILE_SCOPE } from './sync.js';
 
 export const MUSIC_NAME = 'music.audio';
 export const MUSIC2_NAME = 'music2.audio';
@@ -15,8 +19,9 @@ const DRIVE = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
 const enc = encodeURIComponent;
 
-/** @param {{googleFetch:Function, getToken:Function}} deps  @param {string} [name] 檔名，預設 music.audio */
+/** @param {{googleFetch:Function, getToken:Function, ids?:string[], ids2?:string[]}} deps  @param {string} [name] 檔名，預設 music.audio */
 export function makeMusicFile(deps, name) {
+  if (deps && Array.isArray(deps.ids) && deps.ids.length) return makeSlots(deps, name);
   const gf = deps.googleFetch, S = [APPDATA_SCOPE], NAME = name || MUSIC_NAME, LIST = LIST_NAMES[NAME] || NAME.replace(/\.audio$/, '') + '-list.audio';
   async function list(nm) {
     const q = `name='${nm || NAME}'`;
@@ -90,5 +95,84 @@ export function makeMusicFile(deps, name) {
   }
   const api = { name: NAME, listName: LIST, info, upload, remove, loadUrl, tracks, addTrack, removeTrack, trackUrl, maxTracks: MAX_TRACKS };
   if (NAME === MUSIC_NAME) api.song2 = makeMusicFile(deps, MUSIC2_NAME);
+  return api;
+}
+
+export const SLOT_MIME = 'application/octet-stream';
+/** 6-4 固定格子的歌單（見檔頭）。介面同上。 */
+function makeSlots(deps, name) {
+  const gf = deps.googleFetch, S = [FILE_SCOPE], NAME = name || MUSIC_NAME, IDS = deps.ids.map(String).slice(0, MAX_TRACKS);
+  const types = {};
+  async function slot(id) {
+    try { return await gf(`${DRIVE}/${enc(id)}?fields=${enc('id,size,modifiedTime,createdTime,mimeType,appProperties')}`, S); }
+    catch (e) { if (e && (e.status === 404 || e.status === 403)) return null; throw e; }
+  }
+  /** 全部格子：[{id, file|null}]；一格都讀不到丟出 file_not_granted */
+  async function slots() {
+    const out = [];
+    for (const id of IDS) out.push({ id, file: await slot(id) });
+    if (!out.some(x => x.file)) { const e = new Error('這個帳號還不能使用音樂檔：請先到設定頁選檔'); e.name = 'FileAccessError'; e.code = 'file_not_granted'; throw e; }
+    return out;
+  }
+  const full = f => !!f && (+f.size || 0) > 0;
+  const one = f => { const ap = f.appProperties || {}; types[f.id] = ap.type || ''; return { id: f.id, size: +f.size || 0, modifiedTime: f.modifiedTime || '', createdTime: ap.at || f.createdTime || '', mimeType: ap.type || f.mimeType || '', orig: ap.orig || '', legacy: false }; };
+  /** 歌單：有內容的格子，照加入先後（appProperties.at） */
+  async function tracks() {
+    const t = (await slots()).filter(x => full(x.file)).map(x => one(x.file));
+    t.sort((a, b) => String(a.createdTime).localeCompare(String(b.createdTime)));
+    return t;
+  }
+  function check(file) {
+    if (!file) throw new Error('沒有選檔案');
+    if (!/^audio\//.test(file.type || '') && !/\.(mp3|m4a|aac|ogg|oga|wav)$/i.test(file.name || '')) throw new Error('只能上傳音樂檔（mp3、m4a、ogg、wav）');
+    if (file.size > MUSIC_MAX_BYTES) throw new Error('檔案超過 30 MB');
+  }
+  /** 把音樂蓋進一格（可續傳上傳；內容與 appProperties 一起換） */
+  async function put(id, file) {
+    const token = await deps.getToken(S), type = file.type || 'audio/mpeg';
+    const meta = { mimeType: SLOT_MIME, appProperties: { orig: String(file.name || '').slice(0, 100), type, at: new Date().toISOString() } };
+    const r1 = await fetch(`${UPLOAD}/${enc(id)}?uploadType=resumable&fields=id`, { method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': SLOT_MIME, 'X-Upload-Content-Length': String(file.size) }, body: JSON.stringify(meta) });
+    const loc = r1.ok ? r1.headers.get('Location') : null;
+    if (!loc) throw new Error(`上傳開不了頭（${r1.status}）`);
+    const r2 = await fetch(loc, { method: 'PUT', headers: { 'Content-Type': SLOT_MIME }, body: file });
+    if (!r2.ok) throw new Error(`上傳沒有完成（${r2.status}）`);
+  }
+  /** 清空一格（內容 0 位元組、appProperties 清掉） */
+  async function clear(id) {
+    const b = 'star' + Math.random().toString(36).slice(2);
+    const meta = { mimeType: SLOT_MIME, appProperties: { orig: null, type: null, at: null } };
+    const payload = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: ${SLOT_MIME}\r\n\r\n\r\n--${b}--`;
+    await gf(`${UPLOAD}/${enc(id)}?uploadType=multipart&fields=id`, S, { method: 'PATCH', headers: { 'Content-Type': `multipart/related; boundary=${b}` }, body: payload });
+    delete types[id];
+  }
+  async function addTrack(file) {
+    check(file);
+    const free = (await slots()).find(x => x.file && !full(x.file));
+    if (!free) throw new Error(`一組最多 ${IDS.length} 首，先刪一首再加`);
+    await put(free.id, file);
+    return tracks();
+  }
+  async function removeTrack(id) {
+    if (IDS.indexOf(String(id)) < 0) throw new Error('這一首不在歌單裡，請重新整理');
+    await clear(String(id));
+    return tracks();
+  }
+  async function trackUrl(id) {
+    const token = await deps.getToken(S);
+    const r = await fetch(`${DRIVE}/${enc(id)}?alt=media`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!r.ok) throw new Error(`下載音樂失敗（${r.status}）`);
+    const b = await r.blob(), t = types[id];
+    return URL.createObjectURL(t ? new Blob([b], { type: t }) : b);
+  }
+  async function info() { const t = (await tracks())[0]; return t ? { id: t.id, size: t.size, modifiedTime: t.modifiedTime, mimeType: t.mimeType, orig: t.orig } : null; }
+  /** 舊介面「換一首」：全部清空後放進第一格 */
+  async function upload(file) { check(file); await remove(); await put(IDS[0], file); return info(); }
+  async function remove() { for (const x of await slots()) if (full(x.file)) await clear(x.id); }
+  async function loadUrl() { const f = await info(); return f ? trackUrl(f.id) : null; }
+  const api = { name: NAME, listName: NAME, info, upload, remove, loadUrl, tracks, addTrack, removeTrack, trackUrl, maxTracks: IDS.length, mode: 'file', ids: IDS.slice() };
+  if (NAME === MUSIC_NAME) {
+    const d2 = Object.assign({}, deps, { ids: deps.ids2 || [] });
+    api.song2 = makeMusicFile(d2, MUSIC2_NAME);
+  }
   return api;
 }

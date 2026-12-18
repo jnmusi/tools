@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com https://apis.google.com https://www.gstatic.com; font-src https://fonts.gstatic.com; frame-src https://accounts.google.com https://docs.google.com https://drive.google.com https://content.googleapis.com; connect-src https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com https://sheets.googleapis.com https://content.googleapis.com; img-src 'self' data: https://ssl.gstatic.com https://www.gstatic.com https://drive-thirdparty.googleusercontent.com https://lh3.googleusercontent.com">
+<title>星星同步檔設定</title>
+<!-- 一次性設定頁（6-4 帳號與同步）：建立者把同步檔搬到自己的雲端硬碟、每個帳號第一次用檔案選擇器選檔。說明見 setup.js 開頭。 -->
+<style>
+:root{--c:#0b5d63;--warn:#b7791f;--err:#b42318;--fg:#1d1c1a;--mut:#5f5b55;--bg:#fbfaf7;--line:#dedad3}
+@media (prefers-color-scheme:dark){:root{--fg:#ece9e4;--mut:#aaa49b;--bg:#1d1c1a;--line:#3a3833;--c:#5fb3b9}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,"Noto Sans TC",sans-serif}
+main{max-width:640px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:22px;margin:4px 0 4px}
+h2{font-size:18px;margin:28px 0 6px;padding-top:16px;border-top:1px solid var(--line)}
+p,li{color:var(--fg)}
+.sub{color:var(--mut);font-size:14px;margin:0 0 8px}
+button{font:inherit;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--c);background:var(--c);color:#fff;cursor:pointer}
+button.ghost{background:transparent;color:var(--c)}
+button:disabled{opacity:.5;cursor:default}
+.msg{margin:10px 0;min-height:1.6em}
+.msg.ok{color:var(--c)}.msg.err{color:var(--err)}.msg.big{font-size:20px;font-weight:700}
+ol,ul{padding-left:22px}
+li.ok{color:var(--c)}li.err{color:var(--err)}li.warn{color:var(--warn)}
+label{display:inline-flex;gap:8px;align-items:center;margin:6px 0}
+input[type=number]{font:inherit;width:72px;min-height:40px;padding:0 8px;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--fg)}
+textarea{width:100%;min-height:120px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;border:1px solid var(--line);border-radius:6px;padding:8px;background:transparent;color:var(--fg)}
+table{border-collapse:collapse;width:100%;font-size:14px;margin:6px 0}
+td,th{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left;vertical-align:top}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+footer{margin-top:32px;color:var(--mut);font-size:13px}
+</style>
+</head><body>
+<main>
+<h1>星星同步檔設定</h1>
+<p class="sub">只要做一次。權杖只放在這個分頁的記憶體裡，關掉就清掉。</p>
+
+<h2>一、建立同步檔（建立者帳號，只做一次）</h2>
+<p>在這個帳號的雲端硬碟建立資料夾「星星同步檔」，放兩台同步檔與音樂格子，並把舊的同步內容與音樂複製過去。設定試算表已經填了檔案 id 時不會再建。</p>
+<label>每組音樂格子 <input type="number" id="a-slots" min="1" max="10" value="5"> 個（舊歌單比較多時自動加到一樣多，最多 10）</label>
+<div class="row"><button type="button" id="a-go">建立（或更新）同步檔並複製舊資料</button></div>
+<p class="msg" id="a-msg" role="status"></p>
+<ol id="a-log"></ol>
+<div id="a-out" hidden>
+  <p>貼進設定試算表 meta 分頁（第一欄 key、第二欄 value）：</p>
+  <textarea id="a-tsv" readonly></textarea>
+  <div class="row"><button type="button" class="ghost" id="a-copy">複製</button></div>
+  <p>另外在 meta 自己加：<code>allowed_admins</code>（可以登入管理端的帳號，逗號分隔）、<code>kid_account</code>（駕駛艙帳號）、<code>picker_api_key</code>、<code>picker_app_id</code>、<code>ticket_sheet_id</code>。</p>
+  <p>分享（在雲端硬碟對檔案按「共用」）：</p>
+  <table>
+    <tr><th>檔案</th><th>其他大人帳號</th><th>駕駛艙帳號</th></tr>
+    <tr><td>live.json</td><td>編輯者</td><td>檢視者</td></tr>
+    <tr><td>kid.json</td><td>檢視者</td><td>編輯者</td></tr>
+    <tr><td>music-1-…、music-2-…</td><td>編輯者</td><td>檢視者</td></tr>
+    <tr><td>兌換庫、工單表</td><td>編輯者</td><td>不用</td></tr>
+    <tr><td>設定試算表</td><td>檢視者</td><td>檢視者</td></tr>
+  </table>
+  <p class="sub">省事的做法：資料夾整個分享（大人編輯者、駕駛艙帳號檢視者），再把 kid.json 的駕駛艙帳號改成編輯者；差別只是另一位大人對 kid.json 也能改。分享之後，每個帳號還要做下面第二段一次。</p>
+  <p class="sub">id 貼進設定表之後，所有開著的管理室與駕駛艙都要重新整理一次，才會改用新檔。</p>
+</div>
+
+<h2>二、選檔（每個帳號第一次）</h2>
+<p>用要使用的帳號登入（其他大人帳號、駕駛艙帳號；建立者也可以用來確認）。登入後選一次檔，這個帳號就能讀寫同步檔。</p>
+<div class="row"><button type="button" id="b-go">登入並檢查</button><button type="button" id="b-pick" hidden>選取檔案</button></div>
+<p class="sub" id="b-who"></p>
+<p class="msg" id="b-msg" role="status"></p>
+<ul id="b-list"></ul>
+
+<footer><button type="button" class="ghost" id="signout">登出</button></footer>
+</main>
+<script type="module" src="./setup.js"></script>
+</body></html>
