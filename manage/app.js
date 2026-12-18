@@ -242,7 +242,7 @@ function resultCard(key){ var M=MG.M, s=M.byKey[key], kp=MG.fkParts(key), per=(s
   rows.push(['本週',STAR+' '+n+(g?' · 目標還差 '+Math.max(0,g.price-n):'')]);
   return '<div class="card idlecard okl" id="result"><div class="irow"><div class="grow"><div class="lab">'+(kp.slot==='M'?'今早':'今晚')+'已送出'+(at?' · '+hmOf(at):'')+'</div><div class="wbig">'+STAR+' '+s.n+'<small> / '+s.full+'</small></div></div><span class="badge ok">已寫日曆</span></div>'
     +'<div>'+rows.map(function(r){ return '<div class="sum"><span>'+esc(r[0])+'</span><b>'+esc(r[1])+'</b></div>'; }).join('')+'</div>'
-    +(tg===true?'<div class="echo"><span class="ok">'+IC.chk+'平板已收到</span></div>':tg===false?'<div class="echo"><span class="dim">平板還沒收到</span></div>':'')
+    +(tg===true?'<div class="echo"><span class="ok">'+IC.chk+'平板已收到</span></div>':(tg===false&&MG.tabletState().known)?'<div class="echo"><span class="dim">平板還沒收到</span></div>':'')
     +'<div class="g2">'+btn('sheet','看明細','opt',dA({s:'detail',key:key}))+btn('reopen','改這一格','opt',dA({key:key}))+'</div></div>'; }
 function trySentCard(key){ var d=MG.fdGet(key)||{}, x=MG.nctx(key), sum=(UI.trySent&&UI.trySent.sum)||(RUN.lastSlotDone&&RUN.lastSlotDone['try']?RUN.lastSlotDone.sum:null)||MG.slotSummary(x,x.d);
   return '<div class="card idlecard tryl"><div class="irow"><div class="grow"><div class="lab">試跑送出（沒寫日曆）</div><div class="wbig">'+STAR+' '+sum.stars+'<small> / '+sum.full+'</small></div></div><span class="badge todo">試跑</span></div>'
