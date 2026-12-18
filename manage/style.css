@@ -215,3 +215,10 @@ svg.rate polyline{fill:none;stroke-width:2}svg.rate .lm{stroke:var(--acc);fill:v
 #relogin button{margin-left:auto;background:var(--warn);color:#fff;border-radius:8px;padding:8px 14px;font-weight:700}
 .renew-bar{margin:0 12px 6px!important;width:auto!important}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+/* v13.1.0 只看（主卡大按鈕變灰、最下面一行解鎖）、紀錄頁今天進行中那一格、狀態列與登入頁的「去選檔」 */
+.locked .big,.locked .seg button,.locked>.opt{opacity:.38;filter:grayscale(1)}
+.lockrow{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--sub);border-top:1px dashed var(--line);padding-top:8px}
+.lockrow .mini{margin-left:auto;font-size:14px;padding:6px 14px;background:var(--acc);color:#fff;border-color:var(--acc)}
+.cell.live{background:var(--accbg);border-color:#b9d6d7;color:var(--acc)}
+.statusline .mini{margin-left:6px;color:var(--acc);border-color:var(--acc)}
+#gate .gbtn{display:block;text-align:center;line-height:52px;height:52px;border-radius:var(--r);border:1px solid var(--acc);color:var(--acc);font-weight:700;text-decoration:none;margin-top:8px}

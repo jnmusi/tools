@@ -66,7 +66,9 @@
             一直講到 0 步、送出、或記了終點（晚上記了故事那步或終點）為止（倒數條照舊到點 30 分後收起，提醒不跟著停）；暫停中不講；7 秒內剛講過或馬上要講步驟提醒就延到那句後 7 秒。
    v12.8.2：總結頁改成慶祝風格（明亮底色、彩帶、大字「完成了！」），加每一步拿幾顆星的橫向長條（步驟資料來自平板讀過的 live.json 草稿），
    以及和上一次同一格（上一次早上／晚上）比總星數（比上次少時不顯示比較）；上一次的總星數記在這台平板的 localStorage（SUM_HIST_KEY），沒有就只顯示這次；試跑不比、不記。
-   steps 的 minor 欄＝1 的小步驟（很快就好、不擋總結的那種）：其他步驟都好了、只剩小步驟時，那一步的完成畫面之後自動跳到總結頁（每一格一次）；沒填 minor 照舊。 */
+   steps 的 minor 欄＝1 的小步驟（很快就好、不擋總結的那種）：其他步驟都好了、只剩小步驟時，那一步的完成畫面之後自動跳到總結頁（每一格一次）；沒填 minor 照舊。
+   v12.16.1：挑要顯示的格時先看 live.json 的 cur（手機正在記的那一格），沒有或那一格不在了照舊規則；畫面不變。
+            他按暫停時那一句（texts voice_kid_pause）程式裡的預設改成不含步驟名稱的通用說法；原本的句子放設定試算表 texts。 */
 (function(){
 'use strict';
 var ST=window.STAR, SY=window.SYNC, KF=window.KIDFILE, AUTH=window.STAR_AUTH, fillT=window.STAR_TEXT, E=window.STAR_ENGINE, ZY=window.ZY, MU=window.KIDMUSIC||null;
@@ -76,7 +78,7 @@ var POLL=Math.max(1,+ST.tabletPollSec||2)*1000, DONE_MS=10000;
 var S={running:null,cell:null,live:null,pick:null,pickCell:null,lastDoneKey:null,slotDoneKey:null,lastDone:null,first:true,spoken:{},doneUntil:0,doneTry:false,authLost:false,unlocked:false,lastRead:'',err:'',timer:null,tilesSig:'',floatSig:'',mainSig:'',doneSig:'',view:'',refSig:'',hintSig:'',waitSig:'',footSig:'',ringSig:'',kpick:null,kerr:null,kerrSent:0,kp:null,kpUsed:{},kpPicking:null,kpSig:'',mute:false,mus:{at:0,capped:false},waitN:0,waitSlot:'',seen:{},majorLeft:{},autoDone:{},pendSum:null,rawRun:null,mvGo:{},mvSpoken:{},kmv:null};
 S.mute=false; /* v12.6.0 由管理室控制（live.json musicOff） */
 E.setOffDays(function(d){ var o=S.live&&S.live.off; return Array.isArray(o)&&o.indexOf(d)>=0; }); /* v12.13.0 放假日（手機寫進 live.json） */
-var T_DEFAULT={voice_picked:'{step}',voice_leave:'還有 {min} 分鐘就要出門了。',voice_leave_now:'出門時間到了！',voice_story_leave:'還有 {min} 分鐘就要聽故事了。',voice_story_now:'聽故事時間到了！',voice_kid_pause:'要暫停嗎？喝水還是上廁所，一次只能選一個喔。',voice_slot_sum:'你拿到 {stars} 顆星！',voice_streak:'連續 {days} 天達標，太厲害了！',voice_try_more:'明天再加油！'};
+var T_DEFAULT={voice_picked:'{step}',voice_leave:'還有 {min} 分鐘就要出門了。',voice_leave_now:'出門時間到了！',voice_story_leave:'還有 {min} 分鐘就要聽故事了。',voice_story_now:'聽故事時間到了！',voice_kid_pause:'要暫停嗎？一次只能暫停一下喔。',voice_slot_sum:'你拿到 {stars} 顆星！',voice_streak:'連續 {days} 天達標，太厲害了！',voice_try_more:'明天再加油！'};
 T_DEFAULT.voice_dl_warn='快要收尾了，準備收拾喔。'; T_DEFAULT.voice_dl_stop='時間到，收起來囉。'; /* v12.10.0 截止型步驟的兩句（texts 可自訂） */
 /* v12.11.0 搬平板再開始的幾句（texts 可自訂） */
 T_DEFAULT.voice_move='請大人幫忙把平板搬過去，好了就按開始。'; T_DEFAULT.voice_move_warn='再不按就要自動開始囉。'; T_DEFAULT.voice_move_go='{step}，準備開始。'; T_DEFAULT.voice_countdown='5、4、3、2、1，開始';
@@ -288,11 +290,15 @@ function voiceTick(now){ var r=S.running; if(!r)return; if(r._mv&&now<r._mv.star
 function cellOf(f,k){ var p=k.split('|'), isTry=p[0]==='try'; return {key:k,date:isTry?p[1]:p[0],slot:isTry?p[2]:p[1],'try':isTry,d:f.drafts[k]}; }
 /* v12.8.0：大人頁開格子先建的空草稿 at 是 0、另記 seedAt（才不會蓋掉別台的內容）；這裡比新舊時用 seedAt 補上。live.json 的 tomb（刪除標記）是另一個欄位，這裡不看 */
 function dAt(d){ return (d&&(d.at||d.seedAt))||0; }
-function openCell(f){ var today=todayTP(), best=null, lsd=f&&f.lastSlotDone;
-  Object.keys((f&&f.drafts)||{}).forEach(function(k){ var c=cellOf(f,k), d=c.d;
-    if(c.date!==today||!d||d.sys!==12||d.submitted)return;
-    if(lsd&&lsd.date===c.date&&lsd.slot===c.slot&&!!lsd['try']===c['try']&&(Date.parse(lsd.at)||0)>=dAt(d))return;
-    if(!best||dAt(d)>dAt(best.d))best=c; });
+/* v12.16.1：手機（管理端 v13.1.0 起）在 live.json 寫 cur＝{date, slot, try}（正在記的那一格）：那一格的草稿在、還沒送出就顯示它；
+   沒有 cur 或那一格不在了，照舊規則（今天還沒送出的草稿裡最新的一格），舊版手機照常 */
+function openCell(f){ var today=todayTP(), best=null, lsd=f&&f.lastSlotDone, cur=f&&f.cur;
+  var ok=function(c){ var d=c.d; if(c.date!==today||!d||d.sys!==12||d.submitted)return false;
+    return !(lsd&&lsd.date===c.date&&lsd.slot===c.slot&&!!lsd['try']===c['try']&&(Date.parse(lsd.at)||0)>=dAt(d)); };
+  if(cur&&cur.date&&cur.slot){ var ck=(cur['try']?'try|':'')+cur.date+'|'+cur.slot; if(f.drafts&&f.drafts[ck]){ var cc=cellOf(f,ck); if(ok(cc))return cc; } }
+  Object.keys((f&&f.drafts)||{}).forEach(function(k){ var c=cellOf(f,k);
+    if(!ok(c))return;
+    if(!best||dAt(c.d)>dAt(best.d))best=c; });
   return best; }
 /* 等待畫面要飄的步驟：下一格（12 點前早上，之後晚上）還沒做的；晚上起點還沒記之前不知道在家或外食，先都放；週末沒草稿就只有星空 */
 function nextSlotSteps(f){ var p=tpParts(), date=p.year+'-'+p.month+'-'+p.day, slot=+p.hour<12?'M':'N', d=null, w=new Date(date+'T00:00:00Z').getUTCDay();

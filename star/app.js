@@ -1,4 +1,4 @@
-/* 星星管理室 GitHub 版 v12.16.0（規格 v1.24）頁面程式：Claude 版 v1.23 的 IIFE 移植＋新制。
+/* 星星管理室 GitHub 版 v12.16.1（規格 v1.24）頁面程式：Claude 版 v1.23 的 IIFE 移植＋新制。
    設定一律讀 window.STAR（boot.js 由私人設定試算表建好、已凍結）；這個檔只有通用邏輯，不含名字、步驟、價目、家規時刻。
    日曆讀寫走 window.GAPI（Calendar REST 轉接層），兩台同步走 window.SYNC（Drive 應用程式資料區），兌換庫走 window.LIBRARY。
    舊制格（日期 < effective_date）的記錄、解析與參考星數照 v1.23；新制格每步給星（star/engine.js）。
@@ -9,7 +9,8 @@
    v12.14.0：今天還沒到 meta effective_date 時，今天卡片上面加小標（texts label_today_old，{md}＝生效日 M/D）。
    v12.14.1：管理室提示音改成三個音一組、響 meta alert_repeat 輪（預設 4 輪、每輪約 0.7 秒），音量加大不破音；震動跟著同樣輪數。
    v12.15.1：新帳本的上月剩餘併入本月、不歸零（與舊星保留期間同樣走 keepFrom）；後批訂好結轉規則前照此。
-   v12.16.0：管理室不變（版本字樣）；駕駛艙安靜模式與等候步驟的新聞見 tablet.js 開頭。 */
+   v12.16.0：管理室不變（版本字樣）；駕駛艙安靜模式與等候步驟的新聞見 tablet.js 開頭。
+   v12.16.1：管理室不變（版本字樣）；駕駛艙挑格先看 live.json 的 cur，見 tablet.js 開頭。 */
 (function(){
 'use strict';
 var ST=window.STAR, GA=window.GAPI, SY=window.SYNC, LIB=window.LIBRARY, AUTH=window.STAR_AUTH, E=window.STAR_ENGINE, fillT=window.STAR_TEXT;

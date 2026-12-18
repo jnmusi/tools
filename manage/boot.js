@@ -13,11 +13,12 @@ const { makeSync, APPDATA_SCOPE, KID_NAME } = SM;
 import { makeLibrary, DRIVE_FILE_SCOPE } from '../star/library.js';
 import { makeMusicFile } from '../star/music-file.js';
 
-export const VERSION = '13.0.1';
+export const VERSION = '13.1.0';
 const SCOPES = [CAL_SCOPE, SHEETS_SCOPE, APPDATA_SCOPE, DRIVE_FILE_SCOPE];
 const ONLY = { includeGrantedScopes: false };
 // 帳號不在 meta allowed_admins、或固定 id 的同步檔這個帳號還讀不到：停在登入頁，不建同步、不寫任何檔（同 6-4 的 star/boot.js）
-class GateError extends Error { constructor(m) { super(m); this.name = 'GateError'; } }
+// v13.1.0：pick＝true 表示是同步檔讀不到，登入頁多一個「去選檔」（到 ../setup/ 選檔）
+class GateError extends Error { constructor(m, pick) { super(m); this.name = 'GateError'; this.pick = !!pick; } }
 const V = '?v=' + VERSION;
 const $ = id => document.getElementById(id);
 let appLoaded = false;
@@ -50,7 +51,7 @@ async function pickIds(S, ids, title) {
 }
 async function start() {
   if (!isConfigured()) { gateMsg('尚未設定 CLIENT_ID（shared/config.js）。', true); return; }
-  const btn = $('gate-signin'); btn.disabled = true;
+  const btn = $('gate-signin'); btn.disabled = true; $('gate-pick').hidden = true;
   try {
     gateMsg('開啟 Google 登入…');
     await signIn(SCOPES, ONLY);
@@ -68,7 +69,7 @@ async function start() {
     if (F.live && SM.probeFiles) {
       gateMsg('確認同步檔…');
       const pr = await SM.probeFiles(googleFetch, { live: F.live, kid: F.kid });
-      if (!pr.ok) throw new GateError('這個帳號還不能使用同步檔（' + pr.missing.join('、') + '）：請先開設定頁（../setup/）選檔，或請建立者分享給這個帳號。');
+      if (!pr.ok) throw new GateError('這個帳號還不能使用同步檔（' + pr.missing.join('、') + '）：按「去選檔」選一次，或請建立者分享給這個帳號。', true);
     }
     window.MANAGE_ENV = Object.freeze({ version: VERSION, starVersion: STAR_VERSION, specVersion: SPEC_VERSION, short: shortMap(raw.steps), googleFetch, DRIVE_FILE_SCOPE, signOut: () => signOut(),
       ticketId: F.ticket || String((S.meta || {}).ticket_sheet_id || '').trim(), pick: (ids, title) => pickIds(S, ids, title) });
@@ -97,6 +98,7 @@ async function start() {
     console.error(e);
     $('gate').hidden = false; $('app').classList.add('pre-auth');
     gateMsg(msg, true);
+    if (e instanceof GateError && e.pick) $('gate-pick').hidden = false;
     if (appLoaded) showRelogin(msg);
   } finally { btn.disabled = false; }
 }
