@@ -1,4 +1,4 @@
-/* 行程管理器 GitHub 版 v1.2.7（規格 v4.47；v1.2.7：日期固定預留占一條道、已過固定日的定時事件也預留；v1.2.6：規劃排程與之後幾天容量不再算晨間；v1.2.5：規劃排程替日期固定的事預留時間、之後幾天容量分上班與晨間晚上兩份、對話類照同時件數打折；v1.2.4：今天過時的自建事件與順延不下的 Claude 事件留在原時段，整個時段結束才移到待安排；v1.2.3：「開到：」選擇列換到卡片下一行靠右、頁尾顯示版號補改；v1.2.2：桌面版改成先複製開場白、再開該專案頁由本人貼上（桌面版連結帶不了專案加預填）；v1.2.1：略過提問沿用上次的同時件數；Claude 版停在 v3.91、不再同步，見規格【十九】第 2 條；v1.2.0：同時件數分上班時段與上班以外、排法上方三種提醒、重要度改判與手動標記；v1.1.x 領先處：可重疊類同一時刻最多 3 件、工作日白天只排 CTX 與 NDESS，規格 v4.36 已寫入、Claude 版未實作，2026-12-14 Anders 指示）；改版歷程見 git log 與 Drive 機制變更紀錄 */
+/* 行程管理器 GitHub 版 v1.2.8（規格 v4.48；v1.2.8：移除代記星星提醒（星星冒險太太已有自己的帳號與 app）；v1.2.7：日期固定預留占一條道、已過固定日的定時事件也預留；v1.2.6：規劃排程與之後幾天容量不再算晨間；v1.2.5：規劃排程替日期固定的事預留時間、之後幾天容量分上班與晨間晚上兩份、對話類照同時件數打折；v1.2.4：今天過時的自建事件與順延不下的 Claude 事件留在原時段，整個時段結束才移到待安排；v1.2.3：「開到：」選擇列換到卡片下一行靠右、頁尾顯示版號補改；v1.2.2：桌面版改成先複製開場白、再開該專案頁由本人貼上（桌面版連結帶不了專案加預填）；v1.2.1：略過提問沿用上次的同時件數；Claude 版停在 v3.91、不再同步，見規格【十九】第 2 條；v1.2.0：同時件數分上班時段與上班以外、排法上方三種提醒、重要度改判與手動標記；v1.1.x 領先處：可重疊類同一時刻最多 3 件、工作日白天只排 CTX 與 NDESS，規格 v4.36 已寫入、Claude 版未實作，2026-12-14 Anders 指示）；改版歷程見 git log 與 Drive 機制變更紀錄 */
 /* 畫面與呼叫層；一般 script，載入前 window.SETTINGS、window.GAPI 與 sm.js 必須已備好 */
 /* ========== 行程管理器：畫面與呼叫層 ========== */
 (function(){
@@ -63,7 +63,7 @@ async function scanCal(cal,start,end){ var out=[],token=null,pages=0,evs;
 function tpeT(x){ if(!x||!x.dateTime)return x; var d=String(x.dateTime); if(/\+08:00$/.test(d))return x; var t=Date.parse(d); if(isNaN(t))return x; var y={}; for(var k in x)y[k]=x[k]; y.dateTime=new Date(t+288e5).toISOString().slice(0,19)+'+08:00'; return y; } /* v2.71：建立回應的時間是 UTC，畫面一律換成台北時間，否則剛建的定時事件顯示成 00:30–04:00、後續合併算錯 */
 function slim(ev){ return {updated:ev.updated||'',location:ev.location||'',useDefaultReminders:ev.useDefaultReminders,overrideReminders:ev.overrideReminders||null,id:ev.id,summary:ev.summary,description:ev.description,colorId:ev.colorId||'',start:tpeT(ev.start),end:tpeT(ev.end),htmlLink:ev.htmlLink,transparency:ev.transparency||(ev.availability==='AVAILABILITY_FREE'?'transparent':''),attendees:(ev.attendees||[]).map(function(a){return {email:a.email,self:!!a.self,resource:!!a.resource,responseStatus:a.responseStatus||''}}),organizer:ev.organizer?{email:ev.organizer.email,self:!!ev.organizer.self}:null,recurringEventId:ev.recurringEventId||'',recurrence:ev.recurrence||null,attachments:(ev.attachments||[]).map(function(a){return {fileUrl:a.fileUrl,title:a.title}})}; }
 /* ---- 漏登與結算提醒：v2.41 起照「星星冒險 規格 v1.16」第九章（提醒規則 v1.10），參考實作為星星管理室頁的 remind，照抄不另定 ---- */
-var remWarn='', R_HAS=null, R_OFF=null; /* v2.67：remind 讀到的星數／免登與國定假日，給代記提醒用 */
+var remWarn='', R_HAS=null, R_OFF=null; /* v2.67：remind 讀到的星數／免登與國定假日 */
 var KID_CAL=S.cal.kid.id, STAR_URL=S.urls.star, REM_VER='v1.10（規格 v1.16）';
 var R_SINCE=RT.starSince, R_DUE={M:hm(RT.starDueM),N:hm(RT.starDueN)}, R_SET_AT=hm(RT.starSettle);
 var R_STAR=/^\s*([MN])\s*\+\s*(\d+)\s*$/i, R_EXEMPT=/^\s*免登\s*([MN])?\s*(.*)$/i, R_SET=/^\s*S\s*-\s*(\d+)\s*(.*)$/i, R_REM=/^\s*(✓\s*)?(重複\s*)?(補登星數|補記結算)\s+(\d{2})\/(\d{2})\s*(早|晚|週)\s*$/;
@@ -101,36 +101,6 @@ async function remind(){
   R_HAS=has; R_OFF=off;
   var open=Object.keys(need).length;
   var s0='星星提醒 '+REM_VER+'：'+(open?'待補 '+open+' 項':'沒有待補')+(created?'，新建 '+created:'')+(closed?'，刪除 '+closed:'')+''; if(dupN)remWarn='已刪除 '+dupN+' 筆重複提醒'; else remWarn=''; return s0; }
-/* ---- v2.67 規格【八】第 1 條 (12)：代記星星提醒（個人日曆）。完整掃描時、在星星提醒之後執行；remind 失敗或家庭日曆讀不到時不做 ---- */
-var PX_EVE=[1020,1290], PX_WIFE=new RegExp(S.kw.wifePrefix), PX_JOIN=new RegExp(S.kw.joinMark); /* 17:00–21:30 */
-function pxWork(d){ var w=SM.weekday(d); return w!==0&&w!==6&&!(R_OFF&&R_OFF[d])&&d>=R_SINCE; } /* 星星格的工作日（星星冒險 規格第九章第 2 條），不看 本人 請假 */
-function pxTp(dt){ var t=new Date(Date.parse(dt)+288e5).toISOString(); return {d:t.slice(0,10),m:(+t.slice(11,13))*60+(+t.slice(14,16))}; }
-function pxFam(fam,d){ return (fam||[]).filter(function(ev){ var st=ev.start||{}, en=ev.end||{}; if(!st.dateTime||!en.dateTime)return false; var t=String(ev.summary||'');
-    if(PX_WIFE.test(t)&&!PX_JOIN.test(t))return false; if(/^\s*（請假）/.test(t))return false; if((ev.attendees||[]).some(function(a){return a.self&&a.responseStatus==='declined'}))return false;
-    var a=pxTp(st.dateTime), b=pxTp(en.dateTime); if(a.d!==d)return false; var bm=b.d>d?1440:b.m; return a.m<PX_EVE[1]&&bm>PX_EVE[0]; }); }
-async function pxSync(evs,famOk,api){
-  api=api||{create:function(i){return act('create_event',i)},del:function(i){return act('delete_event',i)}};
-  if(!R_HAS||!famOk)return '代記提醒：略過（'+(!R_HAS?'星星紀錄讀不到':LBL.family+'日曆讀不到')+'）';
-  var now=SM.nowTaipei(), today=now.slice(0,10), nm=SM.toMin(now.slice(11,16)), from=SM.addDays(today,-6), to=SM.addDays(today,6);
-  var mine=(evs.personal||[]).filter(function(ev){ return ev.start&&ev.start.dateTime&&SM.PX_RE.test(String(ev.summary||'')); }), gone={}, made=0, del=0;
-  var rows=mine.map(function(ev){ var t=String(ev.summary||'').trim(), m=t.match(SM.PX_RE), a=pxTp(ev.start.dateTime); return {ev:ev,t:t,d:a.d,at:ev.start.dateTime,sl:m[3]==='早'?'M':'N'}; }).filter(function(r){ return r.t===SM.pxTitle(r.d,r.sl); }); /* 標題的日期要和事件日期一致，才是本頁建的 */
-  var byT={}; rows.forEach(function(r){ (byT[r.t]=byT[r.t]||[]).push(r); });
-  async function kill(r){ await api.del({calendarId:ME_ID,eventId:r.ev.id,notificationLevel:'NONE'}); gone[r.ev.id]=1; del++; }
-  for(var t in byT){ var arr=byT[t].sort(function(a,b){ var x=Date.parse(a.at),y=Date.parse(b.at); return x-y||(String(a.ev.id)<String(b.ev.id)?-1:1); });
-    for(var k=1;k<arr.length;k++)await kill(arr[k]); /* 去重：同標題留最早一筆 */
-    var r=arr[0], why='';
-    if(r.d<from)why='old'; else if(R_HAS[r.d+'|'+r.sl])why='done';
-    else if(r.sl==='N'&&r.d>=today&&r.d<=to&&!SM.PXKEEP_RE.test(String(r.ev.description||'').replace(/<br\s*\/?>/gi,'\n'))&&!(pxWork(r.d)&&pxFam(evs.family,r.d).length))why='nofam';
-    if(why)await kill(r); }
-  var keep={}; rows.forEach(function(r){ if(!gone[r.ev.id])keep[r.t]=1; });
-  for(var d=today;d<=to;d=SM.addDays(d,1)){ if(!pxWork(d)||R_HAS[d+'|N'])continue; if(!pxFam(evs.family,d).length)continue; var ti=SM.pxTitle(d,'N'); if(keep[ti])continue;
-    var s0=PX_EVE[0]; if(d===today&&nm>=s0){ s0=Math.ceil((Date.now()+1000)/60000)*60000; s0=SM.toMin(new Date(s0+288e5).toISOString().slice(11,16)); } /* 17:00 已過：下一分鐘建 */
-    if(s0+15>1440)continue;
-    var cr=await api.create(SM.buildCreate({calId:ME_ID,summary:ti,description:SM.pxDesc(d,'N'),allday:false,date:d,s:s0,e:s0+15,free:true,popup0:true}));
-    made++; keep[ti]=1; if(cr&&cr.id)(evs.personal=evs.personal||[]).push(slim(cr)); }
-  if(del)evs.personal=(evs.personal||[]).filter(function(ev){ return !gone[ev.id]; });
-  var open=rows.filter(function(r){return !gone[r.ev.id]}).length+made;
-  return '代記提醒：'+(open?open+' 筆':'沒有')+(made?'，新建 '+made:'')+(del?'，刪除 '+del:''); }
 async function uzClosedRead(today){ try{ return {list:(await scanCal(ARC_CAL,today,SM.addDays(today,1))).map(slim)}; }catch(e){ return {failed:e}; } }
 /* v2.76 規格【二】第 2 條：掃描讀到今天後 10 天；週五 21:00 後重置後窗口最後一天落在今天後 11 天時，多讀到那天（讀取次數不變） */
 function scanEnd(today){ return SM.addDays(today,11); } /* v2.90 規格 v3.21【二】第 2 條：重置後窗口停用，不再多讀一天 */
@@ -148,7 +118,6 @@ async function scan(){
     var evs={}, warn=''; evs[SM.CALS[0].role]=first.map(slim);
     SM.CALS.slice(1).forEach(function(c,i){ var r=rest[i]; if(r&&r.failed){ warn+='｜'+esc(c.role==='company'?c.name+'帳號':c.name)+'日曆讀不到（'+esc(errText(r.failed))+'），已略過'+(c.role==='family'||c.role==='kid'?'；這天的'+esc(c.name)+'行程沒算進容量，排程前先重讀':''); logErr('掃描',c.name+'日曆讀不到：'+errText(r.failed)); evs[c.role]=[]; } /* v3.05 M17：寫出是哪個日曆讀不到，家庭、小孩另提醒容量少算 */ else evs[c.role]=r.map(slim); });
     if(clR.failed){ warn+='｜已結案讀不到，棒數可能少算'; logErr('已結案',errText(clR.failed)); }
-    var famI=SM.CALS.slice(1).map(function(c){return c.role}).indexOf('family'), famOk=famI>=0&&!(rest[famI]&&rest[famI].failed), pmsg=''; try{ pmsg=await pxSync(evs,famOk); }catch(eP){ pmsg='代記提醒失敗：'+errText(eP); logErr('代記提醒',errText(eP)); } rmsg+=(pmsg?'｜'+pmsg:''); /* v2.67 規格【八】第 1 條 (12)：失敗不擋掃描 */
     state={events:evs,holidays:rest[rest.length-1].map(slim),closed:clR.failed?[]:clR.list,today:today,stampTime:SM.nowTaipei(),readAt:Date.now()}; state.fullTime=state.stampTime; /* v2.13：fullTime＝完整掃描時間（開頁門檻用）、stampTime＝最近一次讀取時間、readAt＝切回分頁重讀的間隔依據 */
     undo=null; sf='all'; sc='all'; FIND.far=null; NFX={}; await shTry(true); if(SH_FAIL)warn+='｜會議資料讀不到'+(SH?'，沿用 '+esc(shAtTxt())+' 的資料':''); save(); render(); nfxKick(); nxKick(); if(FIND.open)loadFar(); /* v3.06 規格【十八】第 2、8 條：完整掃描時讀試算表五頁；判找不到的另搜已結案 */ /* v1.90：重讀日曆連遠期一起重讀（面板開著時） */
     var dupT=DUPN[state.today]||0; warn+='｜'+esc(rmsg+(dupT?'（已隱藏重複 '+dupT+'）':''))+(remWarn?'</span><span class="err">'+esc(remWarn)+'</span><span>':''); status('<span class="ok">已更新</span><span>'+esc(state.stampTime)+'｜'+total+' 個日曆'+warn+'</span>');
@@ -230,7 +199,7 @@ function build(){
     d.opt={wake:wakeFor(d.date),sleep:sleepAt(d.date,all.filter(function(e){return e.date===nx})),sleepRule:SM.sleepFor(d.date,all.filter(function(e){return e.date===nx})),church:d.church,op:d.op,ws:SM.wsOf(d.date),buf:bufFor(d.date)}; d.slots=SM.slots(d.work,d.opt); });
   /* v1.7：逾時、沒打勾的定時事件併入今天的「待安排」，附順延建議 */
   if(days[0].date===today)SM.postpone(days[0].events,days[0].slots,days[0].work,days[0].church,nm).forEach(function(x){ x.e.stale=true; x.e.pp=x.to; });
-  if(days[0].date===today)days[0].events.forEach(function(e){ if(!e.allday&&!e.overdue&&!e.finished&&!e.stale&&!e.isLeave&&e.e<=nm&&!e.live&&!e.sched&&!e.isPxRem&&(!e.movable||(e.noCount&&!e.freeRem))){ e.finished=true; e.pastFixed=true; } }); /* v1.24：今天已結束的固定行程（會議、家庭日曆等）收進該時段的「已完成」，不再一直佔著時段欄 */
+  if(days[0].date===today)days[0].events.forEach(function(e){ if(!e.allday&&!e.overdue&&!e.finished&&!e.stale&&!e.isLeave&&e.e<=nm&&!e.live&&!e.sched&&(!e.movable||(e.noCount&&!e.freeRem))){ e.finished=true; e.pastFixed=true; } }); /* v1.24：今天已結束的固定行程（會議、家庭日曆等）收進該時段的「已完成」，不再一直佔著時段欄 */
   days.forEach(function(d){ d.events.sort(function(a,b){ return (a.allday?-1:a.s)-(b.allday?-1:b.s)||a.title.localeCompare(b.title); }); d.open=d.events.filter(function(e){return !e.finished&&!e.holiday&&!e.isMakeup&&!e.isNoChurch&&!e.isNoOp&&!e.isWs&&!e.lvRec&&!(e.allday&&e.isLeave)&&e.crole!=='family'&&e.crole!=='kid'}).length; /* v3.05 甲4 規格【二】第 1 條、【三】第 1 條：日期頁籤件數不算家庭與小孩日曆 */ d.h=SM.hours(d.events,d.date,today,nm,d.opt); d.left=d.h.left; });
   all.forEach(function(e){ if(e.live){ e.liveAge=liveAge(e); e.intr=e.liveAge>=Math.max(120,(e.liveN||60)*2); } }); /* v2.23 規格【十四】第 12 條：中斷門檻 max(2 小時, 預計 × 2) */
   /* v2.38 規格【十四】第 12 條「同任務已結束」：同任務的「進行中：」事件在本事件最後一行開始行之後已結束，就不等門檻、直接標可能已中斷（只提示，不寫日曆） */
@@ -398,10 +367,10 @@ function nowMore(day,ev,nxt,n){ var ok=function(e){return !e.sameHost&&!e.allday
   up=up.slice(0,2); var dn0=day.events.filter(function(e){return e.finished&&!e.sameHost&&!e.overdue&&!e.stale&&!e.isLeave&&!e.isAlarm&&!e.holiday}).length;
   var h=up.length?'<p class="lb">接下來</p><ul class="nwx-l">'+up.map(function(x){ return '<li><span class="nwx-tm">'+(x.d?md(x.d)+' ':'')+hm(x.e.s)+'</span><span class="nwx-t">'+esc(dn(x.e))+'</span><small>'+esc(dur(x.e.dur)+(x.e.cal?'・'+x.e.cal:''))+'</small></li>'; }).join('')+'</ul>':'';
   return '<div class="nwx">'+h+'<p class="nwx-d">今天已完成 '+dn0+' 件</p></div>'; }
-/* 規格【三】第 18 條 (4)：待辦的要處理分頁（補提醒、人資系統 補建、代記詢問、規劃排程排到一半、等待區待確認、會後收尾） */
+/* 規格【三】第 18 條 (4)：待辦的要處理分頁（補提醒、人資系統 補建、規劃排程排到一半、等待區待確認、會後收尾） */
 function inboxHtml(day){ if(!model||day.date!==model.today)return []; var it=[], rw=function(k,h){ return '<div class="mt-r hot"><small class="mt-k">'+k+'</small>'+h+'</div>'; };
   dtTodo(day).forEach(function(h){ it.push(rw('要處理',h)); });
-  var px=pxAsk(day); if(px)it.push(rw('星星代記',px)); var pn=pendNote(day); if(pn)it.push(rw('規劃排程',pn));
+  var pn=pendNote(day); if(pn)it.push(rw('規劃排程',pn));
   var W=(typeof WAITL!=='undefined'&&WAITL?WAITL:[]).filter(function(e){ return e.wt&&!e.finished; }), wa=W.filter(function(e){return wtRank(e)===0}).length, wb=W.filter(function(e){return wtRank(e)===1}).length;
   if(wa||wb)it.push(rw('等待',[wa?'併入待確認 '+wa+' 件':'',wb?'找不到 '+wb+' 件':''].filter(Boolean).join('、')+' <button type="button" class="mini" data-wtaopen="1">看</button>'));
   W.filter(function(e){ return e.wt.k==='hold'&&holdDue(e); }).sort(function(a,b){ return holdDays(b)-holdDays(a); }).forEach(function(e){ it.push(rw('等候','該追了：'+esc(dsum(e))+'（等 '+esc(e.hold.who||'（未寫對象）')+'，已 '+holdDays(e)+' 天） <button type="button" class="mini" data-wtaopen="'+esc(e.id)+'">看</button>')); }); /* v3.85 規格【十八】第 12 條：追蹤日到了 */
@@ -574,7 +543,7 @@ function render(){ RRC=null; PENDR=false; /* v2.57：每次重畫重算「調整
     var pct=cap.avail?Math.min(100,cap.booked/cap.avail*100):100;
     shown.push('<section class="col col-'+c.k+(counts?'':' soft')+(slotShut(day,c.k)?' shut':'')+'" data-drop="'+c.k+'"><header data-slot="'+c.k+'" title="可用 '+dur(cap.avail)+'，已排 '+dur(cap.booked)+(counts?'':'，不計工時')+'"><span class="car"></span><h2>'+c.t+'</h2><span class="n">'+open.length+'</span><span class="cs">'+win+'・<b class="cl'+(cap.left<0?' neg':'')+'">'+(cap.left<0?'超排 ':'剩 ')+dur(Math.abs(cap.left))+'</b>'+(function(){ var cv=(day.cc?day.cc.viol:[]).filter(function(v){return v.s<c.w[1]&&v.e>c.w[0]}); return cv.length?'・'+violTxt(cv):''; })()+'</span>'
       +'<i class="cbar cb1'+(cap.left<0?' neg':'')+'"><i style="width:'+pct+'%"></i></i></header><div class="list">'
-      +(SG?(function(){ var it=SG.by[c.k]||[], nc=open.filter(function(e){return e.noCount&&!e.keepCount&&!e.freeRem&&!e.isPxRem}).sort(function(a,b){return a.s-b.s});
+      +(SG?(function(){ var it=SG.by[c.k]||[], nc=open.filter(function(e){return e.noCount&&!e.keepCount&&!e.freeRem}).sort(function(a,b){return a.s-b.s});
           return (nc.length?'<p class="gnc">不佔時間：'+nc.map(function(e){return hm(e.s)+' '+esc(dsum(e))}).join('、')+'</p>':'')+(it.length?(SG.ls[c.k]?slotList(it,SG.nc[c.k]):gridHtml(it,c.w[0],c.w[1],SG.nc[c.k]||1,{slot:true})):''); })()
         :open.map(function(e){return card(e,c.k,day)}).join(''))
       +(done.length?'<details class="done"><summary>已完成 '+done.length+pendN(done)+'</summary><div class="list in">'+done.map(function(e){return card(e,c.k,day,true)}).join('')+'</div></details>':'')
@@ -667,7 +636,6 @@ function dayTools(day,opt){ opt=opt||{}; /* v2.71 當天設定改版：置頂「
   if(SM.weekday(day.date)===RT.churchWd&&!day.work){ if(day.noChurchEv)gLife.push('<span class="dt-note">這週'+SM.NOCHURCH_T+'</span>'+(day.noChurchEv.canDelete&&!(day.date===model.today&&nowMin()>=RT.church[1])?'<button type="button" class="mini" data-w data-del="'+esc(day.noChurchEv.id)+'" data-c2="刪「'+SM.NOCHURCH_T+'」">取消（照常去'+RT.churchLabel+'）</button>':'')); else if(!(day.date===model.today&&nowMin()>=RT.church[1]))gLife.push('<button type="button" class="mini" data-w data-nochurch="1" data-c2="建「'+SM.NOCHURCH_T+'」">這週'+SM.NOCHURCH_T+'</button>'); } /* v3.27 規格【三】第 4 條：那個週日 HH:MM 以後只寫狀態 */
   /* 家人 */
   var lvRecs=lvRecBtns(day); if(lvRecs.html)gFam.push('<span class="dtseg">'+lvRecs.html+'</span>'); /* v1.97 */
-  var pxT=pxTools(day); if(pxT.h)gFam.push('<span class="dtseg">'+pxT.h+'</span>'); /* v2.67 */
   var grp=function(k,a,c){ return a.length?'<div class="dtg'+(c?' '+c:'')+'"><span class="dtg-k">'+k+'</span><div class="dtg-b">'+a.join('')+'</div></div>':''; };
   if(day.date===model.today){ var nfr=function(re){ return (ALL||[]).filter(function(x){ return x.lvFork&&!x.lvSent&&!x.check&&!x.done&&re.test(frzStrip(String(x.title||''))); }).map(function(x){ var t=frzStrip(String(x.title||'')).replace(/^\s*開[：:]\s*/,''); return '<span class="dtseg"><span class="dt-note">'+esc(t)+' 還沒送出</span>'+((x.live&&!x.intr)?'<span class="na">對話進行中（'+liveSince(x)+' 起）</span>':chatBtn(x.project,wtOpener(x),x))+'</span>'; }); };
     gOp=nfr(/^\s*開[：:]加班申請\s+NUEIP\s/).concat(gOp); gWork=nfr(/^\s*開[：:]請假\s+NUEIP\s/).concat(gWork); } /* v3.29 規格【三】第 4 條：看今天時，還沒勾已送出的「開：加班申請 人資系統」「開：請假 人資系統」各列一行放組首，附開對話（同待安排卡片） */
@@ -675,7 +643,7 @@ function dayTools(day,opt){ opt=opt||{}; /* v2.71 當天設定改版：置頂「
     var capG=opt.cap?'<div class="dtg"><span class="dtg-k">今天工時</span>'+opt.cap+'</div>':'';
     return (day.date===model.today?'':gp('要處理',gTodo,'todo','todo'))+'<div class="dtcols"><div class="dtc">'+gp('加班',gOp,'','op')+gp('請假與上班',gWork,'','work')+'</div><div class="dtc">'+gp('作息',gLife,'','life')+gp('家人',gFam,'','fam')+capG+'</div></div>'; } /* v3.30 規格【三】第 4 條：寬 900px 以上左右兩欄，要處理與確認面板全寬 */
   var b=grp('要處理',gTodo,'todo')+grp('上班與請假',gWork)+grp('OP 與加班',gOp)+grp('作息',gLife)+grp('家人',gFam);
-  var sm=[ '睡覺 '+hm(day.opt.sleep)+(day.opt.sleepRule!=null&&day.opt.sleep!==day.opt.sleepRule?'（改過）':'') ]; if(day.opt.buf!==BUF_DEF)sm.push('睡前緩衝 '+day.opt.buf+' 分'); if(!day.work&&nwCap(day.date)!==NW_DEF)sm.push('可用上限 '+nwCap(day.date)+' 時'); if(day.ov==='leave')sm.push('整天請假'); else if(day.ov==='makeup')sm.push('補班'); if(SM.wsOf(day.date)!==RT.wsDef)sm.push(hm(RT.wsAlt)+' 上班'); lvSegs(day).forEach(function(x){ sm.push('請假 '+hm(x.s)+'–'+hm(x.e)); }); if(SM.weekday(day.date)===RT.op.wd&&day.work)sm.push(day.noOpEv?SM.NOOP_T:'OP 到 '+hm(RT.op.e)); if(day.noChurchEv)sm.push(SM.NOCHURCH_T); lvRecs.sum.forEach(function(x){sm.push(x)}); if(pxT.sm)sm.push(pxT.sm); if(day.work){ var wb=weekBal(day.date); if(wb.left)sm.push('可提前下班 '+wb.left+' 分'); if(day.events.some(function(e){return e.isEarly}))sm.push('提前下班'); } if(nr.length)sm.push('<b class="dt-warn">'+nr.length+' 件沒有提醒</b>'); if(nuChk.length)sm.push('<b class="dt-warn">NUEIP 請假未對上 '+esc(LBL.ctx)+'</b>');
+  var sm=[ '睡覺 '+hm(day.opt.sleep)+(day.opt.sleepRule!=null&&day.opt.sleep!==day.opt.sleepRule?'（改過）':'') ]; if(day.opt.buf!==BUF_DEF)sm.push('睡前緩衝 '+day.opt.buf+' 分'); if(!day.work&&nwCap(day.date)!==NW_DEF)sm.push('可用上限 '+nwCap(day.date)+' 時'); if(day.ov==='leave')sm.push('整天請假'); else if(day.ov==='makeup')sm.push('補班'); if(SM.wsOf(day.date)!==RT.wsDef)sm.push(hm(RT.wsAlt)+' 上班'); lvSegs(day).forEach(function(x){ sm.push('請假 '+hm(x.s)+'–'+hm(x.e)); }); if(SM.weekday(day.date)===RT.op.wd&&day.work)sm.push(day.noOpEv?SM.NOOP_T:'OP 到 '+hm(RT.op.e)); if(day.noChurchEv)sm.push(SM.NOCHURCH_T); lvRecs.sum.forEach(function(x){sm.push(x)}); if(day.work){ var wb=weekBal(day.date); if(wb.left)sm.push('可提前下班 '+wb.left+' 分'); if(day.events.some(function(e){return e.isEarly}))sm.push('提前下班'); } if(nr.length)sm.push('<b class="dt-warn">'+nr.length+' 件沒有提醒</b>'); if(nuChk.length)sm.push('<b class="dt-warn">NUEIP 請假未對上 '+esc(LBL.ctx)+'</b>');
   return '<details class="daytools"'+(dtOpen||PSEL?' open':'')+' data-dt="1"><summary>當天設定：'+sm.join('｜')+'</summary><div class="dt-body">'+b+'</div></details>'; /* v1.35：起床、睡覺、請假、OP、補提醒收成一行 */
 }
 /* v2.71 起床選單確認：會寫什麼 */
@@ -701,27 +669,9 @@ function nuSelfChk(day){ var out=[]; nuOn(day.date).filter(function(e){return e.
     out.push({h:'<span class="dt"><span class="dt-note dt-warn">NUEIP 有請假 '+hm(e.s)+'–'+hm(e.e)+'，'+esc(LBL.ctx)+' '+(cov?'只記到一部分':'沒有')+'，要補建嗎？</span><button type="button" class="mini" data-w data-nufill="'+e.s+'-'+e.e+'">補建…</button></span>'}); });
   return out; }
 function nuFill(t){ var day=view.day; if(!day||!day.work){ hint('這天不是工作日'); return; } preKeep(); var m=String(t.dataset.nufill||'').split('-'); return lvApply(day,+m[0],+m[1]); }
-/* v2.67 規格【三】第 4 條、【八】第 1 條 (12)：早上請配偶代記——請假涵蓋上班開頭的工作日在 HH:MM–HH:MM 問一次；今天任何星星工作日都可手動建 */
-var PXNO_KEY='tools-schedule-px-no-v1'; function pxNo(){ try{ return JSON.parse(localStorage.getItem(PXNO_KEY)||'{}')||{}; }catch(_){ return {}; } }
-function pxNoSet(d){ try{ var o=pxNo(), keep={}; Object.keys(o).forEach(function(k){ if(k>=SM.addDays(d,-7))keep[k]=1; }); keep[d]=1; localStorage.setItem(PXNO_KEY,JSON.stringify(keep)); }catch(_){} }
-function pxMev(d){ return ALL.filter(function(e){ return e.isPxRem&&e.pxSlot==='M'&&e.date===d; })[0]; }
-function pxLeaveAm(day){ if(day.ov==='leave')return true; var ws=SM.wsOf(day.date); return ALL.some(function(e){ return e.calId===CTX_ID&&e.date===day.date&&e.isLeave&&!e.isEarly&&(e.allday||e.s<=ws); }); }
-function pxAsk(day){ if(!model||day.date!==model.today||!pxWork(day.date))return ''; var nm=nowMin(); if(nm<RT.pxAsk[0]||nm>=RT.pxAsk[1])return ''; if(R_HAS&&R_HAS[day.date+'|M'])return ''; if(pxMev(day.date)||pxNo()[day.date])return ''; if(!pxLeaveAm(day))return '';
-  return '<p class="nulv pxask">今天早上的星星要請'+esc(S.wife.label)+'代記嗎？<button type="button" class="mini" data-w data-pxm="add" data-c2="個人日曆建下一分鐘的代記提醒">要，建提醒</button><button type="button" class="mini" data-w data-pxm="no">不用</button></p>'; }
-function pxTools(day){ if(!model||day.date!==model.today||!pxWork(day.date))return {h:'',sm:''}; var ev=pxMev(day.date);
-  if(ev)return {h:'<span class="dt"><span class="dt-note">已建今天早上的代記提醒（'+hm(ev.s)+'）</span><button type="button" class="mini" data-w data-pxm="del" data-c2="刪今天早上的代記提醒">取消代記</button></span>',sm:'早上代記'};
-  if(R_HAS&&R_HAS[day.date+'|M'])return {h:'',sm:''};
-  var pxn=nowMin(); if(pxn<RT.pxAsk[0]||pxn>=RT.pxAsk[1])return {h:'',sm:''}; /* v3.27 規格【八】第 1 條 (12)：手動代記只在 05:00–09:30 */
-  return {h:'<button type="button" class="mini" data-w data-pxm="add" data-c2="個人日曆建下一分鐘的代記提醒" title="在個人日曆建一筆下一分鐘跳的提醒，說明是已填日期的早上回填範本">今天早上請'+esc(S.wife.label)+'代記</button>',sm:''}; }
-function pxClick(t){ var day=view.day, k=t.dataset.pxm; if(!day||day.date!==model.today){ hint('只能為今天建'); return; } preKeep();
-  if(k==='no'){ pxNoSet(day.date); render(); return; }
-  if(k==='del'){ var ev=pxMev(day.date); if(!ev){ render(); return; } return commit([{type:'delete',calId:ev.calId,id:ev.id,ev:ev}],'取消代記 '+md(day.date)+' 早上'); }
-  if(pxMev(day.date)){ hint('今天早上的代記提醒已經建了'); render(); return; }
-  var s0=SM.toMin(new Date(Math.ceil((Date.now()+1000)/60000)*60000+288e5).toISOString().slice(11,16)); if(s0+15>1440){ hint('今天已過，不能再建'); return; }
-  return commit([{type:'create',calId:ME_ID,spec:{calId:ME_ID,summary:SM.pxTitle(day.date,'M'),description:SM.pxDesc(day.date,'M'),allday:false,date:day.date,s:s0,e:s0+15,free:true,popup0:true}}],'代記星星 '+md(day.date)+' 早上'); }
 function capBar(day,bare){
   var ask=''; /* v1.9：Claude 排這一天移到頁首，和重讀日曆同一排 */
-  if(!day.work) return '<div class="cap rest"><div class="cap-head"><span class="k">'+(day.ov==='leave'?'整天請假':day.off?esc(day.off)+'，國定假日':'週末')+'</span><span class="sub">非工作日：'+day.slots.filter(function(x){return x.w[1]>x.w[0]}).map(function(x){return x.t+' '+hm(x.w[0])+'–'+hm(x.w[1])}).join('、')+'，不算工時'+parTxt(day)+'</span>'+violTxt(day.cc?day.cc.viol:[])+'</div>'+(bare?'':ask+nuLine(day)+pxAsk(day)+dayTools(day))+'</div>';
+  if(!day.work) return '<div class="cap rest"><div class="cap-head"><span class="k">'+(day.ov==='leave'?'整天請假':day.off?esc(day.off)+'，國定假日':'週末')+'</span><span class="sub">非工作日：'+day.slots.filter(function(x){return x.w[1]>x.w[0]}).map(function(x){return x.t+' '+hm(x.w[0])+'–'+hm(x.w[1])}).join('、')+'，不算工時'+parTxt(day)+'</span>'+violTxt(day.cc?day.cc.viol:[])+'</div>'+(bare?'':ask+nuLine(day)+dayTools(day))+'</div>';
   var h=day.h, A=h.avail*60, B=h.booked*60, U=h.unsched*60, L=h.left*60, scale=Math.max(A,B+U,1);
   var pb=Math.min(B,scale)/scale*100, pu=Math.max(0,Math.min(U,A-B))/scale*100, po=Math.max(0,B+U-A)/scale*100, pf=Math.max(0,A-B-U)/scale*100;
   var isToday=day.date===model.today;
@@ -729,7 +679,7 @@ function capBar(day,bare){
     +'<div class="cap-head"><span class="k">'+(L<0?'超排':'剩餘空檔')+'</span><b class="big">'+durHtml(Math.abs(L))+'</b><span class="sub">可用 '+dur(A)+(isToday?'（從現在 '+SM.nowTaipei().slice(11)+' 起算）':'')+(h.leave?'，已扣請假 '+dur(h.leave*60):'')+(day.ov==='makeup'?'｜補班日':'')+(day.op?'｜'+'週'+'日一二三四五六'[RT.op.wd]+' OP 到 '+hm(RT.op.e):'')+'｜已排 '+dur(B)+parTxt(day)+'｜待安排 '+dur(U)+(h.guess?'<em class="gs">（含 '+h.guess+' 筆暫估）</em>':'')+'</span>'+violTxt(day.cc?day.cc.viol:[])+'</div>'
     +'<div class="meter" role="img" aria-label="已排時段 '+dur(B)+'，待安排 '+dur(U)+'，'+(L<0?'超排 ':'空檔 ')+dur(Math.abs(L))+'">'
       +'<span class="seg booked" style="width:'+pb+'%"></span><span class="seg plan" style="width:'+pu+'%"></span>'+(po?'<span class="seg over" style="width:'+po+'%"></span>':'')+(pf?'<span class="seg free" style="width:'+pf+'%"></span>':'')+'</div>'
-    +(bare?'':ask+nuLine(day)+pxAsk(day)+dayTools(day))+'</div>';
+    +(bare?'':ask+nuLine(day)+dayTools(day))+'</div>';
 }
 /* v1.84：對話連結只取事件說明：v2 回訪取「② 對話網址：」那一行（寫「待開」就沒有，不拿開場白裡的舊對話網址）；行動提醒與舊錨點事件取說明裡第一個 claude.ai 網址 */
 function convLinks(e){ if(e.v2)return e.convUrl?[e.convUrl]:null;
@@ -827,7 +777,7 @@ function remVisit(e){ var pool=(typeof ALL!=='undefined'&&ALL?ALL:[]); try{ if(F
 function pendN(a){ var n=a.filter(isPending).length; return n?'（待覆核 '+n+'）':''; } /* v2.00 */
 function isPending(e){ return e.kind==='claude'&&e.check&&!!e.markDate&&e.markBy!=='行程管理器'&&!e.reviewed; }
 /* v2.39 規格【三】第 3 條 (10)：行動提醒與自建事件展開後顯示事件說明內文（去掉第一行 ①、「② 」前綴與機器行；超過 300 字截斷） */
-function remText(e){ if(e&&e.isPxRem)return ''; if(!((e.v2rem&&!e.fork&&!e.liveEv)||e.kind==='sched'))return ''; if(e.ro||e.holiday||e.isLeave||e.fmtBad)return '';
+function remText(e){ if(!((e.v2rem&&!e.fork&&!e.liveEv)||e.kind==='sched'))return ''; if(e.ro||e.holiday||e.isLeave||e.fmtBad)return '';
   var mach=/^\s*(?:\d{4}-\d{2}-\d{2}(?:\s+\d{1,2}:\d{2})?\s|預計工時[：:]|日期固定|等候[：:]|重要度[：:][ \t]*(?:高|低)[ \t]*$)/; /* v3.85 加等候行 */ /* v2.39：MACH_RE 在別的範圍讀不到，這裡放同款規則 */
   var raw=plainDsc(e).split('\n'), inMsg=false, ls=[]; /* v3.10：「送到：」行與「訊息全文：」段另外顯示，不算進內容 */
   raw.forEach(function(l){ if(/^\s*訊息全文[：:]/.test(l)&&e.kind==='claude'){ inMsg=true; return; } if(inMsg){ if(mach.test(l))inMsg=false; else return; } if(e.kind==='claude'&&/^\s*送到[：:]/.test(l))return; l=l.replace(/\s+$/,''); if(l.trim()&&!mach.test(l))ls.push(l); });
@@ -841,7 +791,7 @@ function remBody(e){ var s=remText(e), m=remMsg(e), h='';
   return h; }
 /* v3.10 規格【二】第 5 條、【三】第 3 條 (10)：行動提醒說明的「送到：」「訊息全文：」段（寫法見收工本體第四節） */
 function plainDsc(e){ return String(e.dsc||'').replace(/<br\s*\/?>/gi,'\n').replace(/<\/(?:p|div|li)>/gi,'\n').replace(/<[^>]+>/g,'').replace(/&nbsp;/g,' ').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;/g,"'").replace(/&amp;/g,'&'); }
-function remMsg(e){ if(e&&e.isPxRem){ var pt=plainDsc(e).replace(/\r/g,'').replace(SM.PXKEEP_RE,'').replace(/^\n+|\s+$/g,''); return pt?{to:S.wife.label+(S.wife.channel?'（'+S.wife.channel+'）':''),text:pt}:null; } /* v3.21 規格【八】第 1 條 (12)：代記星星複製整段說明 */ if(!e||e.kind!=='claude'||!(e.v2rem&&!e.fork&&!e.liveEv)||e.ro)return null;
+function remMsg(e){ if(!e||e.kind!=='claude'||!(e.v2rem&&!e.fork&&!e.liveEv)||e.ro)return null;
   var mach=/^\s*(?:\d{4}-\d{2}-\d{2}(?:\s+\d{1,2}:\d{2})?\s|預計工時[：:]|日期固定|等候[：:]|重要度[：:][ \t]*(?:高|低)[ \t]*$)/, ls=plainDsc(e).split('\n'), to='', st=-1, i, m;
   for(i=0;i<ls.length;i++){ if(/^\s*訊息全文[：:]/.test(ls[i])){ st=i; break; } m=ls[i].match(/^\s*送到[：:]\s*(.*)$/); if(m)to=m[1].trim(); }
   if(st<0)return null; var out=[], f=ls[st].replace(/^\s*訊息全文[：:]\s*/,''); if(f)out.push(f);
@@ -1322,14 +1272,14 @@ function slotSt(e,k,day){ var sl=day.slots.filter(function(x){return x.k===k})[0
   if(e.live&&!e.intr)return ['進行中 '+liveSince(e)+' 起',false]; if(e.live&&e.intr)return ['可能已中斷',true];
   var pq=peerSt(e,day.date); if(pq&&pq[1])return pq; /* v2.93 規格【三】第 3 條 (12) */
   if(e.movable&&!e.finished&&e.rem&&e.rem.known&&e.rem.mode==='none'&&!(day.date===model.today&&e.s<=nowMin()))return ['無提醒',true];
-  if((e.freeRem||e.isPxRem)&&!e.finished)return ['不佔時間',false];
+  if(e.freeRem&&!e.finished)return ['不佔時間',false];
   if(e.movable&&!e.finished&&sl&&((k==='eve'&&e.e>sl.w[1])||(k==='morn'&&day.work&&e.s>=RT.mornWork)))return ['建議移走',true];
   if(pq)return pq;
   return ['',false]; }
-function slotGridEvents(day,k,nestedIds){ return day.events.filter(function(e){ return !e.sameHost&&!e.allday&&!e.overdue&&!e.stale&&!e.finished&&SM.column(e,day.work,day.church)===k&&(!(e.noCount&&!e.keepCount)||e.freeRem||e.isPxRem); }); } /* 第 8 條：收進回訪的定時提醒也各自畫方塊 */
+function slotGridEvents(day,k,nestedIds){ return day.events.filter(function(e){ return !e.sameHost&&!e.allday&&!e.overdue&&!e.stale&&!e.finished&&SM.column(e,day.work,day.church)===k&&(!(e.noCount&&!e.keepCount)||e.freeRem); }); } /* 第 8 條：收進回訪的定時提醒也各自畫方塊 */
 function slotFit(){ var w=window.innerWidth||800, W=Math.min(w,1180)-(w>620?64:32); if(w>=900)W-=392; return Math.max(2,Math.floor((W-GRID.AXW)/GRID.COLW)); } /* v2.42 規格【十五】第 9 條：一個時段放得下的欄數；900px 以上一律預留右側詳細面板，開關面板時合併結果不變 */
 function slotItems(day,nestedIds){ var by={}, all=[], nc={}, fit=slotFit(); day.slots.forEach(function(c){ if(c.fixed)return; by[c.k]=slotGridEvents(day,c.k,nestedIds).map(function(e){ var st=slotSt(e,c.k,day); var x={id:e.id,s:e.s,e:e.e,ind:e.cls!=='ovl',title:dsum(e),st:st[0],stBad:st[1],sv:!!saving[e.id],drag:!!(e.movable&&!e.finished),ev:e,k:c.k,now:day.date===model.today&&(e.live?!e.intr:(e.s<=nowMin()&&e.e>nowMin()))}; all.push(x); return x; }); });
-  gridGroups(all.filter(function(x){ return !x.ev.isPxRem; })); var ls={}; /* v3.21：代記星星不包進並行組 */ Object.keys(by).forEach(function(k){ var it=by[k]; nc[k]=it.length?gridAssign(it):1; if(it.length)ls[k]=true; }); /* v2.52 規格【十五】第 9 條：時段欄一律清單 */
+  gridGroups(all); var ls={}; Object.keys(by).forEach(function(k){ var it=by[k]; nc[k]=it.length?gridAssign(it):1; if(it.length)ls[k]=true; }); /* v2.52 規格【十五】第 9 條：時段欄一律清單 */
   return {by:by,all:all,nc:nc,fit:fit,ls:ls}; } /* v2.42 規格【十五】第 2 條：欄數各時段分開計算；v2.43 第 9 條：欄數超過放得下的時段改清單模式 */
 function slotList(it,nc){ var L=it.slice().sort(function(a,b){return a.s-b.s||a.e-b.e}), out=[], i=0; /* v2.52 規格【十五】第 9 條：一律清單；並行組包成一組，組首寫起訖、件數與上限 */
   function row(x,mt){ var e=x.ev, ac=tailAc(e); var st=x.st; if(e.live&&!e.intr&&e.liveAge!=null){ var lf=function(m){return m>=60?dur(m):m+' 分'}, ov=e.liveAge-(e.liveN||60); st+='，已 '+lf(Math.max(0,e.liveAge))+'／預計 '+lf(e.liveN||60)+(ov>0?'，超過 '+lf(ov):''); } /* v2.46 */ return '<div class="sl-row'+(x.ind?' ind':'')+(e.live&&!e.intr&&!e.finished?' lv':'')+(x.now?' isnow':'')+(x.sv?' saving':'')+(SSEL===x.id?' sel':'')+(mt!=null?' sl-pc':'')+'"'+(mt?' style="margin-top:'+mt+'px"':'')+' data-sr="'+esc(x.id)+'" data-id="'+esc(x.id)+'"'+(x.drag?' draggable="true"':'')+' tabindex="0" aria-pressed="'+(SSEL===x.id?'true':'false')+'"><span class="gt">'+hm(x.s)+'–'+hm(x.e)+'</span>'+((e.rule&&!e.finished&&!e.holiday&&e.movable)?'<span class="imp i'+IMPK[e.rule.imp]+'" title="'+esc(e.rule.why||'一般')+'">'+e.rule.imp+'</span>':'')+'<span class="gn">'+esc(x.title)+(e.sameGuest?' <small class="gs">含：'+esc(e.sameGuest.title)+' '+hm(e.sameGuest.s)+'–'+hm(e.sameGuest.e)+'</small>':'')+(st?' <small class="gs'+(x.stBad?' bad':'')+'">'+esc(st)+'</small>':'')+'</span><span class="sl-c">'+esc((e.cal||'')+(e.sameGuest?'＋'+e.sameGuest.cal:''))+'</span>'+uzTagL(e)+(ac.length?'<span class="sl-a">'+ac.join('')+'</span>':'')+'</div>'+(SSEL===x.id&&gridBucket()===1&&view&&view.day?slotPanel(view.day,x):''); } /* v3.74 規格【十五】第 5 條：620–900px 詳細面板接在該列正下方 */
@@ -1822,7 +1772,7 @@ function arcKind(raw,cal,today){
   if((raw.attendees||[]).some(function(a){ return !a.self&&!a.resource&&a.email!==SM.S.selfEmail; }))return '';
   if(raw.organizer&&raw.organizer.self===false&&raw.organizer.email!==cal.id)return '';
   var e=SM.parseEvent(raw,cal,false); if(!e)return '';
-  if(e.isUzLog||e.liveEv||e.isStarRem||e.isStarDup||e.isPxRem)return '';
+  if(e.isUzLog||e.liveEv||e.isStarRem||e.isStarDup)return '';
   if(cal.role==='kid'&&e.skip)return ''; /* 星數紀錄 M+／N+、S-、免登、B+、剩餘 */
   if(/^\s*週用量｜/.test(e.summary)||/^\s*(?:✓\s*)?進行中[：:]/.test(e.summary))return '';
   if(e.kind==='claude'){
@@ -2074,8 +2024,8 @@ function allowed(o){ var c=SM.CALS.filter(function(c){return c.id===o.calId})[0]
     if(o.type==='undo')return SM.NEXT_DESC_RE.test((o.before||{}).description||'')||SM.LVMARK_RE.test((o.before||{}).summary||'')||SM.LVMARK_RE.test((o.after||{}).summary||'')||!!SM.sameOf((o.before||{}).description)||!!SM.sameOf((o.after||{}).description);
     return false; }
   if(o.type==='lvmark'||o.type==='lvunmark'||o.type==='samemark'||o.type==='sameunmark')return false;
-  if(o.type==='create')return (o.calId===CTX_ID&&(SM.LUNCHOT_RE.test(o.spec.summary)||SM.EVEOT_RE.test(o.spec.summary)||SM.EARLY_RE.test(o.spec.summary)||SM.LEAVE_RE.test(o.spec.summary)||SM.MAKEUP_RE.test(o.spec.summary)||SM.NOOP_RE.test(o.spec.summary)||SM.WS_RE.test(o.spec.summary)))||(o.calId===ME_ID&&(SM.ALARM_RE.test(o.spec.summary)||SM.NOCHURCH_RE.test(o.spec.summary)||SM.PX_RE.test(o.spec.summary)))||((o.calId===ME_ID||o.calId===LVKID)&&SM.LVFORK_RE.test(o.spec.summary))||(o.calId===CTX_ID&&SM.LVFORK_RE.test(o.spec.summary)&&/NUEIP/.test(o.spec.summary))||(SM.NEXT_RE.test(o.spec.summary)&&SM.NEXT_DESC_RE.test(o.spec.description||'')); /* v2.71「開：請假 人資系統」｜v3.27 下次約定事件 */
-  if(o.type==='delete'){ var sm=(o.ev.raw||{}).summary||''; return SM.LUNCHOT_RE.test(sm)||SM.EVEOT_RE.test(sm)||SM.EARLY_RE.test(sm)||SM.LEAVE_RE.test(sm)||SM.MAKEUP_RE.test(sm)||SM.ALARM_RE.test(sm)||SM.NOCHURCH_RE.test(sm)||SM.NOOP_RE.test(sm)||SM.WS_RE.test(sm)||SM.PX_RE.test(sm)||((!!o.undo||!!o.nuFork)&&SM.LVFORK_RE.test(sm))||(!!o.undo&&SM.NEXT_RE.test(sm)); }
+  if(o.type==='create')return (o.calId===CTX_ID&&(SM.LUNCHOT_RE.test(o.spec.summary)||SM.EVEOT_RE.test(o.spec.summary)||SM.EARLY_RE.test(o.spec.summary)||SM.LEAVE_RE.test(o.spec.summary)||SM.MAKEUP_RE.test(o.spec.summary)||SM.NOOP_RE.test(o.spec.summary)||SM.WS_RE.test(o.spec.summary)))||(o.calId===ME_ID&&(SM.ALARM_RE.test(o.spec.summary)||SM.NOCHURCH_RE.test(o.spec.summary)))||((o.calId===ME_ID||o.calId===LVKID)&&SM.LVFORK_RE.test(o.spec.summary))||(o.calId===CTX_ID&&SM.LVFORK_RE.test(o.spec.summary)&&/NUEIP/.test(o.spec.summary))||(SM.NEXT_RE.test(o.spec.summary)&&SM.NEXT_DESC_RE.test(o.spec.description||'')); /* v2.71「開：請假 人資系統」｜v3.27 下次約定事件 */
+  if(o.type==='delete'){ var sm=(o.ev.raw||{}).summary||''; return SM.LUNCHOT_RE.test(sm)||SM.EVEOT_RE.test(sm)||SM.EARLY_RE.test(sm)||SM.LEAVE_RE.test(sm)||SM.MAKEUP_RE.test(sm)||SM.ALARM_RE.test(sm)||SM.NOCHURCH_RE.test(sm)||SM.NOOP_RE.test(sm)||SM.WS_RE.test(sm)||((!!o.undo||!!o.nuFork)&&SM.LVFORK_RE.test(sm))||(!!o.undo&&SM.NEXT_RE.test(sm)); }
   return true; }
 
 
@@ -2158,34 +2108,23 @@ function lvOpener(i,r,why){ var nm='請假 '+i.title+' '+md(i.date), ft=lvForkTi
     +(i.kid?LBL.family+'日曆已建「（請假）'+i.title+'」全天紀錄。':LBL.family+'日曆已在原事件標題前加「（請假）」。')+'\n'
     +'開頭不讀任何文件；其他文件要讀之前先說為什麼。\n只做這件事；目標或標準不清楚先問。\n'
     +'我回報訊息已送出後，在本筆「'+ft+'」事件（'+r.calName+'日曆）的說明末尾加一行「YYYY-MM-DD HH:MM 對話標記已送出」（台北時間），讀回確認；這筆寫入照本開場白做，不必先載入收工；不改標題、顏色與其他內容，不做收工或結案的其他步驟、不寫定案報告，對話可刪。'; }
-function lvHtml(){ var i=lvInfo(); if(!i)return ''; var r=lvRoute(i.title), ft=lvForkTitle(i.title,i.date), fork=LVP.fork!==false, dup=fork&&ALL.some(function(x){return x.lvFork&&!x.lvSent&&!x.check&&!x.done&&x.title===ft}), px=lvPx(), pw=lvPxWhat(px,!!LVP.keep);
+function lvHtml(){ var i=lvInfo(); if(!i)return ''; var r=lvRoute(i.title), ft=lvForkTitle(i.title,i.date), fork=LVP.fork!==false, dup=fork&&ALL.some(function(x){return x.lvFork&&!x.lvSent&&!x.check&&!x.done&&x.title===ft});
   return '<section class="plan lvp" id="lvp"><header><h2>請假：'+esc(i.kid?S.kid.name+i.title:i.title)+'</h2><span class="cs">'+esc(i.when)+'｜'+esc(LBL.family)+'日曆</span><span class="hacts"><button type="button" class="btn primary" data-w data-lvgo="1"'+(dup?' disabled data-off="1"':'')+'>確認請假</button><button type="button" class="btn" data-lvcancel="1">取消</button></span></header>'
     +'<div class="lvf"><label class="lvck"><input type="checkbox" data-lvo="fork"'+(fork?' checked':'')+'>要擬請假訊息給對方</label>'
     +(fork?'<label for="lv-why">原因（選填，會寫進開場白）<input type="text" id="lv-why" maxlength="80" autocomplete="off" value="'+esc(LVP.why||'')+'" placeholder="例：當天全家去宜蘭"></label>':'')
-    +(px?'<label class="lvck"><input type="checkbox" data-lvo="keep"'+(LVP.keep?' checked':'')+'>那晚我還是不在家（保留代記星星提醒）</label>':'')
     +'<ol><li>'+(i.kid?esc(LBL.family)+'日曆建全天「<b>（請假）'+esc(i.title)+'</b>」紀錄':esc(LBL.family)+'日曆「'+esc(i.title)+'」標題前加「<b>（請假）</b>」'+(LVP.e&&LVP.e.recur?'（只改這一次）':''))+'</li>'
-    +(fork?'<li>'+esc(r.calName)+'日曆建今天全天的「<b>'+esc(ft)+'</b>」</li>':'')+(pw?'<li>'+pw+'</li>':'')+'</ol>'
+    +(fork?'<li>'+esc(r.calName)+'日曆建今天全天的「<b>'+esc(ft)+'</b>」</li>':'')+'</ol>'
     +(dup?'<p class="lvw">已經有一筆「'+esc(ft)+'」還沒送出，不重複建立。</p>':'')+'</div></section>'; } /* v3.28 規格【三】第 4 條 (a)：會寫入只寫日曆、標題、時段｜v3.91 規格 v4.40【三】第 11 條 (2)：兩個勾選 */
-/* v3.91 規格 v4.40【三】第 11 條 (2)(3)、【八】第 1 條 (12)：請假的事跟 17:00–21:30 重疊、那天是星星工作日、晚上格還沒登記、那晚沒有別件會觸發代記的家庭事件時，面板多「那晚我還是不在家」；不勾＝同一批刪那晚的代記提醒，勾＝保留（說明加保留行，沒有提醒就建一筆） */
-function lvPx(){ if(!LVP||LVP.kind!=='mark'||!model)return null; var e=LVP.e, d=e&&e.date; if(!e||e.allday||d<model.today||!pxWork(d))return null; if(!(e.s<PX_EVE[1]&&e.e>PX_EVE[0]))return null; if(R_HAS&&R_HAS[d+'|N'])return null;
-  var fc=SM.CALS.filter(function(c){return c.id===FAM_ID})[0], fam=((fc&&state.events[fc.role])||[]).filter(function(ev){return ev.id!==e.id}); if(pxFam(fam,d).length)return null;
-  var ti=SM.pxTitle(d,'N'), rem=ALL.filter(function(x){return x.isPxRem&&x.calId===ME_ID&&x.date===d&&x.title===ti})[0]||null;
-  return {d:d,ti:ti,rem:rem,kept:!!(rem&&SM.PXKEEP_RE.test(plainDsc(rem)))}; }
-function lvPxWhat(px,keep){ if(!px)return ''; if(!keep)return px.rem?esc(LBL.personal)+'日曆刪「<b>'+esc(px.ti)+'</b>」':''; if(px.rem)return px.kept?'':esc(LBL.personal)+'日曆「'+esc(px.ti)+'」說明加「<b>'+esc(SM.PXKEEP_LINE)+'</b>」'; return esc(LBL.personal)+'日曆建「<b>'+esc(px.ti)+'</b>」，說明加保留行'; }
-function lvPxOps(px,keep){ if(!px)return []; if(!keep)return px.rem?[{type:'delete',calId:ME_ID,id:px.rem.id,ev:px.rem}]:[]; if(px.rem)return px.kept?[]:[{type:'pxkeep',calId:ME_ID,id:px.rem.id,ev:px.rem}];
-  var s0=PX_EVE[0]; if(px.d===model.today&&nowMin()>=s0)s0=SM.toMin(new Date(Math.ceil((Date.now()+1000)/60000)*60000+288e5).toISOString().slice(11,16)); if(s0+15>1440)return [];
-  return [{type:'create',calId:ME_ID,spec:{calId:ME_ID,summary:px.ti,description:SM.pxDesc(px.d,'N')+'\n'+SM.PXKEEP_LINE,allday:false,date:px.d,s:s0,e:s0+15,free:true,popup0:true}}]; }
 document.addEventListener('change',function(ev){ var t=ev.target; if(!t||!t.dataset||!t.dataset.lvo||!LVP)return; var w=$('lv-why'); if(w)LVP.why=w.value; LVP[t.dataset.lvo]=!!t.checked; render(); });
 function lvShow(){ render(); setTimeout(function(){ var p=$('lvp'); if(p&&p.scrollIntoView)p.scrollIntoView({block:'nearest'}); var w=$('lv-why'); if(w)try{ w.focus({preventScroll:true}); }catch(_){} },30); }
-function lvGo(){ var i=lvInfo(); if(!i)return; var fork=LVP.fork!==false, keep=!!LVP.keep, why=($('lv-why')||{}).value; why=String(why==null?LVP.why||'':why).trim(); var r=lvRoute(i.title), ft=lvForkTitle(i.title,i.date), px=lvPx();
+function lvGo(){ var i=lvInfo(); if(!i)return; var fork=LVP.fork!==false, why=($('lv-why')||{}).value; why=String(why==null?LVP.why||'':why).trim(); var r=lvRoute(i.title), ft=lvForkTitle(i.title,i.date);
   if(fork&&ALL.some(function(x){return x.lvFork&&!x.lvSent&&!x.check&&!x.done&&x.title===ft})){ hint('已經有「'+ft+'」還沒送出，不重複建立'); return; }
   var ops=[];
   if(LVP.kind==='mark'){ var e=LVP.e; if(!canLv(e)){ hint('這件已無法請假（逾時或已標記）；請按「重新讀取」'); LVP=null; render(); return; } ops.push({type:'lvmark',calId:FAM_ID,id:e.id,ev:e}); }
   else { if(ALL.some(function(x){return x.lvRec&&x.date===i.date&&x.title.indexOf(i.title)>=0})){ hint(md(i.date)+' 已經有「（請假）'+i.title+'」'); return; }
     ops.push({type:'create',calId:FAM_ID,spec:{calId:FAM_ID,summary:'（請假）'+i.title,description:stampNote(S.kid.name+i.title+'請假紀錄'+(fork?'；請假訊息在「'+ft+'」的對話處理':'')),allday:true,date:i.date,free:true}}); }
   if(fork)ops.push({type:'create',calId:r.cal,spec:{calId:r.cal,summary:ft,description:'① '+r.proj+'｜無\n② 開場白：\n'+lvOpener(i,r,why),allday:true,date:model.today}});
-  var pxo=lvPxOps(px,keep); ops=ops.concat(pxo);
-  LVP=null; commit(ops,'請假：'+(i.kid?S.kid.name+i.title:i.title)+' '+md(i.date)+(fork?'，已建「'+ft+'」':'，不擬請假訊息')+(pxo.length?(keep?'，那晚的代記提醒保留':'，已刪那晚的代記提醒'):'')); } /* v3.91 規格 v4.40【三】第 11 條 (3) */
+  LVP=null; commit(ops,'請假：'+(i.kid?S.kid.name+i.title:i.title)+' '+md(i.date)+(fork?'，已建「'+ft+'」':'，不擬請假訊息')); } /* v3.91 規格 v4.40【三】第 11 條 (3) */
 function lvCancel(id){ var e=EVX[id]||FX[id]; if(!e)return; var base=e.lvDone?e.title.replace(SM.LVMARK_RE,'').trim():e.lvRec?e.title.replace(SM.LVMARK_RE,'').trim():'', ops;
   if(e.lvDone)ops=[{type:'lvunmark',calId:e.calId,id:e.id,ev:e}]; else if(e.lvRec)ops=[{type:'delete',calId:e.calId,id:e.id,ev:e}]; else return;
   var ft=lvForkTitle(base,e.date), f=ALL.filter(function(x){return x.lvFork&&!x.check&&!x.done&&x.title===ft})[0];
@@ -2309,7 +2248,6 @@ document.addEventListener('click',function(ev){ var t=ev.target.closest('button'
   if(t.dataset.makeup){ var mkd=view.day; if(!mkd)return; preKeep(); CP={kind:'mk',date:mkd.date}; return cpShow(); } /* v3.47 規格【三】第 4 條 (a)：補班改確認面板 */
   if(t.dataset.nochurch)return addNoChurch();
   if(t.dataset.noop)return addNoOp();
-  if(t.dataset.pxm)return pxClick(t); /* v2.67 */
   if(t.dataset.tgo)return setTime(t.dataset.tgo);
   if(t.dataset.remfill){ var dy=model.days[sel], nl=noRem(dy); if(nl.length)commit(nl.map(function(e){return {type:'rem',calId:e.calId,id:e.id,ev:e,rem:SM.REM_DEFAULT}}),'補上提醒 '+nl.length+' 件（開始前 5 分）'); return; }
   if(t.dataset.early){ var ee=EVX[t.dataset.early], dd=model.days[sel]; if(ee)commit([{type:'time',calId:ee.calId,id:ee.id,ev:ee,to:{allday:true,date:dd.date}}],'提前到 '+md(dd.date)+'（待安排）'); return; }
@@ -2384,7 +2322,7 @@ async function loadFar(){ if(FIND.loading)return; var from=farFrom(), to=SM.addD
     FIND.far=far; FIND.from=from; FIND.at=SM.nowTaipei().slice(11,16); FIND.warn=w.length?w.join('、')+'日曆讀不到，已略過':''; }
   catch(e){ FIND.err='讀取失敗：'+errText(e)+(fix(e)?'｜'+fix(e):''); }
   FIND.loading=false; findBody(); }
-function findable(e){ return !e.skip&&!e.finished&&!e.holiday&&!e.isLeave&&!e.isMakeup&&!e.isAlarm&&!e.isNoChurch&&!e.isNoOp&&!e.isWs&&!e.isStarRem&&!e.isPxRem&&!e.isLunchOT&&!e.isEveOT&&!e.lvRec; }
+function findable(e){ return !e.skip&&!e.finished&&!e.holiday&&!e.isLeave&&!e.isMakeup&&!e.isAlarm&&!e.isNoChurch&&!e.isNoOp&&!e.isWs&&!e.isStarRem&&!e.isLunchOT&&!e.isEveOT&&!e.lvRec; }
 function farEvents(){ if(!FIND.far)return []; var from=FIND.from, raw={}, out=[];
   SM.CALS.forEach(function(c){ (FIND.far[c.name]||[]).forEach(function(ev){ raw[ev.id]={ev:ev,c:c}; }); });
   SM.CALS.forEach(function(c){ (state.events[c.role]||[]).forEach(function(ev){ if(raw[ev.id]||SM.eventDate(ev).date>=from)raw[ev.id]={ev:ev,c:c}; }); }); /* 本頁寫過的以 state 為準：改到 7 天內的就不再列 */

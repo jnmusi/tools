@@ -107,7 +107,6 @@ export function buildSettings(raw) {
   rt.starDueM = t('star_due_morning', 'start');
   rt.starDueN = t('star_due_night', 'start');
   rt.starSettle = t('star_settle_at', 'start');
-  rt.pxAsk = [t('star_ask_window', 'start'), t('star_ask_window', 'end')];
   out.rt = rt;
 
   // ---- keywords ----
@@ -148,10 +147,10 @@ export function buildSettings(raw) {
   // ---- templates ----
   const tp = {};
   (raw.templates || []).forEach(r => { if (r.key) tp[r.key] = r.text || ''; });
-  ['star_template_morning', 'star_template_night', 'star_reminder_text', 'family_meeting_titles'].forEach(k => need(tp[k], `templates 分頁缺 ${k}`));
+  ['star_reminder_text', 'family_meeting_titles'].forEach(k => need(tp[k], `templates 分頁缺 ${k}`));
   const fam = String(tp.family_meeting_titles || '').split('／').map(s => s.replace(/[：:].*$/, '').trim());
   need(fam.length === 3 && fam.every(Boolean), 'templates family_meeting_titles 要用「／」分三段（大人／全家／父子）');
-  out.tpl = { starM: tp.star_template_morning || '', starN: tp.star_template_night || '', starReminder: tp.star_reminder_text || '', famTitles: { adult: fam[0], all: fam[1], kid: fam[2] } };
+  out.tpl = { starReminder: tp.star_reminder_text || '', famTitles: { adult: fam[0], all: fam[1], kid: fam[2] } };
 
   if (P.length) throw new SettingsMapError(P);
   return out;
