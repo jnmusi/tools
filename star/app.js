@@ -1,10 +1,10 @@
-/* 星星管理室 GitHub 版 v12.14.1（規格 v1.24）頁面程式：Claude 版 v1.23 的 IIFE 移植＋新制。
+/* 星星管理室 GitHub 版 v12.15.0（規格 v1.24）頁面程式：Claude 版 v1.23 的 IIFE 移植＋新制。
    設定一律讀 window.STAR（boot.js 由私人設定試算表建好、已凍結）；這個檔只有通用邏輯，不含名字、步驟、價目、家規時刻。
    日曆讀寫走 window.GAPI（Calendar REST 轉接層），兩台同步走 window.SYNC（Drive 應用程式資料區），兌換庫走 window.LIBRARY。
    舊制格（日期 < effective_date）的記錄、解析與參考星數照 v1.23；新制格每步給星（star/engine.js）。
    v12.12.0：after 可填兩步以上、提醒設定頁（live.json remind）、平板音樂大小聲（live.json musicQuiet）、提示音與震動、讀 kid.json 改 manager_poll_sec（預設 1 秒）、
             他選的步驟前面有等候步驟時下一步先帶等候、試跑中也顯示照週三排的勾選、背景音樂兩組歌單（新增多首、刪單首）。
-   v12.13.0：平日早上過了離家時刻（meta leave_m）才完成的步驟最多 meta leave_cap_m 顆（engine stepStars 帶 {slot,date}）；
+   v12.13.0：平日早上過了離家時刻（meta leave_m）才完成的步驟套用離家規則（engine stepStars 帶 {slot,date}；v12.15.0 起照規則算完再扣一顆、最少留一顆，可與超時疊加，meta leave_cap_m 只當開關）；
             被它降星時現在這一步卡、已記摘要、完成那一行標 texts leave_cap_tag；放假日（假日日曆的國定假日）不套用，寫進 live.json 的 off 給平板。
    v12.14.0：今天還沒到 meta effective_date 時，今天卡片上面加小標（texts label_today_old，{md}＝生效日 M/D）。
    v12.14.1：管理室提示音改成三個音一組、響 meta alert_repeat 輪（預設 4 輪、每輪約 0.7 秒），音量加大不破音；震動跟著同樣輪數。 */

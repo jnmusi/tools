@@ -37,11 +37,17 @@
    v12.12.0：鎖住的圖卡更暗全灰，小標列出 after 裡還沒好的步驟（兩步以上一步一行、用「、」接，三步以上只列前兩步加「等」）；
             定時提醒句先用 steps repeat_text（只用填的那幾句），沒填照 texts voice_repeat；間隔先看管理室提醒設定（live.json remind，0＝不提醒），沒設定照 repeat_sec，
             正在計時時設定改了就照新間隔重排（已經過了的不補講）；live.json musicQuiet＝true 時等待與計時音樂乘 meta music_quiet_ratio（預設 0.5），語音與完成音效不變。
-   v12.13.0：平日早上過了離家時刻（meta leave_m）、這一格有離家上限（meta leave_cap_m）時，計時畫面參考那一行下面多一行「最多 N 顆星」
-            （texts kid_leave_cap，可用 {n}；沒填用內建通用說法）；截止型、等候、第二次以上、上限不比滿分少的步驟不顯示。
+   v12.13.0：平日早上過了離家時刻（meta leave_m）、這一格有啟用離家規則（meta leave_cap_m）時，計時畫面參考那一行下面多一行「最多 N 顆星」
+            （texts kid_leave_cap，可用 {n}；沒填用內建通用說法）；截止型、等候、第二次以上的步驟不顯示。
             完成的語音與畫面照手機算好的星數（lastDone.stars）；放假日讀 live.json 的 off（手機寫的），放假不套用。
    v12.14.0：分段引導的倒數段（guide 段名整個用方括號包起來，例「[5、4、3、2、1] 5s」）從那段開始每秒唸一個（同搬平板倒數的分段）；
             晚上故事步驟記了有聽時講一次 texts voice_story_rule（空白不講）；截止型 meta dl_judge=0 時收尾時刻顯示 dl_stop。
+   v12.15.0：離家規則改成「照規則算完再扣一顆、最少留一顆」（engine leaveCut），可與超時疊加：那一行的 N＝現在完成會拿幾顆
+            （計時步驟照碼表與沒來叫算出星數再扣一顆；不計時步驟 untimed_star 扣一顆），扣之前就只有一顆（沒來叫、star_max 1）不顯示；
+            超時鼓勵的「只剩一顆每 30 秒」也算進扣星（projStars）。
+            平板心跳：kid.json 多兩欄 hb（平板最後一次輪詢的時刻，ISO 字串）、seen（平板最後一次讀到的 live.json 的 updatedAt，讀到空檔為 null），
+            給管理端顯示「平板已收到」「平板沒回應」。每次輪詢（成功或失敗；權杖失效那次不算）都更新並寫一次 kid.json；
+            同一次輪詢已經因為別的事寫過就不另寫；上一筆 kid.json 還沒寫完時這次心跳跳過（不排隊），選步驟、暫停、開始、錯誤照舊一定寫，也帶最新的 hb、seen。
    v12.10.0：等候步驟（running.wait）顯示等候畫面：圖、名稱、「等候中」，不跑碼表與進度環、不講話；
             截止型步驟（running.dl）顯示「某某中」與收尾時刻，不跑碼表與進度環、不講一般提醒，只在 meta dl_warn 講一次 voice_dl_warn、dl_stop 講一次 voice_dl_stop；
             被別的步驟暫停的截止型步驟回到圖卡（小標「繼續」）；晚歸模式（草稿 late）過了 meta late_extra_until 只顯示 late=1 的步驟，「還有 N 步」只算 late=1；
@@ -203,12 +209,18 @@ function cueText(c,r,df){ return c.kind==='guide'?guideLine(df.guide,c.i):c.kind
 /* 這一步的草稿（拿大人在手機上按的「沒來叫」等，給引擎算現在完成會拿幾顆星） */
 function draftOfRun(r){ var d=null; Object.keys((S.live&&S.live.drafts)||{}).forEach(function(k){ var c=cellOf(S.live,k); if(c.date===r.date&&c.slot===r.slot&&c['try']===!!r['try']&&c.d&&(!d||(c.d.at||0)>(d.at||0)))d=c.d; }); return d; }
 /* v12.8.2：帶 sAt、eAt（0 到碼表毫秒），引擎照秒判斷超時，跟管理室按完成時算的一樣 */
-function projStars(r,df,el){ if(!df||df.kind!=='timed')return null; var d=draftOfRun(r), st=null;
+/* v12.15.0 projRaw＝照碼表算、還沒算離家扣星的星數；projStars＝過了離家時刻再扣一顆（engine leaveCut） */
+function projRaw(r,df,el){ if(!df||df.kind!=='timed')return null; var d=draftOfRun(r), st=null;
   ((d&&d.steps)||[]).forEach(function(x){ if(x.k===r.k&&E.repOf(x)===(+r.rep||1))st=x; });
   return E.stepStars(ST,df,{k:r.k,rep:1,s:E.hmOfMs(0),e:E.hmOfMs(el),sAt:0,eAt:el,came:st&&st.came==='no'?'no':'yes','var':st?st['var']:null,pausedMs:0},false).stars; }
-/* v12.13.0 過了離家時刻、這一步現在完成最多幾顆（不適用回 0） */
-function capNow(r,now){ if(!r||r.wait||r.dl||(+r.rep||1)>1)return 0; var df=defOf(r.slot,r.k), lc=E.leaveCapOf(ST,r.slot,r.date); if(!lc||!E.leaveCapDef(df))return 0;
-  if(now<Date.parse(r.date+'T'+lc.at+':00+08:00')+60000)return 0; return E.maxOf(ST,df)>lc.cap?lc.cap:0; }
+function projStars(r,df,el){ var n=projRaw(r,df,el); return n!=null&&leaveOn(r,df,Date.now())?E.leaveCut(n):n; }
+/* v12.15.0 這一步適用離家規則、而且已經過了離家時刻（離家那一分鐘內完成仍算準時，下一分鐘起才算過；同 engine pastLeave） */
+function leaveOn(r,df,now){ if(!r||r.wait||r.dl||(+r.rep||1)>1)return false; var lc=E.leaveCapOf(ST,r.slot,r.date); if(!lc||!E.leaveCapDef(df))return false;
+  return now>=Date.parse(r.date+'T'+lc.at+':00+08:00')+60000; }
+/* v12.13.0 過了離家時刻、這一步現在完成最多幾顆（不適用回 0）。
+   v12.15.0 n＝現在完成會拿幾顆（計時步驟照碼表 el 毫秒算、不計時步驟照 maxOf，再扣一顆）；扣之前就不到兩顆（不會真的扣）回 0 */
+function capNow(r,now,el){ if(!r)return 0; var df=defOf(r.slot,r.k); if(!leaveOn(r,df,now))return 0;
+  var pre=df.kind==='timed'?projRaw(r,df,el):E.maxOf(ST,df); return pre!=null&&pre>1?E.leaveCut(pre):0; }
 function capHtml(n){ return ST.texts.kid_leave_cap?TZ('kid_leave_cap',{n:n}):ZY.join(['現在最多',' '+n+' ','顆','星']); }
 /* v12.10.0 截止型：開始講一次，之後只在 dl_warn、dl_stop 各講一次（每一格每一步一次，到點後 1 分鐘內） */
 S.dlSpoken={};
@@ -279,8 +291,16 @@ function nextSlotSteps(f){ var p=tpParts(), date=p.year+'-'+p.month+'-'+p.day, s
   return {slot:slot,steps:E.daySteps(ST,slot,date,dr.mode,dr.asWed).filter(function(df){ return (df.kind==='timed'||df.kind==='untimed')&&!E.settled(E.firstOf(dr,df.k)); })}; }
 function R_ANCHOR(slot){ var a=ST.steps['new'][slot].filter(function(o){return o.kind==='anchor'})[0]; return a?a.k:''; }
 function writePick(k){ if(!KF||!S.cell)return; var c=S.cell; S.kpick={date:c.date,slot:c.slot,'try':c['try'],pick:k||null,at:new Date().toISOString()}; writeKid(); }
-/* kid.json＝他選的下一步＋最近一次錯誤（大人頁今天的新制面板顯示）；錯誤同一則一分鐘最多寫一次 */
-function writeKid(){ if(!KF)return; var o=Object.assign({date:null,slot:null,'try':false,pick:null,at:null},S.kpick||{},S.kerr?{err:S.kerr.code+'：'+S.kerr.msg,errAt:S.kerr.at}:{err:null,errAt:null},{kpause:S.kp?Object.assign({},S.kp):null},S.kmv?{kmove:Object.assign({},S.kmv)}:{}); KF.now(function(){ return o; }); }
+/* kid.json＝他選的下一步＋最近一次錯誤（大人頁今天的新制面板顯示）；錯誤同一則一分鐘最多寫一次
+   v12.15.0 每筆都帶心跳 hb、seen；hb＝true 是心跳：上一筆還沒寫完（S.kidW＞0）就跳過，不排隊。S.pollWrote＝這次輪詢已經寫過。
+   心跳不改其他欄位的意思：平板開機後還沒有別的事要寫之前，心跳照開機時讀到的 kid.json（S.kidBase）帶著選步驟、暫停、開始鈕，不會把它們蓋成空的；
+   開機那次還沒讀到之前不寫心跳；第一筆事件寫入起照舊只寫這台自己的狀態（同 v12.14.1） */
+S.kidW=0; S.hb=null; S.seenV=null; S.pollWrote=false; S.kidBase=undefined;
+if(KF&&KF.read)KF.read().then(function(f){ if(S.kidBase===undefined)S.kidBase=f&&typeof f==='object'?f:null; },function(){ if(S.kidBase===undefined)S.kidBase=null; }); else S.kidBase=null;
+function kidKeep(){ var b=S.kidBase, o={}; if(!b)return o; if(!S.kpick)['date','slot','try','pick','at'].forEach(function(k){ if(k in b)o[k]=b[k]; }); if(!S.kp&&b.kpause)o.kpause=b.kpause; if(!S.kmv&&b.kmove)o.kmove=b.kmove; return o; }
+function writeKid(hb){ if(!KF)return; if(hb&&(S.kidW>0||S.kidBase===undefined))return; S.pollWrote=true; if(!hb)S.kidBase=null;
+  var o=Object.assign({date:null,slot:null,'try':false,pick:null,at:null},S.kpick||{},S.kerr?{err:S.kerr.code+'：'+S.kerr.msg,errAt:S.kerr.at}:{err:null,errAt:null},{kpause:S.kp?Object.assign({},S.kp):null},S.kmv?{kmove:Object.assign({},S.kmv)}:{},kidKeep(),{hb:S.hb,seen:S.seenV});
+  S.kidW++; var done=function(){ S.kidW=Math.max(0,S.kidW-1); }, p=KF.now(function(){ return o; }); if(p&&p.then)p.then(done,done); else done(); }
 function reportErr(code,msg){ var now=Date.now(), same=S.kerr&&S.kerr.code===code&&S.kerr.msg===msg; S.kerr={code:code,msg:String(msg).slice(0,300),at:same?S.kerr.at:new Date(now).toISOString()}; if(same&&now-S.kerrSent<60000)return; S.kerrSent=now; writeKid(); }
 
 /* ---------- 畫面 ---------- */
@@ -317,7 +337,7 @@ function render(){ var now=Date.now(), r=S.running, showDone=S.doneUntil>now;
       if(S.mainSig!==sig){ S.mainSig=sig; ic.innerHTML=artHtml(df,'big'); step.innerHTML=nameHtml(r.k,df,+r.rep||1); step.setAttribute('data-step',stepName(r)); }
       dn.hidden=true; $('tb-ring').hidden=false; clk.textContent=Math.floor(el/60)+':'+pad(el%60); clk.classList.toggle('over',!r.untimed&&!!r.ref&&el>r.ref*60); clk.classList.toggle('paused',pz);
       ringDraw(r,now);
-      var lcap=capNow(r,now); /* v12.13.0 過了離家時刻：參考下面一行最多幾顆 */
+      var lcap=capNow(r,now,elMs(r,now)); /* v12.13.0 過了離家時刻：參考下面一行最多幾顆（v12.15.0 現在完成會拿幾顆，帶碼表毫秒） */
       ref.hidden=!(pz||(!r.untimed&&r.ref)||lcap);
       var left=kidPz?Math.max(0,Math.ceil((kk.s+CAP-now)/1000)):0;
       setHtml(ref,'refSig',kidPz?ZY.join(['暫停中','（',kidReasonSeg(kk.reason),'）',' ','還有',' '+Math.floor(left/60)+':'+pad(left%60)]):pz?ZY.join(['暫停中'].concat(r.reason?['（',reasonSeg(r.reason),'）']:[])):(!r.untimed&&r.ref?(refSec(r.ref)?ZY.join(['參考 ',refSec(r.ref)+' ','秒']):ZY.join(['參考 ',r.ref+' ','分鐘'])):'')+(lcap?'<span class="rcap">'+capHtml(lcap)+'</span>':'')); $('tb-main').classList.toggle('paused',pz);
@@ -503,7 +523,8 @@ $('tb-tiles').addEventListener('click',function(e){ var b=e.target.closest('.til
 
 /* ---------- 讀 live.json ---------- */
 async function poll(){ clearTimeout(S.timer); if(S.authLost)return;
-  try{ var f=await SY.read(); S.err=''; S.live=f; if(S.kerr){ S.kerr=null; S.kerrSent=0; writeKid(); }
+  try{ var f=await SY.read(); S.hb=new Date().toISOString(); S.seenV=(f&&f.updatedAt)||null; S.pollWrote=false; /* v12.15.0 心跳：這次輪詢的時刻與讀到的版本，之後這次輪詢的寫入都會帶 */
+    S.err=''; S.live=f; if(S.kerr){ S.kerr=null; S.kerrSent=0; writeKid(); }
     var fd=(f&&f.drafts)||{}, td=todayTP(); Object.keys(fd).forEach(function(k){ if(fd[k]&&fd[k].sys===12)S.seen[k]=fd[k]; }); /* v12.8.2 記住讀過的草稿：送出後草稿刪了，總結頁的長條照這裡算 */
     Object.keys(S.seen).forEach(function(k){ if(!fd[k]&&cellOf({drafts:{}},k).date!==td)delete S.seen[k]; });
     var t=new Date(); S.lastRead=pad(t.getHours())+':'+pad(t.getMinutes())+':'+pad(t.getSeconds());
@@ -534,8 +555,10 @@ async function poll(){ clearTimeout(S.timer); if(S.authLost)return;
     S.slotDoneKey=sk; S.first=false; tick();
   }catch(e){
     if(AUTH.isAuthLost(e)){ authLost(); return; }
+    S.hb=new Date().toISOString(); S.pollWrote=false; /* v12.15.0 讀失敗也算一次心跳（seen 留上一次成功讀到的） */
     var em=e&&e.message?e.message:String(e); console.error('讀不到同步檔（S1）',e); S.err='S1'; reportErr('S1','讀不到同步檔（'+em+'）');
     render(); }
+  if(!S.pollWrote)writeKid(true); /* v12.15.0 這次輪詢還沒寫過 kid.json：寫一次心跳（上一筆還沒寫完就跳過） */
   S.timer=setTimeout(poll,POLL); }
 /* v12.14.0 晚上的故事步驟（kind=story）記了「有聽」時講一次 texts voice_story_rule（可用「|」寫幾種說法；空白＝不講，沒有內建句子）。
    故事步驟沒有開始事件，平板看得到的最近時機是今天晚上草稿裡那一步從沒聽到變成有聽（手機按記錄或「有聽」）；
