@@ -2,8 +2,12 @@
 // → 接上日曆轉接層 window.GAPI、兩台同步 window.SYNC、讀平板 window.KIDFILE、兌換庫 window.LIBRARY、音樂 window.MUSICFILE → 才載入頁面程式。
 // 共用 ../star/ 的設定整理、引擎、同步、兌換庫、音樂檔模組，不改它們；新設定鍵（steps 的 short 欄、meta 的新鍵）在這裡從原始列讀。
 // 權杖只在 shared/auth.js 的記憶體裡；這裡與頁面程式都不把權杖寫進任何 storage。
+// v13.2.0 登入頁：第一次登入（first）→ 三步準備（load：確認帳號＝登入與讀帳號 email、讀取設定＝設定試算表與 allowed_admins 比對、連上平板同步＝檢查兩台同步檔與載入頁面）
+//          → 讀不到同步檔時「還差一步」（nosync：去選檔、已經選過了再試一次）。整個啟動成功後只把帳號 email 記在這台（localStorage mg-last-account，不存權杖），
+//          下次打開顯示「歡迎回來」（back）：繼續＝用那個帳號當 login hint、不跳選帳號畫面；換一個帳號＝忘掉、跳選帳號畫面。
+//          不改 shared/auth.js：先載入 Google 登入元件，包一層 initTokenClient，這一次要求時把 prompt 換成 ''（不跳選帳號）或 'select_account'（選帳號）。
 import { isConfigured, STAR_SETTINGS_SHEET_ID } from '../shared/config.js';
-import { signIn, signOut, getState, onChange, googleFetch, getToken, AuthError } from '../shared/auth.js';
+import { signIn, signOut, getState, onChange, googleFetch, getToken, AuthError, setLoginHint } from '../shared/auth.js';
 import { loadSettings, SettingsError } from '../shared/settings.js';
 import { mountRenew } from '../shared/renew.js?v=2';
 import { buildStar, deepFreeze, fillText, TABS, SettingsMapError, VERSION as STAR_VERSION, SPEC_VERSION } from '../star/settings-map.js';
@@ -13,17 +17,57 @@ const { makeSync, APPDATA_SCOPE, KID_NAME } = SM;
 import { makeLibrary, DRIVE_FILE_SCOPE } from '../star/library.js';
 import { makeMusicFile } from '../star/music-file.js';
 
-export const VERSION = '13.1.0';
+export const VERSION = '13.2.0';
 const SCOPES = [CAL_SCOPE, SHEETS_SCOPE, APPDATA_SCOPE, DRIVE_FILE_SCOPE];
 const ONLY = { includeGrantedScopes: false };
 // 帳號不在 meta allowed_admins、或固定 id 的同步檔這個帳號還讀不到：停在登入頁，不建同步、不寫任何檔（同 6-4 的 star/boot.js）
-// v13.1.0：pick＝true 表示是同步檔讀不到，登入頁多一個「去選檔」（到 ../setup/ 選檔）
-class GateError extends Error { constructor(m, pick) { super(m); this.name = 'GateError'; this.pick = !!pick; } }
+// v13.1.0：pick＝true 表示是同步檔讀不到（v13.2.0 起換成「還差一步」畫面）；v13.2.0：account＝true 表示帳號不在允許清單（忘掉記住的帳號）
+class GateError extends Error { constructor(m, pick, account) { super(m); this.name = 'GateError'; this.pick = !!pick; this.account = !!account; } }
 const V = '?v=' + VERSION;
 const $ = id => document.getElementById(id);
 let appLoaded = false;
 
 function gateMsg(text, isErr) { const m = $('gate-msg'); m.textContent = text || ''; m.className = 'gmsg' + (isErr ? ' gerr' : ''); }
+
+/* ---------- v13.2.0 登入頁狀態、記住帳號、三步準備 ---------- */
+const LAST_KEY = 'mg-last-account';
+const GATE_TXT = { first: ['星星管理室', '今晚的冒險，一眼看完'], back: ['歡迎回來', '點一下就接著看'], load: ['準備中', '大約兩三秒'], nosync: ['還差一步', '這支手機還沒連上平板的同步檔'] };
+function lastAccount() { try { const v = String(localStorage.getItem(LAST_KEY) || '').trim(); return /^[^@\s]+@[^@\s]+$/.test(v) ? v : ''; } catch (e) { return ''; } }
+function rememberAccount(em) { try { if (em) localStorage.setItem(LAST_KEY, String(em).trim()); } catch (e) { /* 存不了就下次再選 */ } }
+function forgetAccount() { try { localStorage.removeItem(LAST_KEY); } catch (e) { /* 無妨 */ } }
+function gateState(st) {
+  const g = $('gate'); g.dataset.st = st; $('gate-title').textContent = GATE_TXT[st][0]; $('gate-tag').textContent = GATE_TXT[st][1];
+  if (st === 'back') { const em = lastAccount(); $('gate-email').textContent = em; $('gate-av').textContent = (em.charAt(0) || '?').toUpperCase(); }
+}
+function gateHome() { gateState(lastAccount() ? 'back' : 'first'); }
+/** 三步準備：i 之前的打勾、i 那一步轉圈（i＝3 全部打勾） */
+function gateStep(i) { [...$('gate-steps').children].forEach((li, k) => { li.className = k < i ? 'ok' : k === i ? 'now' : ''; li.querySelector('.gdot').textContent = k < i ? '✓' : ''; }); }
+function drawStars() { const sv = $('gate-stars'); let h = ''; for (let i = 0; i < 34; i++) { const x = Math.random() * 100, y = Math.random() * 100, r = Math.random() * 1.4 + 0.4; h += `<circle class="tw" style="animation-delay:${(Math.random() * 3).toFixed(2)}s" cx="${x.toFixed(1)}%" cy="${y.toFixed(1)}%" r="${r.toFixed(2)}" fill="#fff" opacity=".8"/>`; } sv.innerHTML = h; }
+/* Google 登入元件（同 shared/auth.js 載入的那一個）：先載好，包一層讓這一次要求指定 prompt；GIS_MODE＝null 時照 shared/auth.js 原本的 */
+const GIS_SRC = 'https://accounts.google.com/gsi/client';
+let GIS_MODE = null, gisP = null;
+function gisReady() {
+  if (window.google && window.google.accounts && window.google.accounts.oauth2) return Promise.resolve();
+  if (!gisP) gisP = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = GIS_SRC; sc.async = true; sc.onload = () => res(); sc.onerror = () => { gisP = null; rej(new AuthError('無法載入 Google 登入元件（網路或被擋）', 'gis_load')); }; document.head.appendChild(sc); });
+  return gisP;
+}
+async function gisPatch() {
+  await gisReady();
+  const o = window.google.accounts.oauth2; if (o.__mgPrompt) return;
+  const init = o.initTokenClient.bind(o);
+  o.initTokenClient = cfg => { const c = init(cfg), req = c.requestAccessToken.bind(c), mode = GIS_MODE;
+    if (mode) c.requestAccessToken = ov => req(Object.assign({}, ov || {}, { prompt: mode === 'quiet' ? '' : 'select_account' }));
+    return c; };
+  o.__mgPrompt = true;
+}
+async function doSignIn(how) {
+  if (how === 'switch' && getState().signedIn) await signOut(); /* 換帳號：先放掉這一頁拿到的權杖，才會跳選帳號 */
+  if (getState().signedIn) return;
+  if (how === 'back') setLoginHint(lastAccount()); else if (how === 'switch') setLoginHint('');
+  await gisPatch();
+  GIS_MODE = how === 'back' ? 'quiet' : how === 'switch' ? 'choose' : null;
+  try { await signIn(SCOPES, ONLY); } finally { GIS_MODE = null; }
+}
 function loadScript(src) {
   return new Promise((resolve, reject) => {
     const s = document.createElement('script'); s.src = src; s.async = false;
@@ -49,29 +93,33 @@ async function pickIds(S, ids, title) {
   const m = await import('../shared/picker.js' + V);
   return m.pickFiles({ fileIds: ids.filter(Boolean), apiKey: P.apiKey, appId: P.appId, title });
 }
-async function start() {
+let lastS = null;
+async function start(how) {
   if (!isConfigured()) { gateMsg('尚未設定 CLIENT_ID（shared/config.js）。', true); return; }
-  const btn = $('gate-signin'); btn.disabled = true; $('gate-pick').hidden = true;
+  if (start.busy) return; start.busy = true;
+  const usedSaved = how === 'back';
+  gateMsg(''); gateState('load'); gateStep(0);
   try {
-    gateMsg('開啟 Google 登入…');
-    await signIn(SCOPES, ONLY);
-    gateMsg('讀取設定試算表…');
+    await doSignIn(how);
+    let em = '';
+    if (SM.accountEmail) { try { em = await SM.accountEmail(googleFetch, DRIVE_FILE_SCOPE); } catch (e) { if (AuthError && e instanceof AuthError) throw e; em = ''; } }
+    gateStep(1);
     const raw = await loadSettings(TABS, STAR_SETTINGS_SHEET_ID);
     const S = deepFreeze(buildStar(raw));
+    lastS = S;
     window.STAR = S;
     window.STAR_TEXT = fillText;
     const F = S.files || {};
     if (S.accounts && S.accounts.admins && S.accounts.admins.length && SM.accountEmail) {
-      gateMsg('確認登入帳號…');
-      const em = await SM.accountEmail(googleFetch, DRIVE_FILE_SCOPE);
-      if (!SM.accountAllowed(em, S.accounts.admins)) { await signOut(); throw new GateError('這個帳號（' + (em || '讀不到 email') + '）不是設定表允許的管理帳號；已登出，請換帳號再登入。'); }
+      if (!em) em = await SM.accountEmail(googleFetch, DRIVE_FILE_SCOPE);
+      if (!SM.accountAllowed(em, S.accounts.admins)) { await signOut(); throw new GateError('這個帳號（' + (em || '讀不到 email') + '）不是設定表允許的管理帳號；已登出，請換帳號再登入。', false, true); }
     }
+    gateStep(2);
     if (F.live && SM.probeFiles) {
-      gateMsg('確認同步檔…');
       const pr = await SM.probeFiles(googleFetch, { live: F.live, kid: F.kid });
-      if (!pr.ok) throw new GateError('這個帳號還不能使用同步檔（' + pr.missing.join('、') + '）：按「去選檔」選一次，或請建立者分享給這個帳號。', true);
+      if (!pr.ok) throw new GateError('這個帳號還不能使用同步檔（' + pr.missing.join('、') + '）', true);
     }
-    window.MANAGE_ENV = Object.freeze({ version: VERSION, starVersion: STAR_VERSION, specVersion: SPEC_VERSION, short: shortMap(raw.steps), googleFetch, DRIVE_FILE_SCOPE, signOut: () => signOut(),
+    window.MANAGE_ENV = Object.freeze({ version: VERSION, starVersion: STAR_VERSION, specVersion: SPEC_VERSION, short: shortMap(raw.steps), googleFetch, DRIVE_FILE_SCOPE, signOut: () => { forgetAccount(); return signOut(); },
       ticketId: F.ticket || String((S.meta || {}).ticket_sheet_id || '').trim(), pick: (ids, title) => pickIds(S, ids, title) });
     window.GAPI = makeGapi({ googleFetch, tz: S.tz, onAuthLost: () => showRelogin('Google 登入已失效，按這裡重新登入') });
     window.SYNC = makeSync({ googleFetch, readFirst: true, fileId: F.live || undefined,
@@ -82,13 +130,15 @@ async function start() {
     window.LIBRARY = makeLibrary({ googleFetch, seed: S.library, owner: S.libraryOwner, fileId: F.library || undefined });
     window.MUSICFILE = makeMusicFile({ googleFetch, getToken, ids: F.music, ids2: F.music2 });
     window.STAR_AUTH = Object.freeze({ relogin: () => signIn(SCOPES, ONLY), isAuthLost, getState, onChange });
-    $('gate').hidden = true;
     $('app').classList.remove('pre-auth');
     await loadScript('../star/engine.js' + V);
     await loadScript('./core.js' + V);
     await loadScript('./ticket.js' + V);
     await loadScript('./app.js' + V);
     appLoaded = true;
+    gateStep(3);
+    if (em) rememberAccount(em); /* 整個啟動成功（含 allowed_admins）才記，只記 email */
+    $('gate').hidden = true;
   } catch (e) {
     let msg;
     if (e instanceof SettingsError || e instanceof SettingsMapError || e instanceof GateError) msg = e.message;
@@ -96,14 +146,27 @@ async function start() {
     else if (e && e.name === 'ApiError') msg = `設定試算表讀取失敗（${e.status}）：${e.message}`;
     else msg = '啟動失敗：' + (e && e.message ? e.message : String(e));
     console.error(e);
-    $('gate').hidden = false; $('app').classList.add('pre-auth');
-    gateMsg(msg, true);
-    if (e instanceof GateError && e.pick) $('gate-pick').hidden = false;
+    /* 記住的帳號登不進去或不在允許清單：忘掉，回第一次登入 */
+    if ((e instanceof GateError && e.account) || (usedSaved && e instanceof AuthError)) forgetAccount();
+    $('gate').hidden = false; if (!appLoaded) $('app').classList.add('pre-auth');
+    if (e instanceof GateError && e.pick) { gateState('nosync'); gateMsg(''); }
+    else { gateHome(); gateMsg(msg, true); }
     if (appLoaded) showRelogin(msg);
-  } finally { btn.disabled = false; }
+  } finally { start.busy = false; }
+}
+/* 讀不到同步檔：去選檔（設定表有選擇器金鑰就在這裡開選擇器，選好自動再試；沒有就到 ../setup/） */
+async function gatePick() {
+  const S = lastS, F = (S && S.files) || {}, go = () => { location.href = '../setup/'; };
+  try { const r = S ? await pickIds(S, [F.live, F.kid], '選取兩台同步檔') : null; if (!r) { go(); return; } if (r.action === 'picked') start('retry'); }
+  catch (e) { gateMsg('選檔沒有完成：' + (e && e.message ? e.message : String(e)) + '，改到設定頁選檔', true); setTimeout(go, 1500); }
 }
 
-$('gate-signin').addEventListener('click', start);
+$('gate-signin').addEventListener('click', () => start('first'));
+$('gate-cont').addEventListener('click', () => start('back'));
+$('gate-switch').addEventListener('click', () => { forgetAccount(); setLoginHint(''); gateState('first'); start('switch'); });
+$('gate-pick').addEventListener('click', gatePick);
+$('gate-retry').addEventListener('click', () => start('retry'));
+drawStars(); gateHome(); gisPatch().catch(() => { /* 按登入時再載一次 */ });
 $('gate-ver').textContent = '星星管理室 v' + VERSION;
 $('relogin-btn').addEventListener('click', async () => {
   try { await signIn(SCOPES, ONLY); $('relogin').hidden = true; if (window.MG) window.MG.load(); if (window.STAR_ON_RENEWED) window.STAR_ON_RENEWED(); }

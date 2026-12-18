@@ -5,22 +5,31 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com https://apis.google.com https://www.gstatic.com; font-src 'self' data: https://fonts.gstatic.com; frame-src https://accounts.google.com https://docs.google.com https://drive.google.com https://content.googleapis.com; connect-src https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com https://sheets.googleapis.com https://content.googleapis.com; img-src 'self' data: https://ssl.gstatic.com https://www.gstatic.com https://drive-thirdparty.googleusercontent.com https://lh3.googleusercontent.com">
 <title>星星管理室</title>
-<!-- 星星管理室 新管理端 v13.1.0（v13.1.0：下一步接著最近現場完成的步驟、每台手機的「只看」、補登不再跟進行中的格打架〔live.json cur〕、晚上先選在家吃／外食、讀不到同步檔時「去選檔」）；v13.0.0：獨立 App（manage/），底部三分頁「現在／紀錄／本週」＋右上選單。資料邏輯照現行 ../star/（engine、settings-map、sync、library、music-file 共用、不改），
+<!-- 星星管理室 新管理端 v13.2.0（v13.2.0：登入頁改版〔深色夜空、記住帳號一鍵繼續、三步準備、讀不到同步檔的說明頁〕、晚餐在家吃／外食選中改實心；v13.1.0：下一步接著最近現場完成的步驟、每台手機的「只看」、補登不再跟進行中的格打架〔live.json cur〕、晚上先選在家吃／外食、讀不到同步檔時「去選檔」）；v13.0.0：獨立 App（manage/），底部三分頁「現在／紀錄／本週」＋右上選單。資料邏輯照現行 ../star/（engine、settings-map、sync、library、music-file 共用、不改），
      寫進日曆的說明與兩台同步檔的欄位跟現行管理室一樣。所有家庭資料都在擁有者私人的設定試算表，登入後才讀。改版歷程見 git log。 -->
 <link rel="manifest" href="./manifest.webmanifest">
 <meta name="theme-color" content="#0b5d63">
 <link rel="icon" href="./icons/icon-192.png">
 <link rel="apple-touch-icon" href="./icons/apple-180.png">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="./style.css?v=13.1.0">
+<link rel="stylesheet" href="./style.css?v=13.2.0">
 </head><body>
-<section id="gate" aria-live="polite">
-<h1>星星管理室</h1>
-<p>用 Google 帳號登入後，讀取設定試算表與日曆。權杖只放在這個分頁的記憶體裡，重新整理就要重新登入。</p>
+<section id="gate" data-st="first" aria-live="polite">
+<!-- v13.2.0 登入頁（固定深色、一個畫面放得下）：first＝第一次登入、back＝歡迎回來（記住的帳號一鍵繼續）、load＝三步準備、nosync＝讀不到同步檔 -->
+<div class="gsky"><svg class="gstars" id="gate-stars" aria-hidden="true"></svg>
+<svg class="glogo" viewBox="0 0 24 24" aria-hidden="true"><path fill="#f4c64e" d="M12 2.5l2.9 6.1 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.3 1.3-6.6-4.9-4.6 6.6-.8z"/></svg>
+<h1 id="gate-title">星星管理室</h1><p id="gate-tag">今晚的冒險，一眼看完</p></div>
+<div class="gsheet">
+<div class="gst" data-s="first"><button type="button" class="gbig" id="gate-signin"><span class="gg" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 48 48"><path fill="#4285F4" d="M45 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h11.8c-.5 2.8-2 5.1-4.3 6.7v5.6h7c4.1-3.8 6.5-9.4 6.5-16.3z"/><path fill="#34A853" d="M24 46c5.9 0 10.8-2 14.4-5.3l-7-5.6c-2 1.3-4.5 2.1-7.4 2.1-5.7 0-10.5-3.8-12.2-9H4.6v5.7C8.2 41.1 15.5 46 24 46z"/><path fill="#FBBC05" d="M11.8 28.2c-.4-1.3-.7-2.7-.7-4.2s.3-2.9.7-4.2v-5.7H4.6A22 22 0 0 0 2 24c0 3.6.9 6.9 2.6 9.9z"/><path fill="#EA4335" d="M24 10.8c3.2 0 6.1 1.1 8.4 3.3l6.3-6.3C34.8 4.2 29.9 2 24 2 15.5 2 8.2 6.9 4.6 14.1l7.2 5.7c1.7-5.2 6.5-9 12.2-9z"/></svg></span>用 Google 登入</button><p class="gnote">登入一次後，這支手機會記得你是誰</p></div>
+<div class="gst" data-s="back"><div class="gwho"><div class="gav" id="gate-av" aria-hidden="true"></div><div class="gwt"><b id="gate-email"></b><small>上次在這支手機登入</small></div></div><button type="button" class="gbig" id="gate-cont">繼續</button><button type="button" class="glnk" id="gate-switch">換一個帳號</button></div>
+<div class="gst" data-s="load"><ul class="gsteps" id="gate-steps"><li><span class="gdot"></span>確認帳號</li><li><span class="gdot"></span>讀取設定</li><li><span class="gdot"></span>連上平板同步</li></ul></div>
+<div class="gst" data-s="nosync"><div class="gwarn"><div class="gico" aria-hidden="true"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/><path d="M3 3l18 18"/></svg></div>
+<h2>先選一次同步檔</h2><p>每個帳號第一次用都要做，做完就不會再出現。</p>
+<ol><li>按「去選檔」</li><li>在 Google 視窗勾「星星同步檔」資料夾裡的兩個檔</li><li>按「選取」，會自動回到這裡</li></ol></div>
+<button type="button" class="gbig" id="gate-pick">去選檔</button><button type="button" class="gghost" id="gate-retry">已經選過了，再試一次</button></div>
 <p class="gmsg" id="gate-msg"></p>
-<p id="gate-pick" hidden><a class="gbtn" href="../setup/">去選檔</a></p>
-<button type="button" id="gate-signin">用 Google 登入</button>
 <p class="gver" id="gate-ver"></p>
+</div>
 </section>
 <div id="app" class="pre-auth">
   <header class="top"><div class="topin" id="top"></div><span id="renewhost"></span><button type="button" class="ham" id="hambtn" aria-label="選單"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button></header>
@@ -35,5 +44,5 @@
 </div>
 <div class="toast" id="toast" role="status"></div>
 <div id="relogin" hidden><span id="relogin-msg">登入已過期</span><button type="button" id="relogin-btn">重新登入</button></div>
-<script type="module" src="./boot.js?v=13.1.0"></script>
+<script type="module" src="./boot.js?v=13.2.0"></script>
 </body></html>
