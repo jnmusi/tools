@@ -252,7 +252,7 @@ body{font-size:15px;line-height:1.6;letter-spacing:.01em}
 .wrap{max-width:1180px;padding-inline:32px;padding-block:12px 64px}
 
 /* 頁首退到背景 */
-header.top.pin{box-shadow:none;margin:0 -32px;padding:12px 32px} /* GitHub 版 v1.0.1：頁首上下留白對稱（Anders 12/12 回報）——下內距由 4px 改成與上內距同為 12px；狀態行收起（display:none）時按鈕上下各 12px，有字時排在按鈕下方、其下也留 12px */
+header.top.pin{box-shadow:none;margin:0 -32px;padding:12px 32px} /* GitHub 版 v1.0.1：頁首上下留白對稱（12/12 回報）——下內距由 4px 改成與上內距同為 12px；狀態行收起（display:none）時按鈕上下各 12px，有字時排在按鈕下方、其下也留 12px */
 header.top h1{font-size:15px;font-weight:500;color:var(--muted)}
 header.top .ver{border:0;padding:0;margin-left:8px;font-size:13px;font-weight:400;font-family:var(--sans)}
 header.top .stamp{font-family:var(--sans);font-size:13px}
@@ -337,7 +337,7 @@ label:has(>input.tk){display:inline-flex;align-items:center;gap:6px}
 
 @media (max-width:620px){
  .wrap{padding-inline:16px}
- header.top.pin{margin:0 -16px;padding:10px 16px} /* GitHub 版 v1.0.1：頁首上下留白對稱（Anders 12/12 回報）——手機下內距 2px 改 10px，與上內距相同 */
+ header.top.pin{margin:0 -16px;padding:10px 16px} /* GitHub 版 v1.0.1：頁首上下留白對稱（12/12 回報）——手機下內距 2px 改 10px，與上內距相同 */
  .days{margin-bottom:22px}
  .day .dd{font-size:15px} .day .dw{font-size:12px}
  .cols>.col{flex:1 1 100%;margin-top:22px}

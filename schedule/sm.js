@@ -558,8 +558,8 @@ function noteKind(text,on,day){ var t=String(text||'').trim(), o={raw:t,on:on||'
   return o; }
 function noteLabel(n){ return !n||!n.raw?'':n.raw; }
 /* 時段偏好（第 18 條 (2)）：公司、品牌 只排上午下午；家庭、小孩排晨間與晚上；其他照 prefSlots（工作日：等人回覆的先下午；非工作日上午、下午、晚上） */
-function prefOf(it,work){ var c=it.cal, wk=c==='ctx'||c==='ndess'||c==='company', P; if(work)P=wk?['am','pm']:['eve']; else P=['am','pm','eve']; /* GitHub v1.2.6 規格 v4.46：晨間不排（Anders 2026-12-17：晨間沒辦法好好做事），晨間已排的事照舊當固定 */
-  if(it.rcK&&P.indexOf(it.rcK)>0)P=[it.rcK].concat(P.filter(function(k){return k!==it.rcK})); return P; } /* GitHub v1.1.2 試用（Anders 2026-12-14 定，規格未寫入）：工作日白天（上午、下午）只排 CTX、NDESS 的事；個人、家庭、兒子日曆的事只排晨間與晚上，排滿就改期、不回頭佔白天。非工作日 CTX 不排（前面已擋），其餘全天可排。今天已排的定時事件只在原時段合乎規則時先留原時段 */
+function prefOf(it,work){ var c=it.cal, wk=c==='ctx'||c==='ndess'||c==='company', P; if(work)P=wk?['am','pm']:['eve']; else P=['am','pm','eve']; /* GitHub v1.2.6 規格 v4.46：晨間不排（2026-12-17：晨間沒辦法好好做事），晨間已排的事照舊當固定 */
+  if(it.rcK&&P.indexOf(it.rcK)>0)P=[it.rcK].concat(P.filter(function(k){return k!==it.rcK})); return P; } /* GitHub v1.1.2 試用（2026-12-14 定，規格未寫入）：工作日白天（上午、下午）只排 CTX、NDESS 的事；個人、家庭、兒子日曆的事只排晨間與晚上，排滿就改期、不回頭佔白天。非工作日 CTX 不排（前面已擋），其餘全天可排。今天已排的定時事件只在原時段合乎規則時先留原時段 */
 function isWork(it){ return it.cal==='ctx'||it.cal==='ndess'; } /* it.cal＝日曆 role（toIt 帶 e.crole） */
 function isFam(it){ return it.cal==='family'||it.cal==='kid'; }
 /* 同任務前後棒：同一步依 N 執行→各子棒 N-M（逐層比數字）→N 審查；不同主序號依數字比（同【十三】第 9 條 (9)） */
