@@ -1,0 +1,892 @@
+/* 星星管理室（新管理端 manage/）資料核心：日曆讀寫、草稿與兩台同步、新制每步給星的動作、整格送出、免登、結算、兌換庫、提醒、讀平板。
+   這一層照搬 ../star/app.js 的資料邏輯（同名函式、同樣的寫法），寫進日曆的說明與 live.json 的欄位跟現行管理室一模一樣，
+   任務儀表板、行程管理器、現行 star/ 與駕駛艙（tablet.js）都讀得懂；畫面全部在 ./app.js。
+   刻意的不同：新寫入的步驟一律記「來叫」、不記陪伴者（不寫「＠」）；「大人沒空」可以把完成時刻往前改（busyAt）。
+   設定一律讀 window.STAR（boot.js 由私人設定試算表建好、已凍結）；這個檔只有通用邏輯，不含名字、步驟、價目、家規時刻。 */
+(function(){
+'use strict';
+var ST=window.STAR, GA=window.GAPI, SY=window.SYNC, LIB=window.LIBRARY, AUTH=window.STAR_AUTH, E=window.STAR_ENGINE, fillT=window.STAR_TEXT, ENV=window.MANAGE_ENV||{};
+var CAL=ST.kidCal, HOL=ST.holCal, CAL_LBL=ST.kidCalLabel;
+var SINCE=ST.since, DUE=ST.due, SET_AT=ST.settleAt, OPEN_FLOW=ST.open, EFF=ST.effective, NLS=ST.newLedgerStart;
+/* 草稿與快取跟現行管理室共用同一組本機鍵（同一支手機兩頁看到的是同一份草稿）；試跑標記另用自己的鍵 */
+var CACHE='star12-cache', FLOW_KEY='star12-flow', TOMB_KEY='star12-tomb', TRY_KEY='mg-try';
+var PAGE_URL=ST.urls.self;
+var REM_VER='v1.10';
+var REM_RE=/^\s*(✓\s*)?(重複\s*)?(補登星數|補記結算)\s+(\d{2})\/(\d{2})\s*(早|晚|週)\s*$/;
+var REHEARSAL={}; ST.rehearsal.forEach(function(d){REHEARSAL[d]=1});
+var OFFD={}; E.setOffDays(function(d){ return !!OFFD[d]; });
+var LCAP_TAG=ST.texts.leave_cap_tag||'過離家時刻';
+function sStars(x,df,st,final){ return E.stepStars(ST,df,st,final,{slot:x.slot,date:x.date}); }
+/* 畫面掛的回呼（app.js 設定） */
+var H={render:function(){}, toast:function(){}, status:function(){}, chime:function(){}, other:function(){}, tryChanged:function(){}};
+
+/* ---------- 由設定推出步驟表與旗標（同現行管理室） ---------- */
+function oldDef(o){ return {k:o.k,anchor:o.anchor,point:o.point,story:o.story,last:o.last,noskip:o.noskip,wed:o.wed,home:o.home,min:o.min,hint:o.hint}; }
+var STEPS={M:ST.steps.old.M.map(oldDef),N:ST.steps.old.N.map(oldDef)};
+var ALIAS={M:Object.assign({},ST.aliases.old.M),N:Object.assign({},ST.aliases.old.N)};
+var SKIP_MIN={M:{},N:{}};
+['M','N'].forEach(function(sl){ ST.steps.old[sl].concat(ST.steps.old['legacy'+sl]).forEach(function(o){ if(o.oldSkipMin)SKIP_MIN[sl][o.k]=o.oldSkipMin; }); });
+var ANCHOR={}, LAST={}, AFTER={}, POINT={}, STORY={};
+['old','new'].forEach(function(md){ ['M','N'].forEach(function(sl){ ST.steps[md][sl].forEach(function(o){ if(o.anchor)ANCHOR[o.k]=1; if(o.point){LAST[o.k]=1;POINT[o.k]=1;AFTER[o.k]=1;} if(o.story){AFTER[o.k]=1;STORY[o.k]=1;} }); }); });
+function roleOf(md,sl,kind){ var a=ST.steps[md][sl].filter(function(o){return o.kind===kind})[0]; return a?a.k:''; }
+var R_OLD={wake:roleOf('old','M','anchor'),out:roleOf('old','M','point'),arrive:roleOf('old','N','anchor'),sleep:roleOf('old','N','point'),story:roleOf('old','N','story')};
+var R_NEW={wake:roleOf('new','M','anchor'),out:roleOf('new','M','point'),arrive:roleOf('new','N','anchor'),sleep:roleOf('new','N','point'),story:roleOf('new','N','story')};
+var HAS_LATE={M:ST.steps['new'].M.some(function(o){return o.late}),N:ST.steps['new'].N.some(function(o){return o.late})};
+var WEDK=(STEPS.M.filter(function(o){return o.wed})[0]||{}).k||'';
+var HWL=WEDK.replace(/[（(].*$/,'')||'週三步驟';
+var TIME_LBL={}; TIME_LBL[R_OLD.arrive]='arrive'; TIME_LBL['完成']='done'; TIME_LBL[R_OLD.wake]='wake'; TIME_LBL['開始'+HWL]='hw'; TIME_LBL['準備好']='ready'; TIME_LBL[R_OLD.out]='out';
+var MED_N=5, MED_OVER=5;
+var SITU=ST.situations;
+var EX_REASONS=(ST.texts.exempt_reasons?ST.texts.exempt_reasons.split(/[、,，]/).map(function(x){return x.trim()}).filter(Boolean):['病假','事假','出遊','停課']), EXEMPT_RE=/^\s*免登\s*([MN])?\s*(.*)$/i;
+var STAR_RE=/^\s*([MN])\s*\+\s*(\d+)\s*$/i, SET_RE=/^\s*S\s*-\s*(\d+)\s*(.*)$/i, BONUS_RE=/^\s*B\s*\+\s*(\d+)\s*(.*)$/i, BONUS_TAG=/[（(]\s*補回\s*(\d*)\s*[）)]/;
+var WD=['日','一','二','三','四','五','六'];
+function T(key,vars){ return fillT(ST.texts[key]||'',Object.assign({kid:ST.kidName},vars||{})); }
+
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function pad(n){return String(n).padStart(2,'0')}
+function ymd(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+function addDays(s,n){var d=new Date(s+'T00:00:00');d.setDate(d.getDate()+n);return ymd(d)}
+function wd(s){return new Date(s+'T00:00:00').getDay()}
+function md(s){return s.slice(5,7)+'/'+s.slice(8,10)}
+function nowTP(t){var p={};new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(new Date(t==null?Date.now():t)).forEach(function(x){p[x.type]=x.value});return {date:p.year+'-'+p.month+'-'+p.day,hm:p.hour+':'+p.minute,sec:+p.second}}
+function evDate(ev){var s=ev.start||{};if(s.date)return String(s.date).slice(0,10);if(s.dateTime)return String(s.dateTime).slice(0,10);return ''}
+function nextMonth(mk){var y=+mk.slice(0,4),m=+mk.slice(5,7)+1;if(m>12){m=1;y++}return y+'-'+pad(m)}
+function errText(e){return (e&&e.code?e.code+'｜':'')+(e&&e.message?e.message:String(e))}
+function lsGet(){try{var s=localStorage.getItem(CACHE);return s?JSON.parse(s):null}catch(e){return null}}
+function lsSet(v){try{localStorage.setItem(CACHE,JSON.stringify(v))}catch(e){}}
+function isNewCell(date,desc){ return E.isNew(ST,date,desc); }
+
+/* ---------- Google 日曆 ---------- */
+async function call(tool,input){ try{ return (await GA.callTool('Google Calendar',tool,input)).payload; }catch(e){ if(e&&e.retryable){ await new Promise(function(r){setTimeout(r,900)}); return (await GA.callTool('Google Calendar',tool,input)).payload; } throw e; } }
+async function createEv(input,recheck){ try{ return (await GA.callTool('Google Calendar','create_event',input)).payload; }catch(e){ if(!(e&&e.retryable))throw e;
+  await new Promise(function(r){setTimeout(r,900)}); var hit=null; try{ hit=await recheck(); }catch(e2){ throw e; } if(hit)return hit;
+  return (await GA.callTool('Google Calendar','create_event',input)).payload; } }
+function dayEvents(d){ return call('list_events',{calendarId:CAL,startTime:d+'T00:00:00+08:00',endTime:addDays(d,1)+'T00:00:00+08:00',pageSize:50,timeZone:'Asia/Taipei'}).then(function(p){return (p&&p.events)||[]}); }
+async function listAll(cal,start,end){ var out=[],tok=null,n=0; do{ var inp={calendarId:cal,startTime:start+'T00:00:00+08:00',endTime:end+'T00:00:00+08:00',pageSize:250,orderBy:'startTime',timeZone:'Asia/Taipei'}; if(tok)inp.pageToken=tok; var p=await call('list_events',inp); var evs=(p&&p.events)||[]; out=out.concat(evs); tok=(p&&p.nextPageToken)||null; n++; }while(tok&&n<8); return out; }
+function slim(ev){return {id:ev.id,summary:ev.summary||'',description:ev.description||'',start:ev.start,htmlLink:ev.htmlLink||''}}
+
+/* ---------- 狀態 ---------- */
+var S={events:[],holidays:[],at:''}, M=null, busy=false, UI={set:{},range:'4w',fkey:null};
+var RUN={running:null,lastDone:null,lastSlotDone:null,musicOff:false,goal:null,wedNext:null,musicQuiet:false,remind:null};
+/* 連線狀態（狀態鈕與回條用） */
+var NET={syncOkAt:0,lastBody:null,otherAt:0,otherDev:'',liveReadAt:0,kid:null,kidReadAt:0,kidErrAt:0,calAt:'',libAt:0,lastErr:''};
+
+/* ---------- 草稿（localStorage 備份＋live.json；同現行管理室） ---------- */
+function fdAll(){ try{ var v=localStorage.getItem(FLOW_KEY); return v?JSON.parse(v):{}; }catch(e){ return {}; } }
+function fdGet(key){ return fdAll()[key]||null; }
+function fdSave(a){ try{ localStorage.setItem(FLOW_KEY,JSON.stringify(a)); }catch(e){} }
+function tombAll(){ try{ var v=localStorage.getItem(TOMB_KEY); return v?JSON.parse(v):{}; }catch(e){ return {}; } }
+function tombSave(t){ try{ localStorage.setItem(TOMB_KEY,JSON.stringify(t)); }catch(e){} }
+var RUN_F=['running','lastDone','lastSlotDone','musicOff','goal','wedNext','musicQuiet','remind'], RUN_BASE={}, UNSYNC={}, unsyncSeq=0, sentSeq=0, SYNC_PEND=false, RESTORE_NEEDED=false, REVIVE={};
+function runVal(f,v){ return f==='musicOff'||f==='musicQuiet'?!!v:f==='remind'?(v&&typeof v==='object'&&Object.keys(v).length?v:null):(v==null?null:v); }
+function runSnap(o){ RUN_F.forEach(function(f){ RUN_BASE[f]=JSON.stringify(runVal(f,o[f])); }); }
+function markDirty(key){ UNSYNC[key]=++unsyncSeq; }
+function unTomb(o,loc){ if(!o||!o.tomb)return o; var t=null; Object.keys(REVIVE).forEach(function(k){ if(loc[k]&&o.tomb[k]!=null&&o.tomb[k]<(loc[k].at||loc[k].seedAt||0)){ t=t||Object.assign({},o.tomb); delete t[k]; } }); return t?Object.assign({},o,{tomb:t}):o; }
+function liveObj(remote){ var loc=fdAll(), before=JSON.stringify([loc,RUN_F.map(function(f){return runVal(f,RUN[f])})]);
+  noteOther(remote,loc);
+  var m=SY.mergeDrafts(loc,tombAll(),remote==null?null:unTomb(remote,loc),Date.now()); fdSave(m.drafts); tombSave(m.tomb);
+  if(remote)RUN_F.forEach(function(f){ if(JSON.stringify(runVal(f,RUN[f]))===RUN_BASE[f])RUN[f]=runVal(f,remote[f]); });
+  if(JSON.stringify([m.drafts,RUN_F.map(function(f){return runVal(f,RUN[f])})])!==before)setTimeout(onMerged,0);
+  sentSeq=unsyncSeq;
+  var o={drafts:m.drafts,tomb:m.tomb,running:RUN.running,lastDone:RUN.lastDone,lastSlotDone:RUN.lastSlotDone,musicOff:!!RUN.musicOff}; if(RUN.goal)o.goal=RUN.goal; if(RUN.wedNext)o.wedNext=RUN.wedNext; if(RUN.musicQuiet)o.musicQuiet=true; if(runVal('remind',RUN.remind))o.remind=RUN.remind;
+  var od=offList(remote); if(od.length)o.off=od; return o; }
+function offList(remote){ var ks=Object.keys(OFFD); if(!ks.length)return remote&&Array.isArray(remote.off)?remote.off:[]; var from=addDays(nowTP().date,-3); return ks.filter(function(d){ return d>=from; }).sort(); }
+function onMerged(){ if(UI.try&&!fdGet(UI.try.key)){ tryLeave(); return; } H.render(); }
+function stSig(st){ var o=Object.assign({},st); delete o.at; return JSON.stringify(o); }
+function stampSteps(d,prev,now){ if(!d||d.sys!==12||!Array.isArray(d.steps))return; var pm={}, sd=Object.assign({},(prev&&prev.sdel)||{},d.sdel||{});
+  ((prev&&prev.sys===12&&prev.steps)||[]).forEach(function(st){ pm[skey(st)]=st; });
+  d.steps.forEach(function(st){ var k=skey(st), p=pm[k]; if(!p||stSig(st)!==stSig(p))st.at=Math.max(now,(p&&p.at||st.at||0)+1); else st.at=p.at||0; if(sd[k]!=null&&(st.at||0)>sd[k])delete sd[k]; });
+  Object.keys(pm).forEach(function(k){ if(!d.steps.some(function(st){return skey(st)===k}))sd[k]=Math.max(now,(pm[k].at||0)+1); });
+  Object.keys(sd).forEach(function(k){ if(now-sd[k]>SY_KEEP)delete sd[k]; });
+  if(Object.keys(sd).length)d.sdel=sd; else delete d.sdel; }
+var SY_KEEP=3*24*3600*1000;
+function fdSet(key,d,now,floor){ try{ var a=fdAll(), t=Math.max(Date.now(),((a[key]&&a[key].at)||0)+1,floor||0); stampSteps(d,a[key],t); d.at=t; delete d.seedAt; a[key]=d; fdSave(a); }catch(e){} markDirty(key); NET.actAt=Date.now(); if(now)SY.now(liveObj); else SY.schedule(liveObj); }
+function fdSeed(key,d){ var a=fdAll(); if(a[key])return; d.at=0; d.seedAt=Date.now(); a[key]=d; fdSave(a); markDirty(key); NET.actAt=Date.now(); SY.now(liveObj); }
+function fdDelOnly(keys){ var a=fdAll(), t=tombAll(), now=Date.now(); keys.forEach(function(k){ delete REVIVE[k]; var dt=a[k]?Math.max(a[k].at||a[k].seedAt||0,((a[k].steps)||[]).reduce(function(m,st){return Math.max(m,st.at||0)},0)):0; delete a[k]; t[k]=Math.max(now,dt+1); markDirty(k); }); fdSave(a); tombSave(t); }
+function fdDel(key){ fdDelOnly([key]); SY.schedule(liveObj); }
+function fdRestore(key,d){ var t=tombAll(), floor=(t[key]||0)+1; delete t[key]; tombSave(t); REVIVE[key]=1; fdSet(key,d,true,floor); }
+function syncNow(tag){ markDirty(tag); NET.actAt=Date.now(); SY.now(liveObj); }
+function renewRefresh(){ if(window.STAR_RENEW)window.STAR_RENEW.refresh(); }
+window.STAR_SYNC_PENDING=function(){ return SYNC_PEND?Object.keys(UNSYNC).length:0; };
+window.STAR_ON_SYNC_OK=function(body){ runSnap(body||{}); Object.keys(UNSYNC).forEach(function(k){ if(UNSYNC[k]<=sentSeq)delete UNSYNC[k]; }); NET.syncOkAt=Date.now(); NET.lastBody={updatedAt:body&&body.updatedAt,device:body&&body.device}; NET.lastErr=''; if(SYNC_PEND){ SYNC_PEND=false; renewRefresh(); } H.render(); };
+window.STAR_ON_SYNC_ERROR=function(e){ if(AUTH.isAuthLost(e)){ SYNC_PEND=true; renewRefresh(); H.render(); return; } NET.lastErr=e&&e.code==='file_not_granted'?'同步檔還沒授權給這個帳號（'+(e.file||'')+'）：到設定頁 ../setup/ 選檔，草稿仍在這台':'兩台同步沒寫成（'+errText(e)+'），草稿仍在這台'; H.status(NET.lastErr,true); };
+function tokenOk(){ var st=AUTH.getState(); return st.signedIn&&st.minutesLeft>=1; }
+function pendingCount(){ return Object.keys(UNSYNC).length; }
+function syncCatchUp(){ if(!tokenOk()){ if(SYNC_PEND||Object.keys(UNSYNC).length){ SYNC_PEND=true; } renewRefresh(); return; }
+  if(RESTORE_NEEDED){ syncRestore().then(function(ch){ if(ch)H.render(); tryResume(); if(SYNC_PEND||Object.keys(UNSYNC).length)SY.now(liveObj); }); return; }
+  if(SYNC_PEND||Object.keys(UNSYNC).length)SY.now(liveObj); }
+window.STAR_ON_RENEWED=syncCatchUp;
+AUTH.onChange(function(st){ if(st.signedIn&&SYNC_PEND)setTimeout(syncCatchUp,0); });
+document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible')syncCatchUp(); else if(tokenOk())SY.flush(); });
+async function syncRestore(){ var f=null; try{ f=await SY.read(); RESTORE_NEEDED=false; NET.liveReadAt=Date.now(); }catch(e){ if(AUTH.isAuthLost(e)){ RESTORE_NEEDED=true; SYNC_PEND=true; renewRefresh(); } else H.status('讀兩台同步檔失敗：'+errText(e),true); return false; }
+  if(!f)return false; RUN.running=f.running||null; RUN.lastDone=f.lastDone||null; RUN.lastSlotDone=f.lastSlotDone||null; RUN.musicOff=!!f.musicOff; RUN.goal=f.goal||null; RUN.wedNext=f.wedNext||null; RUN.musicQuiet=!!f.musicQuiet; RUN.remind=runVal('remind',f.remind); runSnap(f);
+  noteOther(f,null);
+  var loc=fdAll(), m=SY.mergeDrafts(loc,tombAll(),f,Date.now()), changed=JSON.stringify(m.drafts)!==JSON.stringify(loc);
+  fdSave(m.drafts); tombSave(m.tomb);
+  if(JSON.stringify(m.drafts)!==JSON.stringify(f.drafts||{})||JSON.stringify(m.tomb)!==JSON.stringify(f.tomb||{})){ markDirty('_restore'); SY.schedule(liveObj); }
+  return changed; }
+/* 新管理端多做的：定時讀 live.json（meta live_poll_sec，預設 5 秒；只在這台沒有待寫的變動時讀），另一台手機改的內容跟上來、跳頂部通知。
+   合併規則同寫入前的合併（mergeDrafts、RUN 欄位三方合併），只讀不寫；合併出來跟檔案不同（這台有新的）才排一次寫入。 */
+var LIVE_POLL=(function(){ var t=String((ST.meta||{}).live_poll_sec||'').trim(); return /^\d+(\.\d+)?$/.test(t)&&+t>=2?+t:5; })(), livePollBusy=false, livePollT=null;
+function noteOther(remote,locBefore){ if(!remote||!remote.device||remote.device===SY.device)return; var at=Date.parse(remote.updatedAt||'')||0; if(at>NET.otherAt){ NET.otherAt=at; NET.otherDev=remote.device; } }
+function stepDesc(prev,st,slot){ var df=E.defOf(ST,slot,st.k); if(!df)return ''; var nm=E.nameOf(st);
+  if(st.e&&(!prev||!prev.e)){ var r=E.stepStars(ST,df,st,false); return (df.kind==='anchor'||df.kind==='point')?nm+' '+st.e:'完成 '+nm+(r.stars!=null?' ★'+r.stars:''); }
+  if(st.heard&&(!prev||!prev.heard))return nm+' 有聽';
+  if(st.st&&(!prev||prev.st!==st.st))return nm+' '+({skip:df.kind==='story'?'沒聽':'沒做',prev:'前晚做好',adult:'大人代做',early:'早醒先做'}[st.st]||'');
+  if(st.pausedAt&&(!prev||!prev.pausedAt))return '暫停 '+nm;
+  if(!st.pausedAt&&prev&&prev.pausedAt&&!st.e)return '繼續 '+nm;
+  if(st.s&&(!prev||!prev.s))return '開始 '+nm;
+  if(st.mv&&(!prev||!prev.mv))return '開始 '+nm;
+  return ''; }
+function diffOther(before,after){ var out=[]; Object.keys(after||{}).forEach(function(key){ var a=after[key], b=(before||{})[key]; if(!a||a.sys!==12||!Array.isArray(a.steps))return; var kp=fkParts(key); if(kp.date!==nowTP().date)return;
+  var pm={}; ((b&&b.steps)||[]).forEach(function(st){ pm[skey(st)]=st; });
+  a.steps.forEach(function(st){ var p=pm[skey(st)]; if(p&&stSig(p)===stSig(st))return; var t=stepDesc(p,st,kp.slot); if(t)out.push({key:key,text:t,at:st.at||0}); }); });
+  return out; }
+async function pullLive(){ if(livePollBusy||!tokenOk()||Object.keys(UNSYNC).length)return; livePollBusy=true;
+  try{ var f=await SY.read(); NET.liveReadAt=Date.now(); if(!f){ livePollBusy=false; return; }
+    if(Object.keys(UNSYNC).length){ livePollBusy=false; return; } /* 讀的時候這台又改了：下次再說，寫入時會合併 */
+    var from=f.device&&f.device!==SY.device, loc=fdAll(), beforeRun=JSON.stringify(RUN_F.map(function(k){return runVal(k,RUN[k])}));
+    noteOther(f,loc);
+    var m=SY.mergeDrafts(loc,tombAll(),f,Date.now());
+    RUN_F.forEach(function(k){ if(JSON.stringify(runVal(k,RUN[k]))===RUN_BASE[k]){ RUN[k]=runVal(k,f[k]); RUN_BASE[k]=JSON.stringify(RUN[k]); } });
+    var ch=JSON.stringify(m.drafts)!==JSON.stringify(loc)||JSON.stringify(RUN_F.map(function(k){return runVal(k,RUN[k])}))!==beforeRun;
+    if(from&&ch){ diffOther(loc,m.drafts).forEach(function(o){ H.other(o); }); }
+    fdSave(m.drafts); tombSave(m.tomb);
+    if(JSON.stringify(m.drafts)!==JSON.stringify(f.drafts||{})||JSON.stringify(m.tomb)!==JSON.stringify(f.tomb||{})){ markDirty('_pull'); SY.schedule(liveObj); }
+    if(ch){ if(UI.try&&!fdGet(UI.try.key)){ livePollBusy=false; tryLeave(); return; } H.render(); }
+  }catch(e){ /* 讀不到：下次再讀；寫入失敗另外有提示 */ }
+  livePollBusy=false; }
+function livePoll(){ clearTimeout(livePollT); livePollT=setTimeout(livePoll,LIVE_POLL*1000); if(document.visibilityState==='visible')pullLive(); }
+
+/* ---------- 解析（同現行管理室） ---------- */
+function splitList(s){ return String(s||'').split(/[、,，]/).map(function(x){return x.trim()}).filter(Boolean); }
+var MOODS=['有精神','普通','累'], ASKS=['有提','沒提'];
+function obsClean(s){ return String(s||'').replace(/[｜|\n]+/g,'／').trim(); }
+function obsParse(s){ var o={}; String(s||'').split(/[｜|]/).forEach(function(x){ x=x.trim(); var m;
+  if((m=x.match(/^醒\s*(\d{1,2}:\d{2})$/))){ o.wake=m[1].padStart(5,'0'); o.wakeBy='self'; }
+  else if((m=x.match(/^醒\s*(自己|叫醒)$/)))o.wakeBy=m[1]==='自己'?'self':'call';
+  else if((m=x.match(/^精神\s*(有精神|普通|累)?\s*(?:（(.*)）)?$/))){ if(m[1])o.mood=m[1]; if(m[2])o.moodNote=m[2]; }
+  else if((m=x.match(/^精神\s*(.+)$/)))o.moodNote=m[1];
+  else if((m=x.match(/^反應\s*(.+)$/)))o.react=m[1];
+  else if((m=x.match(/^提存\s*(.+)$/)))o.ask=m[1]; }); return o; }
+function obsFromNote(n){ var o={}, m; n=String(n||'');
+  if((m=n.match(/醒[：:]\s*(\d{1,2}:\d{2})/))){ o.wake=m[1].padStart(5,'0'); o.wakeBy='self'; }
+  else if((m=n.match(/醒[：:]\s*(自己|叫醒)/)))o.wakeBy=m[1]==='自己'?'self':'call';
+  if((m=n.match(/精神[：:]\s*([^｜|；;。]*)/))&&m[1].trim()){ var v=m[1].trim(); if(MOODS.indexOf(v)>=0)o.mood=v; else o.moodNote=v; }
+  if((m=n.match(/反應[：:]\s*([^｜|；;]*)/))&&m[1].trim())o.react=m[1].trim();
+  if((m=n.match(/提存[：:]\s*([^｜|；;。]*)/))&&m[1].trim())o.ask=m[1].trim();
+  return o; }
+function obsLine(o){ o=o||{}; var a=[]; if(o.wake)a.push('醒 '+o.wake); else if(o.wakeBy==='self')a.push('醒 自己'); else if(o.wakeBy==='call')a.push('醒 叫醒'); if(o.mood||o.moodNote)a.push('精神'+(o.mood?' '+o.mood:'')+(o.moodNote?(o.mood?'（'+obsClean(o.moodNote)+'）':' '+obsClean(o.moodNote)):'')); if(o.react)a.push('反應 '+obsClean(o.react)); if(o.ask)a.push('提存 '+obsClean(o.ask)); return a.length?'觀測：'+a.join('｜'):''; }
+function obsMerge(line,note){ var o=Object.assign({},note), src={}; Object.keys(note).forEach(function(k){src[k]='備註'}); Object.keys(line).forEach(function(k){ o[k]=line[k]; src[k]='欄位'; }); o.src=src; return o; }
+function obsText(o){ if(!o)return ''; var a=[]; if(o.wake)a.push('自己醒來 '+o.wake); else if(o.wakeBy==='self')a.push('自己醒來（沒記時刻）'); else if(o.wakeBy==='call')a.push('叫醒'); if(o.mood||o.moodNote)a.push('精神 '+(o.mood||'')+(o.moodNote?(o.mood?'（'+o.moodNote+'）':o.moodNote):'')); if(o.react)a.push('沒聽時的反應：'+o.react); if(o.ask)a.push('提存：'+o.ask); return a.join('｜'); }
+function parseNote(desc,slot,date){ var o={tags:[],tmin:{},situ:[],note:'',time:{},legacy:[],flow:null,obsL:{},isNew:false,nsteps:null}, rest=[], al=slot?ALIAS[slot]:Object.assign({},ALIAS.N,ALIAS.M);
+  String(desc||'').replace(/<br\s*\/?>/gi,'\n').replace(/<[^>]+>/g,'').split('\n').forEach(function(l){ var t=l.trim(); if(!t)return; var m;
+    if((m=t.match(/^卡關[：:]\s*(.*)$/))){ splitList(m[1]).forEach(function(x){ var mm=x.match(/^(.*?)\s*(\d+)\s*分(?:鐘)?$/); var k=(mm?mm[1]:x).trim(); k=al[k]||k; if(o.tags.indexOf(k)<0)o.tags.push(k); if(mm)o.tmin[k]=+mm[2]; }); }
+    else if((m=t.match(/^時間[：:]\s*(.*)$/))){ m[1].split(/[｜|]/).forEach(function(x){ x=x.trim(); var mm=x.match(/^(\S+?)\s*(\d{1,2}:\d{2})$/), lb;
+        if(mm&&(lb=TIME_LBL[mm[1]]))o.time[lb]=mm[2].padStart(5,'0');
+        else if((mm=x.match(/^(\S+?)\s*(\d+)\s*分$/))&&mm[1]===HWL)o.time.hwMin=+mm[2];
+        else if(x==='在家'||x==='外食')o.time.mode=x; }); }
+    else if((m=t.match(/^流程[：:]\s*(.*)$/))){ o.flow=[]; m[1].split(/[｜|]/).forEach(function(x){ var mm=x.trim().match(/^(\S+)\s+(.+)$/); if(!mm)return; var k=al[mm[1]]||mm[1], r=mm[2], tt=r.match(/(\d{1,2}):(\d{2})/), mn=r.match(/(\d+)\s*分/);
+        var wm=r.match(/＠\s*(自己|爸爸|媽媽)/), who=wm?wm[1]:null, cl=/沒來叫/.test(r)?false:/來叫/.test(r)?true:null, bz=/大人沒空/.test(r), fo=null;
+        if(/略|沒做|沒聽/.test(r))fo={k:k,t:null,skip:true}; else if(/有聽/.test(r))fo={k:k,t:null,heard:true,who:who}; else if(/忘/.test(r))fo={k:k,t:null,forgot:true,who:who}; else if(tt||mn)fo={k:k,t:tt?pad(+tt[1])+':'+tt[2]:null,mn:mn?+mn[1]:null,who:who};
+        if(fo){ if(cl!==null)fo.call=cl; if(bz)fo.busy=true; o.flow.push(fo); } }); }
+    else if((m=t.match(/^情況[：:]\s*(.*)$/)))o.situ=splitList(m[1]);
+    else if((m=t.match(/^觀測[：:]\s*(.*)$/)))o.obsL=obsParse(m[1]);
+    else if((m=t.match(/^備註[：:]\s*(.*)$/)))o.note=m[1];
+    else if((m=t.match(/^選任務[：:]\s*(\d+)\s*分\s*(\d+)\s*秒$/)))o.pickMs=(+m[1]*60+(+m[2]))*1000;
+    else rest.push(l); });
+  if(slot&&date&&isNewCell(date,desc)){ var pc=E.parseCell(ST,slot,rest); o.isNew=true; o.nsteps=pc.steps; o.legacy=pc.legacy; if(pc.mode)o.time.mode=pc.mode; o.late=!!pc.late; if(pc.asWed)o.asWed=true; }
+  else o.legacy=rest;
+  if(o.flow)o.time.skip=o.flow.filter(function(x){return x.skip}).map(function(x){return x.k});
+  o.obs=obsMerge(o.obsL,obsFromNote(o.note));
+  return o; }
+function hm2m(s){ if(!s)return null; var p=s.split(':'); return +p[0]*60+(+p[1]); }
+function skipDed(slot,skip){ var t=SKIP_MIN[slot]||{}, a=[], sum=0; (skip||[]).forEach(function(k){ if(t[k]){ a.push(k+' '+t[k]); sum+=t[k]; } }); return {sum:sum,list:a}; }
+function m2hm(m){ return pad(Math.floor(m/60))+':'+pad(m%60); }
+function timeEval(slot,date,tm){ tm=tm||{}; var dd=skipDed(slot,tm.skip), O=ST.old;
+  if(slot==='N'){ var a=hm2m(tm.arrive), d=hm2m(tm.done); if(a==null||d==null)return null; var used=d-a; if(used<0)used+=1440; var base=tm.mode==='外食'?O.targetOut:O.targetHome, tgt=Math.max(0,base-dd.sum); var over=used-tgt; return {used:used,target:tgt,base:base,ded:dd,over:over,stars:over<=0?3:over<=O.over2?2:1,text:'用了 '+used+' 分（目標 '+tgt+(dd.sum?'，標準 '+base+' 扣沒做 '+dd.sum:'')+'，'+(over>0?'超時 '+over+' 分':'準時')+'）'}; }
+  var isWed=wd(date)===3;
+  var L3=hm2m(O.line3)-dd.sum, L2=hm2m(O.line2)-dd.sum;
+  if(isWed&&date>=O.wedNew){ var hwm=tm.hwMin; if(hwm==null&&(tm.skip||[]).indexOf(WEDK)>=0)hwm=0; if(!tm.ready||hwm==null)return null; var jm=hm2m(tm.ready)-hwm, jt=m2hm(jm), o3=jm-L3; return {used:null,target:m2hm(L3),over:o3,judge:jt,hwm:hwm,ded:dd,l3:m2hm(L3),l2:m2hm(L2),stars:jm<=L3?3:jm<=L2?2:1,text:'準備好 '+tm.ready+' − '+HWL+' '+hwm+' 分 ＝ '+jt+'（3 顆線 '+m2hm(L3)+(dd.sum?'，扣沒做 '+dd.sum+' 分':'')+(o3>0?'，晚 '+o3+' 分':'')+'）'}; }
+  if(isWed&&tm.hw){ var h=hm2m(tm.hw), o=h-hm2m(O.wedLine3); return {used:null,target:O.wedLine3,over:o,stars:h<=hm2m(O.wedLine3)?3:h<=hm2m(O.wedLine2)?2:1,text:'週三 '+tm.hw+' 開始'+HWL+'（3 顆線 '+O.wedLine3+(o>0?'，晚 '+o+' 分':'')+'）'}; }
+  var rd=tm.ready||tm.out; if(rd){ var x=hm2m(rd), o2=x-L3; return {used:null,target:m2hm(L3),over:o2,ded:dd,l3:m2hm(L3),l2:m2hm(L2),stars:x<=L3?3:x<=L2?2:1,text:rd+' 準備好'+(tm.ready?'':'（'+R_OLD.out+'）')+'（3 顆線 '+m2hm(L3)+(dd.sum?'，扣沒做 '+dd.sum+' 分':'')+(o2>0?'，晚 '+o2+' 分':'')+'）'}; }
+  return null; }
+/* ---------- 舊制逐步流程（v1.23；生效日前的格） ---------- */
+function flowSteps(slot,date,mode){ return STEPS[slot].filter(function(o){ return (!o.wed||wd(date)===3)&&(!o.home||mode!=='外食'); }); }
+function dayOrder(slot,date,mode,order){ var def=flowSteps(slot,date,mode).map(function(o){return o.k}), anc=def.filter(function(k){return ANCHOR[k]});
+  var out=(order||[]).filter(function(k,i,a){ return !ANCHOR[k]&&!LAST[k]&&a.indexOf(k)===i&&(def.indexOf(k)>=0||STEPS[slot].every(function(o){return o.k!==k})); });
+  def.forEach(function(k,i){ if(ANCHOR[k]||LAST[k]||out.indexOf(k)>=0)return; var prev=null; for(var j=i-1;j>=0;j--){ if(out.indexOf(def[j])>=0){prev=def[j];break;} } out.splice(prev?out.indexOf(prev)+1:0,0,k); });
+  return anc.concat(out,def.filter(function(k){return LAST[k]})); }
+function flowCalc(slot,date,flow,mode,order){ var L=dayOrder(slot,date,mode,order||flow.map(function(f){return f.k}));
+  var by={}; flow.forEach(function(f){by[f.k]=f}); var dur={}, src={}, merged=[], bad=[];
+  flow.forEach(function(f){ if(f.mn!=null&&!f.skip&&!ANCHOR[f.k]&&!POINT[f.k]){ dur[f.k]=f.mn; src[f.k]='填'; } });
+  var st=flow.filter(function(f){return f.t&&!f.skip}).sort(function(a,b){return a.t<b.t?-1:a.t>b.t?1:L.indexOf(a.k)-L.indexOf(b.k)});
+  for(var i=1;i<st.length;i++){ var P=st[i-1], Tt=st[i], gap=hm2m(Tt.t)-hm2m(P.t), ip=L.indexOf(P.k), it=L.indexOf(Tt.k);
+    var mem=[]; if(it>ip)L.slice(ip+1,it).forEach(function(k){ var f=by[k]; if(!(f&&(f.t||f.skip))&&!ANCHOR[k]&&!POINT[k])mem.push(k); }); if(!ANCHOR[Tt.k]&&!POINT[Tt.k])mem.push(Tt.k);
+    var known=0, unk=[]; mem.forEach(function(k){ if(by[k]&&by[k].mn!=null)known+=by[k].mn; else unk.push(k); });
+    var rest=gap-known; if(rest<0){ bad.push({ks:mem,gap:gap,known:known}); continue; }
+    if(unk.length===1){ dur[unk[0]]=rest; src[unk[0]]=unk[0]===Tt.k?'算':'推'; }
+    else if(unk.length>1)merged.push({ks:unk,total:rest,end:Tt.k}); }
+  return {dur:dur,src:src,merged:merged,bad:bad,order:L}; }
+function flowDur(flow,slot,date,mode){ return flowCalc(slot,date,flow,mode).dur; }
+function flowTime(slot,date,flow,mode){ var g=function(k){ var f=flow.filter(function(x){return x.k===k&&x.t})[0]; return f?f.t:''; }, o={};
+  if(slot==='M'){ if(g(R_OLD.wake))o.wake=g(R_OLD.wake); if(wd(date)===3&&date<ST.old.wedNew){ var hi=-1; flow.forEach(function(x,i){ if(x.k===WEDK)hi=i; }); if(hi>=0&&flow[hi].t){ for(var j=hi-1;j>=0;j--){ if(flow[j].skip)continue; if(flow[j].t)o.hw=flow[j].t; break; } } } if(g(R_OLD.out))o.out=g(R_OLD.out); var rs=flow.filter(function(x){return x.t&&!ANCHOR[x.k]&&!AFTER[x.k]}).map(function(x){return x.t}).sort(); if(rs.length)o.ready=rs[rs.length-1]; o.skip=flow.filter(function(x){return x.skip}).map(function(x){return x.k}); return o; }
+  var ts=flow.filter(function(x){return x.t&&!ANCHOR[x.k]&&!AFTER[x.k]}).map(function(x){return x.t}).sort(); o.mode=mode||'在家'; if(g(R_OLD.arrive))o.arrive=g(R_OLD.arrive); if(g(R_OLD.sleep))o.sleep=g(R_OLD.sleep); if(ts.length)o.done=ts[ts.length-1]; o.skip=flow.filter(function(x){return x.skip}).map(function(x){return x.k}); return o; }
+function flowLine(flow){ var a=flow.map(function(f){ var w=(f.who?'＠'+f.who:'')+(f.call===true?' 來叫':f.call===false?' 沒來叫':'')+(f.busy?' 大人沒空':''); if(f.skip)return f.k+(STORY[f.k]?' 沒聽':' 沒做'); if(f.heard)return f.k+' 有聽'+w; if(f.forgot)return f.k+' 忘了記'+w; if(f.t&&f.mn!=null)return f.k+' '+f.t+'（'+f.mn+'分）'+w; if(f.t)return f.k+' '+f.t+w; if(f.mn!=null)return f.k+' '+f.mn+'分'+w; return ''; }).filter(Boolean);
+  return a.length?'流程：'+a.join('｜'):''; }
+function stepStats(stars,skipDate,exSitu){ var o={M:{},N:{}}; stars.forEach(function(s){ if(!s.dur||s.date===skipDate)return; if(exSitu&&s.situ.length)return;
+    Object.keys(s.dur).forEach(function(k){ var v=s.dur[k]; if(v<0||v>240)return; (o[s.slot][k]=o[s.slot][k]||[]).push(v); }); }); return o; }
+function median(a){ var b=a.slice().sort(function(x,y){return x-y}), n=b.length; return n?(n%2?b[(n-1)/2]:(b[n/2-1]+b[n/2])/2):null; }
+function stdFor(slot,k,stat){ var d=STEPS[slot].filter(function(o){return o.k===k})[0]; if(d&&d.min)return {min:d.min,src:'標準',line:d.min};
+  var a=(stat&&stat[slot]&&stat[slot][k])||[]; if(a.length>=MED_N){ var md0=Math.round(median(a)); return {min:md0,src:'平常',line:md0+MED_OVER}; } return null; }
+function overList(slot,dur,stat){ var out=[]; Object.keys(dur).forEach(function(k){ if(AFTER[k])return; var sd=stdFor(slot,k,stat); if(sd&&dur[k]>sd.line)out.push({k:k,over:dur[k]-sd.min,dur:dur[k],sd:sd}); }); return out; }
+function fdFromStar(s){ var d={st:{},mn:{},who:{},whoDef:null,order:null,mode:(s&&s.time.mode)||'在家',n:null,tags:[],tmin:{},situ:[],note:'',sugOff:{},call:{},bz:{},obs:{},from:'event'};
+  if(s){ (s.flow||[]).forEach(function(f){ if(f.skip)d.st[f.k]='略'; else if(f.heard)d.st[f.k]='聽'; else if(f.forgot)d.st[f.k]='忘'; else { if(f.t)d.st[f.k]=f.t; if(f.mn!=null)d.mn[f.k]=f.mn; } if(f.who)d.who[f.k]=f.who; if(f.call!=null)d.call[f.k]=f.call; if(f.busy)d.bz[f.k]=true; }); d.obs=Object.assign({},s.obsL||{}); if(s.flow&&s.flow.length)d.order=s.flow.map(function(f){return f.k}); d.tags=s.tags.slice(); d.tmin=Object.assign({},s.tmin); d.situ=s.situ.slice(); d.note=s.note||''; } return d; }
+function flowArr(slot,date,d,fill){ var mn=d.mn||{}, keys=dayOrder(slot,date,d.mode,d.order), vis=flowSteps(slot,date,d.mode).map(function(o){return o.k});
+  Object.keys(d.st).concat(Object.keys(mn)).forEach(function(k){ if(keys.indexOf(k)<0&&STEPS[slot].every(function(o){return o.k!==k}))keys.push(k); });
+  var any=keys.some(function(k){ return (d.st[k]&&d.st[k]!=='忘')||mn[k]!=null; }), arr=[];
+  keys.forEach(function(k){ var v=d.st[k]; if(v==='略')arr.push({k:k,t:null,skip:true}); else if(v==='聽')arr.push({k:k,t:null,heard:true}); else if(v&&v!=='忘'||mn[k]!=null)arr.push({k:k,t:v&&v!=='忘'?v:null,mn:mn[k]!=null?mn[k]:null}); else if((v==='忘'||fill&&any)&&vis.indexOf(k)>=0)arr.push({k:k,t:null,forgot:true}); });
+  arr.forEach(function(f){ if(!f.skip&&!ANCHOR[f.k]){ var w=(d.who||{})[f.k]||(f.forgot?null:d.whoDef)||null; if(w)f.who=w; }
+    if(!f.skip&&!ANCHOR[f.k]&&!AFTER[f.k]){ var cv=(d.call||{})[f.k]; if(cv===true||cv===false)f.call=cv; if((d.bz||{})[f.k])f.busy=true; } });
+  return arr; }
+function fdOrder(slot,date,d){ return dayOrder(slot,date,d.mode,d.order).filter(function(k){ return flowSteps(slot,date,d.mode).some(function(o){return o.k===k})||(STEPS[slot].every(function(o){return o.k!==k})&&d.st[k]); }); }
+var HOURS={M:[4,5,6,7,8,9,10,11],N:[15,16,17,18,19,20,21,22,23,0]};
+function slotOpen(date,slot){ return date<M.today||(date===M.today&&M.hm>=OPEN_FLOW[slot]); }
+var REP_RE=/^(.+)（第(\d+)次）$/;
+function repMerge(dur){ if(!dur)return dur; var o={}; Object.keys(dur).forEach(function(k){ var m=k.match(REP_RE), b=m?m[1]:k; o[b]=(o[b]||0)+dur[k]; }); return o; }
+function newCellStats(slot,date,steps,mode,late,asWed){ var dr={steps:steps||[],mode:mode||''}; if(late)dr.late=true; if(asWed)dr.asWed=true; var sc=E.cellScore(ST,slot,date,dr,true), dur={}, tags=[], tmin={};
+  (steps||[]).forEach(function(st){ var dd=E.durOf(st); if(dd!=null)dur[st.k]=(dur[st.k]||0)+dd; });
+  sc.per.forEach(function(x){ if(x.r.over&&x.r.dur!=null){ tags.push(x.def.k); tmin[x.def.k]=x.r.dur-x.r.ref; } });
+  return {score:sc,dur:dur,tags:tags,tmin:tmin}; }
+function newFull(slot,date){ return E.cellScore(ST,slot,date,{steps:[],mode:'在家'},true).full; }
+function setLedger(x){ return x.book==='old'?'old':((x.sat||x.date)>=NLS?'new':'old'); }
+function bookOf(s,st){ return (s&&s.isNew&&M&&M.keepOpen&&st&&st.book==='old')?'old':(s&&s.isNew?'new':'old'); }
+function itemInfo(name){ var it=libItems().filter(function(q){return q.name===name})[0]; if(it){ var pr=ST.prices[it.tier]; return {name:name,n:pr?pr.price:null,icon:pr?pr.icon:'',lib:it}; }
+  var op=ST.oldPrices.filter(function(q){return q.name===name})[0]; if(op)return {name:name,n:op.n,icon:op.icon,old:op}; return null; }
+function libItems(){ return (LIB&&LIB.state&&LIB.state.items||[]).map(function(it){ var p=(UI.libPend||{})[it.id]; return p?Object.assign({},it,p):it; }).concat((UI.libAdd||[])); }
+function shelfItems(){ return libItems().filter(function(it){ return it.onShelf&&it.status!=='刪除'&&it.status!=='已兌換'; }); }
+
+function model(){
+  var t=nowTP(), today=t.date;
+  var stars=[], sets=[], bonuses=[], off={}, exempt={};
+  S.holidays.forEach(function(h){ if(/國定假日/.test(h.description||''))off[evDate(h)]=h.summary||'國定假日'; });
+  OFFD=off;
+  S.events.forEach(function(ev){ var d=evDate(ev), m;
+    if((m=ev.summary.match(STAR_RE))){ var sl0=m[1].toUpperCase(), p=parseNote(ev.description,sl0,d);
+      var o={id:ev.id,date:d,slot:sl0,n:+m[2],url:ev.htmlLink,desc:ev.description,tags:p.tags,tmin:p.tmin,time:p.time,situ:p.situ,note:p.note,obs:p.obs,obsL:p.obsL,legacy:p.legacy.join('\n'),flow:p.flow,isNew:p.isNew,nsteps:p.nsteps,late:!!p.late,pickMs:p.pickMs}; if(p.asWed)o.asWed=true;
+      if(p.isNew){ var ns=newCellStats(sl0,d,p.nsteps,p.time.mode,p.late,p.asWed); o.score=ns.score; o.full=ns.score.full; o.dur=ns.dur; o.tags=ns.tags; o.tmin=ns.tmin; o.ev=null; }
+      else { o.ev=timeEval(sl0,d,p.time); o.full=ST.old.slotFull; o.dur=p.flow?repMerge(flowDur(p.flow,sl0,d,p.time.mode)):null; }
+      o.over=o.n>o.full; o.rn=Math.min(o.n,o.full);
+      stars.push(o); }
+    else if((m=ev.summary.match(EXEMPT_RE))){ var sl=m[1]?m[1].toUpperCase():''; var why=m[2].trim()||'免登'; (sl?[sl]:['M','N']).forEach(function(z){ exempt[d+'|'+z]={id:ev.id,reason:why,url:ev.htmlLink,whole:!sl}; }); }
+    else if((m=ev.summary.match(BONUS_RE))){ bonuses.push({id:ev.id,date:d,n:+m[1],name:m[2].trim()||'補回',url:ev.htmlLink}); }
+    else if((m=ev.summary.match(SET_RE))){ var rest=m[2].trim(); var bm=rest.match(BONUS_TAG); var q=bm?(bm[1]?+bm[1]:+m[1]):0; rest=rest.replace(BONUS_TAG,'').trim(); var items=rest?rest.split(/[＋+]/).map(function(x){return x.trim()}).filter(Boolean):[];
+      var p2=parseNote(ev.description), sm=String(ev.description||'').match(/所屬週六\s*(\d{4}-\d{2}-\d{2})/);
+      sets.push({id:ev.id,book:/帳本：舊星/.test(ev.description||'')?'old':'',date:d,sat:sm?sm[1]:'',q:q,bonus:q>0,r:+m[1],items:items,delay:/延後/.test(rest),save:/儲存/.test(rest),url:ev.htmlLink,note:p2.note,obs:p2.obs}); } });
+  var byKey={}; stars.forEach(function(s){ var k=s.date+'|'+s.slot; if(!byKey[k])byKey[k]=s; });
+  function sim(L,mk,carryIn,until){ var ev=[];
+    L.stars.forEach(function(s){ if(s.date.slice(0,7)===mk&&(!until||s.date<until))ev.push({d:s.date,t:0,v:s.n}); });
+    L.sets.forEach(function(x){ if(x.date.slice(0,7)===mk&&(!until||x.date<until))ev.push({d:x.date,t:1,x:x}); });
+    ev.sort(function(a,b){return a.d<b.d?-1:a.d>b.d?1:a.t-b.t});
+    var bal=0,carry=carryIn,open=carryIn>0,used=0,expired=0,earned=0,red=0,kept=false;
+    if(L.keepFrom&&mk>=L.keepFrom){ bal=carryIn; carry=0; open=false; kept=carryIn>0; }
+    ev.forEach(function(e){ if(!e.t){bal+=e.v;earned+=e.v;return;}
+      var x=e.x; x.avail=bal+(open?carry:0); var rm=x.r-(x.q||0); var use=open?Math.min(carry,rm):0; carry-=use; used+=use; bal-=(rm-use); red+=rm; x.firstUse=open;
+      if(open&&!x.delay){ expired=carry; carry=0; open=false; } x.after=bal+(open?carry:0); });
+    return {kept:kept,earned:earned,carryIn:carryIn,used:used,expired:expired,open:open,carryLeft:open?carry:0,redeemed:red,remain:bal+(open?carry:0),bal:bal}; }
+  function bonusOf(list,setsL){ var bTotal=list.reduce(function(n,b){return n+b.n},0), bUsed=0; setsL.filter(function(x){return x.q>0}).sort(function(a,b){return a.date<b.date?-1:1}).forEach(function(x){ x.bAvail=bTotal-bUsed; bUsed+=x.q; x.bAfter=bTotal-bUsed; });
+    return {list:list,total:bTotal,used:bUsed,left:Math.max(0,bTotal-bUsed),state:!bTotal?'':!bUsed?'待處理':bUsed>=bTotal?'已兌換完':'部分兌換'}; }
+  function ledger(name,startMk,endMk,carry0,stL,seL,boL,until,keepFrom){ var L={name:name,stars:stL,sets:seL,months:{},bonus:bonusOf(boL,seL),keepFrom:keepFrom||''}, carry=carry0, mk=startMk;
+    while(mk<=endMk){ var r=sim(L,mk,carry,until); L.months[mk]=r; carry=Math.max(0,r.remain); mk=nextMonth(mk); }
+    L.last=L.months[endMk]||null; L.lastMk=endMk;
+    L.availAt=function(d){ var k=d.slice(0,7); var ci=L.months[k]?L.months[k].carryIn:0; var r=sim(L,k,ci,d); return {avail:r.bal+(r.open?r.carryLeft:0),carryOpen:r.open,carryLeft:r.carryLeft,bal:r.bal}; };
+    return L; }
+  var cur=today.slice(0,7), nlsMk=NLS.slice(0,7), OLDU=ST.oldLedgerUntil||'', keep=!!OLDU&&today>=NLS, untilMk=OLDU.slice(0,7), oldEnd=today<NLS?cur:(keep?(cur<untilMk?cur:untilMk):addDays(NLS,-1).slice(0,7));
+  var OLDL=ledger('old',SINCE.slice(0,7),oldEnd,0,stars.filter(function(s){return s.date<NLS}),sets.filter(function(x){return setLedger(x)==='old'}),bonuses.filter(function(b){return b.date<NLS}),keep?null:NLS,OLDU?nlsMk:'');
+  var oldRemain=OLDL.last?OLDL.last.remain+OLDL.bonus.left:0;
+  var NEWL=today>=NLS?ledger('new',nlsMk,cur,Math.max(0,Math.round(oldRemain*ST.oldLedgerCarry)),stars.filter(function(s){return s.date>=NLS}),sets.filter(function(x){return setLedger(x)==='new'}),bonuses.filter(function(b){return b.date>=NLS}),null):null;
+  var oldLeft=OLDL.last?OLDL.last.remain+OLDL.bonus.left:0, keepOpen=keep&&today<=OLDU&&oldLeft>0;
+  var LG=NEWL||OLDL;
+  function ledgerFor(d){ return d>=NLS&&NEWL?NEWL:OLDL; }
+  function due(d,slot){ var w=wd(d); if(REHEARSAL[d])return false; if(w===0||w===6)return false; if(off[d])return false; if(d<SINCE)return false; if(d>today)return false; if(d===today&&t.hm<DUE[slot])return false; return true; }
+  var regDays=[]; for(var i=0;i<14;i++){ var dd=addDays(today,-i); if(dd<SINCE)break; var w=wd(dd); if((w===0||w===6)&&!REHEARSAL[dd])continue; regDays.push({date:dd,w:w,off:REHEARSAL[dd]?'':(off[dd]||''),rehearsal:!!REHEARSAL[dd],dueM:due(dd,'M'),dueN:due(dd,'N'),M:byKey[dd+'|M']||null,N:byKey[dd+'|N']||null,exM:exempt[dd+'|M']||null,exN:exempt[dd+'|N']||null}); }
+  /* 新管理端：紀錄頁兩週表（含週末） */
+  var days14=[]; for(var i2=0;i2<14;i2++){ var d2=addDays(today,-i2); if(d2<SINCE)break; var w2=wd(d2); days14.push({date:d2,w:w2,weekend:(w2===0||w2===6)&&!REHEARSAL[d2],off:REHEARSAL[d2]?'':(off[d2]||''),rehearsal:!!REHEARSAL[d2],dueM:due(d2,'M'),dueN:due(d2,'N'),M:byKey[d2+'|M']||null,N:byKey[d2+'|N']||null,exM:exempt[d2+'|M']||null,exN:exempt[d2+'|N']||null}); }
+  var miss=0; regDays.forEach(function(x){ if(x.dueM&&!x.M&&!x.exM)miss++; if(x.dueN&&!x.N&&!x.exN)miss++; });
+  var sats=[], first=ST.firstSettle, nextSat=addDays(today,(6-wd(today)+7)%7);
+  for(var s=nextSat;s>=first;s=addDays(s,-7)){ var wk=0, wm=0, wn=0; for(var j=1;j<=5;j++){ var day=addDays(s,-j); var a=byKey[day+'|M'], b=byKey[day+'|N']; if(a){wk+=a.n;wm+=a.n} if(b){wk+=b.n;wn+=b.n} }
+    var ws=winStart(s,off), nws=winStart(addDays(s,7),off); var rec=sets.filter(function(x){return x.sat?x.sat===s:(x.date>=ws&&x.date<nws)}); var firstOfMonth=s.slice(8,10)<='07';
+    var opts=[]; for(var od=ws;od<nws&&od<=today;od=addDays(od,1))opts.push(od);
+    sats.push({date:s,ws:ws,nws:nws,opts:opts,defDate:opts.indexOf(today)>=0&&today<=s?today:(opts.indexOf(s)>=0?s:opts[opts.length-1]),week:wk,wm:wm,wn:wn,rec:rec,future:today<ws,firstOfMonth:firstOfMonth,isNew:s>=NLS}); }
+  return {exempt:exempt,bonus:LG.bonus,stepStat:stepStats(stars,null,true),today:today,hm:t.hm,stars:stars,sets:sets,byKey:byKey,months:LG.months,cur:cur,regDays:regDays,days14:days14,miss:miss,sats:sats,off:off,
+    OLDL:OLDL,NEWL:NEWL,LG:LG,ledgerFor:ledgerFor,keep:keep,keepOpen:keepOpen,oldLeft:oldLeft,oldUntil:OLDU,availAt:function(d,sat,book){ return (book==='old'?OLDL:ledgerFor(sat||d)).availAt(d); },bonusFor:function(sat,book){ return (book==='old'?OLDL:ledgerFor(sat)).bonus; }};
+}
+function obsSteps(s){ var r={n:0,yes:0,no:0,bz:0}; if(s.isNew){ (s.nsteps||[]).forEach(function(st){ var d=E.defOf(ST,s.slot,st.k); if(!d||(d.kind!=='timed')||!(st.s&&st.e))return; r.n++; if(st.came==='no')r.no++; else r.yes++; if(st.busy)r.bz++; }); return r; }
+  (s.flow||[]).forEach(function(f){ if(f.call===true){r.n++;r.yes++;} else if(f.call===false){r.n++;r.no++;} if(f.busy)r.bz++; }); return r; }
+function ledgerNow(L){ return L.months[L.lastMk]||{earned:0,carryIn:0,used:0,expired:0,open:false,carryLeft:0,redeemed:0,remain:0}; }
+
+/* ---------- 舊制格（生效日前）：草稿與送出，寫法照舊 ---------- */
+function curFD(key){ key=key||UI.fkey; var d=fdGet(key)||fdFromStar(M.byKey[key]); d.mn=d.mn||{}; d.who=d.who||{}; d.call=d.call||{}; d.bz=d.bz||{}; d.obs=d.obs||{}; d.sn=d.sn||{}; d.st=d.st||{}; d.tags=d.tags||[]; d.tmin=d.tmin||{}; d.situ=d.situ||[]; d.sugOff=d.sugOff||{}; return d; }
+function saveFD(d,key){ d.from='local'; fdSet(key||UI.fkey,d); }
+function flowFinal(slot,date,d,stat,fill){ var arr=flowArr(slot,date,d,fill), C=flowCalc(slot,date,arr,d.mode,d.order), ovs=overList(slot,C.dur,stat), sk={}; ovs.forEach(function(o){sk[o.k]=1});
+  var keepOld=d.tags.filter(function(k){ return !sk[k]&&C.dur[k]==null; }), tags=[], tmin={};
+  keepOld.forEach(function(k){ if(!d.sugOff[k]){ tags.push(k); if(d.tmin[k])tmin[k]=d.tmin[k]; } });
+  ovs.forEach(function(o){ if(!d.sugOff[o.k]){ tags.push(o.k); tmin[o.k]=o.over; } });
+  return {arr:arr,C:C,dur:C.dur,ovs:ovs,keepOld:keepOld,st:{tags:tags,tmin:tmin,situ:d.situ.slice(),note:noteJoin(d,arr),obs:obsFinal(slot,d,d.st[R_OLD.story]==='略'),time:(function(){ var tm=flowTime(slot,date,arr,d.mode); if(slot==='M'&&wd(date)===3&&C.dur[WEDK]!=null)tm.hwMin=C.dur[WEDK]; return tm; })(),flow:arr}}; }
+function obsFinal(slot,d,noStory){ var o=d.obs||{}, r={}; if(slot==='M'){ if(o.wake)r.wake=o.wake; else if(o.selfWake||o.wakeBy==='self')r.wakeBy='self'; else if(o.wakeBy==='call')r.wakeBy='call'; if(o.mood)r.mood=o.mood; if(o.moodNote&&o.moodNote.trim())r.moodNote=o.moodNote.trim(); } else if(noStory&&o.react&&o.react.trim())r.react=o.react.trim(); return r; }
+function noteJoin(d,arr){ var a=[]; if(d.note&&d.note.trim())a.push(d.note.trim()); var sn=d.sn||{}, ks=(arr||[]).map(function(f){return f.k}); Object.keys(sn).sort(function(x,y){return ks.indexOf(x)-ks.indexOf(y)}).forEach(function(k){ if(sn[k]&&sn[k].trim())a.push(k+'：'+sn[k].trim().replace(/[\n；]+/g,' ')); }); return a.join('；'); }
+function liveNow(date,slot){ var t=nowTP(); if(date!==t.date)return false; return HOURS[slot].indexOf(+t.hm.slice(0,2))>=0; }
+function refPlain(slot,date,tm){ var r=timeEval(slot,date,tm); if(!r)return null; var why, dl=r.ded&&r.ded.sum?r.ded.list.join('、'):'';
+  if(slot==='N')why=R_OLD.arrive+' '+tm.arrive+'，做完 '+tm.done+'，用了 '+r.used+' 分（'+(tm.mode||'在家')+(dl?'標準 '+r.base+' 分，扣掉沒做的'+dl+'，改成 '+r.target+' 分':'目標 '+r.target+' 分')+(r.over>0?'，超過 '+r.over+' 分':'，沒超過')+'）';
+  else { var lines=dl?'，'+dl.replace(/ \d+/g,'')+'沒做，3 顆線改 '+r.l3+'、2 顆線改 '+r.l2:'（'+ST.old.line3+' 前 3 顆、'+ST.old.line2+' 前 2 顆）';
+    if(r.judge)why='準備好 '+tm.ready+'，扣掉'+HWL+' '+r.hwm+' 分'+(tm.hwMin==null?'（沒做以 0 分計）':'')+'，算 '+r.judge+lines;
+    else why=(tm.ready||tm.out)+' 準備好'+lines; }
+  return {stars:r.stars,why:why}; }
+/* 舊制格的動作（a＝動作、k＝步驟、v＝值），對應現行管理室舊制面板的 frec／fnow／fskipset／fstory／fundo／fagain／fmin／fsitu／fsug／fpickn／fmode／fwakeby／fmood 等 */
+function oldAct(key,a,k,v){ var fx=curFD(key), kp=key.split('|'), date=kp[0], slot=kp[1];
+  var isD=function(q){ var w=fx.st[q]; return w==='略'||w==='聽'||(w&&w!=='忘')||fx.mn[q]!=null; };
+  var place=function(q){ if(ANCHOR[q]||AFTER[q])return; var op=fdOrder(slot,date,fx), anc=op.filter(function(z){return ANCHOR[z]}), tail=op.filter(function(z){return LAST[z]}), rest=op.filter(function(z){return !ANCHOR[z]&&!LAST[z]&&z!==q}), last=-1; rest.forEach(function(z,i){ if(isD(z)&&!AFTER[z])last=i; }); var fa=rest.findIndex(function(z){return AFTER[z]}); if(fa>=0&&last+1>fa)last=fa-1; rest.splice(last+1,0,q); fx.order=anc.concat(rest,tail); };
+  if(a==='time'){ if(v){ place(k); fx.st[k]=v; } else delete fx.st[k]; }
+  else if(a==='now'){ place(k); fx.st[k]=nowTP().hm; }
+  else if(a==='skip'){ fx.st[k]='略'; delete fx.mn[k]; delete fx.call[k]; delete fx.bz[k]; }
+  else if(a==='heard'){ fx.st[k]=v?'聽':'略'; delete fx.mn[k]; }
+  else if(a==='undo'){ if(fx.sn)delete fx.sn[k]; delete fx.st[k]; delete fx.mn[k]; delete fx.call[k]; delete fx.bz[k]; delete fx.who[k]; if(STORY[k]&&fx.obs)delete fx.obs.react; }
+  else if(a==='again'){ var bm=k.match(REP_RE), base=bm?bm[1]:k, nn=2; while(fx.st[base+'（第'+nn+'次）']!=null||fx.mn[base+'（第'+nn+'次）']!=null)nn++; var nk=base+'（第'+nn+'次）'; fx.st[nk]=v||nowTP().hm; place(nk); }
+  else if(a==='min'){ if(v===''||v==null)delete fx.mn[k]; else fx.mn[k]=+v; }
+  else if(a==='busy'){ if(fx.bz[k])delete fx.bz[k]; else fx.bz[k]=true; }
+  else if(a==='snote'){ if(String(v||'').trim())fx.sn[k]=v; else delete fx.sn[k]; }
+  else if(a==='situ'){ var si=fx.situ.indexOf(v); if(si>=0)fx.situ.splice(si,1); else fx.situ.push(v); }
+  else if(a==='sug'){ if(fx.sugOff[k])delete fx.sugOff[k]; else fx.sugOff[k]=1; }
+  else if(a==='pickn')fx.n=+v;
+  else if(a==='mode')fx.mode=v;
+  else if(a==='note')fx.note=v;
+  else if(a==='react')fx.obs.react=v;
+  else if(a==='mood'){ fx.obs.mood=fx.obs.mood===v?'':v; if(!fx.obs.mood)delete fx.obs.mood; }
+  else if(a==='moodn')fx.obs.moodNote=v;
+  else if(a==='wakeby'){ if(v==='self'){ fx.obs.selfWake=true; fx.obs.wakeBy='self'; } else { delete fx.obs.wake; delete fx.obs.selfWake; fx.obs.wakeBy='call'; } }
+  else if(a==='wake'){ fx.obs.wake=v; fx.obs.selfWake=true; fx.obs.wakeBy='self'; }
+  saveFD(fx,key); return fx; }
+function oldCtx(key){ var kp=key.split('|'), date=kp[0], slot=kp[1], d=curFD(key), stat=stepStats(M.stars,date,true), F=flowFinal(slot,date,d,stat), ref=refPlain(slot,date,F.st.time);
+  var defs={}; flowSteps(slot,date,d.mode).forEach(function(o){defs[o.k]=o});
+  return {key:key,date:date,slot:slot,d:d,F:F,ref:ref,ord:fdOrder(slot,date,d),defs:defs,s:M.byKey[key]||null,local:!!fdGet(key)}; }
+async function writeFlow(key){ var date=key.split('|')[0], slot=key.split('|')[1], d=curFD(key); var F=flowFinal(slot,date,d,stepStats(M.stars,date,true),true);
+  var s=M.byKey[key], ref=timeEval(slot,date,F.st.time), n=d.n!=null?d.n:ref?ref.stars:null;
+  if(!s&&n==null){ H.status('先選星數再送出',true); return false; }
+  var saved=JSON.parse(JSON.stringify(d)), lines=noteLines(F.st,slot);
+  return writeCell(key,s?s.n:n,lines,saved,false); }
+
+/* ---------- 新制每步給星（同現行管理室的新制面板邏輯） ---------- */
+function skey(st){ return st.k+'|'+E.repOf(st); }
+/* 新管理端：新寫入的步驟一律「來叫」、不記陪伴者 */
+function newStep(k,rep){ return {k:k,rep:rep||1,s:null,e:null,came:'yes',redo:false,busy:false,who:null,'var':null,st:null,starsOverride:null,note:''}; }
+function ndFromStar(s){ var d={sys:12,steps:s&&s.nsteps?JSON.parse(JSON.stringify(s.nsteps)):[],mode:(s&&s.time.mode)||'在家',whoDef:null,obs:Object.assign({},(s&&s.obsL)||{}),situ:s?s.situ.slice():[],note:s?s.note||'':'',from:'event'};
+  if(s&&s.late)d.late=true; if(s&&s.pickMs!=null)d.pickFix=s.pickMs; if(s&&s.asWed)d.asWed=true; return d; }
+function wedFlag(key){ var kp=fkParts(key), w=RUN.wedNext; return !kp.isTry&&kp.slot==='M'&&wd(kp.date)!==3&&!!w&&w.date===kp.date&&!!w.on; }
+function curND(key){ key=key||UI.fkey; var d=fdGet(key); if(!d||d.sys!==12)d=ndFromStar(fkParts(key).isTry?null:M.byKey[key]); if(fkParts(key).isTry){ d['try']=true; if(d.asWed==null)d.asWed=!!UI.tryWed; }
+  else if(d.asWed==null&&!M.byKey[key]&&wedFlag(key))d.asWed=true; d.steps=d.steps||[]; d.obs=d.obs||{}; d.situ=d.situ||[]; d.mode=d.mode||'在家'; return d; }
+function saveND(d,now){ d.from='local'; fdSet(UI.fkey,d,now); H.render(); }
+function findSt(d,sk){ for(var i=0;i<d.steps.length;i++)if(skey(d.steps[i])===sk)return d.steps[i]; return null; }
+/* 新管理端：這一格選了「另一版參考時間」（草稿 refVar），新建的步驟跟著帶 */
+function ensureSt(d,k,rep){ var st=findSt(d,k+'|'+(rep||1)); if(!st){ st=newStep(k,rep); var df=E.defOf(ST,fkParts(UI.fkey).slot,k); if(d.refVar==='alt'&&df&&df.refAlt!=null)st['var']='alt'; d.steps.push(st); } return st; }
+function kindOf(slot,k){ var df=E.defOf(ST,slot,k); return df?df.kind:''; }
+function runningOf(d,slot){ for(var i=0;i<d.steps.length;i++){ var st=d.steps[i], kd=kindOf(slot,st.k); if((kd==='timed'||kd==='untimed')&&st.s&&!st.e&&!st.st&&!st.hold)return st; } return null; }
+function waitingOf(d,slot){ for(var i=0;i<d.steps.length;i++){ var st=d.steps[i]; if(kindOf(slot,st.k)==='wait'&&st.s&&!st.e&&!st.st)return st; } return null; }
+function isDl(slot,k){ var df=E.defOf(ST,slot,k); return !!(df&&df.deadline); }
+function askRun(d,slot,sk){ var ru=runningOf(d,slot); return ru&&skey(ru)!==sk&&!isDl(slot,ru.k)?ru:null; }
+function autoYield(x,d,df,t0){ d.steps.forEach(function(q){ var qd=E.defOf(ST,x.slot,q.k); if(!qd||q.k===df.k||!q.s||q.e||q.st)return;
+  if(qd.kind==='wait'&&(qd.endsOn?qd.endsOn===df.k:(df.kind==='timed'||df.deadline))){ q.e=nowTP(t0).hm; q.eAt=t0; clearRunIf(x,q); }
+  else if(qd.deadline&&!q.hold){ q.hold=t0; clearRunIf(x,q); } }); }
+function markOf(d,slot){ var m=0, busy=false; d.steps.forEach(function(q){ var qd=E.defOf(ST,slot,q.k); if(!qd)return;
+  [q.mAt,q.eAt,q.hold].forEach(function(v){ if(v&&+v>m)m=+v; }); E.segsOf(q).forEach(function(g){ if(g.eAt&&+g.eAt>m)m=+g.eAt; });
+  if(q.s&&!q.e&&!q.st&&(qd.kind==='wait'||(qd.deadline&&!q.hold)))busy=true; }); return busy?null:(m||null); }
+function pickMsOf(x,d,k,t0){ if(!x.live)return null; var b=markOf(d,x.slot); if(!b||b>t0)return null; var at=(UI.kidPick===k&&UI.kidPickAt&&UI.kidPickAt>b&&UI.kidPickAt<=t0)?UI.kidPickAt:t0; return Math.max(0,at-b); }
+function pickTotal(d){ var n=0, any=false; (d.steps||[]).forEach(function(q){ if(q.pkMs!=null){ any=true; n+=+q.pkMs||0; } }); return any?n:(d.pickFix!=null?+d.pickFix:null); }
+function pickText(ms){ var t=Math.round(ms/1000); return Math.floor(t/60)+'分'+(t%60)+'秒'; }
+function segNet(st){ return E.segsOf(st).reduce(function(n,g){ var dd=(g.sAt!=null&&g.eAt!=null)?(+g.eAt-+g.sAt):(((hm2m(g.e)-hm2m(g.s))+1440)%1440)*60000; return n+Math.max(0,dd-(+g.pms||0)); },0); }
+function segPms(st){ return E.segsOf(st).reduce(function(n,g){ return n+(+g.pms||0); },0); }
+function runPms(st){ return Math.max(0,(+st.pausedMs||0)-segPms(st)); }
+function rangeText(st){ return E.segsOf(st).map(function(g){ return g.s+'–'+g.e+'＋'; }).join('')+st.s+'–'+st.e; }
+function dlRun(x,st){ var r={date:x.date,slot:x.slot,k:st.k,rep:E.repOf(st),s:new Date(+st.sAt).toISOString(),ref:null,untimed:true,paused:false,pausedAt:null,pausedMs:0,reason:'',dl:{stop:(ST.dl||{}).stop||null,warn:(ST.dl||{}).warn||null}}; if(x.isTry)r['try']=true; return r; }
+function waitRun(x,st){ var r={date:x.date,slot:x.slot,k:st.k,rep:E.repOf(st),s:new Date(+st.sAt).toISOString(),ref:null,untimed:true,wait:true,paused:false,pausedAt:null,pausedMs:0,reason:''}; if(x.isTry)r['try']=true; return r; }
+function isRecorded(st){ if(!st)return false; return !!(st.s||st.e||st.st||st.heard); }
+function nowIso(){ return new Date().toISOString(); }
+function fkParts(k){ var p=String(k||'').split('|'); return p[0]==='try'?{date:p[1],slot:p[2],isTry:true}:{date:p[0],slot:p[1],isTry:false}; }
+function nctx(key){ key=key||UI.fkey; var kp=fkParts(key), date=kp.date, slot=kp.slot, d=curND(key), sc=E.cellScore(ST,slot,date,d,false), scF=E.cellScore(ST,slot,date,d,true);
+  return {key:key,date:date,slot:slot,isTry:kp.isTry,s:kp.isTry?null:M.byKey[key],d:d,sc:sc,scF:scF,defs:E.daySteps(ST,slot,date,d.mode,d.asWed,d),live:kp.isTry?true:liveNow(date,slot),local:!!fdGet(key)}; }
+var UNDO_MS=10000;
+function checksOf(x,st){ var df=E.defOf(ST,x.slot,st.k); return x.live&&df&&df.checks&&df.checks.length&&E.repOf(st)<2?df.checks:[]; }
+function checksOk(x,st){ var c=checksOf(x,st); return !c.length||(st.chk||[]).length>=c.length&&c.every(function(_,i){ return (st.chk||[]).indexOf(i)>=0; }); }
+function runOfSt(x,st){ var df=E.defOf(ST,x.slot,st.k); var r={date:x.date,slot:x.slot,k:st.k,rep:E.repOf(st),s:new Date(+st.sAt-segNet(st)).toISOString(),ref:df.kind==='timed'?E.refOf(df,st):null,untimed:df.kind==='untimed',paused:false,pausedAt:null,pausedMs:runPms(st),reason:'',kpd:(st.kpd||[]).slice()}; if(df.deadline)r.dl={stop:(ST.dl||{}).stop||null,warn:(ST.dl||{}).warn||null}; if(x.isTry)r['try']=true; return r; }
+function canUnfin(x,st){ var ru=runningOf(x.d,x.slot); return x.live&&!!st&&!!st.e&&!!st.sAt&&!st.st&&(!ru||ru===st); }
+/* 剛完成的提示條（10 秒撤銷） */
+function setFlash(text,sk,stars){ (UI.nflash=UI.nflash||{})[UI.fkey]={text:text,sk:sk||null,stars:stars,at:Date.now()}; }
+var MV=ST.move||{waitSec:30,warnSec:15,leadSec:8}, MV_GRACE=4000;
+function mvPending(st){ return !!(st&&st.mv&&!st.e&&!st.st&&(!st.sAt||Date.now()<+st.sAt)); }
+function standbyOf(d){ for(var i=0;i<d.steps.length;i++){ var q=d.steps[i]; if(q.mv&&!q.s&&!q.e&&!q.st)return q; } return null; }
+function mvAuto(st){ return +st.mv.at+MV.waitSec*1000; }
+function mvRun(x,st,df){ var r={date:x.date,slot:x.slot,k:st.k,rep:E.repOf(st),s:st.sAt?new Date(+st.sAt).toISOString():null,ref:df.kind==='timed'?E.refOf(df,st):null,untimed:df.kind==='untimed',paused:false,pausedAt:null,pausedMs:0,reason:'',mv:{at:+st.mv.at,go:st.mv.go||null}};
+  if(df.deadline)r.dl={stop:(ST.dl||{}).stop||null,warn:(ST.dl||{}).warn||null}; if(x.isTry)r['try']=true; return r; }
+function mvCancel(x,d,st){ delete st.mv; clearRunIf(x,st); if(!isRecorded(st)&&!st.note){ var i=d.steps.indexOf(st); if(i>=0)d.steps.splice(i,1); } }
+function mvDrop(x,d,sk){ d.steps.slice().forEach(function(q){ if(q.mv&&!q.s&&!q.e&&!q.st&&skey(q)!==sk)mvCancel(x,d,q); }); }
+function nMoveWait(x,d,k,rep){ mvDrop(x,d,k+'|'+(rep||1)); var st=ensureSt(d,k,rep), df=E.defOf(ST,x.slot,k), t0=Date.now(); unfix(st);
+  var pk=pickMsOf(x,d,k,t0); autoYield(x,d,df,t0);
+  st.s=null; delete st.sAt; st.e=null; delete st.eAt; st.st=null; st.pausedMs=0; st.pausedAt=null; st.reasons=[]; delete st.segs; delete st.hold; if(pk!=null)st.pkMs=pk; else delete st.pkMs; d.lastStartAt=t0; UI.kidPick=null; UI.kidPickAt=null;
+  st.mv={at:t0,go:null}; RUN.running=mvRun(x,st,df); }
+function mvApply(x,d,st,go,src){ var df=E.defOf(ST,x.slot,st.k), start=go+MV.leadSec*1000; st.mv=Object.assign({},st.mv,{go:go,src:src}); st.sAt=start; st.s=nowTP(start).hm;
+  if(!RUN.running||isRunOf(x,st))RUN.running=mvRun(x,st,df); }
+function startStep(x,d,k,rep){ var df=E.defOf(ST,x.slot,k); if(df&&df.move&&x.live&&(df.kind==='timed'||df.kind==='untimed'))nMoveWait(x,d,k,rep); else nDoStart(x,d,k,rep); }
+function nDoStart(x,d,k,rep){ mvDrop(x,d,''); var st=ensureSt(d,k,rep), df=E.defOf(ST,x.slot,k); unfix(st); delete st.mv;
+  var t0=Date.now(), pk=df.kind==='wait'?null:pickMsOf(x,d,k,t0);
+  if(df.kind!=='wait')autoYield(x,d,df,t0);
+  st.s=nowTP(t0).hm; st.sAt=t0; st.e=null; delete st.eAt; st.st=null; st.pausedMs=0; st.pausedAt=null; st.reasons=[]; delete st.segs; delete st.hold; if(pk!=null)st.pkMs=pk; else delete st.pkMs; d.lastStartAt=Date.now(); UI.kidPick=null; UI.kidPickAt=null;
+  if(df.kind==='wait'){ if(!runningOf(d,x.slot))RUN.running=waitRun(x,st); return; }
+  RUN.running={date:x.date,slot:x.slot,k:k,rep:rep||1,s:nowIso(),ref:df.kind==='timed'?E.refOf(df,st):null,untimed:df.kind==='untimed',paused:false,pausedAt:null,pausedMs:0,reason:''}; if(df.deadline)RUN.running.dl={stop:(ST.dl||{}).stop||null,warn:(ST.dl||{}).warn||null}; if(x.isTry)RUN.running['try']=true; }
+function nPause(x,st,reason){ st.pausedAt=Date.now(); st.reasons=st.reasons||[]; if(st.reasons.indexOf(reason)<0)st.reasons.push(reason); st.pzReason=reason; if(isRunOf(x,st)){ RUN.running.paused=true; RUN.running.pausedAt=st.pausedAt; RUN.running.pausedMs=runPms(st); RUN.running.reason=reason; } }
+function nResume(x,st){ if(!st.pausedAt)return; st.pausedMs=(+st.pausedMs||0)+(Date.now()-st.pausedAt); st.pausedAt=null; st.pzReason=''; if(st.kpo){ (st.kpd=st.kpd||[]).push(st.kpo); st.kpo=null; } delete st.kpb; if(isRunOf(x,st)){ RUN.running.paused=false; RUN.running.pausedAt=null; RUN.running.pausedMs=runPms(st); RUN.running.reason=''; RUN.running.kpo=null; RUN.running.kpd=(st.kpd||[]).slice(); delete RUN.running.kpb; } }
+function nKidPause(x,st,v){ var now=Date.now(), id='a'+now.toString(36)+Math.random().toString(36).slice(2,6);
+  st.pausedAt=now; st.reasons=st.reasons||[]; if(st.reasons.indexOf(v)<0)st.reasons.push(v); st.pzReason=v; st.kpo=id;
+  st.kpb={id:id,date:x.date,slot:x.slot,'try':!!x.isTry,k:st.k,rep:E.repOf(st),s:now,reason:v};
+  if(isRunOf(x,st)){ RUN.running.paused=true; RUN.running.pausedAt=now; RUN.running.pausedMs=runPms(st); RUN.running.reason=v; RUN.running.kpo=id; RUN.running.kpb={id:id,reason:v,s:now}; } }
+function kidPauseApply(x,d,kz){ var st=runningOf(d,x.slot), cap=(+(ST.kidPause||{}).maxMin||0)*60000; if(!kz||!st||!cap||!st.sAt)return false;
+  if(kz.date!==x.date||kz.slot!==x.slot||!!kz['try']!==!!x.isTry||kz.k!==st.k||(kz.rep||1)!==E.repOf(st)||!(kz.s>=st.sAt))return false;
+  st.kpd=st.kpd||[]; if(st.kpd.indexOf(kz.id)>=0)return false;
+  var now=Date.now(), end=kz.e||(now>=kz.s+cap?kz.s+cap:null), why='自己'+String(kz.reason||'').replace(/[\s、]/g,'');
+  var addWhy=function(){ st.reasons=st.reasons||[]; if(st.reasons.indexOf(why)<0)st.reasons.push(why); };
+  if(!end){ if(st.kpo===kz.id)return false; if(st.pausedAt){ st.kpd.push(kz.id); return true; }
+    st.pausedAt=kz.s; st.pzReason=why; st.kpo=kz.id; addWhy();
+    if(isRunOf(x,st)){ RUN.running.paused=true; RUN.running.pausedAt=st.pausedAt; RUN.running.pausedMs=runPms(st); RUN.running.reason=why; RUN.running.kpo=kz.id; } return true; }
+  if(st.kpo===kz.id&&st.pausedAt){ st.pausedMs=(+st.pausedMs||0)+Math.max(0,end-st.pausedAt); st.pausedAt=null; st.pzReason=''; st.kpo=null; delete st.kpb; }
+  else if(!st.pausedAt){ st.pausedMs=(+st.pausedMs||0)+Math.max(0,end-kz.s); addWhy(); }
+  st.kpd.push(kz.id);
+  if(isRunOf(x,st)){ RUN.running.paused=!!st.pausedAt; RUN.running.pausedAt=st.pausedAt||null; RUN.running.pausedMs=runPms(st); if(!st.pausedAt)RUN.running.reason=''; RUN.running.kpo=st.kpo||null; RUN.running.kpd=st.kpd.slice(); if(!st.kpb)delete RUN.running.kpb; }
+  return true; }
+function unfix(st){ if(st){ delete st.starsFixed; delete st.starsFixedSig; } }
+function isRunOf(x,st){ return !!(RUN.running&&RUN.running.date===x.date&&RUN.running.slot===x.slot&&RUN.running.k===st.k&&(RUN.running.rep||1)===E.repOf(st)); }
+function nDoFinish(x,d,st){ var df=E.defOf(ST,x.slot,st.k); unfix(st); if(st.pausedAt)nResume(x,st); delete st.hold; var t1=Date.now(); st.e=nowTP(t1).hm; st.eAt=t1; if(x.live&&st.sAt)UI.nundoF={fkey:UI.fkey,sk:skey(st),at:Date.now()};
+  var r=sStars(x,df,st,false);
+  if(RUN.running&&RUN.running.date===x.date&&RUN.running.slot===x.slot&&RUN.running.k===st.k&&(RUN.running.rep||1)===E.repOf(st))RUN.running=null;
+  RUN.lastDone={date:x.date,slot:x.slot,k:E.nameOf(st),stars:r.stars,at:nowIso(),rs:st.sAt?new Date(+st.sAt).toISOString():null}; if(x.isTry)RUN.lastDone['try']=true; }
+function doneFlash(x,st){ var r=sStars(x,E.defOf(ST,x.slot,st.k),st,false); setFlash(E.nameOf(st),skey(st),r.stars); feed('你',E.nameOf(st)+(r.stars!=null?' ★'+r.stars:'')); }
+function clearRunIf(x,st){ if(RUN.running&&RUN.running.date===x.date&&RUN.running.slot===x.slot&&RUN.running.k===st.k&&(RUN.running.rep||1)===E.repOf(st))RUN.running=null; }
+var PAUSE_REASONS=String(ST.texts.pause_reasons||'').split(/[、,，]/).map(function(x){return x.trim()}).filter(Boolean);
+var KPA_MIN=+((ST.kidPause||{}).maxMin)||0, KPA=KPA_MIN>0?((ST.kidPause||{}).reasons||[]).map(function(t){ return {t:t,v:t.replace(/[^\p{Script=Han}]/gu,'')||t}; }):null; if(KPA&&!KPA.length)KPA=null;
+/* 最近一行（誰幾點做了什麼） */
+function feed(who,txt,at){ UI.feed={who:who,txt:txt,at:at||Date.now()}; }
+/* 「現在」頁以外的地方也會用到：動作不在這一格時，暫時換到那一格 */
+function withKey(key,fn){ var prev=UI.fkey; UI.fkey=key; try{ return fn(); } finally{ UI.fkey=prev; } }
+/* 新制格的動作：對應現行管理室新制面板的 nClick（a＝動作、ds＝{k 'k|rep', v, i, n, f}）。需要確認時回 {ask:...}，畫面照它問。 */
+function act(key,a,ds){ return withKey(key,function(){ return act0(a,ds||{}); }); }
+function act0(a,ds){ var x=nctx(), d=x.d, sk=ds.k||'', st=sk?findSt(d,sk):null, pp=sk.split('|'), k=pp[0], rep=+pp[1]||1, now=false;
+  if(d.submitted&&['ntrysubmit'].indexOf(a)<0)d.submitted=false;
+  var afterAsk=function(act,kk,rr){ var df0=E.defOf(ST,x.slot,kk), by=E.blockedAll(ST,x.slot,x.date,d,df0).join('、'); if(by&&!(UI.afterOk||{})[UI.fkey+'|'+kk]&&!ds.force){ UI.nafter={key:UI.fkey,act:act,k:kk,rep:rr,by:by,ds:ds}; H.render(); return true; } return false; };
+  if(a==='naftergo'){ var q0=UI.nafter; UI.nafter=null; if(!q0)return; (UI.afterOk=UI.afterOk||{})[UI.fkey+'|'+q0.k]=true; return act0(q0.act,Object.assign({},q0.ds,{k:q0.k+'|'+q0.rep})); }
+  if(a==='nafterx'){ UI.nafter=null; H.render(); return; }
+  if(a==='npausego'){ if(st&&!st.pausedAt){ nPause(x,st,ds.v); feed('你','暫停 '+E.nameOf(st)); } saveND(d,true); return; }
+  if(a==='nresume'){ if(st){ nResume(x,st); feed('你','繼續 '+E.nameOf(st)); } saveND(d,true); return; }
+  if(a==='nkpause'){ if(st&&!st.pausedAt&&KPA&&x.live&&st.sAt&&!st.e){ nKidPause(x,st,ds.v); feed('你','平板暫停 '+E.nameOf(st)); } saveND(d,true); return; }
+  if(a==='nswitch'){ var dfw=E.defOf(ST,x.slot,k); UI.nask=null; if(!x.live||!dfw||(dfw.kind!=='timed'&&dfw.kind!=='untimed')){ H.render(); return; } if(afterAsk('nswitch',k,rep))return;
+    var rw=runningOf(d,x.slot), was=rw?E.nameOf(rw):'', pk0=rw&&rw.pkMs!=null?rw.pkMs:null; if(rw&&skey(rw)!==k+'|'+rep){ clearRunIf(x,rw); d.steps.splice(d.steps.indexOf(rw),1); }
+    nDoStart(x,d,k,rep); if(pk0!=null)findSt(d,k+'|'+rep).pkMs=pk0; if(UI.nflash)UI.nflash[UI.fkey]=null; saveND(d,true);
+    H.toast('改記成「'+k+'」'+(was?'，「'+was+'」回到未做':'')); return; }
+  if(a==='ntrysubmit'){ if(!x.isTry)return; d.submitted=true; RUN.lastSlotDone={date:x.date,slot:x.slot,'try':true,at:nowIso(),sum:slotSummary(x,d)}; UI.trySent={key:UI.fkey,at:Date.now(),sum:RUN.lastSlotDone.sum}; saveND(d,true); return; }
+  /* 起點、終點：記現在（正在進行的時段）或選時刻 */
+  if(a==='nmark'){ var dfm=E.defOf(ST,x.slot,k); if(!dfm)return; var s0=ensureSt(d,k,1); s0.mAt=Date.now(); s0.e=nowTP(s0.mAt).hm; feed('你',k+' '+s0.e); saveND(d,false); return; }
+  if(a==='nrec'){ var df=E.defOf(ST,x.slot,k); if(UI.nflash)UI.nflash[UI.fkey]=null;
+    if(df.kind==='anchor'||df.kind==='point'){ var s1=ensureSt(d,k,1); if(x.live&&!s1.e){ s1.mAt=Date.now(); s1.e=nowTP(s1.mAt).hm; } }
+    else if(df.kind==='wait'){ if(x.live){ nDoStart(x,d,k,1); now=true; feed('你','開始 '+k); } }
+    else if(df.kind==='story'){ ensureSt(d,k,1).heard=true; }
+    else if(df.kind==='untimed'&&x.live){ if(afterAsk('nrec',k,1))return; var ru=askRun(d,x.slot,k+'|1'); if(ru){ UI.nask={key:UI.fkey,k:k,rep:1,a:'nrec',ds:ds}; H.render(); return; } startStep(x,d,k,1); now=true; feed('你','開始 '+k); }
+    saveND(d,now); return; }
+  if(a==='nstart'){ var dfs=E.defOf(ST,x.slot,k); if(dfs&&dfs.kind!=='wait'&&afterAsk('nstart',k,rep))return; if(!x.live){ ensureSt(d,k,rep); saveND(d); return; }
+    if(dfs&&dfs.kind==='wait'){ nDoStart(x,d,k,rep); feed('你','開始 '+k); saveND(d,true); return; }
+    var ru2=askRun(d,x.slot,sk); if(ru2){ UI.nask={key:UI.fkey,k:k,rep:rep,a:'nstart',ds:ds}; H.render(); return; }
+    startStep(x,d,k,rep); feed('你','開始 '+k); saveND(d,true); return; }
+  if(a==='nmvgo'){ if(st&&st.mv&&!st.mv.go&&!st.s&&x.live)mvApply(x,d,st,Date.now(),'adult'); saveND(d,true); return; }
+  if(a==='nmvx'){ if(st&&st.mv&&mvPending(st)){ var cx=E.nameOf(st); if(st.s){ st.s=null; delete st.sAt; if(isRunOf(x,st))RUN.running=null; } mvCancel(x,d,st); H.toast('「'+cx+'」取消開始'); } saveND(d,true); return; }
+  if(a==='nchk'){ if(!st)return; var ci=+ds.i, arr=st.chk=(st.chk||[]).slice(), at=arr.indexOf(ci); if(at>=0)arr.splice(at,1); else arr.push(ci); saveND(d); return; }
+  if(a==='nchkall'){ if(!st)return; st.chk=checksOf(x,st).map(function(_,i){return i}); saveND(d); return; }
+  if(a==='nunfin'){ if(!canUnfin(x,st)){ H.toast('這一步不能撤銷了'); H.render(); return; } st.e=null; delete st.eAt; unfix(st); RUN.running=runOfSt(x,st); if(RUN.lastDone&&RUN.lastDone.k===E.nameOf(st)&&RUN.lastDone.date===x.date&&RUN.lastDone.slot===x.slot)RUN.lastDone=null; UI.nundoF=null; if(UI.nflash)UI.nflash[UI.fkey]=null; feed('你','撤銷 '+E.nameOf(st)); saveND(d,true); return; }
+  if(a==='nmakeup'){ if(!canUnfin(x,st)){ H.toast('這一步不能補做了'); H.render(); return; } var tm=Date.now(); unfix(st);
+    st.segs=(st.segs||[]).concat([{s:st.s,e:st.e,sAt:st.sAt,eAt:st.eAt!=null?st.eAt:null,pms:runPms(st)}]); st.s=nowTP(tm).hm; st.sAt=tm; st.e=null; delete st.eAt; st.pausedAt=null; st.pzReason='';
+    RUN.running=runOfSt(x,st); if(RUN.lastDone&&RUN.lastDone.k===E.nameOf(st)&&RUN.lastDone.date===x.date&&RUN.lastDone.slot===x.slot)RUN.lastDone=null; UI.nundoF=null; if(UI.nflash)UI.nflash[UI.fkey]=null; feed('你','接著補做 '+E.nameOf(st)); saveND(d,true); return; }
+  if(a==='ndlgo'){ if(!st||!st.hold||st.e)return; var rdl=runningOf(d,x.slot); if(rdl){ H.toast('先完成「'+E.nameOf(rdl)+'」再繼續'); return; } delete st.hold; if(x.live&&st.sAt)RUN.running=dlRun(x,st); UI.kidPick=null; saveND(d,true); return; }
+  if(a==='nlate'){ d.late=!d.late; saveND(d,true); return; }
+  if(a==='nwednext'&&x.isTry){ if(x.slot!=='N')return; if(d.tryWedNext)delete d.tryWedNext; else d.tryWedNext=true; saveND(d,true); return; }
+  if(a==='nwednext'){ if(x.isTry||x.slot!=='N')return; var nd=addDays(x.date,1), w0=RUN.wedNext, on=!(w0&&w0.date===nd&&w0.on), mk=nd+'|M', md0=fdGet(mk);
+    RUN.wedNext=on?{date:nd,on:true,at:Date.now()}:null;
+    if(md0&&md0.sys===12&&!md0.submitted&&!(md0.asWed&&!on&&wedRecorded({slot:'M'},md0))){ md0.asWed=on; fdSet(mk,md0,true); } else syncNow('_wed');
+    H.render(); return; }
+  if(a==='nwedtoday'){ if(x.slot!=='M'||wd(x.date)===3)return; if(d.asWed&&wedRecorded(x,d)){ H.toast('已經記了週三才有的步驟，先取消那一筆再改'); H.render(); return; }
+    d.asWed=!d.asWed; if(x.isTry)UI.tryWed=d.asWed; else RUN.wedNext={date:x.date,on:d.asWed,at:Date.now()}; saveND(d,true); return; }
+  if(a==='naskyes'){ var q=UI.nask; UI.nask=null; var ru3=runningOf(d,x.slot); if(ru3&&!checksOk(x,ru3)){ H.toast('「'+E.nameOf(ru3)+'」的檢查還沒勾完'); UI.checkFor={key:UI.fkey,sk:skey(ru3),then:q}; H.render(); return; } if(ru3){ nDoFinish(x,d,ru3); doneFlash(x,ru3); } if(q&&q.a==='nquick'){ saveND(d,true); return act0('nquick',{k:q.k+'|1'}); } if(q){ startStep(x,d,q.k,q.rep); feed('你','開始 '+q.k); } saveND(d,true); return; }
+  if(a==='naskno'){ UI.nask=null; H.render(); return; }
+  if(a==='nfinish'&&kindOf(x.slot,k)==='wait'){ st=st||ensureSt(d,k,rep); if(!x.live){ saveND(d); return; } var tw=Date.now(); st.e=nowTP(tw).hm; st.eAt=tw; clearRunIf(x,st); feed('你','結束 '+k); saveND(d,true); return; }
+  if(a==='nfinish'){ st=st||ensureSt(d,k,rep); if(x.live&&!checksOk(x,st)){ H.render(); return {ask:'checks'}; } if(!x.live){ saveND(d); return; } nDoFinish(x,d,st); doneFlash(x,st); saveND(d,true); return; }
+  /* 不計時步驟一鍵「做完了」：記開始再記完成（同一刻；日曆行只寫星數，跟按開始再按完成一樣） */
+  if(a==='nquick'){ var dfq=E.defOf(ST,x.slot,k); if(!dfq||!x.live)return; if(afterAsk('nquick',k,1))return; var ru4=askRun(d,x.slot,k+'|1'); if(ru4){ UI.nask={key:UI.fkey,k:k,rep:1,a:'nquick',ds:ds}; H.render(); return; }
+    nDoStart(x,d,k,1); var sq=findSt(d,k+'|1'); if(!checksOk(x,sq)){ saveND(d,true); return {ask:'checks',sk:k+'|1'}; } nDoFinish(x,d,sq); doneFlash(x,sq); saveND(d,true); return; }
+  if(a==='nnow'){ st=st||ensureSt(d,k,rep); unfix(st); var tn=Date.now(); st[ds.f]=nowTP(tn).hm; if(ds.f==='e'){ var dfn=E.defOf(ST,x.slot,k); if(dfn.kind==='timed'||dfn.kind==='untimed'){ nDoFinish(x,d,st); now=true; } else if(dfn.kind==='anchor'||dfn.kind==='point')st.mAt=tn; } saveND(d,now); return; }
+  if(!st&&['nbusy','nstat','nvar','nstar','nheard'].indexOf(a)>=0)st=ensureSt(d,k,rep);
+  if(a==='nbusy')st.busy=!st.busy;
+  if(a==='nstat'){ var v=ds.v||null; unfix(st); st.st=st.st===v?null:v; if(st.st){ clearRunIf(x,st); if(st.mv&&!st.s)delete st.mv; if(st.st!=='early'){ st.s=st.s&&st.e?st.s:null; } if(!st.s){ delete st.sAt; delete st.eAt; delete st.segs; } delete st.hold; } now=true; feed('你',E.nameOf(st)+' '+({skip:'沒做',prev:'前晚做好',adult:'大人代做'}[st.st]||'改回還沒做')); }
+  if(a==='nvar')st['var']=st['var']==='alt'?null:'alt';
+  if(a==='nstar'){ st.starsOverride=ds.n===''||ds.n==null?null:+ds.n; }
+  if(a==='nheard'){ if(ds.v==='y'){ st.heard=true; st.st=null; } else { st.heard=false; st.st='skip'; } }
+  if(a==='nagain'){ var mx=1; d.steps.forEach(function(q2){ if(q2.k===k&&E.repOf(q2)>mx)mx=E.repOf(q2); }); var nst=newStep(k,mx+1); if(st&&st['var'])nst['var']=st['var']; d.steps.push(nst); if(x.live&&!runningOf(d,x.slot)){ nDoStart(x,d,k,mx+1); now=true; feed('你','再做一次 '+k); } UI.lastNew=skey(nst); }
+  if(a==='nundo'){ if(st){ clearRunIf(x,st); d.steps.splice(d.steps.indexOf(st),1); now=true; feed('你',E.nameOf(st)+' 改回還沒做'); } }
+  if(a==='nmode')d.mode=ds.v;
+  if(a==='nwakeby'){ if(ds.v==='self'){ d.obs.selfWake=true; d.obs.wakeBy='self'; } else { delete d.obs.wake; delete d.obs.selfWake; d.obs.wakeBy='call'; } }
+  if(a==='nmood'){ d.obs.mood=d.obs.mood===ds.v?'':ds.v; if(!d.obs.mood)delete d.obs.mood; }
+  if(a==='nsitu'){ var v3=ds.v, si=d.situ.indexOf(v3); if(si>=0)d.situ.splice(si,1); else d.situ.push(v3); }
+  /* 整格的「另一版參考時間」：這一格有 ref_alt 的步驟全部一起換（新管理端放在這一格的設定） */
+  if(a==='nrefvar'){ d.refVar=d.refVar==='alt'?null:'alt'; if(!d.refVar)delete d.refVar; d.steps.forEach(function(q3){ var dq=E.defOf(ST,x.slot,q3.k); if(dq&&dq.refAlt!=null&&!q3.st){ unfix(q3); q3['var']=d.refVar||null; if(isRunOf(x,q3))RUN.running.ref=E.refOf(dq,q3); } }); now=true; }
+  if(a==='nsendprep'){ var sb0=standbyOf(d); if(sb0)mvCancel(x,d,sb0); }
+  if(a==='nsubmit'){ if(busy||x.isTry)return; var key=UI.fkey, sc=E.cellScore(ST,x.slot,x.date,d,true), saved=JSON.parse(JSON.stringify(d));
+    if(x.date===M.today)RUN.lastSlotDone={date:x.date,slot:x.slot,'try':false,at:nowIso(),sum:slotSummary(x,d)};
+    var rs=runningOf(d,x.slot); if(rs)clearRunIf(x,rs);
+    UI.sentAt=UI.sentAt||{}; UI.sentAt[key]=Date.now();
+    return writeCell(key,sc.total,nLines(x.slot,x.date,d),saved,true); }
+  saveND(d,now); }
+/* 時刻選擇（對應 nChange 的 nth／ntm 選好時、分）：手動改時刻改回整分鐘算星 */
+function setTime(key,sk,field,hm){ return withKey(key,function(){ var d=curND(), p=sk.split('|'), st=ensureSt(d,p[0],+p[1]||1);
+  var x=nctx(), running=x.live&&field==='s'&&!!st.sAt&&!st.e&&!st.st&&isRunOf(x,st);
+  st[field]=hm||null; unfix(st);
+  if(running&&hm){ /* 新管理端：計時中改開始時刻，碼表照新的開始繼續走（開始的毫秒落在那一分鐘的 00 秒） */
+    var nowMs=Date.now(), back=(hm2m(nowTP(nowMs).hm)-hm2m(hm)+1440)%1440, ms=Math.floor(nowMs/60000)*60000-back*60000; st.sAt=ms; RUN.running.s=new Date(ms-segNet(st)).toISOString(); delete st.eAt; delete st.mAt; saveND(d,true); return; }
+  if(field==='s')delete st.sAt; delete st.eAt; delete st.mAt;
+  if(field==='e'&&hm&&isRunOf(x,st))RUN.running=null;
+  saveND(d,false); }); }
+function setWake(key,hm){ return withKey(key,function(){ var d=curND(); d.obs.wake=hm; d.obs.selfWake=true; d.obs.wakeBy='self'; saveND(d); }); }
+function setEarly(key,k,on){ return withKey(key,function(){ var d=curND(), st2=findSt(d,k+'|1'); if(on){ st2=st2||ensureSt(d,k,1); unfix(st2); st2.st='early'; st2.s=null; st2.e=null; delete st2.sAt; delete st2.eAt; } else if(st2){ if(st2.st==='early'){ st2.st=null; if(!st2.s&&!st2.e)d.steps.splice(d.steps.indexOf(st2),1); } } saveND(d); }); }
+/* 文字欄（對應 nInput）：步驟備註、整格備註、沒聽的反應、精神一句 */
+function setText(key,a,sk,v){ return withKey(key,function(){ var d=curND();
+  if(a==='nsntext'){ var st=findSt(d,sk); if(!st){ var p=sk.split('|'); st=ensureSt(d,p[0],+p[1]||1); } st.note=v; }
+  else if(a==='nnotec')d.note=v; else if(a==='nreact')d.obs.react=v; else if(a==='nmoodn')d.obs.moodNote=v; else return;
+  d.from='local'; fdSet(UI.fkey,d); }); }
+/* 大人沒空（新管理端）：他做完叫你、你晚一點才按完成。mins＝他幾分前叫的（0＝只記沒空，時間不改）；hm＝直接選的時刻。
+   已完成的步驟：完成時刻往前改（有毫秒就一起往前，秒級判斷照舊）；計時中的步驟：用那個時刻完成。都標大人沒空，星數交 engine 重算。 */
+function busyAt(key,sk,mins,hm){ return withKey(key,function(){ var x=nctx(), d=x.d, st=findSt(d,sk); if(!st)return; var df=E.defOf(ST,x.slot,st.k);
+  st.busy=true; unfix(st);
+  var running=!st.e&&!!st.s&&!st.st;
+  if(running&&x.live){ if(!checksOk(x,st)&&checksOf(x,st).length)st.chk=checksOf(x,st).map(function(_,i){return i}); nDoFinish(x,d,st); }
+  if((mins>0||hm)&&st.e&&st.e!=='—'){ var endMs=st.eAt!=null&&E.hmOfMs(+st.eAt)===st.e?+st.eAt:null, back;
+    if(hm){ back=(hm2m(st.e)-hm2m(hm)+1440)%1440; if(back>720)back=0; } else back=mins;
+    if(back>0){ if(endMs!=null){ var ne=endMs-back*60000; var floor=st.sAt!=null?+st.sAt+(+st.pausedMs||0):null; if(floor!=null&&ne<floor)ne=floor; st.eAt=ne; st.e=E.hmOfMs(ne); }
+      else { var nm=hm2m(st.e)-back; if(st.s){ var sm=hm2m(st.s); if(((nm-sm+1440)%1440)>((hm2m(st.e)-sm+1440)%1440))nm=sm; } st.e=m2hm((nm+1440)%1440); delete st.eAt; } } }
+  if(df&&(df.kind==='timed'||df.kind==='untimed')){ var r=sStars(x,df,st,false); setFlash(E.nameOf(st),skey(st),r.stars); }
+  feed('你',E.nameOf(st)+' 大人沒空'+(st.e?' '+st.e:''));
+  saveND(d,true); }); }
+function wedRecorded(x,d){ return d.steps.some(function(q){ var df=E.defOf(ST,x.slot,q.k); return df&&df.days==='wed'&&isRecorded(q); }); }
+
+/* ---------- 總結、說明行、本週目標（同現行管理室） ---------- */
+var MEET=0.8;
+function slotSummary(x,d){ var sc=E.cellScore(ST,x.slot,x.date,d,true), over=[], ontime=0;
+  sc.per.forEach(function(p){ if(p.r.state!=='done'||p.def.kind!=='timed')return; if(p.r.over)over.push(p.def.k); else ontime++; });
+  var met=sc.full>0&&sc.total/sc.full>=MEET, streak=0;
+  if(met){ streak=1; for(var i=1;i<90;i++){ var dd=addDays(x.date,-i); if(dd<EFF)break; var w=wd(dd); if(w===0||w===6||(M&&M.off[dd]))continue; if(M&&M.exempt&&(M.exempt[dd+'|'+x.slot]||M.exempt[dd]))continue;
+    var s0=M&&M.byKey[dd+'|'+x.slot]; if(!s0||!s0.isNew||!s0.full||s0.n/s0.full<MEET)break; streak++; } }
+  var out={stars:sc.total,full:sc.full,over:over.slice(0,4),ontime:ontime,met:met,streak:streak};
+  var pk=pickTotal(d); if(pk!=null)out.pick=pk;
+  var g=goalOf(x.date); if(g)out.goal={name:g.name,price:g.price,n:weekStars(weekStart(x.date),x.date+'|'+x.slot,sc.total)};
+  return out; }
+function nNoteJoin(d){ var a=[]; if(d.note&&d.note.trim())a.push(d.note.trim()); d.steps.forEach(function(st){ if(st.note&&st.note.trim())a.push(E.nameOf(st)+'：'+st.note.trim().replace(/[\n；]+/g,' ')); }); return a.join('；'); }
+function nLines(slot,date,d){ var a=E.cellLines(ST,slot,date,d); var stry=E.firstOf(d,slot==='N'?R_NEW.story:''); var ob=obsFinal(slot,d,!!(stry&&stry.st==='skip'));
+  var pk=pickTotal(d), pl=pk!=null?['選任務：'+pickText(pk)]:[];
+  return a.concat(pl,noteLines({situ:d.situ,obs:ob,note:nNoteJoin(d)},slot)); }
+function weekStart(d){ return addDays(d,-wd(d)); }
+function goalOf(date){ var g=RUN.goal; return g&&g.week===weekStart(date)?g:null; }
+function weekStars(ws,skipKey,extra){ var we=addDays(ws,6), n=0; ((M&&M.stars)||[]).forEach(function(s){ if(s.date>=ws&&s.date<=we&&s.date>=NLS&&(s.date+'|'+s.slot)!==skipKey)n+=s.n; }); return n+(extra||0); }
+function noteLines(st,slot){ var a=[], tags=st.tags||[], tmin=st.tmin||{}, tm=st.time||{};
+  if(tags.length)a.push('卡關：'+tags.map(function(k){return k+(tmin[k]?' '+tmin[k]+' 分':'')}).join('、'));
+  var tp=[]; if(slot==='N'){ if(tm.arrive||tm.done){ tp.push(tm.mode||'在家'); if(tm.arrive)tp.push(R_OLD.arrive+' '+tm.arrive); if(tm.done)tp.push('完成 '+tm.done); } }
+  else { if(tm.wake)tp.push(R_OLD.wake+' '+tm.wake); if(tm.hw)tp.push('開始'+HWL+' '+tm.hw); if(tm.hwMin!=null)tp.push(HWL+' '+tm.hwMin+' 分'); if(tm.ready)tp.push('準備好 '+tm.ready); if(tm.out)tp.push(R_OLD.out+' '+tm.out); }
+  if(tp.length)a.push('時間：'+tp.join('｜'));
+  if(st.flow&&st.flow.length){ var fl=flowLine(st.flow); if(fl)a.push(fl); }
+  if(st.situ&&st.situ.length)a.push('情況：'+st.situ.join('、'));
+  var ol=obsLine(st.obs); if(ol)a.push(ol);
+  if(st.note&&st.note.trim())a.push('備註：'+st.note.trim().replace(/\n+/g,' '));
+  return a; }
+
+/* ---------- 寫入日曆（同現行管理室） ---------- */
+function refresh(){ M=model(); H.render(); }
+async function writeCell(key,n,lines,saved,isNewC){ if(UI.try||fkParts(key).isTry)return false; var date=key.split('|')[0], slot=key.split('|')[1], s=M.byKey[key], oldEv=null, pid='pending-'+key;
+  var compose=function(desc){ var kp=parseNote(desc,slot,date).legacy.join('\n').trim(); return isNewC?lines.join('\n')+(kp?'\n'+kp:''):(kp?kp+(lines.length?'\n':''):'')+lines.join('\n'); };
+  var title=slot+'+'+n;
+  if(s){ for(var i=0;i<S.events.length;i++){ if(S.events[i].id===s.id){ oldEv=S.events[i]; var tmp=Object.assign({},oldEv); tmp.description=compose(oldEv.description); if(isNewC)tmp.summary=title; S.events[i]=tmp; break; } } }
+  else S.events.push({id:pid,summary:title,description:lines.join('\n'),start:{date:date},htmlLink:''});
+  busy=true; UI.writing=key; fdDel(key); refresh();
+  H.status('寫入中…'+md(date)+' '+(isNewC||!s?title:slot+'+'+s.n)+' 已先記在畫面上，正在寫進'+CAL_LBL);
+  try{
+    if(s){ var fresh=await call('get_event',{calendarId:CAL,eventId:s.id}); var desc=compose(fresh.description);
+      var inp={calendarId:CAL,eventId:s.id,description:desc,notificationLevel:'NONE'}; if(isNewC)inp.summary=title;
+      var up=await call('update_event',inp);
+      replaceEv(up&&up.id?up:Object.assign({},fresh,{description:desc}));
+      H.status(''); H.toast('已更新 '+md(date)+' '+(isNewC?title:slot+'+'+s.n));
+    } else {
+      var same=function(evs){ return evs.filter(function(ev){var m=String(ev.summary||'').match(STAR_RE);return m&&m[1].toUpperCase()===slot&&evDate(ev)===date}); };
+      var dup=same(await dayEvents(date));
+      if(dup.length)throw {code:'exists',message:md(date)+' 已經有 '+dup[0].summary+'（可能是另一位大人剛登記）；草稿已退回，請按「重新讀取」後再送出，會改成更新說明'};
+      var ci={calendarId:CAL,summary:title,startTime:date+'T00:00:00Z',endTime:addDays(date,1)+'T00:00:00Z',allDay:true,availability:'AVAILABILITY_FREE',useDefaultReminders:false,notificationLevel:'NONE'};
+      if(lines.length)ci.description=lines.join('\n');
+      var cr=await createEv(ci,function(){ return dayEvents(date).then(function(evs){ return same(evs)[0]||null; }); }); if(!cr||!cr.id)throw {message:'日曆沒有回傳新事件，請按「重新讀取」核對'};
+      S.events=S.events.filter(function(e){return e.id!==pid}); S.events.push(slim(cr));
+      H.status(''); H.toast('已寫入日曆 '+md(date)+' '+title);
+    }
+    UI.writing=null; lsSet(S); busy=false; refresh(); if(!s)remind(true).catch(function(){});
+    return true;
+  }catch(e){
+    if(s){ if(oldEv)replaceEv(oldEv); } else S.events=S.events.filter(function(q){return q.id!==pid});
+    fdRestore(key,saved); UI.writing=null; busy=false; refresh();
+    H.status('寫入失敗，已退回草稿：'+errText(e),true);
+    return false;
+  } finally { busy=false; } }
+function replaceEv(ev){ var s=slim(ev); for(var i=0;i<S.events.length;i++){ if(S.events[i].id===s.id){S.events[i]=s;return;} } S.events.push(s); }
+async function writeExempt(d,slot,reason){ if(UI.try){ H.status('試跑中，不寫日曆；先結束試跑',true); return false; } var sum='免登 '+(slot?slot+' ':'')+reason, pid='pending-ex-'+d+'-'+slot;
+  S.events.push({id:pid,summary:sum,description:'',start:{date:d},htmlLink:''}); busy=true; refresh();
+  H.status('寫入中…'+md(d)+' '+sum);
+  try{ var same=function(evs){ return evs.filter(function(ev){var m=String(ev.summary||'').match(EXEMPT_RE); return m&&evDate(ev)===d&&(!m[1]||!slot||m[1].toUpperCase()===slot)}); };
+    var dup=same(await dayEvents(d));
+    if(dup.length){ var dm=String(dup[0].summary||'').match(EXEMPT_RE); throw {code:'exists',message:md(d)+' 已經有 '+dup[0].summary+((!slot&&dm&&dm[1])?'，'+(dm[1].toUpperCase()==='M'?'早上':'晚上')+'已免登，請改選「只這格」':'，請按「重新讀取」')}; }
+    var cr=await createEv({calendarId:CAL,summary:sum,startTime:d+'T00:00:00Z',endTime:addDays(d,1)+'T00:00:00Z',allDay:true,availability:'AVAILABILITY_FREE',useDefaultReminders:false,notificationLevel:'NONE'},function(){ return dayEvents(d).then(function(evs){ return same(evs)[0]||null; }); });
+    if(!cr||!cr.id)throw {message:'日曆沒有回傳新事件，請按「重新讀取」核對'};
+    S.events=S.events.filter(function(e){return e.id!==pid}); S.events.push(slim(cr)); lsSet(S); busy=false; refresh(); remind(true).catch(function(){}); H.status(''); H.toast('已寫入免登 '+md(d)+' '+cr.summary); return true;
+  }catch(e){ S.events=S.events.filter(function(x){return x.id!==pid}); busy=false; refresh(); H.status('寫入失敗，已退回：'+errText(e),true); return false; } }
+/* 結算（同現行管理室 writeSet）：st＝{mode, items, note, ask, date, book} */
+function newSt(s){ return {mode:'',items:[],note:'',ask:'',date:s.defDate,book:(s.isNew&&M&&M.keepOpen)?'old':'new'}; }
+function setSt(d){ var sat=M.sats.filter(function(x){return x.date===d})[0]; return UI.set[d]||(UI.set[d]=newSt(sat)); }
+function dateLabel(d){ return md(d)+' 週'+WD[wd(d)]; }
+function cardsFor(isNew){ if(!isNew)return ST.oldPrices.map(function(q,i){ return {id:'old-'+i,name:q.name,icon:q.icon,n:q.n,screen:q.screen,tier:''}; });
+  return shelfItems().map(function(it){ var pr=ST.prices[it.tier]||{}; return {id:it.id,name:it.name,icon:pr.icon||'',n:pr.price,screen:it.screen,tier:it.tier,lib:true}; }); }
+function checkSet(s,st,av){ if(!st.mode)return {ok:false};
+  var bk=bookOf(s,st); if(bk==='old'&&s.isNew&&M.oldUntil&&(st.date||s.defDate)>M.oldUntil)return {ok:false,msg:'舊星用到 '+md(M.oldUntil)+'，這個結算日已經過了。'};
+  var cOpen=av.carryOpen&&av.carryLeft>0, B=M.bonusFor(s.date,bk);
+  if(st.mode==='delay')return {ok:true,total:0,exp:0,after:av.avail};
+  if(st.mode==='save'){ var ex0=cOpen?av.carryLeft:0; return {ok:true,total:0,exp:ex0,after:av.avail-ex0,msg:ex0?'上月結轉 '+ex0+' 顆這次沒用到，存起來後會歸零，留下本月的 '+(av.avail-ex0)+' 顆。想留住結轉，改選「延後兌換」（延後不會清零，留到下次結算再用）。':''}; }
+  var byId={}; cardsFor(bk!=='old').forEach(function(q){byId[q.id]=q}); var picks=st.items.map(function(i){return byId[i]}).filter(Boolean); if(!picks.length)return {ok:false};
+  var total=picks.reduce(function(n,p){return n+p.n},0);
+  if(picks.length>ST.maxItems)return {ok:false,msg:'一次最多換 '+ST.maxItems+' 項。'};
+  if(picks.filter(function(p){return p.screen}).length>ST.screenPerWeek)return {ok:false,msg:'螢幕類每週最多兌換 '+ST.screenPerWeek+' 項。'};
+  var cap=av.avail+B.left; if(total>cap)return {ok:false,msg:'共 '+total+' 顆，超過可用的 '+cap+' 顆（本月 '+av.avail+(B.left?'＋補回 '+B.left:'')+'）。'};
+  var fromC=cOpen?Math.min(total,av.carryLeft):0; var fromB=Math.min(total-fromC,B.left); var exp=cOpen?av.carryLeft-fromC:0, after=av.avail-(total-fromB)-exp;
+  var msg=fromB?(fromC?'先用上月結轉 '+fromC+' 顆，再':'先')+'扣補回 '+fromB+' 顆'+(total>fromC+fromB?'，不夠的 '+(total-fromC-fromB)+' 顆扣本月':'，本月星星不動')+'。':'';
+  if(exp)msg+=(msg?' ':'')+'上月結轉還有 '+exp+' 顆這次沒用到，寫入後歸零。';
+  return {ok:true,total:total,picks:picks,fromB:fromB,exp:exp,after:after,msg:msg}; }
+async function writeSet(sd){ if(UI.try){ H.status('試跑中，不寫日曆；先結束試跑',true); return false; } var st=UI.set[sd]; var sat=M.sats.filter(function(x){return x.date===sd})[0]; var d=st.date||sat.defDate; if(sat.opts.indexOf(d)<0)return false; var bk=bookOf(sat,st), av=M.availAt(d,sd,bk); var chk=checkSet(sat,st,av); if(!chk.ok)return false; var B=M.bonusFor(sd,bk);
+  var r=chk.total||0, label=st.mode==='save'?'儲存累計':st.mode==='delay'?'延後兌換':chk.picks.map(function(p){return p.name}).join('＋');
+  var libIds=st.mode==='redeem'?chk.picks.filter(function(p){return p.lib}).map(function(p){return p.id}):[];
+  var q=chk.fromB||0, useB=q>0, rm=r-q, exp=chk.exp||0, after=av.avail-rm-exp; var lines=['本週 +'+sat.week+'｜可用 '+av.avail+(B.left?'（另有補回 '+B.left+'）':'')+'｜兌換 '+r+(useB?'（本月 '+rm+'＋補回 '+q+'）':'')+'｜剩餘 '+after+(B.left?'（補回剩 '+(B.left-q)+'）':'')];
+  var t=nowTP(); lines.push('結算日 '+d+'（週'+WD[wd(d)]+'）｜所屬週六 '+sd+'｜登記 '+t.date+' '+t.hm);
+  if(bk==='old'&&sat.isNew)lines.push('帳本：舊星（舊價目，用到 '+M.oldUntil+'）');
+  if(st.mode!=='delay'&&av.carryOpen&&av.carryLeft){ var cu=st.mode==='redeem'?Math.min(av.carryLeft,rm):0;
+    lines.push(!cu?'上月結轉 '+av.carryLeft+' 顆本次未使用，已歸零':exp?'上月結轉 '+av.carryLeft+' 顆於本次 '+cu+' 顆使用，其餘 '+exp+' 顆歸零':'上月結轉 '+av.carryLeft+' 顆於本次全數使用'); }
+  lines.push('數字為登記當下帳本；之後補登結算日前的星數，以頁面帳本為準');
+  if(st.ask)lines.push(obsLine({ask:st.ask}));
+  if(st.note&&st.note.trim())lines.push('備註：'+st.note.trim());
+  var sum='S-'+r+' '+label+(useB?'（補回 '+q+'）':''), pid='pending-set-'+sd, st0=st;
+  S.events.push({id:pid,summary:sum,description:lines.join('\n'),start:{date:d},htmlLink:''}); delete UI.set[sd]; busy=true; refresh();
+  H.status('寫入中…'+dateLabel(d)+' '+sum);
+  try{
+    var weekSet=function(){ return call('list_events',{calendarId:CAL,startTime:sat.ws+'T00:00:00+08:00',endTime:sat.nws+'T00:00:00+08:00',pageSize:50,timeZone:'Asia/Taipei'}).then(function(p){ return ((p&&p.events)||[]).filter(function(ev){return SET_RE.test(String(ev.summary||''))})[0]||null; }); };
+    if(await weekSet())throw {code:'exists',message:md(sd)+' 這週已經有結算紀錄，請按「重新讀取」'};
+    var cr=await createEv({calendarId:CAL,summary:sum,startTime:d+'T00:00:00Z',endTime:addDays(d,1)+'T00:00:00Z',allDay:true,availability:'AVAILABILITY_FREE',useDefaultReminders:false,description:lines.join('\n'),notificationLevel:'NONE'},weekSet);
+    if(!cr||!cr.id)throw {message:'日曆沒有回傳新事件，請按「重新讀取」核對'};
+    S.events=S.events.filter(function(e){return e.id!==pid}); S.events.push(slim(cr)); lsSet(S); busy=false; refresh(); remind(true).catch(function(){}); H.status(''); H.toast('已寫入結算 '+dateLabel(d)+' '+sum);
+  }catch(e){ S.events=S.events.filter(function(x){return x.id!==pid}); UI.set[sd]=st0; busy=false; refresh(); H.status('寫入失敗，已退回：'+errText(e),true); return false; }
+  busy=false;
+  if(libIds.length){ if(!LIB.state.exists){ H.status('兌換庫還沒建立，沒有自動下架；建立後請到兌換庫手動下架',true); return true; }
+    libIds.forEach(function(id){ UI.libPend=UI.libPend||{}; UI.libPend[id]={status:'已兌換',onShelf:false}; }); H.render();
+    try{ await LIB.markRedeemed(libIds); libIds.forEach(function(id){ delete UI.libPend[id]; }); H.render(); }
+    catch(e){ libIds.forEach(function(id){ delete UI.libPend[id]; }); H.render(); H.status('兌換庫沒更新，請到兌換庫手動下架（'+errText(e)+'）',true); } }
+  return true; }
+
+/* ---------- 兌換庫（同現行管理室） ---------- */
+function libPatch(id,patch,fn){ UI.libPend=UI.libPend||{}; UI.libPend[id]=Object.assign({},UI.libPend[id]||{},patch); UI.libErr=''; H.render();
+  fn().then(function(){ delete UI.libPend[id]; H.render(); },function(e){ delete UI.libPend[id]; UI.libErr='兌換庫沒寫成，已退回：'+errText(e); H.render(); }); }
+async function libLoad(){ try{ await LIB.load(); UI.libLoadErr=''; NET.libAt=Date.now(); }catch(e){ UI.libLoadErr=errText(e); } H.render(); }
+function libAction(a,id){ var it=libItems().filter(function(x){return x.id===id})[0]; if(!it||String(id).indexOf('tmp-')===0)return;
+  if(a==='shelf')libPatch(id,{onShelf:!it.onShelf},function(){ return LIB.setShelf(id,!it.onShelf); });
+  if(a==='del')libPatch(id,{status:'刪除',onShelf:false},function(){ return LIB.markStatus(id,'刪除'); });
+  if(a==='restore')libPatch(id,{status:''},function(){ return LIB.markStatus(id,''); }); }
+function libAdd(item){ if(!item.name){ UI.libErr='名稱必填'; H.render(); return; }
+  var tmp=Object.assign({id:'tmp-'+Date.now()},item); UI.libAdd=(UI.libAdd||[]).concat([tmp]); UI.libErr=''; H.render();
+  LIB.saveItem(item).then(function(){ UI.libAdd=UI.libAdd.filter(function(x){return x!==tmp}); H.render(); },function(e){ UI.libAdd=UI.libAdd.filter(function(x){return x!==tmp}); UI.libErr='新增沒寫成，已退回：'+errText(e); H.render(); }); }
+function libCreate(){ if(UI.libBusy)return; UI.libBusy=true; UI.libErr=''; H.render(); LIB.create().then(function(){ UI.libBusy=false; H.render(); H.toast('已建立兌換庫'); },function(e){ UI.libBusy=false; UI.libErr='建立兌換庫失敗：'+errText(e); H.render(); }); }
+
+/* ---------- 試算、回顧（同現行管理室） ---------- */
+function simTarget(){ var td=M.today, d=td; for(var i=0;i<14;i++){ d=addDays(td,i); if(wd(d)!==6)continue; var s=M.sats.filter(function(x){return x.date===d})[0]; if(s&&s.rec.length)continue; return {sat:d,s:s}; } return null; }
+function simSlots(sat){ var out=[]; for(var d=addDays(sat,-5);d<sat;d=addDays(d,1)){ var w=wd(d); if(w===0||w===6||M.off[d]||d<SINCE)continue;
+    ['M','N'].forEach(function(sl){ if(M.byKey[d+'|'+sl]||M.exempt[d+'|'+sl])return; out.push({d:d,sl:sl,full:isNewCell(d)?newFull(sl,d):ST.old.slotFull}); }); } return out; }
+function pct(x){ return Math.round(Math.max(0,Math.min(1,x))*100)+'%'; }
+function monday(d){ var w=wd(d); return addDays(d,-((w+6)%7)); }
+function rangeStart(){ var days={'4w':28,'3m':91,'all':100000}[UI.range]; var start=addDays(M.today,-days+1); if(start<SINCE)start=SINCE; return monday(start); }
+function weekRates(start){ var weeks=[]; for(var w=start;w<=M.today;w=addDays(w,7))weeks.push({w:w,M:{s:0,f:0,n:0},N:{s:0,f:0,n:0}});
+  var idx={}; weeks.forEach(function(x,i){idx[x.w]=i});
+  M.stars.forEach(function(s){ if(s.date<start||!s.full)return; if(!((wd(s.date)>=1&&wd(s.date)<=5)||REHEARSAL[s.date]))return; var x=weeks[idx[monday(s.date)]]; if(!x)return; var c=x[s.slot]; c.s+=s.rn; c.f+=s.full; c.n++; });
+  return weeks; }
+function overTop(start){ var m={}; M.stars.forEach(function(s){ if(s.date<start)return; s.tags.forEach(function(k){ var key=s.slot+'|'+k+'|'+(s.isNew?'n':'o'); if(!m[key])m[key]={k:k,slot:s.slot,old:!s.isNew,c:0,ms:0,mn:0}; var o=m[key]; o.c++; if(s.tmin[k]){o.ms+=s.tmin[k];o.mn++;} }); });
+  return Object.keys(m).map(function(k){return m[k]}).sort(function(a,b){return b.c-a.c||(b.ms/(b.mn||1))-(a.ms/(a.mn||1))}).slice(0,5); }
+function redeemCount(start){ var m={}, saves=0, delays=0, n=0; M.sets.forEach(function(x){ if(x.date<start)return; n++; if(x.save)saves++; if(x.delay)delays++; x.items.forEach(function(it){ if(/儲存|延後/.test(it))return; var pr=itemInfo(it); if(!m[it])m[it]={k:it,c:0,n:pr?pr.n:null,old:!!(pr&&pr.old)}; m[it].c++; }); });
+  return {list:Object.keys(m).map(function(k){return m[k]}).sort(function(a,b){return b.c-a.c}),saves:saves,delays:delays,n:n}; }
+/* 平板定時提醒（同現行管理室） */
+var RM_OPTS=[['', '照設定表'],['0','關'],['30','30 秒'],['60','1 分'],['120','2 分']], RM_DAYS=14, RM_HOT=2;
+function remindKey(slot,k){ return slot+'|'+k; }
+function remindStats(){ var from=addDays(M.today,-(RM_DAYS-1)), o={}; (M.stars||[]).forEach(function(s){ if(!s.isNew||!s.score||s.date<from||s.date>M.today)return;
+  s.score.per.forEach(function(p){ if(!p.def||p.def.kind!=='timed'||p.r.state!=='done'||p.r.stars==null)return; var k=remindKey(s.slot,p.def.k), q=o[k]||(o[k]={done:0,miss:0}); q.done++; if(+p.r.stars<E.fullOf(ST,p.def))q.miss++; }); });
+  return o; }
+function remindSteps(slot){ var asWed=slot==='M'&&(wedFlag(M.today+'|M')||!!((fdGet(M.today+'|M')||{}).asWed)); return E.daySteps(ST,slot,M.today,'',asWed).filter(function(df){ return df.kind==='timed'; }); }
+function setRemind(rk,rv){ var nr=Object.assign({},RUN.remind||{}); if(rv==='')delete nr[rk]; else nr[rk]=+rv; RUN.remind=Object.keys(nr).length?nr:null; syncNow('remind'); H.render(); }
+function setRun(f,v){ RUN[f]=v; syncNow(f); H.render(); }
+function setGoal(q){ if(!q){ RUN.goal=null; } else RUN.goal={id:q.id,name:q.name,price:q.n,tier:q.tier,week:weekStart(M.today),at:nowIso()}; syncNow('goal'); H.render(); }
+
+/* ---------- 漏登與結算提醒（同現行管理室） ---------- */
+function winStart(sat,off){ var st=sat, d=addDays(sat,-1); while(off[d]){ st=d; d=addDays(d,-1); } return st; }
+function tpAt(ms){ var p={}; new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(ms)).forEach(function(x){p[x.type]=x.value}); return p.year+'-'+p.month+'-'+p.day+'T'+p.hour+':'+p.minute+':00'; }
+function remText(kind,d,slot){ if(kind==='set')return T('reminder_settle',{md:md(d),url:PAGE_URL+'#set'});
+  return T('reminder_slot',{md:md(d),slotname:slot==='M'?'早上':'晚上',tag:slot+'+',url:PAGE_URL}); }
+function remTitle(kind,d,slot){ return (kind==='set'?'補記結算 ':'補登星數 ')+md(d)+' '+(kind==='set'?'週':slot==='M'?'早':'晚'); }
+var REM={warn:'',msg:''};
+async function remDel(id){ var inp={calendarId:CAL,eventId:id,notificationLevel:'NONE'}; try{ return (await GA.callTool('Google Calendar','delete_event',inp)).payload; }catch(e){ if(!(e&&e.retryable))throw e;
+  await new Promise(function(r){setTimeout(r,900)}); try{ return (await GA.callTool('Google Calendar','delete_event',inp)).payload; }catch(e2){ if(e2&&e2.code==='not_found')return {}; throw e2; } } }
+function remOpen(ti,today){ return function(){ return listAll(CAL,today,addDays(today,2)).then(function(evs){ return evs.filter(function(ev){ var sm=String(ev.summary||''), m=sm.match(REM_RE); return m&&!m[1]&&sm.trim()===ti; })[0]||null; }); }; }
+async function remind(quiet){
+  if(UI.try)return '試跑中，不檢查提醒';
+  var t=nowTP(), today=t.date, from=addDays(today,-6), to=addDays(today,1);
+  var both=await Promise.all([listAll(CAL,addDays(from,-7),to),listAll(HOL,addDays(today,-20),addDays(today,9))]); var evs=both[0], off={};
+  both[1].forEach(function(h){ if(/國定假日/.test(h.description||''))off[evDate(h)]=1; });
+  var has={}, setDays=[], rems=[];
+  evs.forEach(function(ev){ var sm=String(ev.summary||''), d=evDate(ev), m;
+    if((m=sm.match(STAR_RE)))has[d+'|'+m[1].toUpperCase()]=1;
+    else if((m=sm.match(EXEMPT_RE))){ if(m[1])has[d+'|'+m[1].toUpperCase()]=1; else {has[d+'|M']=1;has[d+'|N']=1;} }
+    else if(SET_RE.test(sm))setDays.push(d);
+    else if((m=sm.match(REM_RE)))rems.push({id:ev.id,title:sm.replace(/^\s*✓\s*(重複\s*)?/,'').trim(),closed:!!m[1],timed:!!(ev.start&&ev.start.dateTime),start:(ev.start&&(ev.start.dateTime||ev.start.date))||'',mmdd:m[4]+'/'+m[5],kind:m[3]==='補記結算'?'set':'star',slot:m[6]==='早'?'M':m[6]==='晚'?'N':''}); });
+  function workday(d){ var w=wd(d); return w!==0&&w!==6&&!off[d]&&d>=SINCE&&!REHEARSAL[d]; }
+  var need={}, inRange={};
+  for(var d=from;d<=today;d=addDays(d,1)){
+    if(workday(d))['M','N'].forEach(function(sl){ var ti=remTitle('star',d,sl); inRange[ti]=1; if((d<today||t.hm>=DUE[sl])&&!has[d+'|'+sl])need[ti]={kind:'star',d:d,slot:sl}; });
+    if(wd(d)===6&&d>=SINCE){ var ws=winStart(d,off), ti2=remTitle('set',d,''); inRange[ti2]=1; var nws=winStart(addDays(d,7),off), dn=setDays.some(function(x){return x>=ws&&x<nws}); if((d<today||t.hm>=SET_AT)&&!dn)need[ti2]={kind:'set',d:d,slot:''}; } }
+  var created=0, closed=0, dupN=0;
+  for(var ti in need){ if(rems.some(function(r){return r.title===ti&&!r.closed}))continue; var n=need[ti];
+    var st=Math.ceil((Date.now()+1000)/60000)*60000;
+    await createEv({calendarId:CAL,summary:ti,startTime:tpAt(st),endTime:tpAt(st+15*60000),timeZone:'Asia/Taipei',description:remText(n.kind,n.d,n.slot),availability:'AVAILABILITY_FREE',overrideReminders:[{method:'popup',minutes:0}],notificationLevel:'NONE'},remOpen(ti,today)); created++; }
+  var gone={};
+  for(var i=0;i<rems.length;i++){ var r=rems[i]; if(!r.timed||!inRange[r.title])continue; if(!r.closed&&need[r.title])continue;
+    await remDel(r.id); gone[r.id]=1; closed++; }
+  { var again=(created?await listAll(CAL,from,to):evs).filter(function(ev){return !gone[ev.id]}), groups={};
+    again.forEach(function(ev){ var sm=String(ev.summary||''), m=sm.match(REM_RE); if(!m||m[1]||!(ev.start&&ev.start.dateTime))return; (groups[sm.trim()]=groups[sm.trim()]||[]).push(ev); });
+    for(var g in groups){ var arr=groups[g]; if(arr.length<2)continue; arr.sort(function(a,b){var x=(a.start&&a.start.dateTime)||'',y=(b.start&&b.start.dateTime)||'';return x<y?-1:x>y?1:String(a.id)<String(b.id)?-1:1});
+      for(var k=1;k<arr.length;k++){ await remDel(arr[k].id); dupN++; } } }
+  var open=Object.keys(need).length;
+  REM.warn=dupN?'已刪除 '+dupN+' 筆重複提醒':'';
+  var msg='星星提醒 '+REM_VER+'：'+(open?'待補 '+open+' 項':'沒有待補')+(created?'，新建 '+created:'')+(closed?'，刪除 '+closed:'')+(dupN?'｜'+REM.warn:'');
+  REM.msg=msg; if(quiet&&(created||closed||dupN))H.toast(msg);
+  return msg; }
+
+/* ---------- 讀取 ---------- */
+async function load(){ if(busy)return; busy=true; UI.loading=true; H.status('先檢查漏登與結算提醒…');
+  var rmsg=''; try{ rmsg=await remind(false); }catch(e){ rmsg='提醒檢查失敗：'+errText(e); REM.msg=rmsg; }
+  H.status('讀取'+CAL_LBL+'…');
+  try{ var t=nowTP(); var r=await Promise.all([listAll(CAL,addDays(t.date,-365),addDays(t.date,8)),listAll(HOL,addDays(t.date,-20),addDays(t.date,16))]);
+    S.events=r[0].map(slim); S.holidays=r[1].map(function(h){return {summary:h.summary,description:h.description||'',start:h.start}}); S.at=t.date+' '+t.hm; lsSet(S);
+    S.msg=S.events.length+' 筆'+CAL_LBL+'事件｜'+rmsg; NET.calAt=t.hm; busy=false; UI.loading=false; refresh(); if(/失敗/.test(rmsg))H.status(rmsg,true); else { H.status(''); if(/新建|刪除/.test(rmsg))H.toast(rmsg); }
+  }catch(e){ busy=false; UI.loading=false; H.status('讀取失敗：'+errText(e)+'。確認已登入、'+CAL_LBL+'有分享給這個帳號後按「重新讀取」',true); }
+  busy=false; UI.loading=false; }
+
+/* ---------- 試跑（不寫日曆） ---------- */
+function tryMark(v){ try{ if(v)localStorage.setItem(TRY_KEY,JSON.stringify(v)); else localStorage.removeItem(TRY_KEY); }catch(e){} }
+function tryShow(v){ UI.try={slot:v.slot,date:v.date,key:v.key}; UI.trySent=null; H.tryChanged(); H.render(); }
+function tryEnter(slot,wed){ UI.tryWed=!!wed; var today=nowTP().date, key='try|'+today+'|'+slot, d=fdGet(key);
+  if(!d||d.sys!==12)d=ndFromStar(null); var pn=slot==='M'?fdGet('try|'+addDays(today,-1)+'|N'):null; d.asWed=!!UI.tryWed||!!(pn&&pn.tryWedNext&&wd(today)!==3); d['try']=true;
+  delete d.submitted;
+  tryMark({slot:slot,date:today,key:key}); fdSet(key,d,true); tryShow({slot:slot,date:today,key:key}); }
+function tryResume(){ if(UI.try)return; var v=null; try{ v=JSON.parse(localStorage.getItem(TRY_KEY)||'null'); }catch(e){}
+  if(!v||!v.key)return; var d=fdGet(v.key);
+  if(v.date!==nowTP().date||!d||d.sys!==12){ tryMark(null); return; }
+  UI.tryWed=!!d.asWed; tryShow(v); if(d.submitted)UI.trySent={key:v.key,at:Date.now()}; H.toast('回到剛才的試跑'); }
+function tryLeave(){ tryMark(null); UI.try=null; UI.trySent=null; H.tryChanged(); H.render(); }
+function tryEnd(){ fdDelOnly(Object.keys(fdAll()).filter(function(k){ return /^try\|/.test(k); }));
+  if(RUN.running&&RUN.running['try'])RUN.running=null; if(RUN.lastDone&&RUN.lastDone['try'])RUN.lastDone=null;
+  tryLeave(); syncNow('_try'); H.toast('已結束試跑，試跑草稿已清除'); }
+
+/* ---------- 「現在」頁看的那一格 ---------- */
+/* 試跑中＝試跑那格；否則今天：有還沒送出的草稿（晚上優先）就是那格；過了晚上開放時刻是晚上；早上開放後、早上還沒登記是早上；其餘看下一格 */
+function liveKey(){ if(UI.try)return UI.try.key; if(!M)return null; var tn=nowTP(), td=tn.date, hm=tn.hm;
+  var dN=fdGet(td+'|N'), dM=fdGet(td+'|M');
+  if(dN&&!dN.submitted)return td+'|N'; if(dM&&!dM.submitted&&!M.byKey[td+'|M']&&hm<OPEN_FLOW.N)return td+'|M';
+  if(hm>=OPEN_FLOW.N)return td+'|N';
+  if(hm>=OPEN_FLOW.M&&!M.byKey[td+'|M']&&!M.exempt[td+'|M'])return td+'|M';
+  if(hm>=OPEN_FLOW.M)return td+'|N';
+  return td+'|M'; }
+/* 開始今早／今晚：今天的新制格一打開就有草稿（駕駛艙才顯示圖卡）；空草稿 at:0，別台已經記的不會被蓋掉 */
+function openCell(key,mode){ withKey(key,function(){ var kp=fkParts(key); if(!kp.isTry&&isNewCell(kp.date)&&!M.byKey[key]&&!fdGet(key))fdSeed(key,Object.assign(ndFromStar(null),{from:'local'},wedFlag(key)?{asWed:true}:{},mode?{mode:mode}:{}));
+  else if(mode&&kp.slot==='N'){ var d=curND(); if(d.mode!==mode){ d.mode=mode; saveND(d,true); } } }); H.render(); }
+/* 改這一格：日曆上已送出的格重新開成草稿 */
+function reopenCell(key){ withKey(key,function(){ if(fdGet(key))return; var s=M.byKey[key]; if(!s)return; if(s.isNew||isNewCell(key.split('|')[0],s.desc)){ var d=ndFromStar(s); d.from='local'; fdSet(key,d,true); } else { var f=fdFromStar(s); saveFD(f,key); } }); H.render(); }
+function clearDraft(key){ fdDel(key); if(UI.nflash)delete UI.nflash[key]; H.render(); }
+
+/* ---------- 讀平板（kid.json；同現行管理室的 kidPoll，另讀心跳） ---------- */
+var CHIME_FRESH=120000;
+function hbMs(v){ if(v==null||v==='')return 0; if(typeof v==='number')return v; var n=+v; if(isFinite(n)&&n>1e12)return n; return Date.parse(v)||0; }
+var kidPollT=null, kidPollBusy=false;
+function kidPoll(){ clearTimeout(kidPollT); kidPollT=setTimeout(kidPoll,Math.max(0.5,+ST.managerPollSec||1)*1000);
+  if(kidPollBusy||!M||!window.KIDFILE||!tokenOk())return; var lk=liveKey(); if(!lk)return; var kp=fkParts(lk);
+  var watching=kp.date===M.today&&(kp.isTry||isNewCell(kp.date))&&(kp.isTry||!!fdGet(lk));
+  /* 沒有開著的格時放慢：每 10 秒讀一次（只為了心跳與錯誤） */
+  if(!watching&&UI.tabDown)tabletWatch(false);
+  if(!watching&&Date.now()-NET.kidReadAt<10000)return;
+  kidPollBusy=true;
+  window.KIDFILE.read().then(function(f){ kidPollBusy=false; NET.kidReadAt=Date.now(); var tg0=tabletGot(); NET.kid=f||null;
+    var hb=f?hbMs(f.hb):0; NET.hb=hb;
+    if(watching)withKey(lk,function(){ kidApply(f,kp,lk); });
+    var ke=null, ea=f&&f.err?Date.parse(f.errAt)||0:0; if(ea&&Date.now()-ea<15*60000)ke={msg:String(f.err),hm:new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Taipei',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(ea))};
+    var keS=ke?ke.hm+ke.msg:'', keO=UI.kidErr?UI.kidErr.hm+UI.kidErr.msg:'';
+    if(keS!==keO){ UI.kidErr=ke; H.render(); }
+    tabletWatch(watching); if(tabletGot()!==tg0)H.render();
+  }).catch(function(){ kidPollBusy=false; }); }
+function kidApply(f,kp,lk){ var d=curND(), pick=null;
+  var kme=function(o){ return !!o&&o.date===kp.date&&o.slot===kp.slot&&!!o['try']===kp.isTry; };
+  var nm=function(k){ return k||''; };
+  if(f&&kme(f.kpause)&&f.kpause.id&&!f.kpause.e)H.chime('kpause','k|'+f.kpause.id,+f.kpause.s||0,{step:nm(f.kpause.k)});
+  if(f&&kme(f.kmove)&&+f.kmove.at>0)H.chime('move','m|'+f.kmove.at,+f.kmove.go||0,{step:nm(f.kmove.k)});
+  var kx={date:kp.date,slot:kp.slot,isTry:kp.isTry}, kch=!!(f&&f.kpause&&kidPauseApply(kx,d,f.kpause)), rk=runningOf(d,kp.slot);
+  if(rk&&rk.kpb&&rk.kpo===rk.kpb.id&&Date.now()>=rk.kpb.s+KPA_MIN*60000&&kidPauseApply(kx,d,rk.kpb))kch=true;
+  if(kx.isTry||liveNow(kp.date,kp.slot)){ var sb=d.steps.filter(function(q){ return q.mv&&!q.e&&!q.st&&(!q.mv.go||q.mv.src==='auto'); })[0], km=f&&f.kmove;
+    if(sb){ var au=mvAuto(sb), kgo=km&&km.date===kp.date&&km.slot===kp.slot&&!!km['try']===kp.isTry&&km.k===sb.k&&(km.rep||1)===E.repOf(sb)&&+km.at===+sb.mv.at&&+km.go>=+sb.mv.at?Math.min(+km.go,au):null;
+      if(!sb.mv.go){ if(kgo){ mvApply(kx,d,sb,kgo,'kid'); kch=true; } else if(Date.now()>=au+MV_GRACE){ mvApply(kx,d,sb,au,'auto'); kch=true; H.chime('move','m|'+sb.mv.at,au,{step:sb.k}); } }
+      else if(kgo&&kgo<+sb.mv.go&&!sb.pausedAt&&!(+sb.pausedMs>0)){ mvApply(kx,d,sb,kgo,'kid'); kch=true; } } }
+  d.steps.forEach(function(q){ if(q.mv&&q.mv.go&&(q.mv.src==='kid'||q.mv.src==='auto'))H.chime('move','m|'+q.mv.at,+q.mv.go,{step:q.k}); });
+  if(kch)saveND(d,true);
+  var pat=null; if(f&&f.pick&&f.date===kp.date&&f.slot===kp.slot&&!!f['try']===kp.isTry&&(Date.parse(f.at)||0)>(d.lastStartAt||0)&&!runningOf(d,kp.slot)){ var fs0=findSt(d,f.pick+'|1'); if(!isRecorded(fs0)||(fs0.hold&&!fs0.e)){ pick=f.pick; pat=Date.parse(f.at)||null; } }
+  UI.kidPickAt=pick?pat:null;
+  if(pick&&pick!==UI.kidPick)feed('平板','選了 '+pick,pat||Date.now());
+  if(pick)H.chime('pick','p|'+kp.date+'|'+kp.slot+'|'+(kp.isTry?1:0)+'|'+f.at+'|'+pick,pat||0,{step:pick});
+  if(pick!==(UI.kidPick||null)){ UI.kidPick=pick; H.render(); } }
+/* 平板沒回應：有心跳欄（hb）而且今天這格開著、心跳超過 meta tablet_timeout_sec（預設 120 秒）沒更新；同一次斷線只響一次 */
+var TAB_TIMEOUT=(function(){ var t=String((ST.meta||{}).tablet_timeout_sec||'').trim(); return /^\d+$/.test(t)&&+t>=20?+t:120; })();
+function tabletState(){ var hb=NET.hb||0; if(!hb)return {known:false}; var age=Math.max(0,Date.now()-hb); return {known:true,age:age,down:age>TAB_TIMEOUT*1000,seen:NET.kid?NET.kid.seen:null}; }
+function tabletWatch(watching){ var t=tabletState(); var was=!!UI.tabDown; UI.tabDown=watching&&t.known&&t.down; if(UI.tabDown&&!was)H.chime('offline','o|'+(NET.hb||0),Date.now(),{}); if(UI.tabDown!==was)H.render(); }
+/* 平板已收到：kid.json 的 seen（平板最後讀到的 live.json 更新時刻）不早於這台最後寫成的那一版 */
+function tabletGot(){ var b=NET.lastBody, k=NET.kid; if(!b||!b.updatedAt||!k||k.seen==null)return null; var s=Date.parse(k.seen)||+k.seen||0; return s>=(Date.parse(b.updatedAt)||0); }
+
+/* ---------- 對外 ---------- */
+function setHooks(h){ Object.assign(H,h||{}); }
+function start(){ var c=lsGet(); if(c&&c.events){ S=c; try{ refresh(); H.status('先顯示上次讀取的資料（'+S.at+'）'); }catch(e){} }
+  syncRestore().then(function(ch){ if(ch&&M)H.render(); }).finally(function(){ tryResume(); load(); libLoad(); kidPoll(); livePoll(); }); }
+document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'){ kidPollBusy=false; kidPoll(); pullLive(); } });
+
+window.MG={
+  ST:ST, E:E, R_NEW:R_NEW, R_OLD:R_OLD, HAS_LATE:HAS_LATE, SITU:SITU, EX_REASONS:EX_REASONS, MOODS:MOODS, ASKS:ASKS, WD:WD, PAUSE_REASONS:PAUSE_REASONS, KPA:KPA, KPA_MIN:KPA_MIN, MV:MV, UNDO_MS:UNDO_MS, LCAP_TAG:LCAP_TAG, RM_OPTS:RM_OPTS, RM_HOT:RM_HOT, RM_DAYS:RM_DAYS, CAL_LBL:CAL_LBL, STORY:STORY, ANCHOR:ANCHOR, LAST:LAST,
+  get M(){ return M; }, get S(){ return S; }, RUN:RUN, UI:UI, NET:NET, REM:REM, get busy(){ return busy; },
+  esc:esc, pad:pad, md:md, wd:wd, addDays:addDays, nowTP:nowTP, hm2m:hm2m, m2hm:m2hm, T:T, errText:errText, pct:pct,
+  setHooks:setHooks, start:start, load:load, libLoad:libLoad, refresh:refresh, syncNow:syncNow, pendingCount:pendingCount, tokenOk:tokenOk,
+  fdGet:fdGet, fkParts:fkParts, isNewCell:isNewCell, slotOpen:slotOpen, liveNow:liveNow, liveKey:liveKey, openCell:openCell, reopenCell:reopenCell, clearDraft:clearDraft,
+  nctx:nctx, curND:curND, findSt:findSt, skey:skey, runningOf:runningOf, waitingOf:waitingOf, standbyOf:standbyOf, mvPending:mvPending, mvAuto:mvAuto, isRecorded:isRecorded, checksOf:checksOf, checksOk:checksOk, canUnfin:canUnfin, segNet:segNet, runPms:runPms, rangeText:rangeText, sStars:sStars, kidWaitFor:null,
+  act:act, setTime:setTime, setWake:setWake, setEarly:setEarly, setText:setText, busyAt:busyAt, nLines:nLines, slotSummary:slotSummary, pickTotal:pickTotal, pickText:pickText, wedFlag:wedFlag, wedRecorded:wedRecorded,
+  oldCtx:oldCtx, oldAct:oldAct, writeFlow:writeFlow, flowSteps:flowSteps, timeEval:timeEval,
+  writeExempt:writeExempt, writeSet:writeSet, setSt:setSt, checkSet:checkSet, cardsFor:cardsFor, bookOf:bookOf, dateLabel:dateLabel, itemInfo:itemInfo, ledgerNow:ledgerNow, obsText:obsText, obsSteps:obsSteps, parseNote:parseNote,
+  libItems:libItems, libAction:libAction, libAdd:libAdd, libCreate:libCreate,
+  simTarget:simTarget, simSlots:simSlots, weekRates:weekRates, overTop:overTop, redeemCount:redeemCount, rangeStart:rangeStart, weekStart:weekStart, weekStars:weekStars, goalOf:goalOf, setGoal:setGoal,
+  remindStats:remindStats, remindSteps:remindSteps, remindKey:remindKey, setRemind:setRemind, setRun:setRun,
+  tryEnter:tryEnter, tryEnd:tryEnd, tryLeave:tryLeave,
+  tabletState:tabletState, tabletGot:tabletGot, feed:feed, withKey:withKey, pullLive:pullLive
+};
+})();
