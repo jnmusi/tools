@@ -11,7 +11,8 @@
    v13.4.0：存星目標由他在平板週六結算時選（本週頁只留小字「大人改目標」）；目標進度看可用星數。平板送來的申請（他想換／他想先存著）
             顯示在週六結算卡（「現在」頁，真正的週六）與本週頁的週六結算卡，分頁加紅點（週六在「現在」，週日到週五在「本週」）；
             有申請時「開始結算」先開預選好的確認頁（確認兌換／改選別的／存起來；按「先存著」的預選「他有提」），沒有申請照舊三步。
-            兌換庫還沒上架時結算卡提醒「去上架」。平板送申請時響提示音並唸 texts mgr_voice_kidreq。 */
+            兌換庫還沒上架時結算卡提醒「去上架」。平板送申請時響提示音並唸 texts mgr_voice_kidreq。
+   v13.5.0：右上選單多一行「早餐新聞」（畫面與動作在 ./news.js，這裡只留選單那一行與把抽屜、動作表交給它）。 */
 (function(){
 'use strict';
 var MG=window.MG, ST=MG.ST, E=MG.E, UI=MG.UI, RUN=MG.RUN, NET=MG.NET, ENV=window.MANAGE_ENV||{}, TK=window.MG_TICKET;
@@ -534,7 +535,7 @@ function statusSheet(){ var t=MG.tabletState(), pend=MG.pendingCount(), h=H3('�
   if(NET.needPick)h+=btn('pickfiles','去選檔','opt wide mt');
   return h+btn('reload','重新讀取','primary'); }
 function menuSheet(){ var ch=onKey(CHIME_KEY), vo=onKey(VOICE_KEY);
-  return H3('選單')+'<div class="grp">平板</div>'+btn('music','平板音樂<span class="rv '+(RUN.musicOff?'off':'on')+'">'+(RUN.musicOff?'關':'開')+'</span>','row')+btn('mvol','音樂音量<span class="rv">'+(RUN.musicQuiet?'小聲':'大聲')+'</span>','row')+btn('sheet','定時提醒<span class="rv">›</span>','row',dA({s:'remind'}))+btn('sheet','背景音樂歌單<span class="rv">›</span>','row',dA({s:'songs'}))
+  return H3('選單')+'<div class="grp">平板</div>'+btn('music','平板音樂<span class="rv '+(RUN.musicOff?'off':'on')+'">'+(RUN.musicOff?'關':'開')+'</span>','row')+btn('mvol','音樂音量<span class="rv">'+(RUN.musicQuiet?'小聲':'大聲')+'</span>','row')+btn('sheet','定時提醒<span class="rv">›</span>','row',dA({s:'remind'}))+btn('sheet','背景音樂歌單<span class="rv">›</span>','row',dA({s:'songs'}))+(window.MG_NEWS?window.MG_NEWS.menuRow():'') /* v13.5.0 早餐新聞 */
     +'<div class="grp">這支手機</div>'+btn('chime','提示音與震動<span class="rv '+(ch?'on':'off')+'">'+(ch?'開':'關')+'</span>','row')+btn('voice','語音告知<span class="rv '+(vo?'on':'off')+'">'+(vo?'開':'關')+'</span>','row')
     +btn('lock','只看（主卡不能按）<span class="rv '+(lockOn()?'on':'off')+'">'+(lockOn()?'開':'關')+'</span>','row')
     +'<div class="grp">其他</div>'+btn('sheet','回報問題<span class="rv">›</span>','row',dA({s:'report'}))+btn('signout','登出<span class="rv small">v'+esc(ENV.version||'')+'</span>','row'); }
@@ -853,7 +854,9 @@ document.addEventListener('input',function(e){ var t=e.target, k=t&&t.dataset&&t
 $('scrim').addEventListener('click',closeSheet);
 $('hambtn').addEventListener('click',function(){ openSheet('menu'); });
 document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible'){ try{ if(CH.ctx&&CH.ctx.state!=='running'&&CH.ctx.resume)CH.ctx.resume(); }catch(e){} render(); } });
-window.MG_APP={V:V, render:renderAll, openSheet:openSheet, closeSheet:closeSheet, scene:scene, tabletEvent:tabletEvent};
+window.MG_APP={V:V, render:renderAll, openSheet:openSheet, closeSheet:closeSheet, scene:scene, tabletEvent:tabletEvent,
+  /* v13.5.0 給 ./news.js：抽屜表、動作表、「只看」要擋的動作、共用的小工具 */
+  renderSheet:renderSheet, SHEETS:SHEETS, A:A, LOCKED:LOCKED, btn:btn, dA:dA, H3:H3, T:T, toast:toast, lockOn:lockOn};
 renderAll();
 MG.start();
 })();

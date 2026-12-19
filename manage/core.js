@@ -18,7 +18,9 @@
             ④ 讀 kid.json 的 goalPick（他在平板選的目標，比 goal.at 新才套用，by:'kid'）與 req（他在平板按「換！」或「先存著」，{kind,id,at,week}）；
                申請顯示在週六結算卡與本週頁，開始結算先開預選好的確認頁；只有大人按確認才寫 S-n（writeSet）。
             ⑤ 結算寫成後寫 live.json kidAck＝{at,req,week,result:'redeemed'|'saved'|'declined',id,name,icon}；換掉的是目標那一項就清掉目標。
-               那一週已經在別處結算（舊管理頁等）、平板的申請還掛著：照日曆的結算紀錄補寫 kidAck。 */
+               那一週已經在別處結算（舊管理頁等）、平板的申請還掛著：照日曆的結算紀錄補寫 kidAck。
+   v13.5.0：早餐新聞（live.json news，格式與合併見 ../star/news.js）：RUN.news 由 ./news.js 改（newsEdit），寫入、讀檔時跟檔案的 news 合併
+            （req／ok／off 按 id 聯集、pick 與 cats 取新的），兩台手機各自加的不會互蓋；其他欄位與合併寫入照舊。 */
 (function(){
 'use strict';
 var ST=window.STAR, GA=window.GAPI, SY=window.SYNC, LIB=window.LIBRARY, AUTH=window.STAR_AUTH, E=window.STAR_ENGINE, fillT=window.STAR_TEXT, ENV=window.MANAGE_ENV||{};
@@ -89,7 +91,7 @@ function atKey(v){ return v==null?Infinity:v; }
 
 /* ---------- 狀態 ---------- */
 var S={events:[],holidays:[],at:''}, M=null, busy=false, UI={set:{},range:'4w',fkey:null};
-var RUN={running:null,lastDone:null,lastSlotDone:null,musicOff:false,goal:null,wedNext:null,musicQuiet:false,remind:null,cur:null,kidview:null,kidAck:null};
+var RUN={running:null,lastDone:null,lastSlotDone:null,musicOff:false,goal:null,wedNext:null,musicQuiet:false,remind:null,cur:null,kidview:null,kidAck:null,news:null};
 /* 連線狀態（狀態鈕與回條用） */
 var NET={syncOkAt:0,lastBody:null,otherAt:0,otherDev:'',liveReadAt:0,kid:null,kidReadAt:0,kidErrAt:0,calAt:'',libAt:0,lastErr:''};
 
@@ -113,9 +115,14 @@ function liveObj(remote){ var loc=fdAll(), before=JSON.stringify([loc,RUN_F.map(
   /* v13.4.0 合併寫入：從檔案出發，自己管的欄位（LIVE_OWN）先拿掉再照這台的寫，不認得的欄位原樣留著 */
   var o={}; if(remote&&typeof remote==='object')Object.keys(remote).forEach(function(k){ if(LIVE_OWN.indexOf(k)<0)o[k]=remote[k]; });
   Object.assign(o,{drafts:m.drafts,tomb:m.tomb,running:RUN.running,lastDone:RUN.lastDone,lastSlotDone:RUN.lastSlotDone,musicOff:!!RUN.musicOff}); if(RUN.goal)o.goal=RUN.goal; if(RUN.kidview)o.kidview=RUN.kidview; if(RUN.kidAck)o.kidAck=RUN.kidAck; if(RUN.wedNext)o.wedNext=RUN.wedNext; if(RUN.musicQuiet)o.musicQuiet=true; if(runVal('remind',RUN.remind))o.remind=RUN.remind; o.cur=runVal('cur',RUN.cur); /* v13.1.0 這台正在記的那一格（舊版沒有這欄，駕駛艙照舊規則） */
-  var od=offList(remote); if(od.length)o.off=od; return o; }
+  var od=offList(remote); if(od.length)o.off=od;
+  var nw=newsMerge(RUN.news,remote&&remote.news); if(nw){ if(JSON.stringify(nw)!==JSON.stringify(RUN.news))setTimeout(H.render,0); RUN.news=nw; o.news=nw; } /* v13.5.0 早餐新聞 */
+  return o; }
+/* v13.5.0 早餐新聞（live.json news）：跟檔案的合併（../star/news.js mergeNews）；改內容一律經 newsEdit */
+function newsMerge(a,b){ var N=window.STAR_NEWS; return N?N.mergeNews(a,b):(b||a||null); }
+function newsEdit(fn){ var N=window.STAR_NEWS; if(!N)return; var n=N.normNews(RUN.news); fn(n); RUN.news=n; syncNow('news'); H.render(); }
 /* v13.4.0 這一頁管的 live.json 欄位（合併寫入時照這台的寫；其他欄位照檔案留著）；v、updatedAt、device 由 sync.js 蓋 */
-var LIVE_OWN=['drafts','tomb','running','lastDone','lastSlotDone','musicOff','goal','wedNext','musicQuiet','remind','cur','off','kidview','kidAck','v','updatedAt','device'];
+var LIVE_OWN=['drafts','tomb','running','lastDone','lastSlotDone','musicOff','goal','wedNext','musicQuiet','remind','cur','off','kidview','kidAck','news','v','updatedAt','device'];
 function offList(remote){ var ks=Object.keys(OFFD); if(!ks.length)return remote&&Array.isArray(remote.off)?remote.off:[]; var from=addDays(nowTP().date,-3); return ks.filter(function(d){ return d>=from; }).sort(); }
 function onMerged(){ if(UI.try&&!fdGet(UI.try.key)){ tryLeave(); return; } H.render(); }
 function stSig(st){ var o=Object.assign({},st); delete o.at; return JSON.stringify(o); }
@@ -147,7 +154,7 @@ window.STAR_ON_RENEWED=syncCatchUp;
 AUTH.onChange(function(st){ if(st.signedIn&&SYNC_PEND)setTimeout(syncCatchUp,0); });
 document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible')syncCatchUp(); else if(tokenOk())SY.flush(); });
 async function syncRestore(){ var f=null; try{ f=await SY.read(); RESTORE_NEEDED=false; NET.liveReadAt=Date.now(); if(NET.needPick){ NET.needPick=false; NET.lastErr=''; } }catch(e){ if(AUTH.isAuthLost(e)){ RESTORE_NEEDED=true; SYNC_PEND=true; renewRefresh(); } else { NET.needPick=needPick(e); if(NET.needPick)NET.lastErr='讀不到兩台同步檔：'+errText(e); H.status('讀兩台同步檔失敗：'+errText(e),true,NET.needPick?'pick':''); } return false; }
-  if(!f)return false; RUN.running=f.running||null; RUN.lastDone=f.lastDone||null; RUN.lastSlotDone=f.lastSlotDone||null; RUN.musicOff=!!f.musicOff; RUN.goal=f.goal||null; RUN.wedNext=f.wedNext||null; RUN.musicQuiet=!!f.musicQuiet; RUN.remind=runVal('remind',f.remind); RUN.cur=runVal('cur',f.cur); RUN.kidview=f.kidview||null; RUN.kidAck=f.kidAck||null; runSnap(f);
+  if(!f)return false; RUN.running=f.running||null; RUN.lastDone=f.lastDone||null; RUN.lastSlotDone=f.lastSlotDone||null; RUN.musicOff=!!f.musicOff; RUN.goal=f.goal||null; RUN.wedNext=f.wedNext||null; RUN.musicQuiet=!!f.musicQuiet; RUN.remind=runVal('remind',f.remind); RUN.cur=runVal('cur',f.cur); RUN.kidview=f.kidview||null; RUN.kidAck=f.kidAck||null; RUN.news=newsMerge(RUN.news,f.news); runSnap(f);
   noteOther(f,null);
   var loc=fdAll(), m=SY.mergeDrafts(loc,tombAll(),f,Date.now()), changed=JSON.stringify(m.drafts)!==JSON.stringify(loc);
   fdSave(m.drafts); tombSave(m.tomb);
@@ -177,10 +184,11 @@ async function pullLive(){ if(livePollBusy||!tokenOk()||Object.keys(UNSYNC).leng
     noteOther(f,loc);
     var m=SY.mergeDrafts(loc,tombAll(),f,Date.now());
     RUN_F.forEach(function(k){ if(JSON.stringify(runVal(k,RUN[k]))===RUN_BASE[k]){ RUN[k]=runVal(k,f[k]); RUN_BASE[k]=JSON.stringify(RUN[k]); } });
-    var ch=JSON.stringify(m.drafts)!==JSON.stringify(loc)||JSON.stringify(RUN_F.map(function(k){return runVal(k,RUN[k])}))!==beforeRun;
+    var nwb=JSON.stringify(RUN.news); RUN.news=newsMerge(RUN.news,f.news); /* v13.5.0 早餐新聞：這台有、檔案沒有的（照理不會，寫入時已合併）排一次寫入 */
+    var ch=JSON.stringify(m.drafts)!==JSON.stringify(loc)||JSON.stringify(RUN_F.map(function(k){return runVal(k,RUN[k])}))!==beforeRun||JSON.stringify(RUN.news)!==nwb;
     if(from&&ch){ diffOther(loc,m.drafts).forEach(function(o){ H.other(o); }); }
     fdSave(m.drafts); tombSave(m.tomb);
-    if(JSON.stringify(m.drafts)!==JSON.stringify(f.drafts||{})||JSON.stringify(m.tomb)!==JSON.stringify(f.tomb||{})){ markDirty('_pull'); SY.schedule(liveObj); }
+    if(JSON.stringify(m.drafts)!==JSON.stringify(f.drafts||{})||JSON.stringify(m.tomb)!==JSON.stringify(f.tomb||{})||(RUN.news&&JSON.stringify(RUN.news)!==JSON.stringify(newsMerge(null,f.news)))){ markDirty('_pull'); SY.schedule(liveObj); }
     if(ch){ if(UI.try&&!fdGet(UI.try.key)){ livePollBusy=false; tryLeave(); return; } H.render(); }
   }catch(e){ /* 讀不到：下次再讀；寫入失敗另外有提示。v13.1.0 沒授權（沒選過檔）時狀態列帶「去選檔」 */ if(needPick(e)&&!NET.needPick){ NET.needPick=true; NET.lastErr='讀不到兩台同步檔：'+errText(e); H.status(NET.lastErr,true,'pick'); } }
   livePollBusy=false; }
@@ -1015,6 +1023,7 @@ window.MG={
   simTarget:simTarget, simSlots:simSlots, weekRates:weekRates, overTop:overTop, redeemCount:redeemCount, rangeStart:rangeStart, weekStart:weekStart, weekStars:weekStars, goalOf:goalOf, setGoal:setGoal, availNow:availNow, kidReq:kidReq, kidGoalNote:kidGoalNote, settleSat:settleSat, shelfView:shelfView, kidviewObj:kidviewObj, shelfItems:shelfItems,
   remindStats:remindStats, remindSteps:remindSteps, remindKey:remindKey, setRemind:setRemind, setRun:setRun,
   tryEnter:tryEnter, tryEnd:tryEnd, tryLeave:tryLeave,
-  tabletState:tabletState, tabletGot:tabletGot, feed:feed, withKey:withKey, pullLive:pullLive
+  tabletState:tabletState, tabletGot:tabletGot, feed:feed, withKey:withKey, pullLive:pullLive,
+  newsEdit:newsEdit
 };
 })();
