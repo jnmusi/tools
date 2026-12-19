@@ -5,7 +5,10 @@
    設定一律讀 window.STAR（boot.js 由私人設定試算表建好、已凍結）；這個檔只有通用邏輯，不含名字、步驟、價目、家規時刻。
    v13.1.0：live.json 多一個同步欄位 cur＝{date, slot, try}（這台正在記的那一格；開始、記起點、進出試跑、送出時更新），駕駛艙照它挑要顯示的格；
             「現在」頁以外打開的格（補登頁）一律不是進行中：不能開始計時、不寫 running、不記完成毫秒（eAt）；試跑中今天的真格也不是進行中；
-            清除草稿一併清掉指向那一格的 running；running 比對加上試跑旗標；晚上的格記下在家吃／外食（草稿 modeSet）；讀不到同步檔時狀態列有「去選檔」。 */
+            清除草稿一併清掉指向那一格的 running；running 比對加上試跑旗標；晚上的格記下在家吃／外食（草稿 modeSet）；讀不到同步檔時狀態列有「去選檔」。
+   v13.3.0：週六加星（meta sat_bonus_name、sat_bonus_stars 兩個都合法才有）：日曆全天事件「C+<顆數> <名稱>」；算進帳本入帳（可兌換）與本週總數，
+            不算進每格星數清單（滿分、得星率、連續達標、整格總結都不變）。結算卡的本週：結算前建立的 C+ 算進這次結算，結算後建立的不算（只進可用）；
+            先後看事件建立時間（created，沒有再看說明的「登記」時刻），帳本同一天也照這個先後排。 */
 (function(){
 'use strict';
 var ST=window.STAR, GA=window.GAPI, SY=window.SYNC, LIB=window.LIBRARY, AUTH=window.STAR_AUTH, E=window.STAR_ENGINE, fillT=window.STAR_TEXT, ENV=window.MANAGE_ENV||{};
@@ -41,6 +44,9 @@ var TIME_LBL={}; TIME_LBL[R_OLD.arrive]='arrive'; TIME_LBL['完成']='done'; TIM
 var MED_N=5, MED_OVER=5;
 var SITU=ST.situations;
 var EX_REASONS=(ST.texts.exempt_reasons?ST.texts.exempt_reasons.split(/[、,，]/).map(function(x){return x.trim()}).filter(Boolean):['病假','事假','出遊','停課']), EXEMPT_RE=/^\s*免登\s*([MN])?\s*(.*)$/i;
+var CX_RE=/^\s*C\s*\+\s*(\d+)(?!\d)\s*(.*)$/i; /* v13.3.0 週六加星（C+N 名稱） */
+var SATB=(function(){ var m=ST.meta||{}, nm=String(m.sat_bonus_name==null?'':m.sat_bonus_name).trim(), n=String(m.sat_bonus_stars==null?'':m.sat_bonus_stars).trim();
+  if(!nm||/[\r\n]/.test(nm)||!/^\d+$/.test(n)||!(+n>0))return null; return {name:nm,stars:+n}; })();
 var STAR_RE=/^\s*([MN])\s*\+\s*(\d+)\s*$/i, SET_RE=/^\s*S\s*-\s*(\d+)\s*(.*)$/i, BONUS_RE=/^\s*B\s*\+\s*(\d+)\s*(.*)$/i, BONUS_TAG=/[（(]\s*補回\s*(\d*)\s*[）)]/;
 var WD=['日','一','二','三','四','五','六'];
 function T(key,vars){ return fillT(ST.texts[key]||'',Object.assign({kid:ST.kidName},vars||{})); }
@@ -66,7 +72,10 @@ async function createEv(input,recheck){ try{ return (await GA.callTool('Google C
   return (await GA.callTool('Google Calendar','create_event',input)).payload; } }
 function dayEvents(d){ return call('list_events',{calendarId:CAL,startTime:d+'T00:00:00+08:00',endTime:addDays(d,1)+'T00:00:00+08:00',pageSize:50,timeZone:'Asia/Taipei'}).then(function(p){return (p&&p.events)||[]}); }
 async function listAll(cal,start,end){ var out=[],tok=null,n=0; do{ var inp={calendarId:cal,startTime:start+'T00:00:00+08:00',endTime:end+'T00:00:00+08:00',pageSize:250,orderBy:'startTime',timeZone:'Asia/Taipei'}; if(tok)inp.pageToken=tok; var p=await call('list_events',inp); var evs=(p&&p.events)||[]; out=out.concat(evs); tok=(p&&p.nextPageToken)||null; n++; }while(tok&&n<8); return out; }
-function slim(ev){return {id:ev.id,summary:ev.summary||'',description:ev.description||'',start:ev.start,htmlLink:ev.htmlLink||''}}
+function slim(ev){var o={id:ev.id,summary:ev.summary||'',description:ev.description||'',start:ev.start,htmlLink:ev.htmlLink||''}; if(ev.created)o.created=ev.created; return o}
+/* v13.3.0 事件建立的先後（毫秒）：日曆的 created；沒有就看說明的「登記 YYYY-MM-DD HH:MM」；都沒有回 null（還在寫入中的當作最新） */
+function evAt(ev){ var t=Date.parse(ev&&ev.created||''); if(t)return t; var m=String(ev&&ev.description||'').match(/登記\s*(\d{4}-\d{2}-\d{2})\s+(\d{1,2}):(\d{2})/); return m?Date.parse(m[1]+'T'+pad(+m[2])+':'+m[3]+':00+08:00')||null:null; }
+function atKey(v){ return v==null?Infinity:v; }
 
 /* ---------- 狀態 ---------- */
 var S={events:[],holidays:[],at:''}, M=null, busy=false, UI={set:{},range:'4w',fkey:null};
@@ -273,7 +282,7 @@ function shelfItems(){ return libItems().filter(function(it){ return it.onShelf&
 
 function model(){
   var t=nowTP(), today=t.date;
-  var stars=[], sets=[], bonuses=[], off={}, exempt={};
+  var stars=[], sets=[], bonuses=[], off={}, exempt={}, cx=[];
   S.holidays.forEach(function(h){ if(/國定假日/.test(h.description||''))off[evDate(h)]=h.summary||'國定假日'; });
   OFFD=off;
   S.events.forEach(function(ev){ var d=evDate(ev), m;
@@ -284,15 +293,18 @@ function model(){
       o.over=o.n>o.full; o.rn=Math.min(o.n,o.full);
       stars.push(o); }
     else if((m=ev.summary.match(EXEMPT_RE))){ var sl=m[1]?m[1].toUpperCase():''; var why=m[2].trim()||'免登'; (sl?[sl]:['M','N']).forEach(function(z){ exempt[d+'|'+z]={id:ev.id,reason:why,url:ev.htmlLink,whole:!sl}; }); }
+    else if((m=ev.summary.match(CX_RE))){ cx.push({id:ev.id,date:d,n:+m[1],name:m[2].trim(),url:ev.htmlLink,at:evAt(ev)}); }
     else if((m=ev.summary.match(BONUS_RE))){ bonuses.push({id:ev.id,date:d,n:+m[1],name:m[2].trim()||'補回',url:ev.htmlLink}); }
     else if((m=ev.summary.match(SET_RE))){ var rest=m[2].trim(); var bm=rest.match(BONUS_TAG); var q=bm?(bm[1]?+bm[1]:+m[1]):0; rest=rest.replace(BONUS_TAG,'').trim(); var items=rest?rest.split(/[＋+]/).map(function(x){return x.trim()}).filter(Boolean):[];
       var p2=parseNote(ev.description), sm=String(ev.description||'').match(/所屬週六\s*(\d{4}-\d{2}-\d{2})/);
-      sets.push({id:ev.id,book:/帳本：舊星/.test(ev.description||'')?'old':'',date:d,sat:sm?sm[1]:'',q:q,bonus:q>0,r:+m[1],items:items,delay:/延後/.test(rest),save:/儲存/.test(rest),url:ev.htmlLink,note:p2.note,obs:p2.obs}); } });
+      sets.push({id:ev.id,at:evAt(ev),book:/帳本：舊星/.test(ev.description||'')?'old':'',date:d,sat:sm?sm[1]:'',q:q,bonus:q>0,r:+m[1],items:items,delay:/延後/.test(rest),save:/儲存/.test(rest),url:ev.htmlLink,note:p2.note,obs:p2.obs}); } });
   var byKey={}; stars.forEach(function(s){ var k=s.date+'|'+s.slot; if(!byKey[k])byKey[k]=s; });
-  function sim(L,mk,carryIn,until){ var ev=[];
-    L.stars.forEach(function(s){ if(s.date.slice(0,7)===mk&&(!until||s.date<until))ev.push({d:s.date,t:0,v:s.n}); });
-    L.sets.forEach(function(x){ if(x.date.slice(0,7)===mk&&(!until||x.date<until))ev.push({d:x.date,t:1,x:x}); });
-    ev.sort(function(a,b){return a.d<b.d?-1:a.d>b.d?1:a.t-b.t});
+  /* v13.3.0 C+（L.cx）跟一般星數一樣入帳；同一天的 C+ 與結算照建立先後排（一般格的星數照舊排最前）；inclX＝until 當天的 C+ 也算（算結算當下可用用） */
+  function sim(L,mk,carryIn,until,inclX){ var ev=[];
+    L.stars.forEach(function(s){ if(s.date.slice(0,7)===mk&&(!until||s.date<until))ev.push({d:s.date,t:0,v:s.n,o:-Infinity}); });
+    (L.cx||[]).forEach(function(c){ if(c.date.slice(0,7)===mk&&(!until||c.date<until||(inclX&&c.date===until)))ev.push({d:c.date,t:0,v:c.n,o:atKey(c.at)}); });
+    L.sets.forEach(function(x){ if(x.date.slice(0,7)===mk&&(!until||x.date<until))ev.push({d:x.date,t:1,x:x,o:atKey(x.at)}); });
+    ev.sort(function(a,b){return a.d<b.d?-1:a.d>b.d?1:a.o<b.o?-1:a.o>b.o?1:a.t-b.t});
     var bal=0,carry=carryIn,open=carryIn>0,used=0,expired=0,earned=0,red=0,kept=false;
     if(L.keepFrom&&mk>=L.keepFrom){ bal=carryIn; carry=0; open=false; kept=carryIn>0; }
     ev.forEach(function(e){ if(!e.t){bal+=e.v;earned+=e.v;return;}
@@ -301,15 +313,15 @@ function model(){
     return {kept:kept,earned:earned,carryIn:carryIn,used:used,expired:expired,open:open,carryLeft:open?carry:0,redeemed:red,remain:bal+(open?carry:0),bal:bal}; }
   function bonusOf(list,setsL){ var bTotal=list.reduce(function(n,b){return n+b.n},0), bUsed=0; setsL.filter(function(x){return x.q>0}).sort(function(a,b){return a.date<b.date?-1:1}).forEach(function(x){ x.bAvail=bTotal-bUsed; bUsed+=x.q; x.bAfter=bTotal-bUsed; });
     return {list:list,total:bTotal,used:bUsed,left:Math.max(0,bTotal-bUsed),state:!bTotal?'':!bUsed?'待處理':bUsed>=bTotal?'已兌換完':'部分兌換'}; }
-  function ledger(name,startMk,endMk,carry0,stL,seL,boL,until,keepFrom){ var L={name:name,stars:stL,sets:seL,months:{},bonus:bonusOf(boL,seL),keepFrom:keepFrom||''}, carry=carry0, mk=startMk;
+  function ledger(name,startMk,endMk,carry0,stL,seL,boL,until,keepFrom,cxL){ var L={name:name,stars:stL,sets:seL,cx:cxL||[],months:{},bonus:bonusOf(boL,seL),keepFrom:keepFrom||''}, carry=carry0, mk=startMk;
     while(mk<=endMk){ var r=sim(L,mk,carry,until); L.months[mk]=r; carry=Math.max(0,r.remain); mk=nextMonth(mk); }
     L.last=L.months[endMk]||null; L.lastMk=endMk;
-    L.availAt=function(d){ var k=d.slice(0,7); var ci=L.months[k]?L.months[k].carryIn:0; var r=sim(L,k,ci,d); return {avail:r.bal+(r.open?r.carryLeft:0),carryOpen:r.open,carryLeft:r.carryLeft,bal:r.bal}; };
+    L.availAt=function(d){ var k=d.slice(0,7); var ci=L.months[k]?L.months[k].carryIn:0; var r=sim(L,k,ci,d,true); return {avail:r.bal+(r.open?r.carryLeft:0),carryOpen:r.open,carryLeft:r.carryLeft,bal:r.bal}; };
     return L; }
   var cur=today.slice(0,7), nlsMk=NLS.slice(0,7), OLDU=ST.oldLedgerUntil||'', keep=!!OLDU&&today>=NLS, untilMk=OLDU.slice(0,7), oldEnd=today<NLS?cur:(keep?(cur<untilMk?cur:untilMk):addDays(NLS,-1).slice(0,7));
-  var OLDL=ledger('old',SINCE.slice(0,7),oldEnd,0,stars.filter(function(s){return s.date<NLS}),sets.filter(function(x){return setLedger(x)==='old'}),bonuses.filter(function(b){return b.date<NLS}),keep?null:NLS,OLDU?nlsMk:'');
+  var OLDL=ledger('old',SINCE.slice(0,7),oldEnd,0,stars.filter(function(s){return s.date<NLS}),sets.filter(function(x){return setLedger(x)==='old'}),bonuses.filter(function(b){return b.date<NLS}),keep?null:NLS,OLDU?nlsMk:'',cx.filter(function(c){return c.date<NLS}));
   var oldRemain=OLDL.last?OLDL.last.remain+OLDL.bonus.left:0;
-  var NEWL=today>=NLS?ledger('new',nlsMk,cur,Math.max(0,Math.round(oldRemain*ST.oldLedgerCarry)),stars.filter(function(s){return s.date>=NLS}),sets.filter(function(x){return setLedger(x)==='new'}),bonuses.filter(function(b){return b.date>=NLS}),null):null;
+  var NEWL=today>=NLS?ledger('new',nlsMk,cur,Math.max(0,Math.round(oldRemain*ST.oldLedgerCarry)),stars.filter(function(s){return s.date>=NLS}),sets.filter(function(x){return setLedger(x)==='new'}),bonuses.filter(function(b){return b.date>=NLS}),null,'',cx.filter(function(c){return c.date>=NLS})):null;
   var oldLeft=OLDL.last?OLDL.last.remain+OLDL.bonus.left:0, keepOpen=keep&&today<=OLDU&&oldLeft>0;
   var LG=NEWL||OLDL;
   function ledgerFor(d){ return d>=NLS&&NEWL?NEWL:OLDL; }
@@ -321,9 +333,12 @@ function model(){
   var sats=[], first=ST.firstSettle, nextSat=addDays(today,(6-wd(today)+7)%7);
   for(var s=nextSat;s>=first;s=addDays(s,-7)){ var wk=0, wm=0, wn=0; for(var j=1;j<=5;j++){ var day=addDays(s,-j); var a=byKey[day+'|M'], b=byKey[day+'|N']; if(a){wk+=a.n;wm+=a.n} if(b){wk+=b.n;wn+=b.n} }
     var ws=winStart(s,off), nws=winStart(addDays(s,7),off); var rec=sets.filter(function(x){return x.sat?x.sat===s:(x.date>=ws&&x.date<nws)}); var firstOfMonth=s.slice(8,10)<='07';
+    /* v13.3.0 這一週的 C+：還沒結算全部算進本週；已結算只算結算之前建立的（之後建立的只進可用，下次結算才用得到） */
+    var setAt=rec.length?Math.min.apply(null,rec.map(function(x){return atKey(x.at)})):null, wx=0;
+    cx.forEach(function(c){ if(c.date>=ws&&c.date<nws&&(setAt==null||atKey(c.at)<setAt))wx+=c.n; }); wk+=wx;
     var opts=[]; for(var od=ws;od<nws&&od<=today;od=addDays(od,1))opts.push(od);
-    sats.push({date:s,ws:ws,nws:nws,opts:opts,defDate:opts.indexOf(today)>=0&&today<=s?today:(opts.indexOf(s)>=0?s:opts[opts.length-1]),week:wk,wm:wm,wn:wn,rec:rec,future:today<ws,firstOfMonth:firstOfMonth,isNew:s>=NLS}); }
-  return {exempt:exempt,bonus:LG.bonus,stepStat:stepStats(stars,null,true),today:today,hm:t.hm,stars:stars,sets:sets,byKey:byKey,months:LG.months,cur:cur,regDays:regDays,days14:days14,miss:miss,sats:sats,off:off,
+    sats.push({date:s,ws:ws,nws:nws,opts:opts,defDate:opts.indexOf(today)>=0&&today<=s?today:(opts.indexOf(s)>=0?s:opts[opts.length-1]),week:wk,wx:wx,wm:wm,wn:wn,rec:rec,future:today<ws,firstOfMonth:firstOfMonth,isNew:s>=NLS}); }
+  return {cx:cx,exempt:exempt,bonus:LG.bonus,stepStat:stepStats(stars,null,true),today:today,hm:t.hm,stars:stars,sets:sets,byKey:byKey,months:LG.months,cur:cur,regDays:regDays,days14:days14,miss:miss,sats:sats,off:off,
     OLDL:OLDL,NEWL:NEWL,LG:LG,ledgerFor:ledgerFor,keep:keep,keepOpen:keepOpen,oldLeft:oldLeft,oldUntil:OLDU,availAt:function(d,sat,book){ return (book==='old'?OLDL:ledgerFor(sat||d)).availAt(d); },bonusFor:function(sat,book){ return (book==='old'?OLDL:ledgerFor(sat)).bonus; }};
 }
 function obsSteps(s){ var r={n:0,yes:0,no:0,bz:0}; if(s.isNew){ (s.nsteps||[]).forEach(function(st){ var d=E.defOf(ST,s.slot,st.k); if(!d||(d.kind!=='timed')||!(st.s&&st.e))return; r.n++; if(st.came==='no')r.no++; else r.yes++; if(st.busy)r.bz++; }); return r; }
@@ -609,7 +624,9 @@ function nLines(slot,date,d){ var a=E.cellLines(ST,slot,date,d); var stry=E.firs
   return a.concat(pl,noteLines({situ:d.situ,obs:ob,note:nNoteJoin(d)},slot)); }
 function weekStart(d){ return addDays(d,-wd(d)); }
 function goalOf(date){ var g=RUN.goal; return g&&g.week===weekStart(date)?g:null; }
-function weekStars(ws,skipKey,extra){ var we=addDays(ws,6), n=0; ((M&&M.stars)||[]).forEach(function(s){ if(s.date>=ws&&s.date<=we&&s.date>=NLS&&(s.date+'|'+s.slot)!==skipKey)n+=s.n; }); return n+(extra||0); }
+function weekStars(ws,skipKey,extra){ var we=addDays(ws,6), n=0; ((M&&M.stars)||[]).forEach(function(s){ if(s.date>=ws&&s.date<=we&&s.date>=NLS&&(s.date+'|'+s.slot)!==skipKey)n+=s.n; }); return n+cxSum(ws,we)+(extra||0); }
+/* v13.3.0 本週總數加上 C+（週六加星）；每格星數清單不含它 */
+function cxSum(ws,we){ var n=0; ((M&&M.cx)||[]).forEach(function(c){ if(c.date>=ws&&c.date<=we&&c.date>=NLS)n+=c.n; }); return n; }
 function noteLines(st,slot){ var a=[], tags=st.tags||[], tmin=st.tmin||{}, tm=st.time||{};
   if(tags.length)a.push('卡關：'+tags.map(function(k){return k+(tmin[k]?' '+tmin[k]+' 分':'')}).join('、'));
   var tp=[]; if(slot==='N'){ if(tm.arrive||tm.done){ tp.push(tm.mode||'在家'); if(tm.arrive)tp.push(R_OLD.arrive+' '+tm.arrive); if(tm.done)tp.push('完成 '+tm.done); } }
@@ -665,6 +682,31 @@ async function writeExempt(d,slot,reason){ if(UI.try){ H.status('試跑中，不
     if(!cr||!cr.id)throw {message:'日曆沒有回傳新事件，請按「重新讀取」核對'};
     S.events=S.events.filter(function(e){return e.id!==pid}); S.events.push(slim(cr)); lsSet(S); busy=false; refresh(); remind(true).catch(function(){}); H.status(''); H.toast('已寫入免登 '+md(d)+' '+cr.summary); return true;
   }catch(e){ S.events=S.events.filter(function(x){return x.id!==pid}); busy=false; refresh(); H.status('寫入失敗，已退回：'+errText(e),true); return false; } }
+/* ---------- v13.3.0 週六加星（C+）：只在真正的星期六、設定兩個 meta 鍵都合法時；同一天只建一筆 ---------- */
+function satBonusCfg(){ return SATB; }
+function cxOn(d){ return ((M&&M.cx)||[]).filter(function(c){ return c.date===d; })[0]||null; }
+function cxSame(d){ return function(evs){ return evs.filter(function(ev){ return CX_RE.test(String(ev.summary||''))&&evDate(ev)===d; }); }; }
+async function satBonusAdd(){ if(!SATB)return false; if(UI.try){ H.status('試跑中，不寫日曆；先結束試跑',true); return false; } if(UI.cxBusy)return false;
+  var t=nowTP(), d=t.date; if(wd(d)!==6)return false;
+  if(cxOn(d)){ H.toast('今天已經加過了'); return true; }
+  var sum='C+'+SATB.stars+' '+SATB.name, desc='星星管理室加星（算進本週與可用，不算滿分）｜登記 '+t.date+' '+t.hm, pid='pending-cx-'+d;
+  UI.cxBusy=true; S.events.push({id:pid,summary:sum,description:desc,start:{date:d},htmlLink:'',created:new Date().toISOString()}); refresh();
+  H.status('寫入中…'+md(d)+' '+sum);
+  try{ var dup=cxSame(d)(await dayEvents(d));
+    if(dup.length){ S.events=S.events.filter(function(e){return e.id!==pid}); dup.forEach(function(ev){ replaceEv(ev); }); lsSet(S); UI.cxBusy=false; refresh(); H.status(''); H.toast('今天已經加過了（'+dup[0].summary+'）'); return true; }
+    var cr=await createEv({calendarId:CAL,summary:sum,description:desc,startTime:d+'T00:00:00Z',endTime:addDays(d,1)+'T00:00:00Z',allDay:true,availability:'AVAILABILITY_FREE',useDefaultReminders:false,notificationLevel:'NONE'},function(){ return dayEvents(d).then(function(evs){ return cxSame(d)(evs)[0]||null; }); });
+    if(!cr||!cr.id)throw {message:'日曆沒有回傳新事件，請按「重新讀取」核對'};
+    /* 兩支手機幾乎同時按：再讀一次，同一天有兩筆以上就只留最早建立的那筆（兩邊規則一樣，各自刪掉自己多建的） */
+    try{ var all=cxSame(d)(await dayEvents(d)); if(all.length>1){ all.sort(function(a,b){ var x=atKey(evAt(a)), y=atKey(evAt(b)); return x<y?-1:x>y?1:(String(a.id)<String(b.id)?-1:1); });
+      if(all[0].id!==cr.id){ await remDel(cr.id); S.events=S.events.filter(function(e){return e.id!==pid&&e.id!==cr.id}); replaceEv(all[0]); lsSet(S); UI.cxBusy=false; refresh(); H.status(''); H.toast('另一台剛加過了（'+all[0].summary+'）'); return true; } } }catch(e2){ /* 核對失敗不影響這一筆 */ }
+    S.events=S.events.filter(function(e){return e.id!==pid}); S.events.push(slim(cr)); lsSet(S); UI.cxBusy=false; UI.cxAddAt={id:cr.id,at:Date.now()}; refresh(); H.status(''); H.toast('已加 '+SATB.stars+' 顆 '+SATB.name); return true;
+  }catch(e){ S.events=S.events.filter(function(x){return x.id!==pid}); UI.cxBusy=false; refresh(); H.status('寫入失敗，已退回：'+errText(e),true); return false; } }
+async function satBonusUndo(id){ if(UI.try){ H.status('試跑中，不寫日曆；先結束試跑',true); return false; } if(UI.cxBusy)return false;
+  var ev=S.events.filter(function(e){ return e.id===id; })[0]; if(!ev||String(id).indexOf('pending-')===0)return false;
+  UI.cxBusy=true; S.events=S.events.filter(function(e){ return e.id!==id; }); UI.cxAddAt=null; refresh(); H.status('撤回中…'+ev.summary);
+  try{ await remDel(id); lsSet(S); UI.cxBusy=false; refresh(); H.status(''); H.toast('已撤回 '+ev.summary); return true; }
+  catch(e){ if(e&&(e.code==='not_found'||e.status===404||e.status===410)){ lsSet(S); UI.cxBusy=false; refresh(); H.status(''); return true; }
+    S.events.push(ev); UI.cxBusy=false; refresh(); H.status('撤回失敗，已退回：'+errText(e),true); return false; } }
 /* 結算（同現行管理室 writeSet）：st＝{mode, items, note, ask, date, book} */
 function newSt(s){ return {mode:'',items:[],note:'',ask:'',date:s.defDate,book:(s.isNew&&M&&M.keepOpen)?'old':'new'}; }
 function setSt(d){ var sat=M.sats.filter(function(x){return x.date===d})[0]; return UI.set[d]||(UI.set[d]=newSt(sat)); }
@@ -909,7 +951,7 @@ window.MG={
   nctx:nctx, curND:curND, findSt:findSt, skey:skey, runningOf:runningOf, waitingOf:waitingOf, standbyOf:standbyOf, mvPending:mvPending, mvAuto:mvAuto, isRecorded:isRecorded, checksOf:checksOf, checksOk:checksOk, canUnfin:canUnfin, segNet:segNet, runPms:runPms, rangeText:rangeText, sStars:sStars, kidWaitFor:null,
   act:act, setTime:setTime, setWake:setWake, setEarly:setEarly, setText:setText, busyAt:busyAt, nLines:nLines, slotSummary:slotSummary, pickTotal:pickTotal, pickText:pickText, wedFlag:wedFlag, wedRecorded:wedRecorded,
   oldCtx:oldCtx, oldAct:oldAct, writeFlow:writeFlow, flowSteps:flowSteps, timeEval:timeEval,
-  writeExempt:writeExempt, writeSet:writeSet, setSt:setSt, checkSet:checkSet, cardsFor:cardsFor, bookOf:bookOf, dateLabel:dateLabel, itemInfo:itemInfo, ledgerNow:ledgerNow, obsText:obsText, obsSteps:obsSteps, parseNote:parseNote,
+  writeExempt:writeExempt, writeSet:writeSet, satBonusCfg:satBonusCfg, satBonusAdd:satBonusAdd, satBonusUndo:satBonusUndo, cxOn:cxOn, cxSum:cxSum, setSt:setSt, checkSet:checkSet, cardsFor:cardsFor, bookOf:bookOf, dateLabel:dateLabel, itemInfo:itemInfo, ledgerNow:ledgerNow, obsText:obsText, obsSteps:obsSteps, parseNote:parseNote,
   libItems:libItems, libAction:libAction, libAdd:libAdd, libCreate:libCreate,
   simTarget:simTarget, simSlots:simSlots, weekRates:weekRates, overTop:overTop, redeemCount:redeemCount, rangeStart:rangeStart, weekStart:weekStart, weekStars:weekStars, goalOf:goalOf, setGoal:setGoal,
   remindStats:remindStats, remindSteps:remindSteps, remindKey:remindKey, setRemind:setRemind, setRun:setRun,

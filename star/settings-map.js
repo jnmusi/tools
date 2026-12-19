@@ -2,7 +2,7 @@
 // 純函式、不碰畫面與網路，可在 node 測試。缺鍵或格式錯一律丟出 SettingsMapError，列出全部問題，不默默用預設值。
 // 程式碼不含任何家庭資料：名字、日曆、步驟、價目、提醒文字與家規時刻全部來自擁有者私人的設定試算表。
 
-export const VERSION = '12.16.1';
+export const VERSION = '12.17.0';
 export const SPEC_VERSION = '1.27';
 export const TABS = ['steps', 'prices', 'library', 'old_prices', 'situations', 'texts'];
 export const TIERS = ['home', 'half', 'day'];
@@ -79,6 +79,13 @@ export function parseGuide(t) {
   return out;
 }
 
+/** v12.17.0 steps days 的星期幾清單：「1,2,3,4」（0＝週日…6＝週六；半形逗號、全形逗號、頓號、空白都可分隔）→ 排好的數字陣列；不是清單回 null */
+export function parseDayList(t) {
+  const parts = String(t || '').trim().split(/[,，、\s]+/).filter(Boolean);
+  if (!parts.length || !parts.every(x => /^[0-6]$/.test(x))) return null;
+  return parts.map(Number).filter((n, i, a) => a.indexOf(n) === i).sort((a, b) => a - b);
+}
+
 function mapStep(r, P) {
   const mode = String(r.mode || '').trim(), slot = String(r.slot || '').trim().toUpperCase(), kind = String(r.kind || '').trim();
   const where = `steps 分頁 ${mode || '?'}/${slot || '?'} 第 ${r.order || '?'} 列「${r.name || ''}」`;
@@ -95,15 +102,18 @@ function mapStep(r, P) {
   const order = num(r.order, 'order', true);
   const days = String(r.days || '').trim();
   // v12.6.0：weekend＝只在週六日出現；v12.10.0：off＝新制停用（不出現在管理室、駕駛艙、滿分與漏記；舊紀錄照常顯示）
-  if (days && days !== 'wed' && days !== 'home' && days !== 'weekend' && days !== 'off') P.push(`${where} days「${days}」只能留白、wed、home、weekend 或 off`);
+  // v12.17.0：也可以填星期幾清單（0＝週日…6＝週六，半形逗號、全形逗號、頓號或空白分隔，例如 1,2,3,4）：只在清單裡的星期出現（照真正的星期，不看當作週三）
+  const dayList = parseDayList(days);
+  if (days && days !== 'wed' && days !== 'home' && days !== 'weekend' && days !== 'off' && !dayList) P.push(`${where} days「${days}」只能留白、wed、home、weekend、off，或星期幾清單（0–6，例如 1,2,3,4）`);
   else if (days === 'off' && kind === 'anchor') P.push(`${where} 起點（anchor）不能 days=off`);
+  else if (dayList && kind === 'anchor') P.push(`${where} 起點（anchor）不能填星期幾清單`);
   const o = {
     mode, slot, order: order == null ? 0 : order, k: String(r.name).trim(), kind,
     ref: num(r.ref_min, 'ref_min', mode === 'new' && kind === 'timed'),
     refLabel: String(r.ref_label || '').trim(),
     refAlt: num(r.ref_alt_min, 'ref_alt_min', false),
     refAltLabel: String(r.ref_alt_label || '').trim(),
-    days, prevNight: toBool(r.prev_night), hint: String(r.hint || '').trim(),
+    days, dayList, prevNight: toBool(r.prev_night), hint: String(r.hint || '').trim(),
     oldSkipMin: num(r.old_skip_min, 'old_skip_min', false),
     aliases: split(r.aliases).filter(a => a !== String(r.name).trim()),
     // v12.2（選填）：駕駛艙圖卡的圖示；after＝要等這一步做完（或沒做、前晚做好、大人代做、早醒先做）才輪到

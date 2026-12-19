@@ -13,6 +13,7 @@
    v12.14.0：meta dl_judge＝0 時截止型步驟完成一律 untimed_star（dlStars、maxOf）。
    v12.15.0：離家規則從「上限」改成「扣一顆」：過了離家時刻才照規則完成的步驟，照規則算完（超時、沒來叫、star_max）再扣 1 顆、最少留 1 顆
             （leaveCut；扣幾顆、最少留幾顆寫死在 LEAVE_MINUS、LEAVE_FLOOR），可與超時疊加；meta leave_cap_m 只當開關（1 以上＝啟用）。
+   v12.17.0：steps days 可填星期幾清單（daySteps 照真正的星期篩；dayListOf）。
    步驟名稱、參考分鐘、星數規則的數字全部來自設定（STAR），這裡只有通用邏輯。 */
 (function (root) {
   'use strict';
@@ -28,10 +29,18 @@
   /** 已記（有時刻、狀態或有聽）。 */
   function recorded(st) { return !!st && !!(st.s || st.e || st.st || st.heard); }
   /** 當天這一格的步驟（週三才有 days=wed，試跑可「當作週三」；外食沒有 days=home）。
-      v12.10.0：days=off 的步驟在新制停用，不出現；有給 draft 時，草稿（舊紀錄）裡已經記了的停用步驟照舊算進來（舊紀錄照常顯示、重送不掉行）。 */
+      v12.10.0：days=off 的步驟在新制停用，不出現；有給 draft 時，草稿（舊紀錄）裡已經記了的停用步驟照舊算進來（舊紀錄照常顯示、重送不掉行）。
+      v12.17.0：days 是星期幾清單時，照真正的星期篩（「當作週三」不換算），不在清單的那天不出現；已記過的照 off 一樣算進來。 */
   function daySteps(STAR, slot, date, mode, asWed, draft) {
-    var w = asWed ? 3 : wdOf(date);
-    return STAR.steps['new'][slot].filter(function (o) { return (o.days !== 'off' || (draft && recorded(firstOf(draft, o.k)))) && (o.days !== 'wed' || w === 3) && (o.days !== 'home' || mode !== '外食') && (o.days !== 'weekend' || w === 0 || w === 6); });
+    var w = asWed ? 3 : wdOf(date), real = wdOf(date);
+    return STAR.steps['new'][slot].filter(function (o) { var L = dayListOf(o), had = !!draft && recorded(firstOf(draft, o.k));
+      return (o.days !== 'off' || had) && (!L || L.indexOf(real) >= 0 || had) && (o.days !== 'wed' || w === 3) && (o.days !== 'home' || mode !== '外食') && (o.days !== 'weekend' || w === 0 || w === 6); });
+  }
+  /** v12.17.0 steps days 填星期幾清單（0＝週日…6＝週六）：回數字陣列，其他值回 null。設定整理時已放在 def.dayList，沒有就從 days 字串解析 */
+  function dayListOf(o) {
+    if (!o) return null; if (Array.isArray(o.dayList)) return o.dayList;
+    var t = String(o.days || '').trim(); if (!t || !/^[0-6]([,，、\s]+[0-6])*$/.test(t)) return null;
+    return t.split(/[,，、\s]+/).map(Number);
   }
   /** v12.10.0 單步星數上限（steps star_max；沒填回 null） */
   function capOf(def) { return def && def.starMax != null ? def.starMax : null; }
@@ -330,7 +339,7 @@
     });
     return out;
   }
-  var api = { SYS_LINE: SYS_LINE, LATE_LINE: LATE_LINE, WED_LINE: WED_LINE, recorded: recorded, capOf: capOf, fullOf: fullOf, maxOf: maxOf, dlStars: dlStars, lateCut: lateCut, segsOf: segsOf, pauseMin: pauseMin, rawDur: rawDur, exactMs: exactMs, hmOfMs: hmOfMs, fixSig: fixSig, fixedOk: fixedOk, overOf: overOf, settled: settled, blockedBy: blockedBy, blockedAll: blockedAll, aftersOf: aftersOf, kidTiles: kidTiles, setOffDays: setOffDays, leaveCapOf: leaveCapOf, leaveCapDef: leaveCapDef, pastLeave: pastLeave, leaveCut: leaveCut, WHO: WHO, isNew: isNew, daySteps: daySteps, defOf: defOf, refOf: refOf, durOf: durOf, nameOf: nameOf, repOf: repOf,
+  var api = { dayListOf: dayListOf, SYS_LINE: SYS_LINE, LATE_LINE: LATE_LINE, WED_LINE: WED_LINE, recorded: recorded, capOf: capOf, fullOf: fullOf, maxOf: maxOf, dlStars: dlStars, lateCut: lateCut, segsOf: segsOf, pauseMin: pauseMin, rawDur: rawDur, exactMs: exactMs, hmOfMs: hmOfMs, fixSig: fixSig, fixedOk: fixedOk, overOf: overOf, settled: settled, blockedBy: blockedBy, blockedAll: blockedAll, aftersOf: aftersOf, kidTiles: kidTiles, setOffDays: setOffDays, leaveCapOf: leaveCapOf, leaveCapDef: leaveCapDef, pastLeave: pastLeave, leaveCut: leaveCut, WHO: WHO, isNew: isNew, daySteps: daySteps, defOf: defOf, refOf: refOf, durOf: durOf, nameOf: nameOf, repOf: repOf,
     stepStars: stepStars, cellScore: cellScore, firstOf: firstOf, lineOrder: lineOrder, stepLine: stepLine, cellLines: cellLines, parseStepLine: parseStepLine, parseCell: parseCell, hm2m: hm2m, wdOf: wdOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.STAR_ENGINE = api;
 })(this);
