@@ -1,18 +1,21 @@
-// 早餐新聞（星星駕駛艙 v12.19.0、星星管理室 v13.5.0 共用）：等候步驟（steps news=1）輪流放的新聞，最多三則。
+// 早餐新聞（星星駕駛艙 v12.19.1、星星管理室 v13.5.1 共用）：等候步驟（steps news=1）輪流放的新聞，最多三則。
 // 資料兩處：
 //   1. 設定試算表 news、news_cats 兩個分頁（排程任務寫；管理室與駕駛艙只讀，讀不到或沒有這兩個分頁＝沒有資料，不擋啟動）
 //      news：id, kind(paste|cand), week(候選所屬的週一 YYYY-MM-DD), req_id, cat, src_url, src_name, src_date, text, zhuyin, art, warn, fail, rank, at
 //      news_cats：id, name, note（興趣類別；名稱與說明只放試算表）
 //   2. live.json 的 news 鍵（管理室寫，合併寫入只蓋這個鍵）：
-//      {v:1, req:[{id,at,by,url?,raw?,cat?,note?,edit?}], ok:[{id,at,by}], off:[{id,at,by}], pick:{week,ids[],at,by}, cats:[類別 id], cats_at}
-//      兩台手機各寫各的也不會互蓋：req／ok／off 按 id 聯集（同一個 id 取 at 新的），pick 取 at 新的，cats 取 cats_at 新的（mergeNews）。
-// 平板上那三格（timeline）：照時間先後重播「上架」與「下架」——核可（ok.at）、勾好的候選（該週一 auto 時刻與 pick.at 取晚的）、
-//   沒勾的候選（該週一 auto 時刻自動上 rank 前三則）都放到最前面，超過三格最舊的掉出去（掉出去就不會再回來）；下架（off）就拿掉、不補。
+//      {v:1, req:[{id,at,by,url?,raw?,cat?,note?,edit?}], ok:[{id,at,by}], off:[{id,at,by}], picks:{<週一 YYYY-MM-DD>:{ids[],at,by}}, pick:{week,ids[],at,by}, cats:[類別 id], cats_at}
+//      兩台手機各寫各的也不會互蓋：req／ok／off 按 id 聯集（同一個 id 取 at 新的），picks 按週聯集（同一週取 at 新的），cats 取 cats_at 新的（mergeNews）。
+//      v12.19.1 勾選按週存（picks）：v12.19.0 只存一份 pick，勾了下週候選，這週重播就當沒勾、改成自動前三。picks 只留週一日期最新的 PICK_WEEKS 週（trimPicks）。
+//        pick 是舊格式：讀到時當作 picks[pick.week]（比同一週已有的新才算）；寫出時照舊附一份＝picks 裡 at 最新的那週，給還沒更新的 v13.5.0 管理室與 v12.19.0 駕駛艙看。
+// 平板上那三格（timeline）：照時間先後重播「上架」與「下架」——核可（ok.at）、勾好的候選（該週一 auto 時刻與 picks[週一].at 取晚的）、
+//   沒勾的候選（該週一 auto 時刻自動上 rank 前三則；有沒有勾看該週自己的 picks[週一]）都放到最前面，超過三格最舊的掉出去（掉出去就不會再回來）；下架（off）就拿掉、不補。
 //   重貼（req.edit＝原本那則的 id）改寫好再核可時，換在原本那一格。
 // 純函式、不碰畫面（readTab／readAll 例外，要傳入 googleFetch），node 可測。程式不含任何家庭資料。
 export const SLOTS = 3;
 export const PICK_N = 3;
 export const KEEP = 150; // live.json news 每個清單最多留幾筆（舊的先丟）
+export const PICK_WEEKS = 8; // live.json news.picks 最多留幾週（週一日期最新的幾週；理由見 trimPicks）
 export const RAW_MAX = 8000; // 貼的原文最多存幾個字（live.json 平板每幾秒讀一次，不要太大）
 export const RAW_KEEP_MS = 2 * 24 * 3600 * 1000; // 排程轉過（或刪掉）的原文留兩天後從 live.json 拿掉（compact）
 export const NEWS_TAB = 'news';
@@ -88,12 +91,37 @@ export function newId(prefix) { return (prefix || 'n') + Date.now().toString(36)
 
 /* ---------- live.json news ---------- */
 function list(a) { return Array.isArray(a) ? a.filter(x => x && typeof x === 'object' && s(x.id)).map(x => Object.assign({}, x, { id: s(x.id) })) : []; }
-/** 整理成固定形狀（缺的補空）；不認得的鍵不留 */
+/* ---------- 候選的勾選（按週） ---------- */
+function onePick(p) { return p && typeof p === 'object' && Array.isArray(p.ids) ? { ids: p.ids.map(s).filter(Boolean), at: s(p.at), by: s(p.by) } : null; }
+/** 同一週兩份勾選：at 新的贏；一樣新時照內容排（兩台合併的結果跟順序無關） */
+function newer(a, b) { return ms(b.at) > ms(a.at) || (ms(b.at) === ms(a.at) && JSON.stringify(b) > JSON.stringify(a)); }
+function putPick(P, w, p) { if (!p || !DATE_RE.test(w)) return; if (!P[w] || newer(P[w], p)) P[w] = p; }
+/** 只留週一日期最新的 PICK_WEEKS 週（鍵照日期排好）。
+ *  裁掉的週不影響平板現況：管理室只能勾最新一週的候選，所以每一週的上架都比它之後各週的上架早；
+ *  被裁的週後面至少還有 PICK_WEEKS 個勾過的週，各自一次上三則、把三格整個換掉，舊的掉出去就不會再回來。
+ *  （例外：後面那些週的候選列都從設定表 news 分頁刪掉了，或候選不到三則。） */
+export function trimPicks(P) { const o = {}; Object.keys(P || {}).sort().slice(-PICK_WEEKS).forEach(w => { o[w] = P[w]; }); return o; }
+/** 舊格式 pick（給還沒更新的管理室與駕駛艙）：picks 裡 at 最新的那週（一樣新取週一日期晚的） */
+function mirror(P) {
+  let w0 = ''; Object.keys(P).forEach(w => { if (!w0 || ms(P[w].at) > ms(P[w0].at) || (ms(P[w].at) === ms(P[w0].at) && w > w0)) w0 = w; });
+  return w0 ? { week: w0, ids: P[w0].ids.slice(), at: P[w0].at, by: P[w0].by } : null;
+}
+/** 勾某一週的候選（就地改 n，n 要先 normNews）：寫 picks[週一]，重算舊格式 pick、照上限裁 */
+export function setPick(n, week, ids, at, by) {
+  const P = Object.assign({}, n.picks); P[s(week)] = { ids: (ids || []).map(s).filter(Boolean), at: s(at), by: s(by) };
+  n.picks = trimPicks(P); n.pick = mirror(n.picks); return n;
+}
+/** 某一週的勾選（沒勾 null） */
+export function pickOf(news, week) { const P = news && news.picks; return P && Object.prototype.hasOwnProperty.call(P, week) ? P[week] : null; }
+
+/** 整理成固定形狀（缺的補空）；不認得的鍵不留。舊格式 pick 併進 picks */
 export function normNews(n) {
   n = n && typeof n === 'object' ? n : {};
-  const pk = n.pick && typeof n.pick === 'object' && DATE_RE.test(s(n.pick.week)) && Array.isArray(n.pick.ids)
-    ? { week: s(n.pick.week), ids: n.pick.ids.map(s).filter(Boolean), at: s(n.pick.at), by: s(n.pick.by) } : null;
-  return { v: 1, req: list(n.req), ok: list(n.ok), off: list(n.off), pick: pk, cats: Array.isArray(n.cats) ? n.cats.map(s).filter(Boolean) : null, cats_at: s(n.cats_at) };
+  const P = {};
+  if (n.picks && typeof n.picks === 'object' && !Array.isArray(n.picks)) Object.keys(n.picks).forEach(w => putPick(P, w, onePick(n.picks[w])));
+  if (n.pick && typeof n.pick === 'object') putPick(P, s(n.pick.week), onePick(n.pick));
+  const picks = trimPicks(P);
+  return { v: 1, req: list(n.req), ok: list(n.ok), off: list(n.off), picks, pick: mirror(picks), cats: Array.isArray(n.cats) ? n.cats.map(s).filter(Boolean) : null, cats_at: s(n.cats_at) };
 }
 function uni(a, b) {
   const m = new Map();
@@ -104,9 +132,9 @@ function uni(a, b) {
 export function mergeNews(a, b) {
   if (!a && !b) return null;
   const A = normNews(a), B = normNews(b);
-  const pick = !A.pick ? B.pick : !B.pick ? A.pick : ms(B.pick.at) > ms(A.pick.at) ? B.pick : A.pick;
-  const cb = B.cats && (!A.cats || ms(B.cats_at) > ms(A.cats_at));
-  return { v: 1, req: uni(A.req, B.req), ok: uni(A.ok, B.ok), off: uni(A.off, B.off), pick, cats: cb ? B.cats : A.cats, cats_at: cb ? B.cats_at : A.cats_at };
+  const P = {}; [A.picks, B.picks].forEach(X => Object.keys(X).forEach(w => putPick(P, w, X[w])));
+  const picks = trimPicks(P), cb = B.cats && (!A.cats || ms(B.cats_at) > ms(A.cats_at));
+  return { v: 1, req: uni(A.req, B.req), ok: uni(A.ok, B.ok), off: uni(A.off, B.off), picks, pick: mirror(picks), cats: cb ? B.cats : A.cats, cats_at: cb ? B.cats_at : A.cats_at };
 }
 /** 排程轉過（news 分頁有 req_id 指到它）或刪掉、而且超過 RAW_KEEP_MS 的 req：拿掉原文（raw），記 cut:true（就地改 n） */
 export function compact(n, items, now) {
@@ -125,11 +153,11 @@ export function candList(items, week) {
   return (items || []).filter(it => it.kind === 'cand' && it.week === week && usable(it))
     .sort((a, b) => (a.rank == null ? 1e9 : a.rank) - (b.rank == null ? 1e9 : b.rank) || (a.id < b.id ? -1 : 1));
 }
-/** 最新一週候選的狀態：{week, list, found(找好的日期), need(要勾幾則), picked(已勾的 id，沒勾 null), top(沒勾會自動上的), mon(自動上的毫秒), live(已過自動上的時刻), remind(提醒時段內還沒勾)} */
+/** 最新一週候選的狀態：{week, list, found(找好的日期), need(要勾幾則), picked(這一週已勾的 id，沒勾 null), top(沒勾會自動上的), mon(自動上的毫秒), live(已過自動上的時刻), remind(提醒時段內這一週還沒勾)} */
 export function cand(items, news, now, conf) {
   conf = conf || DEF_CONF; now = now == null ? Date.now() : now; news = normNews(news);
   const w = weeks(items).pop(); if (!w) return null;
-  const L = candList(items, w), pk = news.pick && news.pick.week === w ? news.pick.ids.filter(id => L.some(x => x.id === id)) : null;
+  const L = candList(items, w), P = pickOf(news, w), pk = P ? P.ids.filter(id => L.some(x => x.id === id)) : null;
   const mon = atMs(w, conf.autoHm), rem = atMs(addDays(w, -1), conf.remindHm);
   const fa = L.map(x => ms(x.at)).filter(Boolean).sort((a, b) => a - b)[0];
   return { week: w, list: L, found: fa ? tp(fa).date : addDays(w, -2), need: Math.min(PICK_N, L.length), picked: pk && pk.length ? pk : null, top: L.slice(0, PICK_N),
@@ -144,7 +172,7 @@ export function timeline(items, news, now, conf) {
   news.ok.forEach(o => { const it = byId[o.id]; if (!usable(it)) return; const rq = it.reqId && reqs[it.reqId];
     ev.push({ t: ms(o.at), k: 0, ids: [o.id], from: it.kind, rep: rq && rq.edit ? s(rq.edit) : '' }); });
   weeks(items).forEach(w => {
-    const L = candList(items, w), mon = atMs(w, conf.autoHm), pk = news.pick && news.pick.week === w ? news.pick : null;
+    const L = candList(items, w), mon = atMs(w, conf.autoHm), pk = pickOf(news, w); /* 看這一週自己的勾選（v12.19.0 只看最後一次勾的那週，勾了下週這週就變沒勾） */
     const ids = pk ? pk.ids.filter(id => L.some(x => x.id === id)) : L.slice(0, PICK_N).map(x => x.id);
     if (ids.length) ev.push({ t: pk ? Math.max(mon, ms(pk.at)) : mon, k: 0, ids, from: 'cand', week: w, auto: !pk });
   });

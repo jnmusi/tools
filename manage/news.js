@@ -1,7 +1,7 @@
-/* 星星管理室 v13.5.0 早餐新聞：右上選單「早餐新聞」與它的抽屜（貼連結或原文、待核可、平板上、本週候選、興趣類別、預覽、週日晚上的提醒）。
+/* 星星管理室 v13.5.1 早餐新聞：右上選單「早餐新聞」與它的抽屜（貼連結或原文、待核可、平板上、本週候選、興趣類別、預覽、週日晚上的提醒）。
    這支手機不能寫設定試算表、也叫不到改寫：貼的東西存進 live.json 的 news.req，排程任務讀了改寫成一句話＋注音＋插圖，寫進設定表 news 分頁；
    大人在這裡按「上傳」才寫 news.ok，平板照 ../star/news.js 的 timeline 決定放哪三則（新核可的放第一、最舊的掉出去；下架＝news.off）。
-   候選（news 分頁 kind=cand，排程每週照勾的興趣類別找）勾好寫 news.pick；沒勾的到該週一 meta news_auto_at（預設 06:00）自動上排在最前面的三則，
+   候選（news 分頁 kind=cand，排程每週照勾的興趣類別找）勾好寫 news.picks[該週一]（v13.5.1 起按週存，勾下週不會洗掉這週的）；沒勾的到該週一 meta news_auto_at（預設 06:00）自動上排在最前面的三則，
    前一天 meta news_remind_at（預設 20:00）起打開時跳一次提醒（每台手機每週一次，記在 localStorage mg-news-remind）。
    畫面上的字都可由設定表 texts 的 mnews_* 改；這裡只放鍵名與中性的預設字。類別名稱與說明只在設定表 news_cats。 */
 (function(){
@@ -173,9 +173,9 @@ A.nwsubmit=function(el){ var k=el.dataset.k||'', it=k?item(k):null, tx=document.
   V.nw=null; APP.openSheet('news'); toast(t('mnews_t_sent')); };
 A.nwpick=function(el){ var C=NW.cand(D.items,RUN.news,Date.now(),CONF), P=V.nwPick, k=el.dataset.k; if(!C||!P)return; var i=P.ids.indexOf(k);
   if(i>=0)P.ids.splice(i,1); else { if(P.ids.length>=C.need){ toast(t('mnews_t_max',{n:C.need})); return; } P.ids.push(k); } rerender(); };
-A.nwusecand=function(){ var C=NW.cand(D.items,RUN.news,Date.now(),CONF), P=V.nwPick; if(!C||!P||P.ids.length!==C.need)return;
+A.nwusecand=function(){ var C=NW.cand(D.items,RUN.news,Date.now(),CONF), P=V.nwPick; if(!C||!P)return; if(P.week!==C.week){ rerender(); return; } if(P.ids.length!==C.need)return; /* 勾選頁開著時換了一週候選：重畫成新的那週，不寫 */
   var ids=C.list.filter(function(c){ return P.ids.indexOf(c.id)>=0; }).map(function(c){ return c.id; }), live=Date.now()>=C.mon;
-  edit(function(n){ n.pick={week:C.week,ids:ids,at:nowIso(),by:me()}; }); V.nwPick=null; APP.openSheet('news');
+  edit(function(n){ NW.setPick(n,C.week,ids,nowIso(),me()); }); V.nwPick=null; APP.openSheet('news'); /* 寫 picks[C.week]（勾選頁顯示的那週） */
   toast(live?t('mnews_t_cand_now',{n:ids.length}):t('mnews_t_cand_later',{n:ids.length,md:md(C.week)})); };
 A.nwcat=function(el){ var id=el.dataset.v, on=NW.catsOn(D.cats,RUN.news).slice(), i=on.indexOf(id);
   if(i>=0){ if(on.length<=1){ toast(t('mnews_t_cat_min')); return; } on.splice(i,1); } else on.push(id);

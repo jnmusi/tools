@@ -20,7 +20,8 @@
             ⑤ 結算寫成後寫 live.json kidAck＝{at,req,week,result:'redeemed'|'saved'|'declined',id,name,icon}；換掉的是目標那一項就清掉目標。
                那一週已經在別處結算（舊管理頁等）、平板的申請還掛著：照日曆的結算紀錄補寫 kidAck。
    v13.5.0：早餐新聞（live.json news，格式與合併見 ../star/news.js）：RUN.news 由 ./news.js 改（newsEdit），寫入、讀檔時跟檔案的 news 合併
-            （req／ok／off 按 id 聯集、pick 與 cats 取新的），兩台手機各自加的不會互蓋；其他欄位與合併寫入照舊。 */
+            （req／ok／off 按 id 聯集、pick 與 cats 取新的），兩台手機各自加的不會互蓋；其他欄位與合併寫入照舊。
+   v13.5.1：候選勾選改按週存（news.picks，同一週取新的；舊格式 pick 照讀照寫），合併仍由 ../star/news.js mergeNews 做，這裡不變。 */
 (function(){
 'use strict';
 var ST=window.STAR, GA=window.GAPI, SY=window.SYNC, LIB=window.LIBRARY, AUTH=window.STAR_AUTH, E=window.STAR_ENGINE, fillT=window.STAR_TEXT, ENV=window.MANAGE_ENV||{};

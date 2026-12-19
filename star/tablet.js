@@ -82,7 +82,8 @@
             一句一行：放不下就縮字（最多縮到 85%，且不小於 1316×689 時的 30px，選目標畫面 24px），data-fit 標的元素才縮。
    v12.19.0：早餐新聞。等候步驟的新聞改看大人在管理室核可或勾選的（window.STAR_NEWS＝../star/news.js：設定表 news 分頁＋live.json news，
             timeline 取三則、新的放第一）；news 分頁開機讀一次、之後每 10 分鐘、live.json 的 news 變了（最快 30 秒一次）再讀；
-            算出來一則都沒有（沒有分頁、讀不到、都下架了）就照舊放 texts news_1–news_3。畫面、換則、圓點都不變。 */
+            算出來一則都沒有（沒有分頁、讀不到、都下架了）就照舊放 texts news_1–news_3。畫面、換則、圓點都不變。
+   v12.19.1：每週的候選看那一週自己的勾選（live.json news.picks，見 ../star/news.js 開頭）；這支檔案的程式不變。 */
 (function(){
 'use strict';
 var ST=window.STAR, SY=window.SYNC, KF=window.KIDFILE, AUTH=window.STAR_AUTH, fillT=window.STAR_TEXT, E=window.STAR_ENGINE, ZY=window.ZY, MU=window.KIDMUSIC||null;
