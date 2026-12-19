@@ -1,11 +1,13 @@
-// 早餐新聞（星星駕駛艙 v12.19.1、星星管理室 v13.5.1 共用）：等候步驟（steps news=1）輪流放的新聞，最多三則。
+// 早餐新聞（星星駕駛艙 v12.20.0、星星管理室 v13.6.0 共用）：等候步驟（steps news=1）輪流放的新聞，最多三則。
 // 資料兩處：
 //   1. 設定試算表 news、news_cats 兩個分頁（排程任務寫；管理室與駕駛艙只讀，讀不到或沒有這兩個分頁＝沒有資料，不擋啟動）
 //      news：id, kind(paste|cand), week(候選所屬的週一 YYYY-MM-DD), req_id, cat, src_url, src_name, src_date, text, zhuyin, art, warn, fail, rank, at
 //      news_cats：id, name, note（興趣類別；名稱與說明只放試算表）
 //   2. live.json 的 news 鍵（管理室寫，合併寫入只蓋這個鍵）：
-//      {v:1, req:[{id,at,by,url?,raw?,cat?,note?,edit?}], ok:[{id,at,by}], off:[{id,at,by}], picks:{<週一 YYYY-MM-DD>:{ids[],at,by}}, pick:{week,ids[],at,by}, cats:[類別 id], cats_at}
-//      兩台手機各寫各的也不會互蓋：req／ok／off 按 id 聯集（同一個 id 取 at 新的），picks 按週聯集（同一週取 at 新的），cats 取 cats_at 新的（mergeNews）。
+//      {v:1, req:[{id,at,by,url?,raw?,cat?,note?,edit?}], ok:[{id,at,by}], off:[{id,at,by}], picks:{<週一 YYYY-MM-DD>:{ids[],at,by}}, pick:{week,ids[],at,by}, cats:[類別 id], cats_at, kw:[關鍵字], kw_at}
+//      兩台手機各寫各的也不會互蓋：req／ok／off 按 id 聯集（同一個 id 取 at 新的），picks 按週聯集（同一週取 at 新的），cats 取 cats_at 新的、kw 取 kw_at 新的（mergeNews）。
+//      v12.20.0 搜尋關鍵字（kw）取代勾類別：大人在管理室新增、改字、刪除；排程每週照 kw 找候選。kw 沒存過（null）時＝照勾著的類別換算（kwSeed），
+//        cats 只剩換算用，不再改。舊版管理室（v13.5.1 以前）寫 news 時會丟掉 kw，新版讀到再合併補回（kw 取 kw_at 新的，沒有的一方不算）。
 //      v12.19.1 勾選按週存（picks）：v12.19.0 只存一份 pick，勾了下週候選，這週重播就當沒勾、改成自動前三。picks 只留週一日期最新的 PICK_WEEKS 週（trimPicks）。
 //        pick 是舊格式：讀到時當作 picks[pick.week]（比同一週已有的新才算）；寫出時照舊附一份＝picks 裡 at 最新的那週，給還沒更新的 v13.5.0 管理室與 v12.19.0 駕駛艙看。
 // 平板上那三格（timeline）：照時間先後重播「上架」與「下架」——核可（ok.at）、勾好的候選（該週一 auto 時刻與 picks[週一].at 取晚的）、
@@ -20,6 +22,8 @@ export const RAW_MAX = 8000; // 貼的原文最多存幾個字（live.json 平�
 export const RAW_KEEP_MS = 2 * 24 * 3600 * 1000; // 排程轉過（或刪掉）的原文留兩天後從 live.json 拿掉（compact）
 export const NEWS_TAB = 'news';
 export const CATS_TAB = 'news_cats';
+export const KW_MAX = 30; // 關鍵字最多幾個
+export const KW_LEN = 20; // 一個關鍵字最多幾個字
 export const DEF_CONF = Object.freeze({ autoHm: '06:00', remindHm: '20:00' });
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const enc = encodeURIComponent;
@@ -121,7 +125,7 @@ export function normNews(n) {
   if (n.picks && typeof n.picks === 'object' && !Array.isArray(n.picks)) Object.keys(n.picks).forEach(w => putPick(P, w, onePick(n.picks[w])));
   if (n.pick && typeof n.pick === 'object') putPick(P, s(n.pick.week), onePick(n.pick));
   const picks = trimPicks(P);
-  return { v: 1, req: list(n.req), ok: list(n.ok), off: list(n.off), picks, pick: mirror(picks), cats: Array.isArray(n.cats) ? n.cats.map(s).filter(Boolean) : null, cats_at: s(n.cats_at) };
+  return { v: 1, req: list(n.req), ok: list(n.ok), off: list(n.off), picks, pick: mirror(picks), cats: Array.isArray(n.cats) ? n.cats.map(s).filter(Boolean) : null, cats_at: s(n.cats_at), kw: Array.isArray(n.kw) ? kwClean(n.kw) : null, kw_at: s(n.kw_at) };
 }
 function uni(a, b) {
   const m = new Map();
@@ -133,8 +137,8 @@ export function mergeNews(a, b) {
   if (!a && !b) return null;
   const A = normNews(a), B = normNews(b);
   const P = {}; [A.picks, B.picks].forEach(X => Object.keys(X).forEach(w => putPick(P, w, X[w])));
-  const picks = trimPicks(P), cb = B.cats && (!A.cats || ms(B.cats_at) > ms(A.cats_at));
-  return { v: 1, req: uni(A.req, B.req), ok: uni(A.ok, B.ok), off: uni(A.off, B.off), picks, pick: mirror(picks), cats: cb ? B.cats : A.cats, cats_at: cb ? B.cats_at : A.cats_at };
+  const picks = trimPicks(P), cb = B.cats && (!A.cats || ms(B.cats_at) > ms(A.cats_at)), kb = B.kw && (!A.kw || ms(B.kw_at) > ms(A.kw_at) || (ms(B.kw_at) === ms(A.kw_at) && JSON.stringify(B.kw) > JSON.stringify(A.kw)));
+  return { v: 1, req: uni(A.req, B.req), ok: uni(A.ok, B.ok), off: uni(A.off, B.off), picks, pick: mirror(picks), cats: cb ? B.cats : A.cats, cats_at: cb ? B.cats_at : A.cats_at, kw: kb ? B.kw : A.kw, kw_at: kb ? B.kw_at : A.kw_at };
 }
 /** 排程轉過（news 分頁有 req_id 指到它）或刪掉、而且超過 RAW_KEEP_MS 的 req：拿掉原文（raw），記 cut:true（就地改 n） */
 export function compact(n, items, now) {
@@ -206,6 +210,24 @@ export function catsOn(cats, news) {
   const all = (cats || []).map(c => c.id), n = normNews(news);
   return n.cats ? n.cats.filter(id => all.indexOf(id) >= 0) : all;
 }
+
+/* ---------- 搜尋關鍵字（v12.20.0） ---------- */
+/** 一個關鍵字：去頭尾空白、連續空白併成一個、最多 KW_LEN 個字 */
+export function kwOne(v) { return Array.from(s(v).replace(/\s+/g, ' ')).slice(0, KW_LEN).join(''); }
+/** 關鍵字清單：整理每個、去空、去重（不分大小寫）、最多 KW_MAX 個 */
+export function kwClean(a) {
+  const seen = {}, o = [];
+  (a || []).forEach(v => { const k = kwOne(v), key = k.toLowerCase(); if (k && !seen[key]) { seen[key] = 1; o.push(k); } });
+  return o.slice(0, KW_MAX);
+}
+/** 還沒存過關鍵字時的第一批：勾著的類別照順序，有說明（note）的拆說明（「、」「,」「，」分隔），沒有的用類別名稱 */
+export function kwSeed(cats, news) {
+  const on = catsOn(cats, news), out = [];
+  (cats || []).filter(c => on.indexOf(c.id) >= 0).forEach(c => { const parts = s(c.note).split(/[、,，]/).map(s).filter(Boolean); (parts.length ? parts : [c.name]).forEach(x => out.push(x)); });
+  return kwClean(out);
+}
+/** 現在的關鍵字：存過就照存的，沒存過照 kwSeed */
+export function kwOn(cats, news) { const n = normNews(news); return n.kw ? n.kw : kwSeed(cats, n); }
 
 /** 插圖：只收單純的 SVG 或 png／webp／jpeg 的 data: 網址（同 tablet.js 的 safeArt）；只當 <img src> 用 */
 export function safeArt(a) {

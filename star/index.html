@@ -5,7 +5,7 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src https://fonts.gstatic.com; frame-src https://accounts.google.com; connect-src https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com https://sheets.googleapis.com; img-src 'self' data:">
 <title>星星管理室</title>
-<!-- 星星管理室 GitHub 版 v12.19.1（v12.19.1：駕駛艙早餐新聞的候選勾選按週看〔見 news.js 開頭〕，這一頁不變；v12.19.0：版本字樣跟著駕駛艙〔早餐新聞見 tablet.js 開頭〕，這一頁不變；v12.18.0：寫 live.json 改成合併寫入，新管理端與駕駛艙加的欄位不會被洗掉；駕駛艙週六結算與存星目標見 tablet.js 開頭；v12.17.0：steps days 可填星期幾清單〔0–6，例如 1,2,3,4，照真正的星期〕，管理室與駕駛艙一起跟著；v12.16.1：駕駛艙挑格先看 live.json 的 cur〔新管理端 v13.1.0 寫〕，管理室不變；v12.16.0：駕駛艙安靜模式〔steps quiet〕與等候步驟的新聞〔steps news、texts news_1–news_3、meta news_sec〕，管理室不變；v12.15.1：新帳本的上月剩餘併入本月、不歸零〔後批訂好結轉規則前；舊星帳本照舊〕；v12.15.0：平日早上過了離家時刻才完成的步驟改成照規則算完再扣一顆、最少留一顆〔可與超時疊加；meta leave_cap_m 只當開關〕；v12.14.1：管理室提示音改成多音一組、響好幾輪〔meta alert_repeat，預設 4 輪約 2.8 秒〕、音量加大，震動跟著拉長；v12.14.0：還沒到新制生效日時今天卡片上面的小標〔texts label_today_old〕、截止型步驟可設不照完成時刻給星〔meta dl_judge〕；v12.13.0：平日早上過了離家時刻才完成的步驟最多 meta leave_cap_m 顆〔leave_cap_from 起的格〕，管理室星數旁標 texts leave_cap_tag；v12.12.0：after 可填兩步以上、每一步自己的定時提醒句〔steps repeat_text〕、⋯ 選單加平板音樂大聲／小聲、提示音開關與提醒設定頁〔每步提醒頻率蓋過設定表〕、他在駕駛艙選步驟／暫停／開始時手機響提示音並震動、讀平板選的步驟改 1 秒一次、他選的步驟前面有等候步驟時先帶等候、試跑中也顯示照週三排、駕駛艙鎖住的圖卡更暗、背景音樂兩組歌單〔每組最多 10 首，洗牌不重複、一首放完接下一首〕；v12.11.0：搬平板再開始〔steps move，待命、平板開始鈕、倒數後才計時〕、定時重複提醒〔steps repeat_sec〕、不滿 1 分鐘的參考時間寫秒、分段引導段長可寫秒、照週三排的勾選〔晚上勾隔天早上、早上勾當天〕；v12.10.2：駕駛艙截止型畫面的收尾時刻改顯示 meta dl_line3，管理室不變；v12.10.1：這一步的更多精簡——大人代做只在 steps proxy=1 出現、完成改成現在併進改完成的「現在」、復原改名取消這筆、又一次與改星數收進「其他」；v12.10.0：單步星數上限 star_max、days=off 停用、補做分段、晚歸模式、等候步驟、截止型步驟、選任務時間、本週目標；v12.9.1：駕駛艙早上的過時提醒過了離家時刻滿 60 分鐘就停；v12.9.0：今天分頁改成單一操作台——頁首一行、⋯ 選單收音樂開關與重新讀取、現在這一步卡在最上面、已記收成一行、送出這一格獨立放最下面；駕駛艙開始後幾分鐘問一句〔steps nudge〕；v12.8.0：保存修正；v12.8.1：駕駛艙語音與音樂，見 tablet.js 開頭；v12.8.2：管理室直接改步驟、幫平板按他自己在平板上會按的那種暫停、操作鈕與已記移到上面；規格 v1.24）：由 Claude 版 v1.23 移植，新制每步給星、兩台同步（Drive 應用程式資料區）、兌換庫；平板畫面獨立在 ../cockpit/（星星駕駛艙）。
+<!-- 星星管理室 GitHub 版 v12.20.0（v12.20.0：共用的 news.js 多認 live.json news.kw〔新管理端的搜尋關鍵字〕，本頁畫面不變；v12.19.1：駕駛艙早餐新聞的候選勾選按週看〔見 news.js 開頭〕，這一頁不變；v12.19.0：版本字樣跟著駕駛艙〔早餐新聞見 tablet.js 開頭〕，這一頁不變；v12.18.0：寫 live.json 改成合併寫入，新管理端與駕駛艙加的欄位不會被洗掉；駕駛艙週六結算與存星目標見 tablet.js 開頭；v12.17.0：steps days 可填星期幾清單〔0–6，例如 1,2,3,4，照真正的星期〕，管理室與駕駛艙一起跟著；v12.16.1：駕駛艙挑格先看 live.json 的 cur〔新管理端 v13.1.0 寫〕，管理室不變；v12.16.0：駕駛艙安靜模式〔steps quiet〕與等候步驟的新聞〔steps news、texts news_1–news_3、meta news_sec〕，管理室不變；v12.15.1：新帳本的上月剩餘併入本月、不歸零〔後批訂好結轉規則前；舊星帳本照舊〕；v12.15.0：平日早上過了離家時刻才完成的步驟改成照規則算完再扣一顆、最少留一顆〔可與超時疊加；meta leave_cap_m 只當開關〕；v12.14.1：管理室提示音改成多音一組、響好幾輪〔meta alert_repeat，預設 4 輪約 2.8 秒〕、音量加大，震動跟著拉長；v12.14.0：還沒到新制生效日時今天卡片上面的小標〔texts label_today_old〕、截止型步驟可設不照完成時刻給星〔meta dl_judge〕；v12.13.0：平日早上過了離家時刻才完成的步驟最多 meta leave_cap_m 顆〔leave_cap_from 起的格〕，管理室星數旁標 texts leave_cap_tag；v12.12.0：after 可填兩步以上、每一步自己的定時提醒句〔steps repeat_text〕、⋯ 選單加平板音樂大聲／小聲、提示音開關與提醒設定頁〔每步提醒頻率蓋過設定表〕、他在駕駛艙選步驟／暫停／開始時手機響提示音並震動、讀平板選的步驟改 1 秒一次、他選的步驟前面有等候步驟時先帶等候、試跑中也顯示照週三排、駕駛艙鎖住的圖卡更暗、背景音樂兩組歌單〔每組最多 10 首，洗牌不重複、一首放完接下一首〕；v12.11.0：搬平板再開始〔steps move，待命、平板開始鈕、倒數後才計時〕、定時重複提醒〔steps repeat_sec〕、不滿 1 分鐘的參考時間寫秒、分段引導段長可寫秒、照週三排的勾選〔晚上勾隔天早上、早上勾當天〕；v12.10.2：駕駛艙截止型畫面的收尾時刻改顯示 meta dl_line3，管理室不變；v12.10.1：這一步的更多精簡——大人代做只在 steps proxy=1 出現、完成改成現在併進改完成的「現在」、復原改名取消這筆、又一次與改星數收進「其他」；v12.10.0：單步星數上限 star_max、days=off 停用、補做分段、晚歸模式、等候步驟、截止型步驟、選任務時間、本週目標；v12.9.1：駕駛艙早上的過時提醒過了離家時刻滿 60 分鐘就停；v12.9.0：今天分頁改成單一操作台——頁首一行、⋯ 選單收音樂開關與重新讀取、現在這一步卡在最上面、已記收成一行、送出這一格獨立放最下面；駕駛艙開始後幾分鐘問一句〔steps nudge〕；v12.8.0：保存修正；v12.8.1：駕駛艙語音與音樂，見 tablet.js 開頭；v12.8.2：管理室直接改步驟、幫平板按他自己在平板上會按的那種暫停、操作鈕與已記移到上面；規格 v1.24）：由 Claude 版 v1.23 移植，新制每步給星、兩台同步（Drive 應用程式資料區）、兌換庫；平板畫面獨立在 ../cockpit/（星星駕駛艙）。
      所有家庭資料（名字、日曆、步驟、價目、提醒文字、家規時刻）都在擁有者私人的設定試算表，登入後才讀。改版歷程見 git log。 -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
 <link rel="manifest" href="./manifest.webmanifest">
@@ -14,7 +14,7 @@
 <link rel="icon" href="./icons/icon-192.png">
 <link rel="apple-touch-icon" href="./icons/apple-180.png">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="./style.css?v=12.19.1">
+<link rel="stylesheet" href="./style.css?v=12.20.0">
 </head><body>
 <section id="gate" aria-live="polite">
 <h1><span class="star" aria-hidden="true">★</span> 星星管理室</h1>
@@ -50,8 +50,8 @@
   <h2 class="sec">平板背景音樂</h2>
   <div id="pane-music"></div>
 </section>
-<footer>說明與規則見 <a href="#" data-url="spec" target="_blank" rel="noopener">星星管理室 規格 ↗</a>｜GitHub 版 v12.19.1</footer>
+<footer>說明與規則見 <a href="#" data-url="spec" target="_blank" rel="noopener">星星管理室 規格 ↗</a>｜GitHub 版 v12.20.0</footer>
 </div>
 <div id="relogin" hidden><span id="relogin-msg">登入已過期</span><button type="button" id="relogin-btn">重新登入</button></div>
-<script type="module" src="./boot.js?v=12.19.1"></script>
+<script type="module" src="./boot.js?v=12.20.0"></script>
 </body></html>
