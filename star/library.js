@@ -3,6 +3,8 @@
 // 建立之後一律只讀寫兌換庫。app.js 只透過這裡的介面讀寫，之後要換存放位置只改這個檔。
 // 欄位：id, tier, name, detail, who, screen, on_shelf, status, added_at, updated_at
 //   id：種子＝tier-no（例 home-3）；新增＝tier-<時間戳 36 進位>；status：空（庫存）、已兌換、刪除；on_shelf、screen：是／空
+// v12.18.0（選填欄）：J 欄右邊（K 欄起）可以加表頭 icon（一個表情符號，駕駛艙目標圓窗用）、zhuyin（名稱的注音，一字一音節、空白分隔）；
+//   照表頭名稱找欄，只讀不寫（寫入只改 A–J，右邊的欄不動）；沒有這兩欄就照舊。
 
 export const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 export const LIB_TITLE = '星星管理室｜兌換庫';
@@ -27,13 +29,20 @@ const yes = v => /^(是|true|yes|1|v|✓)$/i.test(String(v ?? '').trim());
 export function itemToRow(it) {
   return [it.id, it.tier, it.name, it.detail || '', it.who || '', it.screen ? '是' : '', it.onShelf ? '是' : '', it.status || '', it.addedAt || '', it.updatedAt || ''];
 }
-export function rowToItem(r) {
+export function rowToItem(r, ext) {
   const g = i => String((r || [])[i] ?? '').trim();
-  return { id: g(0), tier: g(1), name: g(2), detail: g(3), who: g(4), screen: yes(g(5)), onShelf: yes(g(6)), status: g(7), addedAt: g(8), updatedAt: g(9) };
+  const it = { id: g(0), tier: g(1), name: g(2), detail: g(3), who: g(4), screen: yes(g(5)), onShelf: yes(g(6)), status: g(7), addedAt: g(8), updatedAt: g(9) };
+  if (ext) { if (ext.icon >= 0) it.icon = g(ext.icon); if (ext.zhuyin >= 0) it.zhuyin = g(ext.zhuyin).replace(/\s+/g, ' '); }
+  return it;
+}
+/** v12.18.0 表頭 → 選填欄的位置（只認 J 欄右邊的 icon、zhuyin） */
+export function extCols(head) {
+  const h = (head || []).map(x => String(x ?? '').trim().toLowerCase()), at = k => { const i = h.indexOf(k); return i >= COLS.length ? i : -1; };
+  return { icon: at('icon'), zhuyin: at('zhuyin') };
 }
 /** 種子（設定試算表 library 分頁，已由 settings-map 整理）→ 兌換庫項目 */
 export function seedItems(seed, at) {
-  return (seed || []).map(s => ({ id: s.id, tier: s.tier, name: s.name, detail: s.detail || '', who: s.who || '', screen: !!s.screen, onShelf: !!s.onShelf, status: s.status || '', addedAt: at, updatedAt: at }));
+  return (seed || []).map(s => ({ id: s.id, tier: s.tier, name: s.name, detail: s.detail || '', who: s.who || '', screen: !!s.screen, onShelf: !!s.onShelf, status: s.status || '', addedAt: at, updatedAt: at, icon: s.icon || '', zhuyin: s.zhuyin || '' }));
 }
 export function newId(tier, ms) { return tier + '-' + (ms == null ? Date.now() : ms).toString(36); }
 
@@ -60,8 +69,9 @@ export function makeLibrary(deps) {
     return { file: files[0] || null, count: files.length };
   }
   async function readRows(id) {
-    const r = await gf(`${SHEETS}/${enc(id)}/values/${enc(LIB_TAB + '!A1:' + LAST_COL)}?majorDimension=ROWS`, S);
+    const r = await gf(`${SHEETS}/${enc(id)}/values/${enc(LIB_TAB + '!A1:Z')}?majorDimension=ROWS`, S); // v12.18.0 讀到 Z：J 欄右邊的選填欄（icon、zhuyin）
     const rows = r.values || [];
+    state.ext = extCols(rows[0]);
     return rows.slice(1).filter(x => String((x || [])[0] ?? '').trim());
   }
   async function load() {
@@ -73,7 +83,7 @@ export function makeLibrary(deps) {
       return state;
     }
     const rows = await readRows(f.file.id);
-    Object.assign(state, { loaded: true, exists: true, fileId: f.file.id, source: 'sheet', items: rows.map(rowToItem) });
+    Object.assign(state, { loaded: true, exists: true, fileId: f.file.id, source: 'sheet', items: rows.map(x => rowToItem(x, state.ext)) });
     return state;
   }
   /** 只在使用者按「建立兌換庫」時呼叫：建檔、寫表頭與種子。 */
@@ -99,7 +109,7 @@ export function makeLibrary(deps) {
     const rows = await readRows(state.fileId);
     const idx = rows.findIndex(x => String(x[0]).trim() === id);
     if (idx < 0) throw new LibraryError(`兌換庫裡找不到 ${id}（可能被別處改過），請重新整理`);
-    const fresh = rowToItem(rows[idx]);
+    const fresh = rowToItem(rows[idx], state.ext);
     const next = fn(Object.assign({}, fresh));
     next.updatedAt = taipeiMinute(now());
     const rowNo = idx + 2;

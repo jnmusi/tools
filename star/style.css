@@ -946,3 +946,197 @@ body.kid .tb-news .nw-dots{flex:none;display:flex;gap:min(1.6vw,2.4vh);justify-c
 body.kid .tb-news .nw-dots i{display:block;width:min(1.8vw,2.6vh);height:min(1.8vw,2.6vh);border-radius:50%;background:rgba(244,246,255,.25)}
 body.kid .tb-news .nw-dots i.on{background:var(--ny);box-shadow:0 0 10px rgba(255,210,63,.6)}
 @media (orientation:portrait){ body.kid .tb-news .nw-art{max-height:min(34vh,80vw)} body.kid .tb-news .nw-txt{font-size:min(7.4vw,5.6vh)} body.kid .tb-news .nw-top{font-size:min(4vw,2.6vh)} }
+/* ---------- v12.18.0 駕駛艙週六結算與存星目標（6-6）：等待畫面左右並排的結算卡、平日右上角目標小牌子、結算畫面、選目標畫面（tablet.js 的 settle 段）。
+   字級＝一句一行；放不下由 tablet.js fitData 縮字（最多縮到 85%，不小於 1316×689 時 30px，選目標畫面 24px） ---------- */
+body.kid .tb-wait .st-card{position:relative;z-index:2;margin-top:1.4vh;display:flex;align-items:center;gap:2.2vw;padding:1.8vh 2.6vw 1.8vh 1.8vh;border-radius:30px;border:4px solid var(--ny);background:rgba(18,20,64,.86);box-shadow:0 0 0 8px rgba(255,210,63,.16),0 0 46px rgba(255,210,63,.45);color:var(--ink);font:inherit;cursor:pointer;text-align:left;animation:stpulse 2.4s ease-in-out infinite}
+body.kid .st-card .port{width:min(15vh,11vw)} body.kid .st-card .port .art.emo{font-size:min(9vh,6.6vw)}
+body.kid .st-card .st-ct{font-size:min(4.6vw,7vh);font-weight:900;color:var(--ny);text-shadow:0 0 16px rgba(255,210,63,.5)}
+body.kid .st-card .st-cs{font-size:min(2.6vw,4vh);font-weight:700;color:var(--ink);margin-top:.6vh}
+body.kid .st-card .st-go{font-size:min(2.4vw,3.6vh);color:var(--nc);font-weight:900;margin-top:.4vh}
+@keyframes stpulse{0%,100%{box-shadow:0 0 0 8px rgba(255,210,63,.16),0 0 46px rgba(255,210,63,.45)}50%{box-shadow:0 0 0 14px rgba(255,210,63,.08),0 0 70px rgba(255,210,63,.7)}}
+body.kid .st-chip{position:absolute;top:2.6vh;right:2vw;z-index:3;display:flex;align-items:center;gap:12px;padding:8px 18px 8px 8px;border-radius:999px;background:rgba(18,20,64,.8);border:2px solid #3a4a8a;color:var(--ink);font-size:22px;font-weight:700}
+body.kid .st-chip .port{width:46px} body.kid .st-chip .port .art.emo{font-size:26px}
+body.kid .st-chip .st-mini{display:block;width:150px;height:8px;border-radius:4px;background:rgba(255,255,255,.14);overflow:hidden;margin-top:4px}
+body.kid .st-chip .st-mini i{display:block;height:100%;background:linear-gradient(90deg,var(--ny),var(--nm))}
+body.kid .st-view{position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;padding:2.4vh 3vw 7vh;overflow:hidden}
+body.kid .st-top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:2vw;flex:0 0 auto}
+body.kid .st-top .kpbtn{justify-self:start;font-size:min(2.6vw,4vh)}
+body.kid .st-title{font-size:min(4.4vw,7vh);font-weight:900;color:var(--ink);text-shadow:0 0 18px rgba(62,232,255,.6),0 0 2px #000}
+body.kid .st-main{flex:1;min-height:0;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:4vw;padding:0 3vw}
+body.kid .st-main .port.big .art.emo{font-size:min(24vh,16vw)} body.kid .st-main .port.big{width:min(46vh,30vw);box-shadow:inset 0 -10px 0 rgba(20,16,58,.18),0 0 0 8px rgba(62,232,255,.25),0 0 60px rgba(62,232,255,.35)}
+body.kid .st-right{display:flex;flex-direction:column;gap:2.2vh;align-items:flex-start;text-align:left}
+body.kid .st-lab{font-size:min(2.4vw,3.6vh);color:var(--dim);font-weight:700}
+body.kid .st-name{font-size:min(5.4vw,8.4vh);font-weight:900;color:var(--ink);line-height:1.05}
+body.kid .st-prog{width:min(52vw,640px)}
+body.kid .st-track{height:3.6vh;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden;box-shadow:inset 0 0 0 2px rgba(255,255,255,.08)}
+body.kid .st-track i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--nc),var(--ny));box-shadow:0 0 18px rgba(255,210,63,.5)}
+body.kid .st-nums{display:flex;justify-content:space-between;align-items:center;margin-top:1vh;font-size:min(2.8vw,4.4vh);font-weight:900}
+body.kid .st-nums .st-left{color:var(--nm)}
+body.kid .st-nums .st-ok{color:var(--ny);text-shadow:0 0 14px rgba(255,210,63,.6)}
+body.kid .st-ask{font-size:min(3.4vw,5.4vh);font-weight:900;color:var(--ink)}
+body.kid .st-btns{display:flex;gap:2vw;flex-wrap:wrap}
+body.kid .st-btns .kpbtn{font-size:min(4vw,6.4vh);padding:.3em 1.3em}
+body.kid .st-btns .kpbtn.go{font-size:min(4.6vw,7.4vh)}
+body.kid .st-btns .kpbtn.no{font-size:min(2.6vw,4.2vh);padding:.25em 1.1em} body.kid .kpbtn.sec{background:transparent;color:var(--nc);border:3px solid var(--nc);box-shadow:none}
+body.kid .kpbtn:disabled{opacity:.35;cursor:default;box-shadow:none}
+body.kid .st-msg{font-size:min(3.4vw,5.4vh);font-weight:900;color:var(--nc);text-shadow:0 0 16px rgba(62,232,255,.5)}
+body.kid .st-msg.big{font-size:min(6vw,10vh);color:var(--ny);text-shadow:0 0 26px rgba(255,210,63,.6)}
+body.kid .st-msg.calm{color:var(--ink);text-shadow:none}
+body.kid .st-sub{font-size:min(2.6vw,4vh);color:var(--dim);font-weight:700}
+/* 換目標：三層，每層三張 */
+body.kid .st-rows{flex:1;min-height:0;display:grid;grid-template-rows:repeat(3,minmax(0,1fr));gap:1.6vh;margin-top:1.6vh}
+body.kid .st-row{display:grid;grid-template-columns:min(19vw,250px) repeat(3,minmax(0,1fr));gap:1.4vw;align-items:stretch}
+body.kid .st-tier{display:flex;align-items:center;gap:.8vw;color:var(--ink)}
+body.kid .st-tier .port{width:min(10vh,7vw);flex:0 0 auto} body.kid .st-tier .port .art.emo{font-size:min(6vh,4.4vw)}
+body.kid .st-tier .st-tl{font-size:min(1.9vw,3vh);font-weight:900;line-height:1.25}
+body.kid .st-tier .st-tp{font-size:min(2.2vw,3.4vh);font-weight:900;color:var(--ny);margin-top:.4vh}
+body.kid .st-it{--nc2:var(--nc);position:relative;font:inherit;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.6vh;border-radius:24px;border:3px solid var(--nc2);background:rgba(18,20,64,.78);box-shadow:0 0 16px color-mix(in srgb,var(--nc2) 28%,transparent);color:var(--ink);cursor:pointer;padding:.8vh .8vw}
+body.kid .st-row:nth-child(2) .st-it{--nc2:var(--nm)} body.kid .st-row:nth-child(3) .st-it{--nc2:var(--ny)}
+body.kid .st-it>.zt{font-size:min(2.4vw,4vh);font-weight:900;flex-wrap:nowrap;white-space:nowrap}
+body.kid .st-it>.zt.long{font-size:min(2vw,3.4vh)} body.kid .st-it .st-il{font-size:min(1.9vw,3vh);font-weight:700;color:var(--dim)}
+body.kid .st-it .st-il.ok{color:var(--ny)}
+body.kid .st-it.on{border-width:5px;border-color:var(--ny);transform:scale(1.04);box-shadow:0 0 0 7px rgba(255,210,63,.22),0 0 36px rgba(255,210,63,.55);z-index:2}
+body.kid .st-it .st-badge{font-size:min(1.7vw,2.7vh);font-weight:900;background:var(--nc);color:#14103a;border-radius:999px;padding:.15em .8em;white-space:nowrap} body.kid .st-it .st-badge .zt{flex-wrap:nowrap}
+body.kid .st-foot{flex:0 0 auto;display:flex;justify-content:center;margin-top:1.8vh}
+body.kid .st-foot .kpbtn{font-size:min(3.4vw,5.4vh);padding:.25em 1.6em}
+body.kid .st-view .sm-conf{z-index:0}
+body.kid .st-chip .st-mini{width:190px;height:10px;border-radius:5px;margin-top:7px}
+body.kid .st-chip{padding:8px 22px 8px 8px}
+body.kid .st-week{display:flex;align-items:baseline;flex-wrap:wrap;gap:.3em 1.2vw;font-size:min(2.6vw,4.2vh);font-weight:900;color:var(--ny);text-shadow:0 0 14px rgba(255,210,63,.45)}
+body.kid .st-top .st-week{justify-self:end;flex-direction:column;align-items:flex-end;gap:.1em}
+body.kid .st-week .st-wx{font-size:.62em;font-weight:700;color:var(--dim);text-shadow:none}
+body.kid .st-empty{grid-column:2/-1;display:flex;align-items:center;justify-content:center;border-radius:24px;border:3px dashed rgba(255,255,255,.2);background:rgba(18,20,64,.35);color:var(--dim);font-size:min(2.2vw,3.6vh);font-weight:700}
+@media (prefers-reduced-motion:reduce){ body.kid .tb-wait .st-card{animation:none} }
+body.kid .tb-wait.sat2{flex-direction:row;align-items:center;justify-content:center;gap:3vw;padding:0 5vw 6vh}
+body.kid .tb-wait.sat2::before{background:radial-gradient(ellipse 34% 40% at 30% 50%,rgba(11,16,48,.82) 0,rgba(11,16,48,.55) 45%,transparent 75%)}
+body.kid .tb-wait.sat2 .tb-wl{position:relative;z-index:2;flex:1 1 0;display:flex;flex-direction:column;align-items:center;gap:2vh}
+body.kid .tb-wait.sat2 .tb-wtitle{font-size:min(3.3vw,6.2vh)}
+body.kid .tb-wait.sat2 .tb-wclock{font-size:min(11vw,20vh)}
+body.kid .tb-wait.sat2 .st-card{margin-top:0;flex:0 0 36vw;flex-direction:column;justify-content:center;text-align:center;gap:2vh;padding:4vh 2vw;min-height:58vh}
+body.kid .tb-wait.sat2 .st-card .port{width:min(22vh,13vw)} body.kid .tb-wait.sat2 .st-card .port .art.emo{font-size:min(13vh,8vw)}
+body.kid .tb-wait.sat2 .st-card .st-ct{font-size:min(4.4vw,8vh)}
+body.kid .tb-wait.sat2 .st-card .st-cs{font-size:min(2.8vw,5vh);margin-top:1.2vh}
+body.kid .tb-wait.sat2 .st-card .st-go{font-size:min(2.8vw,5vh);margin-top:1.2vh}
+body.kid .tb-wait.sat2 .st-card .zt{justify-content:center}
+/* ===== v3：讀起來順——一句一行不換行（放不下就縮字）、結算與選目標一律靠左、區塊之間留白 ===== */
+body.kid .tablet .zt{flex-wrap:nowrap;white-space:nowrap}
+body.kid .tb-wtitle .zt,body.kid .tb-wsub .zt{max-width:none}
+body.kid .tb-wsub{white-space:nowrap}
+body.kid .tb-foot .zt{flex-wrap:nowrap}
+[data-fit]{white-space:nowrap;min-width:0}
+/* 週六等待畫面：左邊標題／時鐘／等大人按開始（各一行），右邊結算卡（每行一句、置中） */
+body.kid .tb-wait.sat2{gap:3.4vw;padding:0 3.4vw 8vh}
+body.kid .tb-wait.sat2 .tb-wl{align-items:stretch;text-align:center;gap:3.2vh;min-width:0}
+body.kid .tb-wait.sat2 .tb-wtitle{font-size:min(3.4vw,6.4vh)}
+body.kid .tb-wait.sat2 .tb-wsub{font-size:min(2.9vw,5.4vh)}
+body.kid .tb-wait.sat2 .st-card{flex:0 0 40vw;width:40vw;min-height:0;align-items:stretch;gap:2.6vh;padding:4.4vh 1.8vw}
+body.kid .tb-wait.sat2 .st-card .port{align-self:center;width:min(20vh,12vw)} body.kid .tb-wait.sat2 .st-card .port .art.emo{font-size:min(12vh,7.2vw)}
+body.kid .st-card .st-cl{display:block;text-align:center;line-height:1}
+body.kid .st-card .st-cl .ico{display:inline-block;vertical-align:middle;margin-right:.3em}
+body.kid .tb-wait.sat2 .st-card .st-ct{font-size:min(4.2vw,7.6vh);margin:0}
+body.kid .tb-wait.sat2 .st-card .st-cg{font-size:min(2.6vw,4.8vh);font-weight:900;color:var(--ink);margin:0}
+body.kid .tb-wait.sat2 .st-card .st-cs{font-size:min(2.6vw,4.8vh);font-weight:900;color:var(--nc);margin:0}
+body.kid .tb-wait.sat2 .st-card .st-go{font-size:min(2.3vw,4.2vh);color:var(--ny);margin:.4vh 0 0}
+/* 平日小牌子 */
+body.kid .st-chip{white-space:nowrap}
+/* 結算畫面 */
+body.kid .st-view{padding:2.6vh 3vw 8vh;text-align:left}
+body.kid .st-top{grid-template-columns:auto auto minmax(0,1fr);gap:2.4vw}
+body.kid .st-top .kpbtn{font-size:min(2.3vw,3.8vh);padding:.25em .9em}
+body.kid .st-title{font-size:min(3.4vw,6vh);text-align:left;white-space:nowrap}
+body.kid .st-top .st-week{display:block;justify-self:stretch;text-align:right;font-size:min(2.3vw,4vh);line-height:1}
+body.kid .st-week>.zt,body.kid .st-week .st-wx{vertical-align:middle}
+body.kid .st-week .st-wx{display:inline-block;margin-left:.7em;font-size:.66em}
+body.kid .st-main{grid-template-columns:auto minmax(0,1fr);gap:4vw;padding:1vh 1.5vw 0}
+body.kid .st-main .port.big{width:min(40vh,25vw)} body.kid .st-main .port.big .art.emo{font-size:min(21vh,13vw)}
+body.kid .st-right{align-items:stretch;gap:5vh;min-width:0}
+body.kid .st-right>*{min-width:0}
+body.kid .st-goal{display:block;font-size:min(4.2vw,7.4vh);line-height:1}
+body.kid .st-goal .st-lab{display:inline-block;vertical-align:middle;font-size:.5em;margin-right:.3em}
+body.kid .st-goal .st-name{display:inline-block;vertical-align:middle;font-size:1em}
+body.kid .st-name.solo{font-size:min(4.2vw,7.4vh);line-height:1}
+body.kid .st-prog{width:auto;max-width:min(50vw,660px)}
+body.kid .st-track{height:3vh}
+body.kid .st-nums{display:block;margin-top:2vh;font-size:min(2.5vw,4.4vh);line-height:1}
+body.kid .st-nums>*{display:inline-flex;vertical-align:middle}
+body.kid .st-nums>.st-left,body.kid .st-nums>.st-ok{margin-left:1.2em}
+body.kid .st-ask,body.kid .st-msg{font-size:min(2.9vw,5.2vh);line-height:1}
+body.kid .st-msg.big{font-size:min(5.4vw,9.6vh)}
+body.kid .st-sub{font-size:min(2.5vw,4.4vh);line-height:1}
+body.kid .st-btns{flex-wrap:nowrap;align-items:center;gap:1.8vw}
+body.kid .st-btns .kpbtn{font-size:min(3.3vw,5.8vh);padding:.28em 1em}
+body.kid .st-btns .kpbtn.go{font-size:min(3.8vw,6.6vh)}
+body.kid .st-btns .kpbtn.no{font-size:min(2.1vw,3.6vh);padding:.25em .9em;margin-left:2.4vw}
+/* 選目標：每一層＝一行層名（圖示、名稱、價錢）＋一排三張卡；卡片裡名稱一行、狀態一行，都靠左 */
+body.kid .st-pick .st-rows{display:flex;flex-direction:column;gap:3.6vh;margin-top:2.4vh}
+body.kid .st-tblk{flex:1 1 0;min-height:0;display:flex;flex-direction:column;gap:1.4vh}
+body.kid .st-th{flex:0 0 auto;display:block;text-align:left;font-size:min(2vw,3.6vh);font-weight:900;line-height:1;padding-left:.2em}
+body.kid .st-th>*{display:inline-flex;vertical-align:middle}
+body.kid .st-th .port{width:1.6em;margin-right:.45em} body.kid .st-th .port .art.emo{font-size:1em}
+body.kid .st-th .st-tp{color:var(--ny);margin-left:.6em}
+body.kid .st-th .st-dot{color:var(--dim);margin-left:.6em}
+body.kid .st-cards{flex:1 1 0;min-height:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.6vw}
+body.kid .st-pick .st-it{align-items:stretch;justify-content:center;gap:1.2vh;padding:.6vh 1.4vw;border-radius:22px;text-align:left}
+body.kid .st-tblk:nth-child(2) .st-it{--nc2:var(--nm)} body.kid .st-tblk:nth-child(3) .st-it{--nc2:var(--ny)}
+body.kid .st-pick .st-it .st-in{display:block;font-size:min(2.3vw,4.2vh);font-weight:900;line-height:1}
+body.kid .st-pick .st-it .st-ir{display:flex;align-items:center;justify-content:space-between;gap:.6em;font-size:min(1.6vw,2.9vh);line-height:1;white-space:nowrap}
+body.kid .st-pick .st-it .st-il{font-size:1em}
+body.kid .st-pick .st-it .st-badge{font-size:.85em}
+body.kid .st-pick .st-it.on{transform:scale(1.03)}
+body.kid .st-pick .st-empty{grid-column:1/-1;font-size:min(1.9vw,3.4vh)}
+body.kid .st-pick .st-foot{margin-top:2vh}
+body.kid .st-pick .st-foot .kpbtn{font-size:min(2.8vw,4.8vh);padding:.22em 1.6em}
+/* 字級＝max(舊版字級, 一行版字級, 最低字級)；--v2 只是對照用的舊版字級 */
+[data-fit]{--v2:initial}
+body.kid .tb-wait.sat2 .tb-wtitle{font-size:min(3.4vw,6.4vh);--v2:min(3.3vw,6.2vh)}
+body.kid .tb-wait.sat2 .tb-wsub{font-size:max(min(4vw,5vh),min(2.9vw,5.4vh),calc(30 * min(calc(100vw / 1316), calc(100vh / 689))));--v2:min(4vw,5vh)}
+body.kid .tb-wait.sat2 .st-card .st-ct{font-size:min(4.4vw,8vh);--v2:min(4.4vw,8vh)}
+body.kid .tb-wait.sat2 .st-card .st-cg,body.kid .tb-wait.sat2 .st-card .st-cs,body.kid .tb-wait.sat2 .st-card .st-go{font-size:max(min(2.8vw,5vh),calc(30 * min(calc(100vw / 1316), calc(100vh / 689))));--v2:min(2.8vw,5vh)}
+body.kid .st-top .st-week{font-size:max(min(2.6vw,4.2vh),calc(30 * min(calc(100vw / 1316), calc(100vh / 689))));--v2:min(2.6vw,4.2vh)}
+body.kid .st-goal,body.kid .st-name.solo{font-size:min(5.4vw,8.4vh);--v2:min(5.4vw,8.4vh)}
+body.kid .st-prog{max-width:none}
+body.kid .st-nums{font-size:max(min(2.8vw,4.4vh),calc(30 * min(calc(100vw / 1316), calc(100vh / 689))));--v2:min(2.8vw,4.4vh)}
+body.kid .st-ask,body.kid .st-msg{font-size:min(3.4vw,5.4vh);--v2:min(3.4vw,5.4vh)}
+body.kid .st-msg.big{font-size:min(6vw,10vh);--v2:min(6vw,10vh)}
+body.kid .st-sub{font-size:max(min(2.6vw,4vh),min(2.5vw,4.4vh),calc(30 * min(calc(100vw / 1316), calc(100vh / 689))));--v2:min(2.6vw,4vh)}
+body.kid .st-goal.stack .st-lab{display:block;margin:0 0 .3em;font-size:.5em}
+body.kid .st-goal.stack .st-name{display:block}
+/* 2A：達成時「換目標」自己一排、在「換！」「先存著」下面，空一段（≥4vh），小一號的外框按鈕 */
+body.kid .st-btns.alt{margin-top:0}
+body.kid .st-btns.alt .kpbtn.no{margin-left:0;font-size:min(2.3vw,4vh);padding:.22em 1em;color:var(--ink);border:2px solid #5a6ab0}
+/* 選目標：名稱、層名、狀態最低 24px（1316×689 時） */
+body.kid .st-th{font-size:max(min(2vw,3.6vh),calc(24 * min(calc(100vw / 1316), calc(100vh / 689))))}
+body.kid .st-pick .st-it .st-in{font-size:max(min(2.3vw,4.2vh),min(2.4vw,4vh),calc(24 * min(calc(100vw / 1316), calc(100vh / 689))));--v2:min(2.4vw,4vh)}
+body.kid .st-pick .st-it .st-ir{font-size:max(min(1.9vw,3vh),calc(24 * min(calc(100vw / 1316), calc(100vh / 689))));--v2:min(1.9vw,3vh)}
+body.kid .st-pick .st-it .st-ib{display:block;font-size:max(min(1.9vw,3vh),calc(24 * min(calc(100vw / 1316), calc(100vh / 689))));line-height:1}
+body.kid .st-pick .st-it .st-badge{display:inline-block;font-size:1em;padding:.12em .6em}
+body.kid .st-pick .st-it{gap:1vh;padding:.8vh 1.4vw}
+body.kid .st-pick .st-top .kpbtn.go{justify-self:end;font-size:min(2.8vw,4.8vh);padding:.22em 1.4em}
+body.kid .st-pick .st-rows{gap:2.2vh;margin-top:1.4vh}
+body.kid .st-pick .st-tblk{flex:1 1 auto}
+body.kid .st-pick .st-cards{flex:1 1 auto;min-height:auto}
+body.kid .st-pick .st-empty{font-size:max(min(2.2vw,3.6vh),calc(24 * min(calc(100vw / 1316), calc(100vh / 689))))}
+/* 版面骨架：平日 .tb-wl 不影響原本的等待畫面；結算卡、小牌子的外層不佔位 */
+body.kid .tb-wl,body.kid .tb-stcard,body.kid .tb-chip{display:contents}
+body.kid .tb-settle{position:absolute;inset:0;z-index:2}
+body.kid .st-btns .kpbtn:disabled{opacity:.35}
+/* 換好了的寶箱：寶箱晃 → 開蓋 → 星星噴出 → 目標的圖升起 → 右邊的字出現（約 3 秒，只播一次；減少動態時直接顯示結果） */
+body.kid .port.chestp{position:relative;overflow:visible}
+body.kid .chest{position:relative;display:grid;place-items:center;width:100%;height:100%}
+body.kid .chest-svg{position:absolute;left:14%;top:16%;width:72%;height:72%;overflow:visible;animation:chshake .7s ease-in-out 0s 1,chfade .6s ease-in 2s 1 forwards}
+body.kid .chest-lid{transform-box:fill-box;transform-origin:50% 100%;animation:chlid .45s cubic-bezier(.3,1.5,.5,1) .7s 1 forwards}
+body.kid .chest-glow{position:absolute;left:30%;top:30%;width:40%;height:40%;border-radius:50%;background:radial-gradient(circle,rgba(255,226,120,.95),rgba(255,210,63,0) 70%);opacity:0;transform:scale(.3);animation:chglow 1.2s ease-out .8s 1 forwards}
+body.kid .chest-burst{position:absolute;inset:0;pointer-events:none}
+body.kid .chest-burst i{position:absolute;left:50%;top:50%;font-style:normal;font-size:min(5vh,3.4vw);color:var(--ny);text-shadow:0 0 12px rgba(255,210,63,.9);opacity:0;transform:translate(-50%,-50%) scale(.2);animation:chstar .9s ease-out var(--dl) 1 forwards}
+body.kid .chest-item{position:absolute;left:0;top:0;width:100%;height:100%;display:grid;place-items:center;font-size:min(21vh,13vw);line-height:1;opacity:0;transform:translateY(22%) scale(.2);animation:chitem 1s cubic-bezier(.2,1.3,.4,1) 1.45s 1 forwards}
+body.kid .st-view.chesting .st-right>*{opacity:0;animation:chin .5s ease-out 1 forwards}
+body.kid .st-view.chesting .st-right>*:nth-child(1){animation-delay:2.35s} body.kid .st-view.chesting .st-right>*:nth-child(2){animation-delay:2.6s} body.kid .st-view.chesting .st-right>*:nth-child(3){animation-delay:2.85s}
+body.kid .st-view.chesting .sm-conf{opacity:0;animation:chin .6s ease-out 1.1s 1 forwards}
+@keyframes chshake{0%,100%{transform:rotate(0)}15%{transform:rotate(-5deg)}30%{transform:rotate(5deg)}45%{transform:rotate(-4deg)}60%{transform:rotate(4deg)}75%{transform:rotate(-2deg)}}
+@keyframes chlid{to{transform:translateY(-34%) rotate(-16deg) scaleY(.82)}}
+@keyframes chglow{0%{opacity:0;transform:scale(.3)}40%{opacity:1;transform:scale(1.6)}100%{opacity:0;transform:scale(2.2)}}
+@keyframes chstar{0%{opacity:0;transform:translate(-50%,-50%) scale(.2)}25%{opacity:1}100%{opacity:0;transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(1.2)}}
+@keyframes chitem{to{opacity:1;transform:none}}
+@keyframes chfade{to{opacity:0;transform:translateY(12%) scale(.9)}}
+@keyframes chin{to{opacity:1}}
+@media (prefers-reduced-motion:reduce){ body.kid .chest-svg,body.kid .chest-lid,body.kid .chest-glow,body.kid .chest-burst i,body.kid .chest-item,body.kid .st-view.chesting .st-right>*,body.kid .st-view.chesting .sm-conf{animation:none!important} body.kid .chest-item,body.kid .st-view.chesting .st-right>*{opacity:1;transform:none} body.kid .chest-svg,body.kid .chest-glow{display:none} }

@@ -8,7 +8,17 @@
             清除草稿一併清掉指向那一格的 running；running 比對加上試跑旗標；晚上的格記下在家吃／外食（草稿 modeSet）；讀不到同步檔時狀態列有「去選檔」。
    v13.3.0：週六加星（meta sat_bonus_name、sat_bonus_stars 兩個都合法才有）：日曆全天事件「C+<顆數> <名稱>」；算進帳本入帳（可兌換）與本週總數，
             不算進每格星數清單（滿分、得星率、連續達標、整格總結都不變）。結算卡的本週：結算前建立的 C+ 算進這次結算，結算後建立的不算（只進可用）；
-            先後看事件建立時間（created，沒有再看說明的「登記」時刻），帳本同一天也照這個先後排。 */
+            先後看事件建立時間（created，沒有再看說明的「登記」時刻），帳本同一天也照這個先後排。
+   v13.4.0：存星目標＋平板週六結算申請（6-6）。
+            ① live.json 改成合併寫入：從剛讀到的檔案出發、只蓋自己管的欄位（LIVE_OWN），不認得的欄位原樣留著（別的功能會加自己的欄位）。
+            ② 目標（live.json goal＝{id,name,price,tier,at,by}）：不再只限一週，一直有效到兌換或換掉；進度看可用星數（含補回、C+）。
+               沒有目標時存 {id:null,at,by}（記下清掉的時刻，平板舊的選擇不會又套回來）；舊格式（有 week）照讀、不看 week。
+            ③ 給平板看的 live.json kidview（平板讀不到日曆與兌換庫）：{v:1,today,avail,settleWeek,settled,week,cx,tiers[],items[]}，
+               日曆模型或兌換庫重算後內容變了才寫（at 是寫的時刻）。items 只放上架的、每層最多 meta shelf_per_tier 項。
+            ④ 讀 kid.json 的 goalPick（他在平板選的目標，比 goal.at 新才套用，by:'kid'）與 req（他在平板按「換！」或「先存著」，{kind,id,at,week}）；
+               申請顯示在週六結算卡與本週頁，開始結算先開預選好的確認頁；只有大人按確認才寫 S-n（writeSet）。
+            ⑤ 結算寫成後寫 live.json kidAck＝{at,req,week,result:'redeemed'|'saved'|'declined',id,name,icon}；換掉的是目標那一項就清掉目標。
+               那一週已經在別處結算（舊管理頁等）、平板的申請還掛著：照日曆的結算紀錄補寫 kidAck。 */
 (function(){
 'use strict';
 var ST=window.STAR, GA=window.GAPI, SY=window.SYNC, LIB=window.LIBRARY, AUTH=window.STAR_AUTH, E=window.STAR_ENGINE, fillT=window.STAR_TEXT, ENV=window.MANAGE_ENV||{};
@@ -79,7 +89,7 @@ function atKey(v){ return v==null?Infinity:v; }
 
 /* ---------- 狀態 ---------- */
 var S={events:[],holidays:[],at:''}, M=null, busy=false, UI={set:{},range:'4w',fkey:null};
-var RUN={running:null,lastDone:null,lastSlotDone:null,musicOff:false,goal:null,wedNext:null,musicQuiet:false,remind:null,cur:null};
+var RUN={running:null,lastDone:null,lastSlotDone:null,musicOff:false,goal:null,wedNext:null,musicQuiet:false,remind:null,cur:null,kidview:null,kidAck:null};
 /* 連線狀態（狀態鈕與回條用） */
 var NET={syncOkAt:0,lastBody:null,otherAt:0,otherDev:'',liveReadAt:0,kid:null,kidReadAt:0,kidErrAt:0,calAt:'',libAt:0,lastErr:''};
 
@@ -89,7 +99,7 @@ function fdGet(key){ return fdAll()[key]||null; }
 function fdSave(a){ try{ localStorage.setItem(FLOW_KEY,JSON.stringify(a)); }catch(e){} }
 function tombAll(){ try{ var v=localStorage.getItem(TOMB_KEY); return v?JSON.parse(v):{}; }catch(e){ return {}; } }
 function tombSave(t){ try{ localStorage.setItem(TOMB_KEY,JSON.stringify(t)); }catch(e){} }
-var RUN_F=['running','lastDone','lastSlotDone','musicOff','goal','wedNext','musicQuiet','remind','cur'], RUN_BASE={}, UNSYNC={}, unsyncSeq=0, sentSeq=0, SYNC_PEND=false, RESTORE_NEEDED=false, REVIVE={};
+var RUN_F=['running','lastDone','lastSlotDone','musicOff','goal','wedNext','musicQuiet','remind','cur','kidview','kidAck'], RUN_BASE={}, UNSYNC={}, unsyncSeq=0, sentSeq=0, SYNC_PEND=false, RESTORE_NEEDED=false, REVIVE={};
 function runVal(f,v){ return f==='musicOff'||f==='musicQuiet'?!!v:f==='remind'?(v&&typeof v==='object'&&Object.keys(v).length?v:null):f==='cur'?(v&&typeof v==='object'&&v.date&&v.slot?v:null):(v==null?null:v); }
 function runSnap(o){ RUN_F.forEach(function(f){ RUN_BASE[f]=JSON.stringify(runVal(f,o[f])); }); }
 function markDirty(key){ UNSYNC[key]=++unsyncSeq; }
@@ -100,8 +110,12 @@ function liveObj(remote){ var loc=fdAll(), before=JSON.stringify([loc,RUN_F.map(
   if(remote)RUN_F.forEach(function(f){ if(JSON.stringify(runVal(f,RUN[f]))===RUN_BASE[f])RUN[f]=runVal(f,remote[f]); });
   if(JSON.stringify([m.drafts,RUN_F.map(function(f){return runVal(f,RUN[f])})])!==before)setTimeout(onMerged,0);
   sentSeq=unsyncSeq;
-  var o={drafts:m.drafts,tomb:m.tomb,running:RUN.running,lastDone:RUN.lastDone,lastSlotDone:RUN.lastSlotDone,musicOff:!!RUN.musicOff}; if(RUN.goal)o.goal=RUN.goal; if(RUN.wedNext)o.wedNext=RUN.wedNext; if(RUN.musicQuiet)o.musicQuiet=true; if(runVal('remind',RUN.remind))o.remind=RUN.remind; o.cur=runVal('cur',RUN.cur); /* v13.1.0 這台正在記的那一格（舊版沒有這欄，駕駛艙照舊規則） */
+  /* v13.4.0 合併寫入：從檔案出發，自己管的欄位（LIVE_OWN）先拿掉再照這台的寫，不認得的欄位原樣留著 */
+  var o={}; if(remote&&typeof remote==='object')Object.keys(remote).forEach(function(k){ if(LIVE_OWN.indexOf(k)<0)o[k]=remote[k]; });
+  Object.assign(o,{drafts:m.drafts,tomb:m.tomb,running:RUN.running,lastDone:RUN.lastDone,lastSlotDone:RUN.lastSlotDone,musicOff:!!RUN.musicOff}); if(RUN.goal)o.goal=RUN.goal; if(RUN.kidview)o.kidview=RUN.kidview; if(RUN.kidAck)o.kidAck=RUN.kidAck; if(RUN.wedNext)o.wedNext=RUN.wedNext; if(RUN.musicQuiet)o.musicQuiet=true; if(runVal('remind',RUN.remind))o.remind=RUN.remind; o.cur=runVal('cur',RUN.cur); /* v13.1.0 這台正在記的那一格（舊版沒有這欄，駕駛艙照舊規則） */
   var od=offList(remote); if(od.length)o.off=od; return o; }
+/* v13.4.0 這一頁管的 live.json 欄位（合併寫入時照這台的寫；其他欄位照檔案留著）；v、updatedAt、device 由 sync.js 蓋 */
+var LIVE_OWN=['drafts','tomb','running','lastDone','lastSlotDone','musicOff','goal','wedNext','musicQuiet','remind','cur','off','kidview','kidAck','v','updatedAt','device'];
 function offList(remote){ var ks=Object.keys(OFFD); if(!ks.length)return remote&&Array.isArray(remote.off)?remote.off:[]; var from=addDays(nowTP().date,-3); return ks.filter(function(d){ return d>=from; }).sort(); }
 function onMerged(){ if(UI.try&&!fdGet(UI.try.key)){ tryLeave(); return; } H.render(); }
 function stSig(st){ var o=Object.assign({},st); delete o.at; return JSON.stringify(o); }
@@ -133,7 +147,7 @@ window.STAR_ON_RENEWED=syncCatchUp;
 AUTH.onChange(function(st){ if(st.signedIn&&SYNC_PEND)setTimeout(syncCatchUp,0); });
 document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible')syncCatchUp(); else if(tokenOk())SY.flush(); });
 async function syncRestore(){ var f=null; try{ f=await SY.read(); RESTORE_NEEDED=false; NET.liveReadAt=Date.now(); if(NET.needPick){ NET.needPick=false; NET.lastErr=''; } }catch(e){ if(AUTH.isAuthLost(e)){ RESTORE_NEEDED=true; SYNC_PEND=true; renewRefresh(); } else { NET.needPick=needPick(e); if(NET.needPick)NET.lastErr='讀不到兩台同步檔：'+errText(e); H.status('讀兩台同步檔失敗：'+errText(e),true,NET.needPick?'pick':''); } return false; }
-  if(!f)return false; RUN.running=f.running||null; RUN.lastDone=f.lastDone||null; RUN.lastSlotDone=f.lastSlotDone||null; RUN.musicOff=!!f.musicOff; RUN.goal=f.goal||null; RUN.wedNext=f.wedNext||null; RUN.musicQuiet=!!f.musicQuiet; RUN.remind=runVal('remind',f.remind); RUN.cur=runVal('cur',f.cur); runSnap(f);
+  if(!f)return false; RUN.running=f.running||null; RUN.lastDone=f.lastDone||null; RUN.lastSlotDone=f.lastSlotDone||null; RUN.musicOff=!!f.musicOff; RUN.goal=f.goal||null; RUN.wedNext=f.wedNext||null; RUN.musicQuiet=!!f.musicQuiet; RUN.remind=runVal('remind',f.remind); RUN.cur=runVal('cur',f.cur); RUN.kidview=f.kidview||null; RUN.kidAck=f.kidAck||null; runSnap(f);
   noteOther(f,null);
   var loc=fdAll(), m=SY.mergeDrafts(loc,tombAll(),f,Date.now()), changed=JSON.stringify(m.drafts)!==JSON.stringify(loc);
   fdSave(m.drafts); tombSave(m.tomb);
@@ -616,14 +630,18 @@ function slotSummary(x,d){ var sc=E.cellScore(ST,x.slot,x.date,d,true), over=[],
     var s0=M&&M.byKey[dd+'|'+x.slot]; if(!s0||!s0.isNew||!s0.full||s0.n/s0.full<MEET)break; streak++; } }
   var out={stars:sc.total,full:sc.full,over:over.slice(0,4),ontime:ontime,met:met,streak:streak};
   var pk=pickTotal(d); if(pk!=null)out.pick=pk;
-  var g=goalOf(x.date); if(g)out.goal={name:g.name,price:g.price,n:weekStars(weekStart(x.date),x.date+'|'+x.slot,sc.total)};
+  var g=goalOf(x.date); if(g){ var s0=M&&!x.isTry?M.byKey[x.date+'|'+x.slot]:null; out.goal={name:g.name,price:g.price,n:Math.max(0,availNow()-(s0?s0.n:0)+(x.isTry?0:sc.total)),avail:1}; } /* v13.4.0 目標進度看可用星數（含這一格；試跑不加） */
   return out; }
 function nNoteJoin(d){ var a=[]; if(d.note&&d.note.trim())a.push(d.note.trim()); d.steps.forEach(function(st){ if(st.note&&st.note.trim())a.push(E.nameOf(st)+'：'+st.note.trim().replace(/[\n；]+/g,' ')); }); return a.join('；'); }
 function nLines(slot,date,d){ var a=E.cellLines(ST,slot,date,d); var stry=E.firstOf(d,slot==='N'?R_NEW.story:''); var ob=obsFinal(slot,d,!!(stry&&stry.st==='skip'));
   var pk=pickTotal(d), pl=pk!=null?['選任務：'+pickText(pk)]:[];
   return a.concat(pl,noteLines({situ:d.situ,obs:ob,note:nNoteJoin(d)},slot)); }
 function weekStart(d){ return addDays(d,-wd(d)); }
-function goalOf(date){ var g=RUN.goal; return g&&g.week===weekStart(date)?g:null; }
+/* v13.4.0 目標一直有效到兌換或換掉（舊格式的 week 不看）；名稱、層、價錢照兌換庫與價目表現在的（項目不見了就用存的） */
+function goalOf(){ var g=RUN.goal; if(!g||!g.id)return null; var it=libItems().filter(function(q){ return q.id===g.id; })[0], tier=it?it.tier:g.tier, pr=ST.prices[tier];
+  return Object.assign({},g,{name:it?it.name:g.name,tier:tier,price:pr?pr.price:(+g.price||0),icon:it&&it.icon||'',gone:!it||it.status==='刪除'||it.status==='已兌換'}); }
+/* v13.4.0 現在可用的星數（本月帳本剩餘＋補回剩餘；含 C+）：存星目標的進度看這個 */
+function availNow(){ if(!M)return 0; var c=ledgerNow(M.LG); return c.remain+M.LG.bonus.left; }
 function weekStars(ws,skipKey,extra){ var we=addDays(ws,6), n=0; ((M&&M.stars)||[]).forEach(function(s){ if(s.date>=ws&&s.date<=we&&s.date>=NLS&&(s.date+'|'+s.slot)!==skipKey)n+=s.n; }); return n+cxSum(ws,we)+(extra||0); }
 /* v13.3.0 本週總數加上 C+（週六加星）；每格星數清單不含它 */
 function cxSum(ws,we){ var n=0; ((M&&M.cx)||[]).forEach(function(c){ if(c.date>=ws&&c.date<=we&&c.date>=NLS)n+=c.n; }); return n; }
@@ -639,7 +657,7 @@ function noteLines(st,slot){ var a=[], tags=st.tags||[], tmin=st.tmin||{}, tm=st
   return a; }
 
 /* ---------- 寫入日曆（同現行管理室） ---------- */
-function refresh(){ M=model(); H.render(); }
+function refresh(){ M=model(); kidviewSync(); H.render(); }
 async function writeCell(key,n,lines,saved,isNewC){ if(UI.try||fkParts(key).isTry)return false; var date=key.split('|')[0], slot=key.split('|')[1], s=M.byKey[key], oldEv=null, pid='pending-'+key;
   var compose=function(desc){ var kp=parseNote(desc,slot,date).legacy.join('\n').trim(); return isNewC?lines.join('\n')+(kp?'\n'+kp:''):(kp?kp+(lines.length?'\n':''):'')+lines.join('\n'); };
   var title=slot+'+'+n;
@@ -727,7 +745,7 @@ function checkSet(s,st,av){ if(!st.mode)return {ok:false};
   var msg=fromB?(fromC?'先用上月結轉 '+fromC+' 顆，再':'先')+'扣補回 '+fromB+' 顆'+(total>fromC+fromB?'，不夠的 '+(total-fromC-fromB)+' 顆扣本月':'，本月星星不動')+'。':'';
   if(exp)msg+=(msg?' ':'')+'上月結轉還有 '+exp+' 顆這次沒用到，寫入後歸零。';
   return {ok:true,total:total,picks:picks,fromB:fromB,exp:exp,after:after,msg:msg}; }
-async function writeSet(sd){ if(UI.try){ H.status('試跑中，不寫日曆；先結束試跑',true); return false; } var st=UI.set[sd]; var sat=M.sats.filter(function(x){return x.date===sd})[0]; var d=st.date||sat.defDate; if(sat.opts.indexOf(d)<0)return false; var bk=bookOf(sat,st), av=M.availAt(d,sd,bk); var chk=checkSet(sat,st,av); if(!chk.ok)return false; var B=M.bonusFor(sd,bk);
+async function writeSet(sd){ if(UI.try){ H.status('試跑中，不寫日曆；先結束試跑',true); return false; } var rq0=kidReq(sd), st=UI.set[sd]; /* v13.4.0 平板的申請：先記下（寫入中這一週就算已結算了） */ var sat=M.sats.filter(function(x){return x.date===sd})[0]; var d=st.date||sat.defDate; if(sat.opts.indexOf(d)<0)return false; var bk=bookOf(sat,st), av=M.availAt(d,sd,bk); var chk=checkSet(sat,st,av); if(!chk.ok)return false; var B=M.bonusFor(sd,bk);
   var r=chk.total||0, label=st.mode==='save'?'儲存累計':st.mode==='delay'?'延後兌換':chk.picks.map(function(p){return p.name}).join('＋');
   var libIds=st.mode==='redeem'?chk.picks.filter(function(p){return p.lib}).map(function(p){return p.id}):[];
   var q=chk.fromB||0, useB=q>0, rm=r-q, exp=chk.exp||0, after=av.avail-rm-exp; var lines=['本週 +'+sat.week+'｜可用 '+av.avail+(B.left?'（另有補回 '+B.left+'）':'')+'｜兌換 '+r+(useB?'（本月 '+rm+'＋補回 '+q+'）':'')+'｜剩餘 '+after+(B.left?'（補回剩 '+(B.left-q)+'）':'')];
@@ -746,7 +764,12 @@ async function writeSet(sd){ if(UI.try){ H.status('試跑中，不寫日曆；�
     if(await weekSet())throw {code:'exists',message:md(sd)+' 這週已經有結算紀錄，請按「重新讀取」'};
     var cr=await createEv({calendarId:CAL,summary:sum,startTime:d+'T00:00:00Z',endTime:addDays(d,1)+'T00:00:00Z',allDay:true,availability:'AVAILABILITY_FREE',useDefaultReminders:false,description:lines.join('\n'),notificationLevel:'NONE'},weekSet);
     if(!cr||!cr.id)throw {message:'日曆沒有回傳新事件，請按「重新讀取」核對'};
-    S.events=S.events.filter(function(e){return e.id!==pid}); S.events.push(slim(cr)); lsSet(S); busy=false; refresh(); remind(true).catch(function(){}); H.status(''); H.toast('已寫入結算 '+dateLabel(d)+' '+sum);
+    S.events=S.events.filter(function(e){return e.id!==pid}); S.events.push(slim(cr)); lsSet(S); busy=false;
+    /* v13.4.0 回覆平板（kidAck）；換掉的是目標那一項就清掉目標 */
+    var pk=st0.mode==='redeem'&&chk.picks?chk.picks[0]:null, pit=pk&&pk.lib?libItems().filter(function(q){ return q.id===pk.id; })[0]:null;
+    RUN.kidAck=ackFrom(sat,rq0,st0.mode,pk?{id:pk.lib?pk.id:null,name:chk.picks.map(function(p){return p.name}).join('＋'),icon:pit&&pit.icon||''}:null);
+    var g0=RUN.goal; if(st0.mode==='redeem'&&g0&&g0.id&&libIds.indexOf(g0.id)>=0)RUN.goal={id:null,at:nowIso(),by:'redeem'};
+    syncNow('settle'); refresh(); remind(true).catch(function(){}); H.status(''); H.toast('已寫入結算 '+dateLabel(d)+' '+sum);
   }catch(e){ S.events=S.events.filter(function(x){return x.id!==pid}); UI.set[sd]=st0; busy=false; refresh(); H.status('寫入失敗，已退回：'+errText(e),true); return false; }
   busy=false;
   if(libIds.length){ if(!LIB.state.exists){ H.status('兌換庫還沒建立，沒有自動下架；建立後請到兌換庫手動下架',true); return true; }
@@ -757,8 +780,8 @@ async function writeSet(sd){ if(UI.try){ H.status('試跑中，不寫日曆；�
 
 /* ---------- 兌換庫（同現行管理室） ---------- */
 function libPatch(id,patch,fn){ UI.libPend=UI.libPend||{}; UI.libPend[id]=Object.assign({},UI.libPend[id]||{},patch); UI.libErr=''; H.render();
-  fn().then(function(){ delete UI.libPend[id]; H.render(); },function(e){ delete UI.libPend[id]; UI.libErr='兌換庫沒寫成，已退回：'+errText(e); H.render(); }); }
-async function libLoad(){ try{ await LIB.load(); UI.libLoadErr=''; NET.libAt=Date.now(); }catch(e){ UI.libLoadErr=errText(e); } H.render(); }
+  fn().then(function(){ delete UI.libPend[id]; kidviewSync(); H.render(); },function(e){ delete UI.libPend[id]; UI.libErr='兌換庫沒寫成，已退回：'+errText(e); H.render(); }); }
+async function libLoad(){ try{ await LIB.load(); UI.libLoadErr=''; NET.libAt=Date.now(); }catch(e){ UI.libLoadErr=errText(e); } kidviewSync(); H.render(); }
 function libAction(a,id){ var it=libItems().filter(function(x){return x.id===id})[0]; if(!it||String(id).indexOf('tmp-')===0)return;
   if(a==='shelf')libPatch(id,{onShelf:!it.onShelf},function(){ return LIB.setShelf(id,!it.onShelf); });
   if(a==='del')libPatch(id,{status:'刪除',onShelf:false},function(){ return LIB.markStatus(id,'刪除'); });
@@ -792,7 +815,42 @@ function remindStats(){ var from=addDays(M.today,-(RM_DAYS-1)), o={}; (M.stars||
 function remindSteps(slot){ var asWed=slot==='M'&&(wedFlag(M.today+'|M')||!!((fdGet(M.today+'|M')||{}).asWed)); return E.daySteps(ST,slot,M.today,'',asWed).filter(function(df){ return df.kind==='timed'; }); }
 function setRemind(rk,rv){ var nr=Object.assign({},RUN.remind||{}); if(rv==='')delete nr[rk]; else nr[rk]=+rv; RUN.remind=Object.keys(nr).length?nr:null; syncNow('remind'); H.render(); }
 function setRun(f,v){ RUN[f]=v; syncNow(f); H.render(); }
-function setGoal(q){ if(!q){ RUN.goal=null; } else RUN.goal={id:q.id,name:q.name,price:q.n,tier:q.tier,week:weekStart(M.today),at:nowIso()}; syncNow('goal'); H.render(); }
+/* v13.4.0 大人改目標（平時由他在平板週六結算時選）；清掉時存 {id:null}＋時刻 */
+function setGoal(q,by){ RUN.goal=q?{id:q.id,name:q.name,price:q.n,tier:q.tier,at:nowIso(),by:by||'adult'}:{id:null,at:nowIso(),by:by||'adult'}; syncNow('goal'); kidviewSync(); H.render(); }
+
+/* ---------- v13.4.0 平板週六結算：給平板看的 kidview、他選的目標、他的申請、回覆 ---------- */
+/* 要結算的那一週＝今天以前最近的週六（週六到下週五）；平板看 settled 決定要不要顯示結算卡 */
+function lastSatOf(td){ return addDays(td,-((wd(td)+1)%7)); }
+function settleSat(){ if(!M)return null; var sd=lastSatOf(M.today); return M.sats.filter(function(x){ return x.date===sd; })[0]||null; }
+function shelfView(){ var per=Math.max(1,+ST.shelfPerTier||3), out=[];
+  ST.tiers.forEach(function(t){ shelfItems().filter(function(it){ return it.tier===t; }).slice(0,per).forEach(function(it){ out.push({id:it.id,name:it.name,tier:t,icon:it.icon||'',zy:it.zhuyin||''}); }); });
+  return out; }
+function kidviewObj(){ if(!M||!M.NEWL)return null; var s=settleSat();
+  return {v:1,today:M.today,avail:availNow(),settleWeek:s?s.date:null,settled:s?!!s.rec.length:false,week:s?s.week:0,cx:s?(s.wx||0):0,
+    tiers:ST.tiers.map(function(t){ var p=ST.prices[t]||{}; return {tier:t,label:p.label||'',price:+p.price||0,icon:p.icon||'',zy:p.zhuyin||''}; }),items:shelfView()}; }
+var KV_SIG='';
+/* 這台算出來的跟上次寫的不一樣才寫（兩台手機各寫各的，不互相追） */
+function kidviewSync(){ try{ if(!M||!LIB||!LIB.state||!LIB.state.loaded)return; var o=kidviewObj(); if(!o)return; var sig=JSON.stringify(o); if(sig===KV_SIG)return; KV_SIG=sig;
+  var cur=RUN.kidview?Object.assign({},RUN.kidview):null; if(cur)delete cur.at; if(cur&&JSON.stringify(cur)===sig)return;
+  RUN.kidview=Object.assign(o,{at:nowIso()}); syncNow('kidview'); }catch(e){ console.error('kidview',e); } }
+/* 他在平板送的申請（還沒回覆、而且是現在要結算的那一週）；sd 有給就只看那一週 */
+function kidReq(sd){ var f=NET.kid, rq=f&&f.req; if(!rq||!rq.at||!rq.week||(rq.kind!=='redeem'&&rq.kind!=='save'))return null; if(sd&&rq.week!==sd)return null;
+  var ak=RUN.kidAck; if(ak&&ak.req===rq.at)return null; var s=M&&M.sats.filter(function(x){ return x.date===rq.week; })[0]; if(!s||s.rec.length)return null;
+  var it=libItems().filter(function(q){ return q.id===rq.id; })[0], pr=it?ST.prices[it.tier]:null;
+  return Object.assign({},rq,{name:it?it.name:'',price:pr?pr.price:null,item:it||null}); }
+/* 他在平板換了目標（最近一次；by:'kid' 才算）：給大人頁顯示「他把目標換成…」 */
+function kidGoalNote(){ var g=RUN.goal; return g&&g.id&&g.by==='kid'?{prevName:g.prevName||''}:null; }
+function ackFrom(s,rq,mode,pick){ var res=mode==='redeem'?'redeemed':mode==='save'?'saved':'declined', o={at:nowIso(),req:rq?rq.at:null,week:s.date,result:res,id:null,name:'',icon:''};
+  if(res==='redeemed'&&pick){ o.id=pick.id||null; o.name=pick.name||''; o.icon=pick.icon||''; } return o; }
+/* 讀到 kid.json：套用他選的目標；他的申請那一週已經結算（別處寫的）就補回覆 */
+function kidSettle(f){ if(!M||!f)return; var ch=false;
+  var gp=f.goalPick; if(gp&&gp.id&&gp.at){ var g=RUN.goal, gat=g&&g.at?Date.parse(g.at)||0:0, pat=Date.parse(gp.at)||0;
+    if(pat>gat){ var q=cardsFor(true).filter(function(c){ return c.id===gp.id; })[0]; if(q){ var pg=goalOf(); RUN.goal={id:q.id,name:q.name,price:q.n,tier:q.tier,at:gp.at,by:'kid',prevName:pg&&pg.id!==q.id?pg.name:''}; ch=true; feed('平板','目標換成 '+q.name,pat); } } }
+  var rq=f.req; if(rq&&rq.at&&rq.week&&!(RUN.kidAck&&RUN.kidAck.req===rq.at)){ var s=M.sats.filter(function(x){ return x.date===rq.week; })[0];
+    if(s&&s.rec.length){ var x=s.rec[0], mode=x.save?'save':x.delay?'delay':'redeem', it=mode==='redeem'?libItems().filter(function(q){ return x.items.indexOf(q.name)>=0; })[0]:null;
+      RUN.kidAck=ackFrom(s,rq,mode,it?{id:it.id,name:it.name,icon:it.icon}:{name:x.items.join('＋')}); ch=true; } }
+  var rs=rq&&rq.at?rq.at:''; if(rs!==UI.kidReqSig){ UI.kidReqSig=rs; if(kidReq())H.chime('req','r|'+rs,Date.parse(rs)||0,{step:(kidReq()||{}).name||''}); H.render(); }
+  if(ch){ syncNow('kid'); kidviewSync(); H.render(); } }
 
 /* ---------- 漏登與結算提醒（同現行管理室） ---------- */
 function winStart(sat,off){ var st=sat, d=addDays(sat,-1); while(off[d]){ st=d; d=addDays(d,-1); } return st; }
@@ -905,6 +963,7 @@ function kidPoll(){ clearTimeout(kidPollT); kidPollT=setTimeout(kidPoll,Math.max
   window.KIDFILE.read().then(function(f){ kidPollBusy=false; NET.kidReadAt=Date.now(); var tg0=tabletGot(); NET.kid=f||null;
     var hb=f?hbMs(f.hb):0; NET.hb=hb;
     if(watching)withKey(lk,function(){ kidApply(f,kp,lk); });
+    kidSettle(f); /* v13.4.0 */
     var ke=null, ea=f&&f.err?Date.parse(f.errAt)||0:0; if(ea&&Date.now()-ea<15*60000)ke={msg:String(f.err),hm:new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Taipei',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(ea))};
     var keS=ke?ke.hm+ke.msg:'', keO=UI.kidErr?UI.kidErr.hm+UI.kidErr.msg:'';
     if(keS!==keO){ UI.kidErr=ke; H.render(); }
@@ -953,7 +1012,7 @@ window.MG={
   oldCtx:oldCtx, oldAct:oldAct, writeFlow:writeFlow, flowSteps:flowSteps, timeEval:timeEval,
   writeExempt:writeExempt, writeSet:writeSet, satBonusCfg:satBonusCfg, satBonusAdd:satBonusAdd, satBonusUndo:satBonusUndo, cxOn:cxOn, cxSum:cxSum, setSt:setSt, checkSet:checkSet, cardsFor:cardsFor, bookOf:bookOf, dateLabel:dateLabel, itemInfo:itemInfo, ledgerNow:ledgerNow, obsText:obsText, obsSteps:obsSteps, parseNote:parseNote,
   libItems:libItems, libAction:libAction, libAdd:libAdd, libCreate:libCreate,
-  simTarget:simTarget, simSlots:simSlots, weekRates:weekRates, overTop:overTop, redeemCount:redeemCount, rangeStart:rangeStart, weekStart:weekStart, weekStars:weekStars, goalOf:goalOf, setGoal:setGoal,
+  simTarget:simTarget, simSlots:simSlots, weekRates:weekRates, overTop:overTop, redeemCount:redeemCount, rangeStart:rangeStart, weekStart:weekStart, weekStars:weekStars, goalOf:goalOf, setGoal:setGoal, availNow:availNow, kidReq:kidReq, kidGoalNote:kidGoalNote, settleSat:settleSat, shelfView:shelfView, kidviewObj:kidviewObj, shelfItems:shelfItems,
   remindStats:remindStats, remindSteps:remindSteps, remindKey:remindKey, setRemind:setRemind, setRun:setRun,
   tryEnter:tryEnter, tryEnd:tryEnd, tryLeave:tryLeave,
   tabletState:tabletState, tabletGot:tabletGot, feed:feed, withKey:withKey, pullLive:pullLive

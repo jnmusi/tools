@@ -1,4 +1,4 @@
-/* 星星管理室 GitHub 版 v12.17.0（規格 v1.24）頁面程式：Claude 版 v1.23 的 IIFE 移植＋新制。
+/* 星星管理室 GitHub 版 v12.18.0（規格 v1.24）頁面程式：Claude 版 v1.23 的 IIFE 移植＋新制。
    設定一律讀 window.STAR（boot.js 由私人設定試算表建好、已凍結）；這個檔只有通用邏輯，不含名字、步驟、價目、家規時刻。
    日曆讀寫走 window.GAPI（Calendar REST 轉接層），兩台同步走 window.SYNC（Drive 應用程式資料區），兌換庫走 window.LIBRARY。
    舊制格（日期 < effective_date）的記錄、解析與參考星數照 v1.23；新制格每步給星（star/engine.js）。
@@ -11,7 +11,8 @@
    v12.15.1：新帳本的上月剩餘併入本月、不歸零（與舊星保留期間同樣走 keepFrom）；後批訂好結轉規則前照此。
    v12.16.0：管理室不變（版本字樣）；駕駛艙安靜模式與等候步驟的新聞見 tablet.js 開頭。
    v12.16.1：管理室不變（版本字樣）；駕駛艙挑格先看 live.json 的 cur，見 tablet.js 開頭。
-   v12.17.0：steps days 可填星期幾清單（engine daySteps 照真正的星期篩），這個檔不變（版本字樣）。 */
+   v12.17.0：steps days 可填星期幾清單（engine daySteps 照真正的星期篩），這個檔不變（版本字樣）。
+   v12.18.0：寫 live.json 改成合併寫入（liveObj 從剛讀到的檔案出發，只蓋這一頁管的欄位），新管理端與駕駛艙加的欄位不會被洗掉；其他不變。 */
 (function(){
 'use strict';
 var ST=window.STAR, GA=window.GAPI, SY=window.SYNC, LIB=window.LIBRARY, AUTH=window.STAR_AUTH, E=window.STAR_ENGINE, fillT=window.STAR_TEXT;
@@ -116,8 +117,11 @@ function liveObj(remote){ var loc=fdAll(), before=JSON.stringify([loc,RUN_F.map(
   if(remote)RUN_F.forEach(function(f){ if(JSON.stringify(runVal(f,RUN[f]))===RUN_BASE[f])RUN[f]=runVal(f,remote[f]); });
   if(JSON.stringify([m.drafts,RUN_F.map(function(f){return runVal(f,RUN[f])})])!==before)setTimeout(onMerged,0);
   sentSeq=unsyncSeq;
-  var o={drafts:m.drafts,tomb:m.tomb,running:RUN.running,lastDone:RUN.lastDone,lastSlotDone:RUN.lastSlotDone,musicOff:!!RUN.musicOff}; if(RUN.goal)o.goal=RUN.goal; if(RUN.wedNext)o.wedNext=RUN.wedNext; if(RUN.musicQuiet)o.musicQuiet=true; if(runVal('remind',RUN.remind))o.remind=RUN.remind;
+  /* v12.18.0 合併寫入：從檔案出發，這一頁管的欄位（LIVE_OWN）照這台的寫，不認得的欄位（cur、kidview、kidAck 與之後別的功能加的）原樣留著 */
+  var o={}; if(remote&&typeof remote==='object')Object.keys(remote).forEach(function(k){ if(LIVE_OWN.indexOf(k)<0)o[k]=remote[k]; });
+  Object.assign(o,{drafts:m.drafts,tomb:m.tomb,running:RUN.running,lastDone:RUN.lastDone,lastSlotDone:RUN.lastSlotDone,musicOff:!!RUN.musicOff}); if(RUN.goal)o.goal=RUN.goal; if(RUN.wedNext)o.wedNext=RUN.wedNext; if(RUN.musicQuiet)o.musicQuiet=true; if(runVal('remind',RUN.remind))o.remind=RUN.remind;
   var od=offList(remote); if(od.length)o.off=od; return o; }
+var LIVE_OWN=['drafts','tomb','running','lastDone','lastSlotDone','musicOff','goal','wedNext','musicQuiet','remind','off','v','updatedAt','device'];
 /* v12.13.0 給平板的放假日（前 3 天到之後；還沒讀到假日日曆時照檔案原本的） */
 function offList(remote){ var ks=Object.keys(OFFD); if(!ks.length)return remote&&Array.isArray(remote.off)?remote.off:[]; var from=addDays(nowTP().date,-3); return ks.filter(function(d){ return d>=from; }).sort(); }
 /* 合併後別台的內容進來了：重畫（試跑中的草稿被別台結束掉就跟著離開試跑） */

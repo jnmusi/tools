@@ -2,7 +2,7 @@
 // 純函式、不碰畫面與網路，可在 node 測試。缺鍵或格式錯一律丟出 SettingsMapError，列出全部問題，不默默用預設值。
 // 程式碼不含任何家庭資料：名字、日曆、步驟、價目、提醒文字與家規時刻全部來自擁有者私人的設定試算表。
 
-export const VERSION = '12.17.0';
+export const VERSION = '12.18.0';
 export const SPEC_VERSION = '1.27';
 export const TABS = ['steps', 'prices', 'library', 'old_prices', 'situations', 'texts'];
 export const TIERS = ['home', 'half', 'day'];
@@ -19,6 +19,11 @@ export const KID_TEXT_KEYS = ['kid_wait_title', 'tablet_idle', 'kid_pick_hint', 
 // v12.16.0（選填）：news_1–news_3＝等候步驟（steps news=1）時駕駛艙輪流顯示的新聞，每則一句話（text 欄；zhuyin 欄一字一音節）；
 // news_1_art–news_3_art＝那一則的插圖（text 欄放 SVG 原始碼，同 steps art 只當 data: 圖片顯示）
 export const NEWS_KEYS = ['news_1', 'news_2', 'news_3'];
+// v12.18.0（選填）：駕駛艙週六結算畫面上的字（沒填用 tablet.js 內建的字與注音）；有填時 zhuyin 欄要對得上，對不上列進 zyMissing。
+//   語音（settle_voice_*）不顯示、不用注音，也是選填。
+export const SETTLE_TEXT_KEYS = ['settle_title', 'settle_go', 'settle_my_goal', 'settle_have', 'settle_left', 'settle_can', 'settle_ask', 'settle_btn_redeem', 'settle_btn_keep',
+  'settle_btn_change', 'settle_sent', 'settle_wait_confirm', 'settle_saved', 'settle_done', 'settle_next', 'settle_nogoal', 'settle_pick_one', 'settle_noshelf', 'settle_noshelf_sub',
+  'settle_pick_title', 'settle_pick_ok', 'settle_back', 'settle_cur_goal', 'settle_tier_empty', 'settle_this_week', 'settle_last_week', 'settle_cx', 'settle_ready'];
 const HAN = /\p{Script=Han}/u;
 /** 中文字數（{變數} 不算） */
 export function hanCount(t) { return Array.from(String(t ?? '').replace(/\{\w+\}/g, '')).filter(c => HAN.test(c)).length; }
@@ -225,7 +230,7 @@ export function buildStar(raw) {
     if (prices[t]) { P.push(`prices 分頁 tier「${t}」重複`); return; }
     if (!/^\d+$/.test(String(r.price || '').trim())) P.push(`prices 分頁 ${t} 的 price 不是整數`);
     if (!String(r.label || '').trim()) P.push(`prices 分頁 ${t} 沒有 label`);
-    prices[t] = { tier: t, label: String(r.label || '').trim(), price: +r.price, icon: String(r.icon || '').trim() };
+    prices[t] = { tier: t, label: String(r.label || '').trim(), price: +r.price, icon: String(r.icon || '').trim(), zhuyin: String(r.zhuyin || '').trim().replace(/\s+/g, ' ') }; // v12.18.0 zhuyin（選填）：駕駛艙選目標畫面層名的注音
   });
   TIERS.forEach(t => { if (!prices[t]) P.push(`prices 分頁沒有 tier ${t}`); });
 
@@ -237,7 +242,8 @@ export function buildStar(raw) {
     if (!name) { P.push(`library 分頁 ${t} 第 ${no} 項沒有 name`); return; }
     const id = t + '-' + no;
     if (library.some(x => x.id === id)) { P.push(`library 分頁 ${id} 重複`); return; }
-    library.push({ id, tier: t, no: +no || 0, name, detail: String(r.detail || '').trim(), who: String(r.who || '').trim(), onShelf: toBool(r.on_shelf), status: String(r.status || '').trim(), screen: toBool(r.screen) });
+    library.push({ id, tier: t, no: +no || 0, name, detail: String(r.detail || '').trim(), who: String(r.who || '').trim(), onShelf: toBool(r.on_shelf), status: String(r.status || '').trim(), screen: toBool(r.screen),
+      icon: String(r.icon || '').trim(), zhuyin: String(r.zhuyin || '').trim().replace(/\s+/g, ' ') }); // v12.18.0 icon、zhuyin（選填）：駕駛艙目標圓窗的圖與名稱注音
   });
 
   // ---- old_prices ----
@@ -261,7 +267,7 @@ export function buildStar(raw) {
   // ---- 駕駛艙注音檢查（v12.4.0）：圖卡與計時畫面會出現的步驟名稱、駕駛艙提示；不擋載入 ----
   const zyMissing = [];
   ['M', 'N'].forEach(sl => steps.new[sl].forEach(o => { if ((o.kind === 'timed' || o.kind === 'untimed' || o.kind === 'wait') && o.days !== 'off' && sylCount(o.zhuyin) !== hanCount(o.k)) zyMissing.push(`steps「${o.k}」`); }));
-  KID_TEXT_KEYS.forEach(k => { if (texts[k] && sylCount(textsZy[k]) !== hanCount(texts[k])) zyMissing.push(`texts「${k}」`); });
+  KID_TEXT_KEYS.concat(SETTLE_TEXT_KEYS).forEach(k => { if (texts[k] && sylCount(textsZy[k]) !== hanCount(texts[k])) zyMissing.push(`texts「${k}」`); });
   // v12.16.0 等候步驟的新聞（texts news_1–news_3，選填）：有字才算一則，zhuyin 對不上也列進來
   NEWS_KEYS.forEach(k => { if (String(texts[k] ?? '').trim() && sylCount(textsZy[k]) !== hanCount(texts[k])) zyMissing.push(`texts「${k}」`); });
   // v12.16.0 STAR.news＝[{text, zhuyin, art}]，依 1、2、3 順序、略過沒字的；art（texts news_N_art 的 text 欄）是 SVG 原始碼，駕駛艙只當 data: 圖片顯示、不插進頁面

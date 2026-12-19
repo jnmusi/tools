@@ -258,3 +258,13 @@ svg.rate polyline{fill:none;stroke-width:2}svg.rate .lm{stroke:var(--acc);fill:v
 .seg button.on[data-a="idlemode"],.seg button.on[data-act="nmode"]{background:var(--acc);color:#fff;font-weight:700;box-shadow:none;border:1px solid var(--acc)}
 .seg button.on[data-a="idlemode"]::before,.seg button.on[data-act="nmode"]::before{content:"✓ "}
 .seg button[data-a="idlemode"]:not(.on),.seg button[data-act="nmode"]:not(.on){background:transparent;border:1px solid #cfd3d8;color:var(--sub)}
+/* v13.4.0 平板送來的結算申請、存星目標（他想換／他想先存著；確認頁的預選說明；本週頁小字「大人改目標」） */
+.req{display:flex;align-items:center;gap:8px;font-size:14px;line-height:1.35;background:var(--accbg);border-radius:8px;padding:7px 9px;color:var(--ink)}
+.req b{font-weight:700}
+.req .rq{flex:1;min-width:0}
+.req .rq small{display:block;color:var(--sub);font-size:12px}
+.req.plain{background:#f1f2f4;color:var(--sub)}
+.reqs{display:flex;flex-direction:column;gap:6px}
+.kidnote{font-size:14px;background:var(--accbg);color:var(--acc);border-radius:8px;padding:8px 10px;margin:0 0 12px;font-weight:600}
+.link.sm{font-size:13px;padding:6px 0;color:var(--sub);text-decoration:underline;font-weight:600}
+.sheet .alt{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}

@@ -68,14 +68,25 @@
    以及和上一次同一格（上一次早上／晚上）比總星數（比上次少時不顯示比較）；上一次的總星數記在這台平板的 localStorage（SUM_HIST_KEY），沒有就只顯示這次；試跑不比、不記。
    steps 的 minor 欄＝1 的小步驟（很快就好、不擋總結的那種）：其他步驟都好了、只剩小步驟時，那一步的完成畫面之後自動跳到總結頁（每一格一次）；沒填 minor 照舊。
    v12.16.1：挑要顯示的格時先看 live.json 的 cur（手機正在記的那一格），沒有或那一格不在了照舊規則；畫面不變。
-            他按暫停時那一句（texts voice_kid_pause）程式裡的預設改成不含步驟名稱的通用說法；原本的句子放設定試算表 texts。 */
+            他按暫停時那一句（texts voice_kid_pause）程式裡的預設改成不含步驟名稱的通用說法；原本的句子放設定試算表 texts。
+   v12.18.0：週六結算與存星目標（6-6）。資料都來自 live.json（管理室寫）：kidview（可用星數、要結算的那一週與星數、價目三層、上架的項目）、goal、kidAck。
+            等待畫面：要結算的那一週還沒結算（週六起到結算完，大人可以晚幾天結）時左右並排——左邊標題、時鐘、等大人按開始，右邊結算卡
+            （🌟、週六結算、目標名稱、一行狀態、點這裡 ›；不放數字）；其他時候右上角小牌子（目標名稱＋進度條，不寫數字；沒有目標寫「還沒選目標」）。
+            結算畫面：上排 ‹ 回去｜週六結算｜這週 ★N（有週六加星時小字「含週六加 N」，字可由 texts settle_cx 改）；左邊圓窗（目標的圖：兌換庫 icon 欄，沒有用 🎁），
+            右邊一欄靠左：我的目標：名稱／進度條＋「已存 A／P 顆　還差 N 顆」或「可以換了！」／一句問題或狀態／按鈕。達成時「換！」「先存著」，下一排「換目標」。
+            選目標畫面：每層一行層名（圖示、名稱 · 價錢 顆）＋最多 3 張上架項目卡，右上「就選這個」。進度一律看可用星數（跨週累積），不是這週的。
+            他選的目標、他的申請（換／先存著）寫 kid.json 的 goalPick＝{id,at}、req＝{kind,id,at,week}，每次寫 kid.json（含心跳）都帶著；
+            開機從讀到的 kid.json 接回來，讀到之前不送新申請。管理室回覆（live.json kidAck.req＝申請的 at）才清掉申請，顯示換好了或先存著；
+            換好了的那一次播寶箱打開動畫（約 3 秒：寶箱晃、開蓋、星星噴出、目標的圖升起，再出現「換好了！」與名稱；同一次回覆只播一次，記在這台的 localStorage；
+            減少動態時直接顯示結果）。畫面上的字與語音都可由設定試算表 texts 的 settle_* 改（沒填用內建的字與注音）。
+            一句一行：放不下就縮字（最多縮到 85%，且不小於 1316×689 時的 30px，選目標畫面 24px），data-fit 標的元素才縮。 */
 (function(){
 'use strict';
 var ST=window.STAR, SY=window.SYNC, KF=window.KIDFILE, AUTH=window.STAR_AUTH, fillT=window.STAR_TEXT, E=window.STAR_ENGINE, ZY=window.ZY, MU=window.KIDMUSIC||null;
 var KP=ST.kidPause||{maxMin:0,perStep:0,reasons:[]}, KP_ON=KP.maxMin>0&&KP.perStep>0&&KP.reasons.length>0, CAP=KP.maxMin*60000, MUSIC_MAX=10*60000, MUTE_KEY='star12-music-mute';
 var $=function(id){return document.getElementById(id)};
 var POLL=Math.max(1,+ST.tabletPollSec||2)*1000, DONE_MS=10000;
-var S={running:null,cell:null,live:null,pick:null,pickCell:null,lastDoneKey:null,slotDoneKey:null,lastDone:null,first:true,spoken:{},doneUntil:0,doneTry:false,authLost:false,unlocked:false,lastRead:'',err:'',timer:null,tilesSig:'',floatSig:'',mainSig:'',doneSig:'',view:'',refSig:'',hintSig:'',waitSig:'',footSig:'',ringSig:'',kpick:null,kerr:null,kerrSent:0,kp:null,kpUsed:{},kpPicking:null,kpSig:'',mute:false,mus:{at:0,capped:false},waitN:0,waitSlot:'',seen:{},majorLeft:{},autoDone:{},pendSum:null,rawRun:null,mvGo:{},mvSpoken:{},kmv:null};
+var S={goalPick:null,req:null,kidBaseRead:false,kidPend:false,stView:null,stSel:null,stAt:0,result:null,stSig:'',cardSig:'',chipSig:'',stSpoke:{},animUntil:0,fitWant:false,running:null,cell:null,live:null,pick:null,pickCell:null,lastDoneKey:null,slotDoneKey:null,lastDone:null,first:true,spoken:{},doneUntil:0,doneTry:false,authLost:false,unlocked:false,lastRead:'',err:'',timer:null,tilesSig:'',floatSig:'',mainSig:'',doneSig:'',view:'',refSig:'',hintSig:'',waitSig:'',footSig:'',ringSig:'',kpick:null,kerr:null,kerrSent:0,kp:null,kpUsed:{},kpPicking:null,kpSig:'',mute:false,mus:{at:0,capped:false},waitN:0,waitSlot:'',seen:{},majorLeft:{},autoDone:{},pendSum:null,rawRun:null,mvGo:{},mvSpoken:{},kmv:null};
 S.mute=false; /* v12.6.0 由管理室控制（live.json musicOff） */
 E.setOffDays(function(d){ var o=S.live&&S.live.off; return Array.isArray(o)&&o.indexOf(d)>=0; }); /* v12.13.0 放假日（手機寫進 live.json） */
 var T_DEFAULT={voice_picked:'{step}',voice_leave:'還有 {min} 分鐘就要出門了。',voice_leave_now:'出門時間到了！',voice_story_leave:'還有 {min} 分鐘就要聽故事了。',voice_story_now:'聽故事時間到了！',voice_kid_pause:'要暫停嗎？一次只能暫停一下喔。',voice_slot_sum:'你拿到 {stars} 顆星！',voice_streak:'連續 {days} 天達標，太厲害了！',voice_try_more:'明天再加油！'};
@@ -105,8 +116,8 @@ var VAR={
   /* v12.9.0 過了離家／故事時間，還有沒好的步驟時每分鐘一句 */
   voice_leave_late:['出門時間過了，還有 {n} 步，加油！','已經過了出門時間，剩下 {n} 步，快一點喔！','趕快完成最後 {n} 步，我們要出門了！'],
   /* v12.10.0 總結頁的本週目標（有選目標才講）：{n} 這週已有幾顆、{m} 還差幾顆 */
-  voice_goal_left:['這週已經有 {n} 顆星，離目標還差 {m} 顆。','本週目標還差 {m} 顆，現在有 {n} 顆星，加油！','這週累積 {n} 顆星了，再 {m} 顆就達到目標。'],
-  voice_goal_met:['恭喜！這週的目標達成了！','太棒了，本週目標完成！','這週的星星夠了，目標達成，恭喜你！'],
+  voice_goal_left:['已經存了 {n} 顆星，離目標還差 {m} 顆。','目標還差 {m} 顆，現在有 {n} 顆星，加油！','存了 {n} 顆星了，再 {m} 顆就達到目標。'], /* v12.18.0 進度看可用星數（跨週） */
+  voice_goal_met:['恭喜！目標達成了！','太棒了，目標的星星存夠了！','星星夠了，目標達成，恭喜你！'],
   voice_story_late:['聽故事時間過了，還有 {n} 步，加油！','剩下 {n} 步，做完就可以準備睡覺囉！','再 {n} 步就好了，加油！'] };
 VAR.voice_repeat=['{step}，專心做喔。','記得專心{step}喔。','{step}，繼續加油。']; /* v12.11.0 定時重複提醒（steps repeat_sec） */
 /* v12.11.0 texts 有寫就只用寫的那幾種說法、不補內建的（分段引導可以整句照唸） */
@@ -313,15 +324,20 @@ function writePick(k){ if(!KF||!S.cell)return; var c=S.cell; S.kpick={date:c.dat
    心跳不改其他欄位的意思：平板開機後還沒有別的事要寫之前，心跳照開機時讀到的 kid.json（S.kidBase）帶著選步驟、暫停、開始鈕，不會把它們蓋成空的；
    開機那次還沒讀到之前不寫心跳；第一筆事件寫入起照舊只寫這台自己的狀態（同 v12.14.1） */
 S.kidW=0; S.hb=null; S.seenV=null; S.pollWrote=false; S.kidBase=undefined;
-if(KF&&KF.read)KF.read().then(function(f){ if(S.kidBase===undefined)S.kidBase=f&&typeof f==='object'?f:null; },function(){ if(S.kidBase===undefined)S.kidBase=null; }); else S.kidBase=null;
+if(KF&&KF.read)KF.read().then(function(f){ if(S.kidBase===undefined)S.kidBase=f&&typeof f==='object'?f:null; kidRestore(f); },function(){ if(S.kidBase===undefined)S.kidBase=null; kidRestore(null); }); else { S.kidBase=null; kidRestore(null); }
+/* v12.18.0 開機讀到的 kid.json：接回他選的目標與還沒回覆的申請；讀到之前要寫的事件先記著，讀到再寫（才不會把它們蓋成空的） */
+function kidRestore(f){ if(S.kidBaseRead)return; f=f&&typeof f==='object'?f:null; if(!S.goalPick&&f&&f.goalPick&&f.goalPick.id&&f.goalPick.at)S.goalPick={id:String(f.goalPick.id),at:String(f.goalPick.at)};
+  if(!S.req&&f&&f.req&&f.req.at&&f.req.id&&(f.req.kind==='redeem'||f.req.kind==='save'))S.req={kind:f.req.kind,id:String(f.req.id),at:String(f.req.at),week:String(f.req.week||'')};
+  S.kidBaseRead=true; if(S.kidPend){ S.kidPend=false; writeKid(); } }
 function kidKeep(){ var b=S.kidBase, o={}; if(!b)return o; if(!S.kpick)['date','slot','try','pick','at'].forEach(function(k){ if(k in b)o[k]=b[k]; }); if(!S.kp&&b.kpause)o.kpause=b.kpause; if(!S.kmv&&b.kmove)o.kmove=b.kmove; return o; }
-function writeKid(hb){ if(!KF)return; if(hb&&(S.kidW>0||S.kidBase===undefined))return; S.pollWrote=true; if(!hb)S.kidBase=null;
-  var o=Object.assign({date:null,slot:null,'try':false,pick:null,at:null},S.kpick||{},S.kerr?{err:S.kerr.code+'：'+S.kerr.msg,errAt:S.kerr.at}:{err:null,errAt:null},{kpause:S.kp?Object.assign({},S.kp):null},S.kmv?{kmove:Object.assign({},S.kmv)}:{},kidKeep(),{hb:S.hb,seen:S.seenV});
+function writeKid(hb){ if(!KF)return; if(!S.kidBaseRead){ if(!hb)S.kidPend=true; return; } if(hb&&(S.kidW>0||S.kidBase===undefined))return; S.pollWrote=true; if(!hb)S.kidBase=null;
+  var o=Object.assign({date:null,slot:null,'try':false,pick:null,at:null},S.kpick||{},S.kerr?{err:S.kerr.code+'：'+S.kerr.msg,errAt:S.kerr.at}:{err:null,errAt:null},{kpause:S.kp?Object.assign({},S.kp):null},S.kmv?{kmove:Object.assign({},S.kmv)}:{},kidKeep(),{hb:S.hb,seen:S.seenV},
+    {goalPick:S.goalPick?Object.assign({},S.goalPick):null,req:S.req?Object.assign({},S.req):null}); /* v12.18.0 他選的目標與申請：每一筆都帶（心跳也帶） */
   S.kidW++; var done=function(){ S.kidW=Math.max(0,S.kidW-1); }, p=KF.now(function(){ return o; }); if(p&&p.then)p.then(done,done); else done(); }
 function reportErr(code,msg){ var now=Date.now(), same=S.kerr&&S.kerr.code===code&&S.kerr.msg===msg; S.kerr={code:code,msg:String(msg).slice(0,300),at:same?S.kerr.at:new Date(now).toISOString()}; if(same&&now-S.kerrSent<60000)return; S.kerrSent=now; writeKid(); }
 
 /* ---------- 畫面 ---------- */
-function show(view){ if(S.view===view)return; var from=S.view; S.view=view; ['wait','tiles','main','sum'].forEach(function(v){ var el=$('tb-'+v); if(el)el.hidden=v!==view; });
+function show(view){ if(S.view===view)return; var from=S.view; S.view=view; ['wait','tiles','main','sum','settle'].forEach(function(v){ var el=$('tb-'+v); if(el)el.hidden=v!==view; });
   if(view==='tiles'&&from==='wait'){ var g=$('tb-tilebox'); g.classList.remove('settle'); void g.offsetWidth; g.classList.add('settle'); } /* 從飄著的星球落進圖卡 */ }
 function tilesHtml(c){ var t=E.kidTiles(ST,c.slot,c.date,c.d,hmTP()), i=0, n=t.pick.length+t.locked.length;
   var tile=function(df,cls,extra){ return '<button type="button" class="tile'+cls+'" data-k="'+esc(df.k)+'" style="--i:'+(i++)+'"'+(cls.indexOf('locked')>=0?' disabled aria-disabled="true"':'')+'><span class="port">'+artHtml(df)+'</span>'+nameHtml(df.k,df,1)+(extra||'')+'</button>'; };
@@ -349,6 +365,9 @@ function newsRender(r,df,L,now){ var key=runKey(r), N=S.news; if(!N||N.key!==key
 NEWS_EL.addEventListener('click',function(){ var L=newsOf(S.running), N=S.news; if(!L||!N||L.length<2||S.doneUntil>Date.now())return; N.i=(N.i+1)%L.length; N.at=Date.now(); render(); });
 function render(){ var now=Date.now(), r=S.running, showDone=S.doneUntil>now;
   if(!r&&!showDone&&S.sumUntil>now&&S.slotSum){ show('sum'); setHtml($('tb-sum'),'sumSig',sumHtml(S.slotSum)); setHtml($('tb-kp'),'kpSig',''); renderFoot(now); return; }
+  /* v12.18.0 週六結算與選目標：大人開了格、在計時或閒置太久就收起來 */
+  if(S.stView&&(r||showDone||S.cell||now-S.stAt>ST_IDLE_MS))stClose();
+  if(S.stView){ show('settle'); stRender(now); $('tb-try').hidden=true; setHtml($('tb-kp'),'kpSig',''); $('kid-mute').hidden=true; renderFoot(now); return; }
   $('tb-try').hidden=!((r&&r['try'])||(showDone&&S.doneTry)||(!r&&S.cell&&S.cell['try']));
   if(!(r&&!showDone&&r._mv&&r._mv.phase!=='run'))$('tb-main').classList.remove('ismv');
   if(showDone||r){ show('main'); var step=$('tb-step'), clk=$('tb-clock'), ref=$('tb-ref'), dn=$('tb-done'), ic=$('tb-icon'), sig;
@@ -386,7 +405,7 @@ function render(){ var now=Date.now(), r=S.running, showDone=S.doneUntil>now;
   else { show('wait'); setHtml($('tb-wtitle'),'waitSig',TZ('kid_wait_title')); $('tb-wclock').textContent=hmTP(); if(!S.wsubSet){ S.wsubSet=1; $('tb-wsub').innerHTML=TZ('tablet_idle'); }
     var ns=nextSlotSteps(S.live), fs=ns.slot+'|'+ns.steps.map(function(d){return d.k}).join(',');
     if(fs!==S.floatSig){ S.floatSig=fs; $('tb-floats').innerHTML=''; } /* v12.6.0 不再飄步驟圖，改流星（meteorTick） */
-    S.waitN=ns.steps.length; S.waitSlot=ns.slot; }
+    S.waitN=ns.steps.length; S.waitSlot=ns.slot; waitSettle(now); }
   var mb=$('kid-mute'), canMusic=!!MU&&musicWanted(); mb.hidden=true; mb.textContent=S.mute?'🔇':'🔊'; mb.classList.toggle('off',S.mute);
   renderFoot(now); }
 function renderFoot(now){
@@ -503,7 +522,7 @@ function sumHtml(x){ var m=x.sum, sl=x.slot==='M'?'早上':'晚上', stars=+m.st
   if(x.bars)R+='<div class="sm-chart'+(x.bars.length>7?' many':'')+'">'+x.bars.map(function(b,i){ return '<div class="sb-row" style="--i:'+i+'"><span class="sb-name">'+nameHtml(b.k,defOf(x.slot,b.k),1)+'</span><span class="sb-t"><span class="sb-f '+barCls(b)+'" style="--p:'+(b.stars/b.max*100).toFixed(1)+'%"></span></span><span class="sb-v">'+b.stars+'<b>★</b></span></div>'; }).join('')+'</div>';
   if(m.ontime)R+='<div class="sm-line">⭐ '+ZY.join(['準時完成',' '+m.ontime+' ','步'])+'</div>';
   if(m.pick!=null){ var ps0=Math.round(+m.pick/1000); R+='<div class="sm-line sm-pick">🧭 '+ZY.join(['選任務',' '+Math.floor(ps0/60)+' ','分',' '+(ps0%60)+' ','秒'])+'</div>'; } /* v12.10.0 */
-  if(m.goal&&m.goal.price>0){ var gl=Math.max(0,m.goal.price-(+m.goal.n||0)); R+='<div class="sm-line sm-goal'+(gl<=0?' ok':'')+'">'+(gl<=0?'🎉 '+ZY.join(['恭喜','！','本週目標達成了']):'🎯 '+ZY.join(['本週已有',' '+(+m.goal.n||0)+' ','顆','，','離目標還差',' '+gl+' ','顆']))+'</div>'; } /* v12.10.0 本週目標放右欄（長條下面） */
+  if(m.goal&&m.goal.price>0){ var gl=Math.max(0,m.goal.price-(+m.goal.n||0)), av=!!m.goal.avail; R+='<div class="sm-line sm-goal'+(gl<=0?' ok':'')+'">'+(gl<=0?'🎉 '+ZY.join(['恭喜','！',av?'目標達成了':'本週目標達成了']):'🎯 '+ZY.join([av?'已存':'本週已有',' '+(+m.goal.n||0)+' ','顆','，','離目標還差',' '+gl+' ','顆']))+'</div>'; } /* v12.10.0 本週目標放右欄（長條下面）；v12.18.0 管理室 v13.4.0 起 goal.avail＝1：進度看可用星數 */
   if((m.over||[]).length)R+='<div class="sm-line sm-over">🚀 '+ZY.join(['下次可以再快一點','：'].concat(m.over.reduce(function(a,k,i){ if(i)a.push('、'); a.push(stepSeg(k,defOf(x.slot,k))); return a; },[])))+'</div>';
   return (x.conf||'')+'<div class="sm-grid'+(R?'':' one')+'"><div class="sm-left">'+L+'</div>'+(R?'<div class="sm-right">'+R+'</div>':'')+'</div>'; }
 /* v12.10.0 本週目標那一句（sum.goal 有才講；平板自己跳的總結沒有目標資料，不講） */
@@ -541,8 +560,8 @@ function fitAll(){ var st=$('tb-step'), h=$('tb-hint'), list=[[st.querySelector(
   var sig=[S.view,window.innerWidth,window.innerHeight].join('|'), fresh=list.some(function(p){ return p[0]&&!p[0].dataset.fit&&p[1].offsetParent; }); /* 內容重畫過（插圖換色等）就重算 */
   if(S.fitSig===sig&&!fresh)return; S.fitSig=sig;
   list.forEach(function(p){ if(p[0]&&p[1].offsetParent){ fitOne(p[0],p[1]); p[0].dataset.fit='1'; } }); }
-window.addEventListener('resize',function(){ S.fitSig=''; });
-function tick(){ var now=Date.now(); if(S.rawRun&&S.rawRun.mv)S.running=effRun(S.rawRun,now); kpTick(now); voiceTick(now); pendTick(now); render(); fitAll(); musicTick(now); leaveTick(now); fwTick(now); meteorTick(now); }
+window.addEventListener('resize',function(){ S.fitSig=''; S.fitWant=true; });
+function tick(){ var now=Date.now(); if(S.rawRun&&S.rawRun.mv)S.running=effRun(S.rawRun,now); kpTick(now); voiceTick(now); pendTick(now); render(); fitAll(); if(S.fitWant){ S.fitWant=false; fitData($('tablet')); } musicTick(now); leaveTick(now); fwTick(now); meteorTick(now); }
 setInterval(tick,250);
 /* 他點圖卡：選下一步（大人按開始前都可以換）；只寫 kid.json */
 /* 他自己暫停：暫停 → 選原因（或不用了）→ 繼續；時間到自動繼續 */
@@ -555,10 +574,146 @@ $('tb-kp').addEventListener('click',function(e){ var b=e.target.closest('[data-k
 $('tb-main').addEventListener('click',function(e){ if(e.target.closest('.mvgo'))mvPress(); });
 $('tb-tiles').addEventListener('click',function(e){ var b=e.target.closest('.tile'); if(!b||b.disabled||!S.cell)return; S.pick=b.dataset.k; S.pickCell=S.cell.key; writePick(S.pick); speak(T('voice_picked',{step:S.pick})); render(); });
 
+/* ---------- v12.18.0 週六結算與存星目標（6-6） ----------
+   live.json：kidview（管理室算好：avail 可用、settleWeek 要結算的週六、settled、week 那一週星數、cx 週六加星、tiers 三層、items 上架項目）、goal、kidAck。
+   kid.json：goalPick、req（見 writeKid）。畫面字：texts settle_*（沒填用下面 SDEF 的字與注音）；語音：texts settle_voice_*（沒填用 T_DEFAULT）。 */
+var ST_IDLE_MS=5*60000, ACK_KEY='star12-ack-shown', CHEST_MS=3300;
+var SDEF={settle_title:['週六結算','ㄓㄡ ㄌㄧㄡˋ ㄐㄧㄝˊ ㄙㄨㄢˋ'],settle_go:['點這裡','ㄉㄧㄢˇ ㄓㄜˋ ㄌㄧˇ'],settle_my_goal:['我的目標：','ㄨㄛˇ ˙ㄉㄜ ㄇㄨˋ ㄅㄧㄠ'],
+  settle_have:['已存 {have}／{price} 顆','ㄧˇ ㄘㄨㄣˊ ㄎㄜ'],settle_left:['還差 {n} 顆','ㄏㄞˊ ㄔㄚˋ ㄎㄜ'],settle_can:['可以換了！','ㄎㄜˇ ㄧˇ ㄏㄨㄢˋ ˙ㄌㄜ'],settle_ready:['可以換了','ㄎㄜˇ ㄧˇ ㄏㄨㄢˋ ˙ㄌㄜ'],
+  settle_ask:['目標達成了，要現在換嗎？','ㄇㄨˋ ㄅㄧㄠ ㄉㄚˊ ㄔㄥˊ ˙ㄌㄜ ㄧㄠˋ ㄒㄧㄢˋ ㄗㄞˋ ㄏㄨㄢˋ ˙ㄇㄚ'],settle_btn_redeem:['換！','ㄏㄨㄢˋ'],settle_btn_keep:['先存著','ㄒㄧㄢ ㄘㄨㄣˊ ˙ㄓㄜ'],
+  settle_btn_change:['換目標','ㄏㄨㄢˋ ㄇㄨˋ ㄅㄧㄠ'],settle_sent:['送出了，等爸媽確認','ㄙㄨㄥˋ ㄔㄨ ˙ㄌㄜ ㄉㄥˇ ㄅㄚˋ ㄇㄚ ㄑㄩㄝˋ ㄖㄣˋ'],settle_wait_confirm:['等爸媽確認','ㄉㄥˇ ㄅㄚˋ ㄇㄚ ㄑㄩㄝˋ ㄖㄣˋ'],
+  settle_saved:['這週先存著','ㄓㄜˋ ㄓㄡ ㄒㄧㄢ ㄘㄨㄣˊ ˙ㄓㄜ'],settle_done:['換好了！','ㄏㄨㄢˋ ㄏㄠˇ ˙ㄌㄜ'],settle_next:['選下一個目標','ㄒㄩㄢˇ ㄒㄧㄚˋ ㄧ ˙ㄍㄜ ㄇㄨˋ ㄅㄧㄠ'],
+  settle_nogoal:['還沒選目標','ㄏㄞˊ ㄇㄟˊ ㄒㄩㄢˇ ㄇㄨˋ ㄅㄧㄠ'],settle_pick_one:['選一個目標','ㄒㄩㄢˇ ㄧ ˙ㄍㄜ ㄇㄨˋ ㄅㄧㄠ'],settle_noshelf:['還沒有可以選的目標','ㄏㄞˊ ㄇㄟˊ ㄧㄡˇ ㄎㄜˇ ㄧˇ ㄒㄩㄢˇ ˙ㄉㄜ ㄇㄨˋ ㄅㄧㄠ'],
+  settle_noshelf_sub:['等爸爸媽媽準備好','ㄉㄥˇ ㄅㄚˋ ˙ㄅㄚ ㄇㄚ ˙ㄇㄚ ㄓㄨㄣˇ ㄅㄟˋ ㄏㄠˇ'],settle_pick_title:['想存哪一個？','ㄒㄧㄤˇ ㄘㄨㄣˊ ㄋㄚˇ ㄧ ˙ㄍㄜ'],settle_pick_ok:['就選這個','ㄐㄧㄡˋ ㄒㄩㄢˇ ㄓㄜˋ ˙ㄍㄜ'],
+  settle_back:['回去','ㄏㄨㄟˊ ㄑㄩˋ'],settle_cur_goal:['現在的目標','ㄒㄧㄢˋ ㄗㄞˋ ˙ㄉㄜ ㄇㄨˋ ㄅㄧㄠ'],settle_tier_empty:['這一層還沒上架','ㄓㄜˋ ㄧ ㄘㄥˊ ㄏㄞˊ ㄇㄟˊ ㄕㄤˋ ㄐㄧㄚˋ'],
+  settle_this_week:['這週','ㄓㄜˋ ㄓㄡ'],settle_last_week:['上週','ㄕㄤˋ ㄓㄡ'],settle_cx:['含週六加 {n}','ㄏㄢˊ ㄓㄡ ㄌㄧㄡˋ ㄐㄧㄚ']};
+Object.assign(T_DEFAULT,{settle_voice_wait:'今天是週六結算日，可以看看你的目標喔。',settle_voice_wait_late:'上週的週六結算還沒做，可以看看你的目標喔。',settle_voice_week:'{wk}拿了 {n} 顆。',
+  settle_voice_met:'目標達成了，要現在換嗎？',settle_voice_left:'已經存了 {have} 顆，還差 {left} 顆。',settle_voice_nogoal:'還沒有目標，選一個想存的吧。',settle_voice_noshelf:'還沒有可以選的目標，等爸爸媽媽準備好。',
+  settle_voice_sent:'送出了，等爸媽確認。',settle_voice_saved:'這週先存著。',settle_voice_done:'換好了！',settle_voice_pick:'想存哪一個？選好按就選這個。',settle_voice_picked:'{item}'});
+/* 畫面上的一句：texts 有填用 texts（zhuyin 欄），沒填用內建的字與注音 */
+function SX(key,vars,cls){ var t=ST.texts[key]; return t?ZY.tpl(t,(ST.textsZy||{})[key]||'',vars||{},cls):ZY.tpl(SDEF[key][0],SDEF[key][1],vars||{},cls); }
+function SXt(key,vars){ return fillT(ST.texts[key]||SDEF[key][0],vars||{}); }
+/** 目標圓窗的圖：兌換庫那一項的 icon 欄（表情符號），沒有就統一用 🎁。改這裡就換掉全部（等待卡、小牌子、結算畫面、換好了） */
+function goalPic(item){ return item&&item.icon?item.icon:'🎁'; }
+function kvOf(){ var k=S.live&&S.live.kidview; return k&&k.v===1&&Array.isArray(k.tiers)?k:null; }
+function tierOf(t){ var kv=kvOf(); return kv?kv.tiers.filter(function(x){ return x.tier===t; })[0]||null:null; }
+function priceOf(t){ var x=tierOf(t); return x?+x.price||0:0; }
+function shelfOf(t){ var kv=kvOf(); return kv?(kv.items||[]).filter(function(i){ return i.tier===t; }).slice(0,3):[]; }
+function shelfN(){ var kv=kvOf(); return kv?(kv.items||[]).length:0; }
+function itemOf(id){ var kv=kvOf(); return kv?(kv.items||[]).filter(function(i){ return i.id===id; })[0]||null:null; }
+/* 現在的目標：這台選了、比 live.json 的 goal 新就用這台的（管理室還沒套用前也看得到）；舊格式的 week 不看 */
+function goalNow(){ var g=S.live&&S.live.goal, gp=S.goalPick, gat=g&&g.at?Date.parse(g.at)||0:0;
+  if(gp&&gp.id&&(Date.parse(gp.at)||0)>gat){ return itemOf(gp.id); }
+  if(g&&g.id){ var it=itemOf(g.id); return it||{id:String(g.id),name:String(g.name||''),tier:String(g.tier||''),icon:'',zy:''}; } return null; }
+function availOf(){ var kv=kvOf(); return kv?Math.max(0,+kv.avail||0):0; }
+function leftOf2(g){ return Math.max(0,priceOf(g.tier)-availOf()); }
+function pctOf(g){ var p=priceOf(g.tier); return p>0?Math.min(100,Math.round(availOf()/p*100)):100; }
+function dayDiff(a,b){ return Math.round((Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/86400000); }
+/* 週六起到那一週結算完（最多到下週五）顯示結算卡 */
+function settleOpen(){ var kv=kvOf(), td=todayTP(); if(!kv||!kv.settleWeek||kv.settled)return false; var dd=dayDiff(kv.settleWeek,td); return dd>=0&&dd<7; }
+function itemName(it,cls){ return ZY.html(it.name,it.zy||'',cls); }
+function portH(emo,cls){ return '<span class="port'+(cls?' '+cls:'')+'"><span class="art emo">'+esc(emo)+'</span></span>'; }
+function stBtn(act,cls,inner,dis){ return '<button type="button" class="kpbtn '+cls+'" data-st="'+act+'"'+(dis?' disabled':'')+'>'+inner+'</button>'; }
+function stLine(cls,inner){ return '<div class="'+cls+'" data-fit>'+inner+'</div>'; }
+var SKY_H='<div class="sky" aria-hidden="true">'+'<i></i>'.repeat(14)+'</div>';
+/* ---- 等待畫面：週六結算卡或平日小牌子 ---- */
+function waitCardStatus(g){ var r=S.result;
+  if(r)return r.kind==='redeemed'?SX('settle_done'):SX('settle_saved');
+  if(S.req&&S.req.kind==='redeem')return SX('settle_wait_confirm');
+  if(S.req&&S.req.kind==='save')return SX('settle_saved');
+  if(!g)return SX('settle_nogoal');
+  return ''; } /* 週六大卡不放數字，點進結算畫面才看得到 */
+function waitSettle(now){ var w=$('tb-wait'), sd=settleOpen(), kv=kvOf(), g=goalNow(), card='', chip='';
+  w.classList.toggle('sat2',sd); ['tb-wtitle','tb-wsub'].forEach(function(id){ var el=$(id); if(sd)el.setAttribute('data-fit',''); else { el.removeAttribute('data-fit'); el.style.fontSize=''; } });
+  if(sd){ var st=waitCardStatus(g), gi=g||null;
+    card='<button type="button" class="st-card" data-st="open">'+portH('🌟')+'<span class="st-cl st-ct" data-fit>'+SX('settle_title')+'</span>'
+      +(gi?'<span class="st-cl st-cg" data-fit><span class="ico">'+esc(goalPic(gi))+'</span>'+itemName(gi)+'</span>':'')
+      +(st?'<span class="st-cl st-cs" data-fit>'+st+'</span>':'')+'<span class="st-cl st-go" data-fit>'+SX('settle_go')+' ›</span></button>';
+    var vk=kv.settleWeek+'|'+todayTP(); if(!S.stSpoke[vk]){ S.stSpoke[vk]=1; speak(T(todayTP()===kv.settleWeek?'settle_voice_wait':'settle_voice_wait_late')); } }
+  else if(kv&&g)chip='<div class="st-chip" role="img" aria-label="'+esc(g.name)+'">'+portH(goalPic(g))+'<span>'+itemName(g)+'<span class="st-mini"><i style="width:'+pctOf(g)+'%"></i></span></span></div>';
+  else if(kv)chip='<div class="st-chip">'+portH('🎯')+SX('settle_nogoal')+'</div>';
+  var ch1=S.cardSig!==card, ch2=S.chipSig!==chip; setHtml($('tb-stcard'),'cardSig',card); setHtml($('tb-chip'),'chipSig',chip);
+  if(ch1||ch2||S.wsat!==sd){ S.wsat=sd; fitData(w); } }
+/* ---- 結算畫面 ---- */
+function weekLine(){ var kv=kvOf(), late=todayTP()!==kv.settleWeek, cx=+kv.cx||0;
+  return '<div class="st-week" data-fit>'+SX(late?'settle_last_week':'settle_this_week')+'<span class="zp"> ★'+(+kv.week||0)+'</span>'+(cx?'<span class="st-wx">'+SX('settle_cx',{n:cx})+'</span>':'')+'</div>'; }
+function goalBlock(g){ var p=priceOf(g.tier), m=leftOf2(g);
+  return '<div class="st-goal" data-fit data-fit-stack><span class="st-lab">'+SX('settle_my_goal')+'</span><span class="st-name">'+itemName(g)+'</span></div>'
+    +'<div class="st-prog"><div class="st-track"><i style="width:'+pctOf(g)+'%"></i></div><div class="st-nums" data-fit>'+SX('settle_have',{have:availOf(),price:p})
+    +'<span class="'+(m?'st-left':'st-ok')+'">'+(m?SX('settle_left',{n:m}):SX('settle_can'))+'</span></div></div>'; }
+function chestHtml(pic){ var b=''; for(var i=0;i<12;i++){ var a=i/12*Math.PI*2, d=14+(i%3)*5; b+='<i style="--dx:'+(Math.cos(a)*d).toFixed(1)+'vh;--dy:'+(Math.sin(a)*d-6).toFixed(1)+'vh;--dl:'+(0.95+(i%4)*0.06).toFixed(2)+'s">★</i>'; }
+  return '<span class="port big chestp"><span class="chest" aria-hidden="true"><svg viewBox="0 0 120 100" class="chest-svg"><g class="chest-base"><rect x="14" y="50" width="92" height="40" rx="6" fill="#b8682a" stroke="#6e3a12" stroke-width="3"/><rect x="14" y="62" width="92" height="7" fill="#ffd23f" stroke="#8a5a00" stroke-width="1.5"/><rect x="52" y="54" width="16" height="20" rx="3" fill="#ffd23f" stroke="#8a5a00" stroke-width="2"/><circle cx="60" cy="63" r="2.6" fill="#6e3a12"/></g>'
+    +'<g class="chest-lid"><path d="M14 52 L14 38 Q14 18 60 18 Q106 18 106 38 L106 52 Z" fill="#cf7e33" stroke="#6e3a12" stroke-width="3"/><rect x="14" y="42" width="92" height="7" fill="#ffd23f" stroke="#8a5a00" stroke-width="1.5"/></g></svg>'
+    +'<span class="chest-glow"></span><span class="chest-burst">'+b+'</span><span class="art emo chest-item">'+esc(pic)+'</span></span></span>'; }
+function stState(){ var g=goalNow(), r=S.result, open=settleOpen(), kv=kvOf(), wk=SXt(todayTP()!==(kv&&kv.settleWeek)?'settle_last_week':'settle_this_week'), wkv=T('settle_voice_week',{wk:wk,n:(kv&&+kv.week)||0}), ro=!S.kidBaseRead;
+  if(r&&r.kind==='redeemed'){ var it={id:r.id,name:r.name||'',icon:r.icon||'',zy:(itemOf(r.id)||{}).zy||''};
+    return {done:true,item:it,pic:goalPic(it),right:stLine('st-msg big',SX('settle_done'))+stLine('st-goal','<span class="st-name">'+itemName(it)+'</span>')+(g||!shelfN()?'':'<div class="st-btns">'+stBtn('pick','',SX('settle_next'))+'</div>'),v:T('settle_voice_done')}; }
+  if(r)return {pic:g?goalPic(g):'🎯',right:(g?goalBlock(g):'')+stLine('st-msg calm',SX('settle_saved'))+(g||!shelfN()?'':'<div class="st-btns">'+stBtn('pick','sec',SX('settle_pick_one'))+'</div>'),v:T('settle_voice_saved')};
+  if(S.req&&S.req.kind==='redeem'&&g)return {pic:goalPic(g),right:goalBlock(g)+stLine('st-msg',SX('settle_sent')),v:T('settle_voice_sent')};
+  if(S.req&&S.req.kind==='save'&&g)return {pic:goalPic(g),right:goalBlock(g)+stLine('st-msg calm',SX('settle_saved'))+'<div class="st-btns">'+stBtn('pick','sec',SX('settle_btn_change'),ro)+'</div>',v:T('settle_voice_saved')};
+  if(!g&&!shelfN())return {pic:'🎯',right:stLine('st-msg calm',SX('settle_noshelf'))+stLine('st-sub',SX('settle_noshelf_sub')),v:wkv+T('settle_voice_noshelf')};
+  if(!g)return {pic:'🎯',right:stLine('st-name solo',SX('settle_nogoal'))+'<div class="st-btns">'+stBtn('pick','go',SX('settle_pick_one'),ro)+'</div>',v:wkv+T('settle_voice_nogoal')};
+  if(!leftOf2(g)&&open)return {pic:goalPic(g),right:goalBlock(g)+stLine('st-ask',SX('settle_ask'))+'<div class="st-btns">'+stBtn('redeem','go',SX('settle_btn_redeem'),ro)+stBtn('keep','sec',SX('settle_btn_keep'),ro)+'</div>'
+    +'<div class="st-btns alt">'+stBtn('pick','no',SX('settle_btn_change'),ro)+'</div>',v:wkv+T('settle_voice_met')};
+  return {pic:goalPic(g),right:goalBlock(g)+'<div class="st-btns">'+stBtn('pick','sec',SX('settle_btn_change'),ro)+'</div>',v:wkv+T('settle_voice_left',{have:availOf(),left:leftOf2(g)})}; }
+function confOnce(){ if(!S.result.conf)S.result.conf=confHtml(); return S.result.conf; }
+function reduceMotion(){ try{ return !!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches); }catch(e){ return false; } }
+function ackShown(){ try{ return localStorage.getItem(ACK_KEY)||''; }catch(e){ return ''; } }
+function stSettleHtml(now){ var x=stState(), kv=kvOf(), anim=false;
+  if(x.done&&S.result.at&&ackShown()!==S.result.at){ try{ localStorage.setItem(ACK_KEY,S.result.at); }catch(e){} if(!reduceMotion())S.animUntil=now+CHEST_MS; } /* 同一次回覆只播一次（重開不重播） */
+  anim=x.done&&S.animUntil>now;
+  var h='<div class="st-view'+(anim?' chesting':'')+'">'+(x.done?confOnce():'')+SKY_H;
+  h+='<div class="st-top">'+stBtn('back','no','‹ '+SX('settle_back'))+'<div class="st-title">'+SX('settle_title')+'</div>'+(x.done||!kv||!kv.settleWeek?'<span></span>':weekLine())+'</div>';
+  h+='<div class="st-main">'+(anim?chestHtml(x.pic):portH(x.pic,'big'))+'<div class="st-right">'+x.right+'</div></div></div>';
+  return {h:h,v:x.v}; }
+function stPickHtml(){ var g=goalNow(), sel=S.stSel, can=!!sel&&!(g&&g.id===sel)&&S.kidBaseRead, av=availOf();
+  var h='<div class="st-view st-pick">'+SKY_H+'<div class="st-top">'+stBtn('pickback','no','‹ '+SX('settle_back'))+'<div class="st-title">'+SX('settle_pick_title')+'</div>'+stBtn('pickok','go',SX('settle_pick_ok'),!can)+'</div><div class="st-rows">';
+  ((kvOf()||{}).tiers||[]).forEach(function(t){ var list=shelfOf(t.tier);
+    h+='<section class="st-tblk"><div class="st-th" data-fit="24">'+portH(t.icon||'⭐')+ZY.html(t.label,t.zy||'')+'<span class="st-dot">·</span><span class="st-tp">'+ZY.join([(+t.price||0)+' ','顆'])+'</span></div><div class="st-cards">';
+    if(!list.length)h+='<div class="st-empty">'+SX('settle_tier_empty')+'</div>';
+    list.forEach(function(i){ var m=Math.max(0,(+t.price||0)-av);
+      h+='<button type="button" class="st-it'+(sel===i.id?' on':'')+'" data-st="sel" data-v="'+esc(i.id)+'"><span class="st-in" data-fit="24">'+itemName(i)+'</span>'
+        +'<span class="st-ir" data-fit="24"><span class="st-il'+(m?'':' ok')+'">'+(m?SX('settle_left',{n:m}):SX('settle_ready'))+'</span></span>'
+        +(g&&g.id===i.id?'<span class="st-ib" data-fit="24"><span class="st-badge">'+SX('settle_cur_goal')+'</span></span>':'')+'</button>'; });
+    h+='</div></section>'; });
+  return h+'</div></div>'; }
+function stRender(now){ var el=$('tb-settle'), o=S.stView==='pick'?{h:stPickHtml(),v:''}:stSettleHtml(now);
+  if(S.stSig!==o.h){ S.stSig=o.h; el.innerHTML=o.h; fitData(el); }
+  if(o.v&&S.stVoice!==o.v){ S.stVoice=o.v; speak(o.v); } }
+function stOpen(view){ S.stView=view||'settle'; S.stAt=Date.now(); if(S.stView==='pick'){ var g=goalNow(); S.stSel=g?g.id:null; S.stVoice=''; speak(T('settle_voice_pick')); S.stVoice='pick'; } else S.stVoice=''; render(); }
+function stClose(){ S.stView=null; S.stSel=null; S.result=null; S.animUntil=0; S.stSig=''; S.stVoice=''; }
+/* 他按的鈕（等待畫面的結算卡、結算畫面、選目標畫面） */
+function stAct(a,v){ var now=Date.now(), g=goalNow(), kv=kvOf(); S.stAt=now;
+  if(a==='open'){ stOpen('settle'); return; }
+  if(a==='back'){ stClose(); render(); return; }
+  if(a==='pick'){ stOpen('pick'); return; }
+  if(a==='pickback'){ S.stView='settle'; S.stVoice=''; render(); return; }
+  if(a==='sel'){ S.stSel=v; var it=itemOf(v); if(it)speak(T('settle_voice_picked',{item:it.name})); render(); return; }
+  if(!S.kidBaseRead)return; /* 還沒讀到這台之前的 kid.json：不送新的選擇與申請 */
+  if(a==='pickok'&&S.stSel&&!(g&&g.id===S.stSel)&&itemOf(S.stSel)){ S.goalPick={id:S.stSel,at:new Date(Math.max(now,(Date.parse((S.live&&S.live.goal&&S.live.goal.at)||'')||0)+1)).toISOString()};
+    if(S.req&&S.req.kind==='save')S.req=null; S.result=null; S.stView='settle'; S.stVoice=''; writeKid(); render(); return; }
+  if((a==='redeem'||a==='keep')&&g&&settleOpen()&&!S.req){ S.req={kind:a==='redeem'?'redeem':'save',id:g.id,at:new Date(now).toISOString(),week:kv.settleWeek}; S.stVoice=''; writeKid(); render(); return; } }
+$('tablet').addEventListener('click',function(e){ var b=e.target.closest('[data-st]'); if(!b||b.disabled)return; e.stopPropagation(); stAct(b.getAttribute('data-st'),b.getAttribute('data-v')||''); });
+/* 每次讀 live.json：管理室回覆了這台的申請 → 清掉申請、顯示結果（換好了的那次播寶箱）；過期的申請（已經是下一週）丟掉 */
+function settlePoll(f){ var ak=f&&f.kidAck, kv=kvOf();
+  if(S.req&&ak&&ak.req&&ak.req===S.req.at){ S.req=null; S.result={kind:ak.result==='redeemed'?'redeemed':'saved',id:ak.id||null,name:String(ak.name||''),icon:String(ak.icon||''),at:String(ak.at||''),week:ak.week};
+    writeKid(); if(!S.cell&&!(f&&f.running)){ S.stView='settle'; S.stAt=Date.now(); S.stVoice=''; } }
+  else if(S.req&&kv&&kv.settleWeek&&S.req.week&&S.req.week<kv.settleWeek){ S.req=null; writeKid(); } }
+/* 一句一行：放不下就縮字（最多縮到 85%，且不小於 1316×689 時的 data-fit 值，預設 30px）；data-fit-stack 先試著把標籤放到上一行 */
+function fitData(root){ if(!root)return; var u=Math.min(window.innerWidth/1316,window.innerHeight/689);
+  Array.prototype.forEach.call(root.querySelectorAll('[data-fit]'),function(el){ if(!el.offsetParent)return;
+    el.style.fontSize=''; el.classList.remove('stack'); var d=parseFloat(getComputedStyle(el).fontSize);
+    var floor=Math.min(d,Math.max(d*0.85,(parseFloat(el.getAttribute('data-fit'))||30)*u)), fs=d;
+    while(el.scrollWidth>el.clientWidth+1&&fs>floor){ fs=Math.max(floor,fs*0.97); el.style.fontSize=fs+'px'; }
+    if(el.scrollWidth>el.clientWidth+1&&el.hasAttribute('data-fit-stack')){ el.classList.add('stack'); el.style.fontSize=''; fs=d; while(el.scrollWidth>el.clientWidth+1&&fs>floor){ fs=Math.max(floor,fs*0.97); el.style.fontSize=fs+'px'; } }
+    if(el.scrollWidth>el.clientWidth+1)el.setAttribute('data-fit-over','1'); else el.removeAttribute('data-fit-over'); }); }
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){ S.fitWant=true; });
+
 /* ---------- 讀 live.json ---------- */
 async function poll(){ clearTimeout(S.timer); if(S.authLost)return;
   try{ var f=await SY.read(); S.hb=new Date().toISOString(); S.seenV=(f&&f.updatedAt)||null; S.pollWrote=false; /* v12.15.0 心跳：這次輪詢的時刻與讀到的版本，之後這次輪詢的寫入都會帶 */
     S.err=''; S.live=f; if(S.kerr){ S.kerr=null; S.kerrSent=0; writeKid(); }
+    settlePoll(f); /* v12.18.0 管理室的回覆（kidAck） */
     var fd=(f&&f.drafts)||{}, td=todayTP(); Object.keys(fd).forEach(function(k){ if(fd[k]&&fd[k].sys===12)S.seen[k]=fd[k]; }); /* v12.8.2 記住讀過的草稿：送出後草稿刪了，總結頁的長條照這裡算 */
     Object.keys(S.seen).forEach(function(k){ if(!fd[k]&&cellOf({drafts:{}},k).date!==td)delete S.seen[k]; });
     var t=new Date(); S.lastRead=pad(t.getHours())+':'+pad(t.getMinutes())+':'+pad(t.getSeconds());
@@ -629,5 +784,5 @@ function plStart(n){ var g=PL[n]; if(!g||!g.queued||!g.ready[g.queued])return; v
 if(MU&&window.KIDMUSICFILE){ plInit(1,window.KIDMUSICFILE);
   /* v12.8.0：有步驟要放第二首時才讀第二組 */
   if(window.KIDMUSICFILE.song2&&['M','N'].some(function(sl){ return ST.steps['new'][sl].some(function(o){ return o.music===2; }); }))plInit(2,window.KIDMUSICFILE.song2); }
-window.STAR_TABLET={ state:S, poll:poll, safeArt:safeArt, nameHtml:nameHtml, zyMissing:ZY.missing, pl:PL };
+window.STAR_TABLET={ state:S, poll:poll, safeArt:safeArt, nameHtml:nameHtml, zyMissing:ZY.missing, pl:PL, goalPic:goalPic, goalNow:goalNow, settleOpen:settleOpen, fitData:fitData, stAct:stAct };
 })();
