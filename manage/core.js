@@ -21,7 +21,9 @@
                那一週已經在別處結算（舊管理頁等）、平板的申請還掛著：照日曆的結算紀錄補寫 kidAck。
    v13.5.0：早餐新聞（live.json news，格式與合併見 ../star/news.js）：RUN.news 由 ./news.js 改（newsEdit），寫入、讀檔時跟檔案的 news 合併
             （req／ok／off 按 id 聯集、pick 與 cats 取新的），兩台手機各自加的不會互蓋；其他欄位與合併寫入照舊。
-   v13.5.1：候選勾選改按週存（news.picks，同一週取新的；舊格式 pick 照讀照寫），合併仍由 ../star/news.js mergeNews 做，這裡不變。 */
+   v13.5.1：候選勾選改按週存（news.picks，同一週取新的；舊格式 pick 照讀照寫），合併仍由 ../star/news.js mergeNews 做，這裡不變。
+   v13.6.1：新帳本的上月剩餘併入本月、不歸零（新管理端原本沒帶 keepFrom，每月第一次結算後會把上月剩下的新星清掉；改成跟現行 star/ v12.15.1 一樣）。
+*/
 (function(){
 'use strict';
 var ST=window.STAR, GA=window.GAPI, SY=window.SYNC, LIB=window.LIBRARY, AUTH=window.STAR_AUTH, E=window.STAR_ENGINE, fillT=window.STAR_TEXT, ENV=window.MANAGE_ENV||{};
@@ -344,7 +346,7 @@ function model(){
   var cur=today.slice(0,7), nlsMk=NLS.slice(0,7), OLDU=ST.oldLedgerUntil||'', keep=!!OLDU&&today>=NLS, untilMk=OLDU.slice(0,7), oldEnd=today<NLS?cur:(keep?(cur<untilMk?cur:untilMk):addDays(NLS,-1).slice(0,7));
   var OLDL=ledger('old',SINCE.slice(0,7),oldEnd,0,stars.filter(function(s){return s.date<NLS}),sets.filter(function(x){return setLedger(x)==='old'}),bonuses.filter(function(b){return b.date<NLS}),keep?null:NLS,OLDU?nlsMk:'',cx.filter(function(c){return c.date<NLS}));
   var oldRemain=OLDL.last?OLDL.last.remain+OLDL.bonus.left:0;
-  var NEWL=today>=NLS?ledger('new',nlsMk,cur,Math.max(0,Math.round(oldRemain*ST.oldLedgerCarry)),stars.filter(function(s){return s.date>=NLS}),sets.filter(function(x){return setLedger(x)==='new'}),bonuses.filter(function(b){return b.date>=NLS}),null,'',cx.filter(function(c){return c.date>=NLS})):null;
+  var NEWL=today>=NLS?ledger('new',nlsMk,cur,Math.max(0,Math.round(oldRemain*ST.oldLedgerCarry)),stars.filter(function(s){return s.date>=NLS}),sets.filter(function(x){return setLedger(x)==='new'}),bonuses.filter(function(b){return b.date>=NLS}),null,nlsMk,cx.filter(function(c){return c.date>=NLS})):null; /* v13.6.1 新帳本帶 keepFrom＝起算月份：上月剩餘併入本月、不歸零（同 ../star/app.js v12.15.1） */
   var oldLeft=OLDL.last?OLDL.last.remain+OLDL.bonus.left:0, keepOpen=keep&&today<=OLDU&&oldLeft>0;
   var LG=NEWL||OLDL;
   function ledgerFor(d){ return d>=NLS&&NEWL?NEWL:OLDL; }
