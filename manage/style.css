@@ -293,3 +293,6 @@ svg.rate polyline{fill:none;stroke-width:2}svg.rate .lm{stroke:var(--acc);fill:v
 .tabprev .zyd{line-height:.6}.tabprev .zyt{align-self:flex-end;margin-left:.06em;margin-bottom:.15em;font-size:1.05em}
 .tabprev .zt{display:inline-flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:0 .06em;line-height:1;vertical-align:middle;row-gap:.25em}
 .tabprev .zp{white-space:pre}
+/* v13.7.3 試跑中的說明條（點了開抽屜）、試跑抽屜的提醒字 */
+.tryalert{width:100%;text-align:left;border:0;background:var(--warnbg);color:var(--warn);font:inherit;font-weight:700;font-size:14px;cursor:pointer}
+.hint.warn{color:var(--warn);font-weight:600}

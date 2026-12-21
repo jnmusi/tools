@@ -13,7 +13,10 @@
             有申請時「開始結算」先開預選好的確認頁（確認兌換／改選別的／存起來；按「先存著」的預選「他有提」），沒有申請照舊三步。
             兌換庫還沒上架時結算卡提醒「去上架」。平板送申請時響提示音並唸 texts mgr_voice_kidreq。
    v13.5.0：右上選單多一行「新聞」（畫面與動作在 ./news.js，這裡只留選單那一行與把抽屜、動作表交給它）。
-   v13.6.0：「新聞」那一行從右上選單搬到「本週」分頁（兌換庫上面），選單不再有這一行。 */
+   v13.6.0：「新聞」那一行從右上選單搬到「本週」分頁（兌換庫上面），選單不再有這一行。
+   v13.7.3：重新打開時剛才在試跑先跳「剛才在試跑」抽屜（轉成正式／回到試跑／結束試跑，關掉就在「現在」頁留一張卡）；試跑中「現在」頁最上面一條說明（點了開「轉成正式／結束試跑」），
+            試跑條多「轉成正式」；試跑抽屜標明練習、按鈕寫「試跑早上／試跑晚上」「在家吃（試跑）」，正式的格可以記時提醒去按「開始」；
+            還沒選在家吃／外食時「開始今晚」「還是要記今晚」不再灰掉，按了跳抽屜問在家吃／外食。 */
 /* v13.7.0：等候中（等候步驟有 ends_on）且等的那一步還沒做、沒被 after 擋住時，主卡「下一步」預設就是那一步（大人「換一步」選的照舊優先）；
             計時步驟的主卡多一個「其他」（同點步驟格，有取消計時、其實是別步），原本只有完成／暫停。 */
 (function(){
@@ -273,7 +276,7 @@ function wkSlotBtn(td,sl){ var M=MG.M, key=td+'|'+sl, nmw=sl==='M'?'今早':'今
 function weekendCard(td){ var off=MG.M.off[td];
   return lockHero('<div class="card idlecard"><div class="irow"><div class="grow"><div class="t">'+(off?esc(off)+'，不用登記':'週末不用登記')+'</div><div class="hsub">今早、今晚都不用登記</div></div><span class="badge todo">不用登記</span></div>'
     +'<div class="g2">'+wkSlotBtn(td,'M')+wkSlotBtn(td,'N')+'</div></div>'); }
-function wkNSheet(){ var key=V.sheet.key; return H3('還是要記今晚')+'<div class="meta">晚餐在家吃還是外食？選了才開始今晚。</div><div class="g2">'+btn('openslot','在家吃','opt tall',dA({key:key,m:'在家'}))+btn('openslot','外食','opt tall',dA({key:key,m:'外食'}))+'</div>'; }
+function wkNSheet(){ var key=V.sheet.key; return H3(esc(V.sheet.t||'還是要記今晚'))+'<div class="meta">晚餐在家吃還是外食？選了才開始今晚。</div><div class="g2">'+btn('openslot','在家吃','opt tall',dA({key:key,m:'在家'}))+btn('openslot','外食','opt tall',dA({key:key,m:'外食'}))+'</div>'; }
 /* v13.3.0 週六加星卡 */
 function satCfg(){ return MG.satBonusCfg(); }
 function satWhy(){ if(UI.try)return '試跑中不寫日曆，先結束試跑才能加星'; if(lockOn())return '只看中不能加星，先按「解鎖」'; return ''; }
@@ -329,17 +332,19 @@ function idleCard(key){ var M=MG.M, kp=MG.fkParts(key), td=M.today, w=wd(td), of
   var h='<div class="card idlecard"><div class="irow"><div class="grow"><div class="t">'+nmw+'</div><div class="hsub">';
   if((w===0||w===6||off)&&!reh){ h+=(off?esc(off)+'，不用登記':'週末不用登記')+'</div></div><span class="badge todo">不用登記</span></div>';
     /* v13.1.0 紀錄頁點今天這一格會到這裡：要記還是可以記（晚上一樣先選在家吃／外食） */
-    if(op&&MG.isNewCell(kp.date)){ var nm0=kp.slot==='N'&&!V.idleMode; if(kp.slot==='N')h+=modeSeg('idlemode',V.idleMode,function(m){ return {v:m}; }); h+=btn('openslot','還是要記'+nmw,'opt wide',dA({key:key})+(nm0?' disabled':'')); }
+    if(op&&MG.isNewCell(kp.date)){ var nm0=kp.slot==='N'&&!V.idleMode; if(kp.slot==='N')h+=modeSeg('idlemode',V.idleMode,function(m){ return {v:m}; }); h+=nm0?btn('sheet','還是要記'+nmw,'opt wide',dA({s:'wkN',key:key})):btn('openslot','還是要記'+nmw,'opt wide',dA({key:key})); } /* v13.7.3 不灰掉，按了問在家吃／外食 */
     return lockHero(h+'</div>'); }
   h+=(op?'還沒開始':ST.open[kp.slot]+' 起可以開始')+'</div></div><span class="badge todo">還沒開始</span></div>';
   /* v13.1.0：晚上沒有預設，先選在家吃或外食才開格（沒選不建草稿，平板不會先出現只在家才有的步驟） */
   var needMode=kp.slot==='N'&&!V.idleMode;
   if(kp.slot==='N')h+=modeSeg('idlemode',V.idleMode,function(m){ return {v:m}; });
-  h+='<button type="button" class="big b-pri wide" data-a="openslot"'+dA({key:key})+(op&&!needMode?'':' disabled')+'>開始'+nmw+'</button>'+(op&&needMode?'<div class="hint">先選在家吃或外食</div>':'')+'</div>';
+  /* v13.7.3 還沒選在家吃／外食時「開始今晚」不再灰掉（灰的像壞了，只剩試跑能按）：按了跳抽屜問在家吃／外食 */
+  h+=(op&&needMode?btn('sheet','開始'+nmw,'big b-pri wide',dA({s:'wkN',key:key,t:'開始'+nmw})):'<button type="button" class="big b-pri wide" data-a="openslot"'+dA({key:key})+(op?'':' disabled')+'>開始'+nmw+'</button>')+(op&&needMode?'<div class="hint">按了先選在家吃或外食</div>':'')+'</div>';
   return lockHero(h); }
 function nowHtml(){ var M=MG.M; V.tick=[]; if(!M)return '<div class="card"><div class="hsub">讀取中…</div></div>';
   var lk=MG.liveKey(), kp=MG.fkParts(lk), d=MG.fdGet(lk), h='';
   if(UI.try&&!d){ setTimeout(function(){ MG.tryLeave(); },0); return ''; }
+  if(kp.isTry)h+=tryNote(kp); else if(UI.tryAsk)h+=tryAskNote(); /* v13.7.3 */
   if(!kp.isTry)h+=settleCard();
   h+=satCard(); /* v13.3.0 週六加星：結算卡下面、今天卡上面 */
   if(UI.writing===lk)return h+'<div class="card hero"><div class="hname">寫入中…</div><div class="hsub">已先記在畫面上，正在寫進日曆</div></div>';
@@ -350,6 +355,9 @@ function nowHtml(){ var M=MG.M; V.tick=[]; if(!M)return '<div class="card"><div 
   if(M.byKey[lk])return h+resultCard(lk)+otherSlotCard(lk)+missAlert()+weekBar();
   if(!kp.isTry&&kp.date===M.today&&noRegDay(M.today))return h+weekendCard(M.today)+missAlert()+weekBar()+tryRow(); /* v13.3.0 週末合卡 */
   return h+idleCard(lk)+otherSlotCard(lk)+missAlert()+weekBar()+tryRow(); }
+/* v13.7.3 試跑中「現在」頁最上面：正式的那格被擋住的說明，點了開抽屜（轉成正式／結束試跑） */
+function tryNote(kp){ var nm=kp.slot==='M'?'今早':'今晚'; return '<button type="button" class="alert tryalert" data-a="sheet" data-s="tryBusy">試跑中：下面記的是試跑，不算正式的'+nm+'。按這裡轉成正式或結束試跑，才能記正式的 ›</button>'; }
+function tryAskNote(){ return '<button type="button" class="alert tryalert" data-a="tryask">剛才的試跑（'+(UI.tryAsk.slot==='M'?'今早':'今晚')+'，'+(UI.tryAsk.n||0)+' 步）還沒處理：按這裡回到試跑、轉成正式或結束 ›</button>'; }
 function tryRow(){ return '<div class="g2">'+btn('sheet','試跑（不寫日曆）','opt',dA({s:'try'}))+btn('gotab','本週與結算 ›','opt',dA({v:'week'}))+'</div>'; }
 
 /* ---------- 紀錄頁 ---------- */
@@ -544,11 +552,22 @@ function menuSheet(){ var ch=onKey(CHIME_KEY), vo=onKey(VOICE_KEY);
     +'<div class="grp">這支手機</div>'+btn('chime','提示音與震動<span class="rv '+(ch?'on':'off')+'">'+(ch?'開':'關')+'</span>','row')+btn('voice','語音告知<span class="rv '+(vo?'on':'off')+'">'+(vo?'開':'關')+'</span>','row')
     +btn('lock','只看（主卡不能按）<span class="rv '+(lockOn()?'on':'off')+'">'+(lockOn()?'開':'關')+'</span>','row')
     +'<div class="grp">其他</div>'+btn('sheet','回報問題<span class="rv">›</span>','row',dA({s:'report'}))+btn('signout','登出<span class="rv small">v'+esc(ENV.version||'')+'</span>','row'); }
-function trySheet(){ if(V.sheet.tryN)return H3('試跑 · 晚上')+'<div class="meta">晚餐在家吃還是外食？選了才開始試跑。</div><div class="g2">'+btn('trygo','在家吃','opt tall',dA({v:'N',m:'在家'}))+btn('trygo','外食','opt tall',dA({v:'N',m:'外食'}))+'</div><div class="right">'+btn('close','取消','opt pad')+'</div>';
-  return H3('試跑')+'<div class="meta">照常計時、平板照常說話，但不寫日曆。</div><div class="g2">'+btn('trygo','早上','opt tall',dA({v:'M'}))+btn('trygo','晚上','opt tall',dA({v:'N'}))+'</div><label class="cbx mt"><input type="checkbox" id="trywed">當作週三</label><div class="right">'+btn('close','取消','opt pad')+'</div>'; }
-/* v13.1.0 試跑中點了今天正在進行的真格 */
-function tryBusySheet(){ return H3('試跑中')+'<div class="meta">試跑中，先按結束試跑再補登。</div><div class="g2">'+btn('close','繼續試跑','opt')+btn('sheet','結束試跑','opt danger',dA({s:'tryEnd'}))+'</div>'; }
-function tryEndSheet(){ return H3('結束試跑？')+'<div class="meta">試跑的草稿與計時會清掉，兩台手機和平板一起離開試跑。</div><div class="g2">'+btn('close','繼續試跑','opt')+btn('tryend','結束試跑','opt danger')+'</div>'; }
+/* v13.7.3 試跑是練習：抽屜標明「不算正式、不寫日曆」，按鈕寫「試跑早上／試跑晚上」「在家吃（試跑）」；正式的格可以記時多一行提醒去按「開始」 */
+function tryWarn(){ var M=MG.M; if(!M)return ''; var rk=MG.realKey(), kp=MG.fkParts(rk||''), rd=rk?MG.fdGet(rk):null; if(!rk||M.byKey[rk]||M.exempt[rk]||!MG.slotOpen(kp.date,kp.slot)||(noRegDay(kp.date)&&!rd))return '';
+  if(rd&&!rd.submitted)return '<div class="hint warn">正式的'+(kp.slot==='M'?'今早':'今晚')+'已經在記；試跑時「現在」頁改看試跑，正式的那格先擋住。</div>';
+  return '<div class="hint warn">要記正式的'+(kp.slot==='M'?'今早':'今晚')+'，請按「取消」，回去按「開始'+(kp.slot==='M'?'今早':'今晚')+'」（晚上先選在家吃或外食）。</div>'; }
+function trySheet(){ if(V.sheet.tryN)return H3('試跑 · 晚上（練習）')+'<div class="meta">試跑不寫日曆、不算星星。晚餐在家吃還是外食？選了就開始試跑。</div>'+tryWarn()+'<div class="g2">'+btn('trygo','在家吃（試跑）','opt tall',dA({v:'N',m:'在家'}))+btn('trygo','外食（試跑）','opt tall',dA({v:'N',m:'外食'}))+'</div><div class="right">'+btn('close','取消','opt pad')+'</div>';
+  return H3('試跑（練習，不算正式）')+'<div class="meta">照常計時、平板照常說話，但不寫日曆、不算星星。</div>'+tryWarn()+'<div class="g2">'+btn('trygo','試跑早上','opt tall',dA({v:'M'}))+btn('trygo','試跑晚上','opt tall',dA({v:'N'}))+'</div><label class="cbx mt"><input type="checkbox" id="trywed">當作週三</label><div class="right">'+btn('close','取消','opt pad')+'</div>'; }
+/* v13.7.3 轉成正式的按鈕：不能轉時灰掉並寫原因 */
+function promoteBtn(){ var why=MG.tryPromoteWhy(), u=UI.try||UI.tryAsk, nm=u&&u.slot==='M'?'今早':'今晚';
+  return '<button type="button" class="opt pri" data-a="trypromote"'+(why?' disabled':'')+'>把這次試跑轉成正式的'+nm+'</button>'+(why?'<div class="hint">'+esc(why)+'</div>':'<div class="hint">記過的步驟和正在計時的那一步原樣搬過去，接著記；送出時才寫日曆。</div>'); }
+/* v13.1.0 試跑中點了今天正在進行的真格；v13.7.3 多「轉成正式」 */
+function tryBusySheet(){ return H3('試跑中')+'<div class="meta">現在記的是試跑（不寫日曆、不算星星）。要記正式的，把試跑轉成正式，或結束試跑。</div>'+promoteBtn()+'<div class="g2 mt">'+btn('close','繼續試跑','opt')+btn('sheet','結束試跑','opt danger',dA({s:'tryEnd'}))+'</div>'; }
+/* v13.7.3 重新打開時剛才在試跑：先問，不再默默回到試跑 */
+function tryAskSheet(){ var u=UI.tryAsk; if(!u)return ''; var nm=u.slot==='M'?'今早':'今晚';
+  return H3('剛才在試跑')+'<div class="meta">這支手機剛才在試跑'+nm+'，記了 '+(u.n||0)+' 步。試跑不寫日曆、不算星星；正式的'+nm+'要另外記。</div>'
+    +promoteBtn()+'<div class="g2 mt">'+btn('tryresume','回到試跑','opt')+btn('sheet','結束試跑，改記正式的','opt danger',dA({s:'tryEnd'}))+'</div>'; }
+function tryEndSheet(){ return H3('結束試跑？')+'<div class="meta">試跑記的'+((UI.tryAsk&&UI.tryAsk.n)?' '+UI.tryAsk.n+' 步':'步驟')+'與計時會清掉、不能復原，兩台手機和平板一起離開試跑。要留著這些步驟，改按「轉成正式」。</div><div class="g2">'+btn('close',UI.tryAsk?'返回':'繼續試跑','opt')+btn('tryend','結束試跑','opt danger')+'</div>'; }
 function detailSheet(){ var key=V.sheet.key, M=MG.M, s=M.byKey[key], kp=MG.fkParts(key); if(!s)return H3('沒有紀錄');
   var h=H3(md(kp.date)+' 週'+WD[wd(kp.date)]+' '+slotName(kp.slot)+' · '+STAR+s.n);
   if(s.isNew){ var x={slot:kp.slot,date:kp.date}; h+='<div class="meta">從日曆說明還原'+(s.time.mode?' · '+esc(s.time.mode):'')+(s.late?' · 晚歸':'')+(s.asWed?' · 照週三':'')+' · 滿分 '+s.full+'</div><div class="dt h"><span>步驟</span><span>開始</span><span>用時／參考</span><span class="r">星</span></div>';
@@ -684,7 +703,7 @@ function reportSheet(){ var pend=TK.pending()||{}, f=V.rep||(V.rep={part:pend.pa
   if(V.repOut)h+='<div class="field mt"><label>維修對話的開場白（沒辦法自動複製，請長按全選複製）</label><textarea readonly rows="6" id="rp-open">'+esc(V.repOut)+'</textarea></div>';
   return h; }
 var SHEETS={status:statusSheet,menu:menuSheet,slot:slotSheet,step:stepSheet,time:timeSheet,times:timesSheet,stars:starsSheet,busy:busySheet,checks:checksSheet,pause:pauseSheet,pick:pickSheet,'switch':switchSheet,early:earlySheet,clear:clearSheet,finish:finishSheet,
-  'try':trySheet,tryBusy:tryBusySheet,tryEnd:tryEndSheet,detail:detailSheet,cell:cellSheet,exempt:exemptSheet,settle:settleSheet,satadd:sataddSheet,satundo:satundoSheet,wkN:wkNSheet,goal:goalSheet,sim:simSheet,lib:libSheet,review:reviewSheet,past:pastSheet,remind:remindSheet,songs:songsSheet,report:reportSheet,ostep:ostepSheet,askrun:askRunSheet,askafter:askAfterSheet};
+  'try':trySheet,tryBusy:tryBusySheet,tryAsk:tryAskSheet,tryEnd:tryEndSheet,detail:detailSheet,cell:cellSheet,exempt:exemptSheet,settle:settleSheet,satadd:sataddSheet,satundo:satundoSheet,wkN:wkNSheet,goal:goalSheet,sim:simSheet,lib:libSheet,review:reviewSheet,past:pastSheet,remind:remindSheet,songs:songsSheet,report:reportSheet,ostep:ostepSheet,askrun:askRunSheet,askafter:askAfterSheet};
 function ostepSheet(){ var key=V.sheet.key, k=V.sheet.k, o=MG.oldCtx(key), d=o.d, v=d.st[k]||'', isStory=!!MG.STORY[k], kp=MG.fkParts(key), h=H3(esc(k));
   if(isStory)return h+'<div class="g2">'+btn('oact','有聽','opt'+(v==='聽'?' on':''),dA({key:key,op:'heard',k:k,v:1,close:1}))+btn('oact','沒聽','opt'+(v==='略'?' on':''),dA({key:key,op:'heard',k:k,v:'',close:1}))+'</div>'+btn('oact','清除','opt danger wide mt',dA({key:key,op:'undo',k:k,close:1}));
   h+='<div class="meta">'+(v==='略'?'沒做':v&&v!=='忘'?'記在 '+esc(v):'還沒記')+(d.mn[k]!=null?' · '+d.mn[k]+' 分':'')+'</div>';
@@ -705,7 +724,7 @@ function renderAll(){ if(!$('main'))return; var M=MG.M;
   if(M&&V.page&&!MG.fdGet(V.page.key)&&UI.writing!==V.page.key&&V.pageWrote){ V.page=null; V.pageWrote=false; }
   UI.pageKey=V.page?V.page.key:null; /* v13.1.0 補登頁那一格一律不是進行中（core nctx） */
   $('top').innerHTML=topHtml();
-  var tb=$('trybar'); if(UI.try){ tb.hidden=false; tb.innerHTML='<span>試跑中，不寫日曆</span>'+btn('sheet','結束試跑','tbtn',dA({s:'tryEnd'})); } else { tb.hidden=true; tb.innerHTML=''; }
+  var tb=$('trybar'); if(UI.try){ tb.hidden=false; tb.innerHTML='<span>試跑中，不寫日曆</span>'+btn('sheet','轉成正式','tbtn',dA({s:'tryBusy'}))+btn('sheet','結束試跑','tbtn',dA({s:'tryEnd'})); /* v13.7.3 */ } else { tb.hidden=true; tb.innerHTML=''; }
   var main=$('main'); main.className='main'+(V.tab!=='now'?' scroll':'');
   V.tick=[];
   var sy=main.scrollTop;
@@ -715,6 +734,7 @@ function renderAll(){ if(!$('main'))return; var M=MG.M;
   $('tabs').innerHTML=tabsHtml();
   renderSheet(); }
 function renderSheet(){ var sh=$('sheet'), sc=$('scrim');
+  if(!V.sheet&&UI.tryAsk&&!V.tryAskHide)V.sheet={s:'tryAsk',auto:1}; if(V.sheet&&V.sheet.s==='tryAsk'&&!UI.tryAsk)V.sheet=null; /* v13.7.3 */
   if(!V.sheet&&UI.nask)V.sheet={s:'askrun',auto:1}; if(!V.sheet&&UI.nafter)V.sheet={s:'askafter',auto:1};
   if(V.sheet&&V.sheet.s==='askrun'&&!UI.nask)V.sheet=null; if(V.sheet&&V.sheet.s==='askafter'&&!UI.nafter)V.sheet=null;
   if(!V.sheet){ sh.classList.remove('on'); sc.classList.remove('on'); sh.innerHTML=''; return; }
@@ -724,7 +744,7 @@ function renderSheet(){ var sh=$('sheet'), sc=$('scrim');
   V.sheet.sig=sheetSig(); sh.innerHTML=html; sh.classList.add('on'); sc.classList.add('on'); sh.scrollTop=y; }
 function sheetSig(){ return V.sheet?V.sheet.s+'|'+(V.sheet.key||'')+'|'+(V.sheet.k2||''):''; }
 function openSheet(k,o){ V.sheet=Object.assign({},o||{},{s:k}); if(k==='report'){ V.repOut=''; } if(k==='exempt')V.ex=null; renderSheet(); var sh=$('sheet'); if(sh)sh.scrollTop=0; }
-function closeSheet(){ V.sheet=null; UI.nask=null; UI.nafter=null; renderSheet(); }
+function closeSheet(){ if(V.sheet&&V.sheet.s==='tryAsk')V.tryAskHide=true; /* v13.7.3 關掉＝先不決定，「現在」頁留一張卡 */ V.sheet=null; UI.nask=null; UI.nafter=null; renderSheet(); }
 
 /* 每秒：碼表、倒數、撤銷秒數；換日重讀 */
 var lastDate=nowTP().date;
@@ -740,7 +760,7 @@ function pressDone(key,sk){ var x=MG.nctx(key), st=MG.findSt(x.d,sk); if(st&&MG.
 var A={
   close:function(){ closeSheet(); },
   gotab:function(el){ V.tab=ds(el).v; V.sheet=null; renderAll(); var m=$('main'); if(m)m.scrollTop=0; },
-  sheet:function(el){ var d=ds(el), o={key:d.key,k:d.k,f:d.f}; if(d.s==='finish'&&!d.key)o.key=MG.liveKey(); openSheet(d.s,o); },
+  sheet:function(el){ var d=ds(el), o={key:d.key,k:d.k,f:d.f,t:d.t}; /* v13.7.3 t＝抽屜標題（wkN） */ if(d.s==='finish'&&!d.key)o.key=MG.liveKey(); openSheet(d.s,o); },
   step:function(el){ var d=ds(el); openSheet('step',{k:d.k,key:d.key||((V.page&&V.page.key)||MG.liveKey())}); },
   more:function(){ if(V.sheet){ V.sheet.more=!V.sheet.more; V.sheet.sig=''; renderSheet(); } },
   act:function(el){ var d=ds(el), key=keyOf(el), r;
@@ -821,6 +841,11 @@ var A={
     if(d.v==='N'&&!d.m){ V.sheet.tryN=true; V.sheet.tryWed=!!(w&&w.checked); V.sheet.sig=''; renderSheet(); return; } /* v13.1.0 晚上先問在家吃／外食 */
     var wed=d.m?!!V.sheet.tryWed:!!(w&&w.checked); closeSheet(); MG.tryEnter(d.v,wed,d.m||null); V.tab='now'; toast('試跑開始'); },
   tryend:function(){ closeSheet(); MG.tryEnd(); },
+  /* v13.7.3 剛才在試跑：回到試跑／轉成正式；「現在」頁的卡再打開問句 */
+  tryresume:function(){ V.sheet=null; V.tryAskHide=false; MG.tryResumeGo(); V.tab='now'; renderAll(); },
+  trypromote:function(){ toast('先確認另一台有沒有記…'); Promise.resolve(MG.pullLive()).then(function(){ var why=MG.tryPromoteWhy(); /* v13.7.3 先讀一次同步檔，免得蓋掉另一台剛記的 */
+    if(why){ toast(why,null,'bad'); if(V.sheet)V.sheet.sig=''; renderSheet(); return; } V.sheet=null; V.tryAskHide=false; if(MG.tryPromote()){ V.tab='now'; V.page=null; } renderAll(); }); },
+  tryask:function(){ V.tryAskHide=false; openSheet('tryAsk'); },
   report:function(){ var part=$('rp-part').value, text=$('rp-text').value.trim(), fix=$('rp-fix').checked; V.rep={part:part,text:text,fix:fix};
     if(!part||!text){ toast('先選環節、寫問題'); return; }
     V.repBusy=true; V.sheet.sig=''; renderSheet();
@@ -834,7 +859,7 @@ var A={
 function scene(){ var a=[], lk=MG.liveKey(), kp=MG.fkParts(lk||''), d=lk?MG.fdGet(lk):null;
   a.push('畫面：'+({now:'現在',log:'紀錄',week:'本週'}[V.tab]||V.tab)+(V.page?'／補登頁':''));
   a.push('格：'+(lk?md(kp.date)+' '+slotName(kp.slot)+(d?'（記錄中）':MG.M&&MG.M.byKey[lk]?'（已送出）':'（還沒開始）'):'沒開'));
-  a.push('試跑：'+(UI.try?'是':'否'));
+  a.push('試跑：'+(UI.try?'是':UI.tryAsk?'待選（剛才在試跑）':'否')); /* v13.7.3 */
   var ru=null; if(d&&d.sys===12){ var x=MG.nctx(lk); ru=MG.runningOf(x.d,x.slot); }
   if(ru){ a.push('計時中：'+E.nameOf(ru)+(ru.pausedAt?'（暫停中）':'')); a.push('計時：第 '+Math.max(0,Math.floor(((ru.pausedAt||Date.now())-(+ru.sAt-MG.segNet(ru))-MG.runPms(ru))/1000))+' 秒'); }
   else a.push('計時中：沒有');
@@ -843,7 +868,7 @@ function scene(){ var a=[], lk=MG.liveKey(), kp=MG.fkParts(lk||''), d=lk?MG.fdGe
   return a.slice(0,8); }
 
 /* v13.1.0「只看」開著時擋下會寫入的動作（看分頁、看紀錄、開抽屜照常） */
-var LOCKED={act:1,quick:1,done:1,donego:1,heard:1,pointnow:1,finrun:1,anyway:1,settime:1,setboth:1,setwake:1,busyat:1,early:1,clear:1,send:1,openslot:1,reopen:1,oact:1,otime:1,osubmit:1,exsave:1,writeset:1,goal:1,remind:1,music:1,mvol:1,trygo:1,tryend:1,satok:1,satundo:1,satundook:1};
+var LOCKED={act:1,quick:1,done:1,donego:1,heard:1,pointnow:1,finrun:1,anyway:1,settime:1,setboth:1,setwake:1,busyat:1,early:1,clear:1,send:1,openslot:1,reopen:1,oact:1,otime:1,osubmit:1,exsave:1,writeset:1,goal:1,remind:1,music:1,mvol:1,trygo:1,tryend:1,satok:1,satundo:1,satundook:1,trypromote:1,tryresume:1};
 function lockBlock(a){ if(!lockOn()||!LOCKED[a])return false; toast('只看中，先按「解鎖」才能操作'); return true; }
 document.addEventListener('click',function(e){ var t=e.target.closest&&e.target.closest('[data-a]'); if(!t||t.disabled)return; var f=A[t.dataset.a]; if(!f)return; e.preventDefault(); if(lockBlock(t.dataset.a))return; try{ f(t); }catch(err){ console.error(err); toast('出錯了：'+(err&&err.message||err),null,'bad'); } });
 document.addEventListener('change',function(e){ var t=e.target; if(t&&t.classList&&t.classList.contains('mlfile')){ var n=+t.dataset.n, F=musApi(n), g=MUS[n], fs=Array.prototype.slice.call(t.files||[]); if(!F||!fs.length||g.busy)return;

@@ -25,6 +25,8 @@
    v13.6.1：新帳本的上月剩餘併入本月、不歸零（新管理端原本沒帶 keepFrom，每月第一次結算後會把上月剩下的新星清掉；改成跟現行 star/ v12.15.1 一樣）。
    v13.7.0：一鍵「做完了」（nquick，開始與完成同一刻）10 秒內撤銷：整步回到還沒做（同 nundo），一併清掉指向它的 lastDone；一般計時步驟的撤銷照舊回到進行中。
             收尾送出（正式與試跑）一律清掉這一格的 running（含等候中的等候步驟），平板不會停在已送出那一格的等候畫面。
+   v13.7.3：重新打開時剛才在試跑（mg-try）不再默默回到試跑，改設 UI.tryAsk 由畫面問；tryResumeGo＝回到試跑；
+            tryPromote＝把今天的試跑轉成同一格的正式草稿（正式格沒有記錄、沒寫日曆、沒免登才轉；running／lastDone 一起改指正式格，計時接著算）。
 */
 (function(){
 'use strict';
@@ -129,7 +131,7 @@ function newsEdit(fn){ var N=window.STAR_NEWS; if(!N)return; var n=N.normNews(RU
 /* v13.4.0 這一頁管的 live.json 欄位（合併寫入時照這台的寫；其他欄位照檔案留著）；v、updatedAt、device 由 sync.js 蓋 */
 var LIVE_OWN=['drafts','tomb','running','lastDone','lastSlotDone','musicOff','goal','wedNext','musicQuiet','remind','cur','off','kidview','kidAck','news','v','updatedAt','device'];
 function offList(remote){ var ks=Object.keys(OFFD); if(!ks.length)return remote&&Array.isArray(remote.off)?remote.off:[]; var from=addDays(nowTP().date,-3); return ks.filter(function(d){ return d>=from; }).sort(); }
-function onMerged(){ if(UI.try&&!fdGet(UI.try.key)){ tryLeave(); return; } H.render(); }
+function onMerged(){ if(UI.try&&!fdGet(UI.try.key)){ tryLeave(); return; } if(UI.tryAsk&&!fdGet(UI.tryAsk.key)){ tryLeave(); return; } /* v13.7.3 別台結束了試跑：不用再問 */ H.render(); }
 function stSig(st){ var o=Object.assign({},st); delete o.at; return JSON.stringify(o); }
 function stampSteps(d,prev,now){ if(!d||d.sys!==12||!Array.isArray(d.steps))return; var pm={}, sd=Object.assign({},(prev&&prev.sdel)||{},d.sdel||{});
   ((prev&&prev.sys===12&&prev.steps)||[]).forEach(function(st){ pm[skey(st)]=st; });
@@ -194,7 +196,7 @@ async function pullLive(){ if(livePollBusy||!tokenOk()||Object.keys(UNSYNC).leng
     if(from&&ch){ diffOther(loc,m.drafts).forEach(function(o){ H.other(o); }); }
     fdSave(m.drafts); tombSave(m.tomb);
     if(JSON.stringify(m.drafts)!==JSON.stringify(f.drafts||{})||JSON.stringify(m.tomb)!==JSON.stringify(f.tomb||{})||(RUN.news&&JSON.stringify(RUN.news)!==JSON.stringify(newsMerge(null,f.news)))){ markDirty('_pull'); SY.schedule(liveObj); }
-    if(ch){ if(UI.try&&!fdGet(UI.try.key)){ livePollBusy=false; tryLeave(); return; } H.render(); }
+    if(ch){ if((UI.try&&!fdGet(UI.try.key))||(UI.tryAsk&&!fdGet(UI.tryAsk.key))){ livePollBusy=false; tryLeave(); return; } H.render(); }
   }catch(e){ /* 讀不到：下次再讀；寫入失敗另外有提示。v13.1.0 沒授權（沒選過檔）時狀態列帶「去選檔」 */ if(needPick(e)&&!NET.needPick){ NET.needPick=true; NET.lastErr='讀不到兩台同步檔：'+errText(e); H.status(NET.lastErr,true,'pick'); } }
   livePollBusy=false; }
 function livePoll(){ clearTimeout(livePollT); livePollT=setTimeout(livePoll,LIVE_POLL*1000); if(document.visibilityState==='visible')pullLive(); }
@@ -930,15 +932,43 @@ function tryEnter(slot,wed,mode){ UI.tryWed=!!wed; var today=nowTP().date, key='
   if(slot==='N'&&(mode==='在家'||mode==='外食')){ d.mode=mode; d.modeSet=true; }
   delete d.submitted; setCur(today,slot,true);
   tryMark({slot:slot,date:today,key:key}); fdSet(key,d,true); tryShow({slot:slot,date:today,key:key}); }
-function tryResume(){ if(UI.try)return; var v=null; try{ v=JSON.parse(localStorage.getItem(TRY_KEY)||'null'); }catch(e){}
+/* v13.7.3 重新打開不再默默回到試跑：先問（UI.tryAsk＝{slot,date,key,n}；app.js 自動開「剛才在試跑」的抽屜），選了才回到試跑或結束試跑 */
+function tryResume(){ if(UI.try||UI.tryAsk)return; var v=null; try{ v=JSON.parse(localStorage.getItem(TRY_KEY)||'null'); }catch(e){}
   if(!v||!v.key)return; var d=fdGet(v.key);
   if(v.date!==nowTP().date||!d||d.sys!==12){ tryMark(null); return; }
-  UI.tryWed=!!d.asWed; tryShow(v); if(d.submitted)UI.trySent={key:v.key,at:Date.now()}; H.toast('回到剛才的試跑'); }
-function tryLeave(){ tryMark(null); UI.try=null; UI.trySent=null; H.tryChanged(); H.render(); }
+  UI.tryAsk={slot:v.slot,date:v.date,key:v.key,n:(d.steps||[]).filter(isRecorded).length}; H.render(); }
+function tryResumeGo(){ var v=UI.tryAsk; UI.tryAsk=null; if(!v)return; var d=fdGet(v.key); if(!d||d.sys!==12||v.date!==nowTP().date){ tryMark(null); H.render(); return; }
+  UI.tryWed=!!d.asWed; setCur(v.date,v.slot,true); syncNow('_cur'); tryShow(v); if(d.submitted)UI.trySent={key:v.key,at:Date.now()}; H.toast('回到試跑'); }
+function tryLeave(){ tryMark(null); UI.try=null; UI.tryAsk=null; UI.trySent=null; H.tryChanged(); H.render(); }
 function tryEnd(){ fdDelOnly(Object.keys(fdAll()).filter(function(k){ return /^try\|/.test(k); }));
   if(RUN.running&&RUN.running['try'])RUN.running=null; if(RUN.lastDone&&RUN.lastDone['try'])RUN.lastDone=null;
   tryLeave(); var rk=liveKey(), rd=rk?fdGet(rk):null, rp=fkParts(rk); if(rd&&!rd.submitted)setCur(rp.date,rp.slot,false); else if(!RUN.cur||RUN.cur['try'])setCur(null);
   syncNow('_try'); H.toast('已結束試跑，試跑草稿已清除'); }
+/* v13.7.3 把這次試跑轉成正式：試跑那格（今天）照搬到同一格的正式草稿，計時中的那一步接著算；
+   正式那格已寫日曆、免登、已有記錄（任何一台）、不是新制、早上的試跑過了晚上開放時刻、時段還沒開放 → 不轉，回傳原因（空字串＝轉好了） */
+function tryPromoteWhy(){ var u=UI.try||UI.tryAsk; if(!u)return '現在不在試跑'; if(!M)return '資料還在讀取，等一下再按'; var kp=fkParts(u.key), rk=kp.date+'|'+kp.slot, nm=kp.slot==='M'?'今早':'今晚', td=fdGet(u.key), tn=nowTP(), rd=fdGet(rk);
+  if(!kp.isTry||!td||td.sys!==12)return '找不到試跑的紀錄';
+  if(td.submitted)return '這次試跑已經試跑送出了，不能轉成正式';
+  if(kp.date!==tn.date||kp.date!==M.today)return '這次試跑不是今天的，不能轉成正式';
+  if(!isNewCell(kp.date))return '今天不是新制的格，不能轉成正式';
+  if(kp.slot==='M'&&tn.hm>=OPEN_FLOW.N)return '已經過了晚上開始的時刻，早上的試跑不能轉成正式';
+  if(!slotOpen(kp.date,kp.slot))return OPEN_FLOW[kp.slot]+' 以後才能記正式的'+nm;
+  if(M.byKey[rk])return '正式的'+nm+'已經寫進日曆了，不能轉';
+  if(M.exempt[rk])return '正式的'+nm+'已經設成免登，不能轉';
+  if(rd&&(rd.sys!==12||(rd.steps||[]).length||rd.submitted))return '正式的'+nm+'已經有記錄（可能是另一台記的），不能轉；請結束試跑，到正式的那格記';
+  return ''; }
+function tryPromote(){ var why=tryPromoteWhy(); if(why){ H.toast(why,null,'bad'); return false; }
+  var u=UI.try||UI.tryAsk, kp=fkParts(u.key), rk=kp.date+'|'+kp.slot, same=function(o){ return !!o&&o['try']&&o.date===kp.date&&o.slot===kp.slot; };
+  var d=JSON.parse(JSON.stringify(fdGet(u.key))); delete d['try']; delete d.tryWedNext; delete d.submitted; delete d.sdel; delete d.at; delete d.seedAt; d.from='local';
+  (d.steps||[]).forEach(function(st){ delete st.at; if(st.kpb)st.kpb['try']=false; });
+  /* 先改 RUN（送同步時照這台的寫）：計時中那一步改指正式格，接著算 */
+  if(RUN.running&&RUN.running['try']){ if(same(RUN.running)){ RUN.running=Object.assign({},RUN.running); delete RUN.running['try']; } else RUN.running=null; }
+  if(RUN.lastDone&&RUN.lastDone['try']){ if(same(RUN.lastDone)){ RUN.lastDone=Object.assign({},RUN.lastDone); delete RUN.lastDone['try']; } else RUN.lastDone=null; }
+  if(RUN.lastSlotDone&&RUN.lastSlotDone['try'])RUN.lastSlotDone=null;
+  setCur(kp.date,kp.slot,false); UI.nask=null; UI.nafter=null; UI.nundoF=null; UI.checkFor=null;
+  fdDelOnly(Object.keys(fdAll()).filter(function(k){ return /^try\|/.test(k); }));
+  fdRestore(rk,d); /* 正式格若曾被刪（墓碑）也接得回來；會馬上送同步 */
+  tryLeave(); feed('你','試跑轉成正式的'+(kp.slot==='M'?'今早':'今晚')); H.toast('已轉成正式的'+(kp.slot==='M'?'今早':'今晚')+'，接著記；送出時才寫日曆'); return true; }
 
 /* ---------- 「現在」頁看的那一格 ---------- */
 /* 試跑中＝試跑那格；否則今天：有還沒送出的草稿（晚上優先）就是那格；過了晚上開放時刻是晚上；早上開放後、早上還沒登記是早上；其餘看下一格 */
@@ -1030,7 +1060,7 @@ window.MG={
   libItems:libItems, libAction:libAction, libAdd:libAdd, libCreate:libCreate,
   simTarget:simTarget, simSlots:simSlots, weekRates:weekRates, overTop:overTop, redeemCount:redeemCount, rangeStart:rangeStart, weekStart:weekStart, weekStars:weekStars, goalOf:goalOf, setGoal:setGoal, availNow:availNow, kidReq:kidReq, kidGoalNote:kidGoalNote, settleSat:settleSat, shelfView:shelfView, kidviewObj:kidviewObj, shelfItems:shelfItems,
   remindStats:remindStats, remindSteps:remindSteps, remindKey:remindKey, setRemind:setRemind, setRun:setRun,
-  tryEnter:tryEnter, tryEnd:tryEnd, tryLeave:tryLeave,
+  tryEnter:tryEnter, tryEnd:tryEnd, tryLeave:tryLeave, tryResumeGo:tryResumeGo, tryPromote:tryPromote, tryPromoteWhy:tryPromoteWhy, /* v13.7.3 */
   tabletState:tabletState, tabletGot:tabletGot, feed:feed, withKey:withKey, pullLive:pullLive,
   newsEdit:newsEdit
 };

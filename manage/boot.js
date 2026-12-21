@@ -9,6 +9,7 @@
 // v13.5.0 等候新聞：window.STAR_NEWS（../star/news.js 的函式＋read＝讀設定表 news、news_cats 分頁，沒有這兩個分頁不擋啟動）、
 //          MANAGE_ENV.email（這台登入的帳號，新聞的 by 用）；載入 ../star/zhuyin.js（預覽的注音）與 ./news.js（畫面）。
 // v13.7.1 續期不跳選帳號：整個啟動成功後也把 email 設成 login hint（shared/auth.js 記在記憶體，登出才清），第一次登入之後的續期、重新登入鈕、背景續期都帶著。
+// v13.7.3 用記住的帳號繼續卻登入失敗時：只有帳號真的登不進去才忘掉；自己關掉登入視窗、視窗被擋、元件載不到（KEEP_ON）保留，下次仍是「歡迎回來」。
 import { isConfigured, STAR_SETTINGS_SHEET_ID } from '../shared/config.js';
 import { signIn, signOut, getState, onChange, googleFetch, getToken, AuthError, setLoginHint } from '../shared/auth.js';
 import { loadSettings, SettingsError } from '../shared/settings.js';
@@ -21,7 +22,7 @@ import { makeLibrary, DRIVE_FILE_SCOPE } from '../star/library.js';
 import { makeMusicFile } from '../star/music-file.js';
 import * as NEWS from '../star/news.js';
 
-export const VERSION = '13.7.2';
+export const VERSION = '13.7.3';
 const SCOPES = [CAL_SCOPE, SHEETS_SCOPE, APPDATA_SCOPE, DRIVE_FILE_SCOPE];
 const ONLY = { includeGrantedScopes: false };
 // 帳號不在 meta allowed_admins、或固定 id 的同步檔這個帳號還讀不到：停在登入頁，不建同步、不寫任何檔（同 6-4 的 star/boot.js）
@@ -35,6 +36,9 @@ function gateMsg(text, isErr) { const m = $('gate-msg'); m.textContent = text ||
 
 /* ---------- v13.2.0 登入頁狀態、記住帳號、三步準備 ---------- */
 const LAST_KEY = 'mg-last-account';
+/* v13.7.3 這幾種登入失敗不是帳號的問題，記住的帳號保留（不回「用 Google 登入」）：
+   popup_closed／popup_failed_to_open／unknown＝GIS error_callback 的 err.type；popup＝shared/auth.js 在 err.type 空的時候給的；gis_load＝登入元件載不到 */
+const KEEP_ON = ['popup_closed', 'popup_failed_to_open', 'unknown', 'popup', 'gis_load'];
 const GATE_TXT = { first: ['星星管理室', '今晚的冒險，一眼看完'], back: ['歡迎回來', '點一下就接著看'], load: ['準備中', '大約兩三秒'], nosync: ['還差一步', '這支手機還沒連上平板的同步檔'] };
 function lastAccount() { try { const v = String(localStorage.getItem(LAST_KEY) || '').trim(); return /^[^@\s]+@[^@\s]+$/.test(v) ? v : ''; } catch (e) { return ''; } }
 function rememberAccount(em) { try { if (em) localStorage.setItem(LAST_KEY, String(em).trim()); } catch (e) { /* 存不了就下次再選 */ } }
@@ -154,7 +158,7 @@ async function start(how) {
     else msg = '啟動失敗：' + (e && e.message ? e.message : String(e));
     console.error(e);
     /* 記住的帳號登不進去或不在允許清單：忘掉，回第一次登入 */
-    if ((e instanceof GateError && e.account) || (usedSaved && e instanceof AuthError)) forgetAccount();
+    if ((e instanceof GateError && e.account) || (usedSaved && e instanceof AuthError && !KEEP_ON.includes(e.type))) forgetAccount(); /* v13.7.3 同駕駛艙 v12.22.0：自己關掉視窗、視窗被擋、元件載不到時保留記住的帳號 */
     $('gate').hidden = false; if (!appLoaded) $('app').classList.add('pre-auth');
     if (e instanceof GateError && e.pick) { gateState('nosync'); gateMsg(''); }
     else { gateHome(); gateMsg(msg, true); }
