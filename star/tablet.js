@@ -54,7 +54,7 @@
             畫面（碼表、進度環、離家那一行）與星數（engine.js）都不變。
             等候步驟的新聞（steps news=1 的 kind wait、STAR.news 至少一則〔texts news_1–news_3〕）：等候中原本的圖、名稱與「等候中」換成新聞區——
             上緣一行小字（這一步的名稱・等候中）、一則一張插圖（texts news_N_art，同 steps art 只當 data: 圖片）＋一句話加注音，底部小圓點表示第幾則；
-            每 meta news_sec 秒（預設 15）自動換下一則，點一下也換；只有一則時不換、不顯示圓點；不唸新聞。等候結束就回到原本畫面。
+            每 meta news_sec 秒（預設 15）自動換下一則，點一下也換（v12.21.0 起改成「下一則」按鈕，見下）；只有一則時不換、不顯示圓點；不唸新聞。等候結束就回到原本畫面。
             新聞區在計時畫面（#tb-main）裡、不是蓋在最上層，登入過期的「點一下繼續」、底部錯誤行、離家倒數條照舊在它上面。
    v12.10.0：等候步驟（running.wait）顯示等候畫面：圖、名稱、「等候中」，不跑碼表與進度環、不講話；
             截止型步驟（running.dl）顯示「某某中」與收尾時刻，不跑碼表與進度環、不講一般提醒，只在 meta dl_warn 講一次 voice_dl_warn、dl_stop 講一次 voice_dl_stop；
@@ -83,7 +83,12 @@
    v12.19.0：早餐新聞。等候步驟的新聞改看大人在管理室核可或勾選的（window.STAR_NEWS＝../star/news.js：設定表 news 分頁＋live.json news，
             timeline 取三則、新的放第一）；news 分頁開機讀一次、之後每 10 分鐘、live.json 的 news 變了（最快 30 秒一次）再讀；
             算出來一則都沒有（沒有分頁、讀不到、都下架了）就照舊放 texts news_1–news_3。畫面、換則、圓點都不變。
-   v12.19.1：每週的候選看那一週自己的勾選（live.json news.picks，見 ../star/news.js 開頭）；這支檔案的程式不變。 */
+   v12.19.1：每週的候選看那一週自己的勾選（live.json news.picks，見 ../star/news.js 開頭）；這支檔案的程式不變。
+   v12.21.0：① 只剩小步驟時自己跳過總結的格記在這台的 localStorage（star12-autosum，只留今天的）：同一格的正式送出（lastSlotDone）來了，
+            不管自己跳的總結頁還開著或已收起、平板有沒有重開，都只安靜換成正式數字（收起了就安靜地再打開），不講話、不放煙火（原本補講的本週目標那一句也不講）。
+            ② 等候步驟的新聞不再每 news_sec 秒自動換、點畫面也不換；兩則以上時底部圓點旁有「下一則」按鈕，最後一則再按回到第一則（meta news_sec 照讀、不再使用）。
+            ③ steps done_text（選填）：這一步完成時，在完成語音（voice_done）之後接著唸（排在後面、不打斷；「|」分隔多句輪流，可用 {step}），唸完才歡呼；留白照舊。
+            ④ live.json 的 running 所在那一格，在它開始之後已經送出（lastSlotDone.at 比 running 開始晚）：不顯示那個 running（舊版管理室送出時沒清掉等候步驟）。 */
 (function(){
 'use strict';
 var ST=window.STAR, SY=window.SYNC, KF=window.KIDFILE, AUTH=window.STAR_AUTH, fillT=window.STAR_TEXT, E=window.STAR_ENGINE, ZY=window.ZY, MU=window.KIDMUSIC||null;
@@ -230,6 +235,9 @@ function repSecOf(r,df){ var m=S.live&&S.live.remind, k=r&&(r.slot+'|'+r.k); if(
 /* v12.12.0 定時提醒的句子：steps repeat_text 有填就只用它（輪流、不連續重複同一句），沒填照 texts voice_repeat（不到三種補內建的） */
 function repeatLine(r,df){ var p=df&&df.repeatText&&df.repeatText.length?df.repeatText:null, vars={step:stepName(r),min:r.ref}; if(!p)return TV('voice_repeat',vars);
   var key='repeat|'+r.slot+'|'+r.k, i=0; if(p.length>1){ do{ i=Math.floor(Math.random()*p.length); }while(p[i]===LASTV[key]); } LASTV[key]=p[i]; return fillT(secTpl(p[i],vars),Object.assign({kid:ST.kidName},vars)); }
+/* v12.21.0 完成後接著唸的句子：steps done_text（「|」分隔多句、輪流不連續重複，可用 {step}）；沒填回空字串（照舊只唸完成語音） */
+function doneLine(ld){ var df=ld&&defOf(ld.slot,ld.k), p=df&&df.doneText&&df.doneText.length?df.doneText:null; if(!p)return '';
+  var key='done|'+ld.slot+'|'+df.k, i=0; if(p.length>1){ do{ i=Math.floor(Math.random()*p.length); }while(p[i]===LASTV[key]); } LASTV[key]=p[i]; return fillT(p[i],{kid:ST.kidName,step:ld.k}); }
 function segTime(ms){ var s=Math.round(ms/1000), m=Math.floor(s/60), sec=s%60; return m<1?'':'，'+m+' 分'+(sec?' '+sec+' 秒':'鐘'); } /* 不到 1 分鐘的段只唸段名 */
 function guideLine(g,i){ return TV(i?'voice_guide_next':'voice_guide_first',{seg:g[i].name,time:segTime(segMs(g[i]))}); }
 function cueText(c,r,df){ return c.kind==='guide'?guideLine(df.guide,c.i):c.kind==='repeat'?repeatLine(r,df):TV('voice_'+c.kind,{step:stepName(r),min:r.ref}); }
@@ -365,18 +373,20 @@ function nwLoad(force){ var now=Date.now(); if(!NWS||!NWS.read||S.nw.busy||S.aut
 function nwCalc(force){ var now=Date.now(); if(!force&&now-S.nw.calcAt<30000)return; S.nw.calcAt=now; var L=[];
   if(NWS&&S.nw.items&&S.nw.items.length){ try{ L=NWS.timeline(S.nw.items,S.live&&S.live.news,now,NWS.conf).map(function(x){ return {text:x.item.text,zhuyin:x.item.zhuyin,art:x.item.art}; }); }catch(e){ console.error('新聞算不出來（N2）',e); L=[]; } }
   S.nw.list=L; }
-function newsMs(){ return Math.max(5,+ST.newsSec||15)*1000; }
 function artSrc(a){ return /^data:image\//.test(a)?a:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(a); }
 function newsZy(it){ return ZY.tpl(it.text,it.zhuyin,/\{kid\}/.test(it.text)?{kid:ZY.seg(ST.kidName,'')}:{},'nwz'); }
-/* 一次一則：每 news_sec 秒自動換下一則（只有一則不換、不顯示圓點）；S.news＝{key 這一次等候, i 第幾則, at 換到這一則的時刻} */
+/* 一次一則：v12.21.0 起不自動換、點畫面也不換，只有「下一則」按鈕換（兩則以上才有按鈕與圓點；最後一則再按回到第一則）；
+   S.news＝{key 這一次等候, i 第幾則, at 換到這一則的時刻} */
 function newsRender(r,df,L,now){ var key=runKey(r), N=S.news; if(!N||N.key!==key)N=S.news={key:key,i:0,at:now};
-  if(N.i>=L.length)N.i=0; if(L.length>1&&now-N.at>=newsMs()){ N.i=(N.i+1)%L.length; N.at=now; }
+  if(N.i>=L.length)N.i=0;
   var it=L[N.i], a=safeArt(it.art);
   setHtml(NEWS_EL,'newsSig','<div class="nw-top">'+ZY.join([stepSeg(r.k,df),'・','等候中'])+'</div>'
     +'<div class="nw-body">'+(a?'<img class="nw-art" alt="" draggable="false" src="'+artSrc(a)+'">':'')+'<p class="nw-txt">'+newsZy(it)+'</p></div>'
-    +(L.length>1?'<div class="nw-dots" aria-hidden="true">'+L.map(function(x,i){ return '<i'+(i===N.i?' class="on"':'')+'></i>'; }).join('')+'</div>':'')); }
-/* 他點一下新聞區：換下一則（重新計時） */
-NEWS_EL.addEventListener('click',function(){ var L=newsOf(S.running), N=S.news; if(!L||!N||L.length<2||S.doneUntil>Date.now())return; N.i=(N.i+1)%L.length; N.at=Date.now(); render(); });
+    +(L.length>1?'<div class="nw-foot"><div class="nw-dots" aria-hidden="true">'+L.map(function(x,i){ return '<i'+(i===N.i?' class="on"':'')+'></i>'; }).join('')+'</div>'
+      +'<button type="button" class="nw-next" data-nw-next="1">'+ZY.fixed('下一則')+'</button></div>':'')); }
+/* v12.21.0 他按「下一則」：換下一則，最後一則再按回到第一則（新聞區的內容會整個重畫，所以掛在新聞區上用事件委派） */
+NEWS_EL.addEventListener('click',function(e){ var b=e.target&&e.target.closest?e.target.closest('[data-nw-next]'):null; if(!b)return;
+  var L=newsOf(S.running), N=S.news; if(!L||!N||L.length<2||S.doneUntil>Date.now())return; N.i=(N.i+1)%L.length; N.at=Date.now(); render(); });
 function render(){ var now=Date.now(), r=S.running, showDone=S.doneUntil>now;
   if(!r&&!showDone&&S.sumUntil>now&&S.slotSum){ show('sum'); setHtml($('tb-sum'),'sumSig',sumHtml(S.slotSum)); setHtml($('tb-kp'),'kpSig',''); renderFoot(now); return; }
   /* v12.18.0 週六結算與選目標：大人開了格、在計時或閒置太久就收起來 */
@@ -545,14 +555,24 @@ function goalVoice(sm){ var g=sm&&sm.goal; if(!g||!(g.price>0))return ''; var n=
 function showSum(x,quiet){ var now=Date.now();
   x.prev=x['try']?null:sumPrev(x.date,x.slot); if(!x['try'])sumRecord(x.date,x.slot,x.sum.stars,x.sum.full);
   x.conf=quiet&&S.slotSum&&S.slotSum.conf?S.slotSum.conf:confHtml(); S.slotSum=x; S.sumUntil=now+60000; S.doneUntil=0; S.pendSum=null;
-  if(quiet){ var gq=goalVoice(x.sum); if(gq)speak(gq.trim()); return; } /* v12.10.0 自己跳的總結頁換成正式數字時，只補講本週目標那一句 */
+  if(x.auto)autoSumSet(sumKey(x),true); /* v12.21.0 記下這一格已經自己跳過總結 */
+  if(quiet)return; /* v12.21.0 同一格自己跳過總結、正式送出時只換成正式數字：不講話、不放煙火（v12.10.0 原本會補講本週目標那一句） */
   var sm=x.sum; fwStart(5);
   speak(T('voice_slot_done',{slotname:x.slot==='M'?'早上':'晚上'})+' '+T('voice_slot_sum',{stars:sm.stars})+(sm.met&&sm.streak>=2?' '+T('voice_streak',{days:sm.streak}):'')+(sm.met?'':' '+T('voice_try_more'))+goalVoice(sm),function(){ if(MU)MU.celebrate(); }); }
+/* v12.21.0 平板自己跳過總結的格，記在這台的 localStorage（AUTO_SUM_KEY：{'[try|]日期|時段': 跳的毫秒}，只留今天的；試跑那格的草稿不見了就刪）：
+   同一格的正式送出（lastSlotDone）來了，不管自己跳的總結頁還開著或已經收起來，都只安靜地換成正式數字，不再講話、不放煙火；平板中途重開也一樣 */
+var AUTO_SUM_KEY='star12-autosum';
+function sumKey(x){ return (x['try']?'try|':'')+x.date+'|'+x.slot; }
+function autoSumAll(){ try{ var o=JSON.parse(localStorage.getItem(AUTO_SUM_KEY)||'{}'); return o&&typeof o==='object'&&!Array.isArray(o)?o:{}; }catch(e){ return {}; } }
+function autoSumHas(key){ return !!autoSumAll()[key]; }
+function autoSumSave(o){ try{ localStorage.setItem(AUTO_SUM_KEY,JSON.stringify(o)); }catch(e){} }
+function autoSumSet(key,on){ var o=autoSumAll(), td=todayTP(); Object.keys(o).forEach(function(k){ if(cellOf({drafts:{}},k).date!==td)delete o[k]; }); if(on)o[key]=Date.now(); else delete o[key]; autoSumSave(o); }
+function autoSumGc(fd){ var o=autoSumAll(), ch=false, td=todayTP(); Object.keys(o).forEach(function(k){ var c=cellOf({drafts:{}},k); if(c.date!==td||(c['try']&&!fd[k])){ delete o[k]; ch=true; } }); if(ch)autoSumSave(o); }
 /* v12.8.2 只剩小步驟（steps minor=1）：上一次讀還有別的步驟沒好、這次只剩小步驟 → 那一步的完成畫面之後跳總結（每一格一次） */
 var HAS_MINOR=['M','N'].some(function(sl){ return ST.steps['new'][sl].some(function(o){ return !!o.minor; }); });
 function leftOf(c){ var t=E.kidTiles(ST,c.slot,c.date,c.d,hmTP()), a=t.pick.concat(t.locked.map(function(x){ return x.def; })); if(t.running)a.push(t.running); return {n:a.length,major:a.filter(function(df){ return !df.minor; }).length}; }
 function autoCheck(){ var c=S.cell; if(!HAS_MINOR||!c)return; var lf=leftOf(c), was=S.majorLeft[c.key]; S.majorLeft[c.key]=lf.major;
-  if(!(was>0)||lf.major>0||!lf.n||S.autoDone[c.key])return;
+  if(!(was>0)||lf.major>0||!lf.n||S.autoDone[c.key]||autoSumHas(c.key))return;
   S.autoDone[c.key]=1; S.pendSum={key:c.key,at:Date.now()}; }
 function pendTick(now){ var p=S.pendSum; if(!p)return; if(now-p.at>15*60000){ S.pendSum=null; return; } if(S.doneUntil>now||S.running||S.authLost)return;
   S.pendSum=null; var d=S.live&&S.live.drafts?S.live.drafts[p.key]:null; if(!d||d.submitted)return; var c=cellOf(S.live,p.key); if(leftOf(c).major>0)return;
@@ -731,10 +751,12 @@ async function poll(){ clearTimeout(S.timer); if(S.authLost)return;
     { var nsg=JSON.stringify((f&&f.news)||null); if(nsg!==S.nw.sig){ var nf=S.nw.sig!==null; S.nw.sig=nsg; nwCalc(true); if(nf)nwLoad(true); } nwLoad(false); nwCalc(false); } /* v12.19.0 早餐新聞 */
     var fd=(f&&f.drafts)||{}, td=todayTP(); Object.keys(fd).forEach(function(k){ if(fd[k]&&fd[k].sys===12)S.seen[k]=fd[k]; }); /* v12.8.2 記住讀過的草稿：送出後草稿刪了，總結頁的長條照這裡算 */
     Object.keys(S.seen).forEach(function(k){ if(!fd[k]&&cellOf({drafts:{}},k).date!==td)delete S.seen[k]; });
+    autoSumGc(fd); /* v12.21.0 */
     var t=new Date(); S.lastRead=pad(t.getHours())+':'+pad(t.getMinutes())+':'+pad(t.getSeconds());
     var prevRun=S.running;
     S.running=f&&f.running?f.running:null;
     if(S.running&&S.running.date!==todayTP())S.running=null; /* 前一天沒按完成留下的，不顯示 */
+    { var sd0=f&&f.lastSlotDone, r0=S.running; if(r0&&sd0&&sd0.date===r0.date&&sd0.slot===r0.slot&&!!sd0['try']===!!r0['try']){ var sa=Date.parse(sd0.at||'')||0, rs0=Date.parse(r0.s||'')||(r0.mv&&+r0.mv.at)||0; if(sa&&rs0&&sa>rs0)S.running=null; } } /* v12.21.0 這一格在這個 running 開始之後已經送出：留下的 running 不顯示（舊版管理室送出時沒清掉等候步驟） */
     S.rawRun=S.running; S.running=effRun(S.rawRun,Date.now()); /* v12.11.0 搬平板待命 */
     if(S.running&&!prevRun&&S.pick){ S.pick=null; writePick(null); } /* 大人開始了：他選的清掉 */
     kpSync(S.running);
@@ -744,7 +766,8 @@ async function poll(){ clearTimeout(S.timer); if(S.authLost)return;
     autoCheck();
     var ld=f&&f.lastDone?f.lastDone:null, lk=ld?JSON.stringify(ld):null;
     if(!S.first&&lk&&lk!==S.lastDoneKey){ S.lastDone=ld; S.doneTry=!!ld['try']; S.doneUntil=Date.now()+DONE_MS; fwStart(ld.stars);
-      if(ld.stars!=null)speak(T('voice_done',{step:ld.k,stars:ld.stars}),function(){ if(MU&&S.doneUntil>Date.now())MU.celebrate(); }); else if(MU)MU.celebrate(); }
+      var cel=function(){ if(MU&&S.doneUntil>Date.now())MU.celebrate(); }, dtx=doneLine(ld); /* v12.21.0 steps done_text：完成語音之後接著唸（排在後面、不打斷），唸完才歡呼 */
+      if(ld.stars!=null)speak(T('voice_done',{step:ld.k,stars:ld.stars}),dtx?function(){ speak(dtx,cel); }:cel); else if(dtx)speak(dtx,function(){ if(MU)MU.celebrate(); }); else if(MU)MU.celebrate(); }
     if(S.running&&S.lastDone&&S.doneUntil>Date.now()&&((S.lastDone.rs&&S.running.s===S.lastDone.rs)||(S.running.date===S.lastDone.date&&S.running.slot===S.lastDone.slot&&stepName(S.running)===S.lastDone.k&&!S.running.wait))){ S.doneUntil=0; S.fw=null; S.mainSig=''; } /* 手機撤銷完成或補做（v12.10.0）：回到計時 */
     if(!ld&&S.doneTry){ S.doneUntil=0; S.doneTry=false; } /* 結束試跑清掉了，也不再顯示試跑的完成 */
     S.lastDoneKey=lk;
@@ -752,10 +775,10 @@ async function poll(){ clearTimeout(S.timer); if(S.authLost)return;
     S.mute=!!(f&&f.musicOff);
     if(MU&&MU.setLevel)MU.setLevel(f&&f.musicQuiet?(+ST.musicQuietRatio||0.5):1); /* v12.12.0 管理室的大聲／小聲（等待與計時音樂；語音、完成音效不變） */
     if(S.first&&sd&&sd.sum&&!sd['try'])sumRecord(sd.date,sd.slot,sd.sum.stars,sd.sum.full); /* v12.8.2 開機時看到的最近一次送出也記下來，給下一次比 */
-    if(!S.first&&sk&&sk!==S.slotDoneKey&&sd.date===todayTP()){ var sm=sd.sum||null;
-      if(sm){ var ss=S.slotSum, quiet=!!(ss&&ss.auto&&S.sumUntil>Date.now()&&ss.date===sd.date&&ss.slot===sd.slot&&!!ss['try']===!!sd['try']);
+    if(!S.first&&sk&&sk!==S.slotDoneKey&&sd.date===todayTP()){ var sm=sd.sum||null, sdk=sumKey({date:sd.date,slot:sd.slot,'try':!!sd['try']}), hadAuto=autoSumHas(sdk); if(hadAuto)autoSumSet(sdk,false); /* v12.21.0 這一格自己跳過總結：安靜換數字（用掉這個記號） */
+      if(sm){ var ss=S.slotSum, quiet=hadAuto||!!(ss&&ss.auto&&S.sumUntil>Date.now()&&ss.date===sd.date&&ss.slot===sd.slot&&!!ss['try']===!!sd['try']);
         showSum({date:sd.date,slot:sd.slot,'try':!!sd['try'],sum:sm,bars:barsOf(sd.slot,sd.date,S.seen[(sd['try']?'try|':'')+sd.date+'|'+sd.slot],true)},quiet); }
-      else speak(T('voice_slot_done',{slotname:sd.slot==='M'?'早上':'晚上'})); }
+      else if(!hadAuto)speak(T('voice_slot_done',{slotname:sd.slot==='M'?'早上':'晚上'})); }
     S.slotDoneKey=sk; S.first=false; tick();
   }catch(e){
     if(AUTH.isAuthLost(e)){ authLost(); return; }

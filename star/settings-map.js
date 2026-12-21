@@ -2,7 +2,7 @@
 // 純函式、不碰畫面與網路，可在 node 測試。缺鍵或格式錯一律丟出 SettingsMapError，列出全部問題，不默默用預設值。
 // 程式碼不含任何家庭資料：名字、日曆、步驟、價目、提醒文字與家規時刻全部來自擁有者私人的設定試算表。
 
-export const VERSION = '12.20.0';
+export const VERSION = '12.21.0';
 export const SPEC_VERSION = '1.27';
 export const TABS = ['steps', 'prices', 'library', 'old_prices', 'situations', 'texts'];
 export const TIERS = ['home', 'half', 'day'];
@@ -159,6 +159,8 @@ function mapStep(r, P) {
   { const t = String(r.repeat_sec ?? '').trim(); o.repeatSec = null; if (t) { if (/^\d+(\.\d+)?$/.test(t) && +t >= 7) o.repeatSec = +t; else P.push(`${where} repeat_sec「${t}」要是 7 以上的秒數，或留白`); } }
   // v12.12.0（選填）：repeat_text＝這一步自己的定時提醒句（「|」分隔多句，可用 {step}）；有填就只用它，沒填用 texts voice_repeat
   o.repeatText = String(r.repeat_text ?? '').split(/[|｜]/).map(x => x.trim()).filter(Boolean);
+  // v12.21.0（選填）：done_text＝這一步完成時，駕駛艙在完成語音（texts voice_done）之後接著唸的句子（「|」分隔多句、輪流，可用 {step}）；留白＝照舊只唸完成語音
+  o.doneText = String(r.done_text ?? '').split(/[|｜]/).map(x => x.trim()).filter(Boolean);
   // v12.16.0（選填）：quiet＝1 表示安靜模式（只能用在新制 timed 或 untimed）：這一步計時中駕駛艙不唸計時進度類的提醒（過一半、快到、到參考時間、超時鼓勵、
   // 定時重複提醒、分段引導、問一句），也不放這一步的計時音樂；開始、暫停、繼續、完成與離家倒數照講，畫面與星數不變；留白或 0＝照舊
   { const t = String(r.quiet ?? '').trim(); o.quiet = t === '1'; if (t && t !== '1' && t !== '0') P.push(`${where} quiet「${t}」只能留白、0 或 1`);
@@ -290,7 +292,8 @@ export function buildStar(raw) {
   const optNum = (k, def, ok, msg) => { const t = String(meta[k] ?? '').trim(); if (!t) return def; if (/^\d+(\.\d+)?$/.test(t) && ok(+t)) return +t; P.push(`meta 分頁 ${k}「${t}」${msg}`); return def; };
   const managerPollSec = optNum('manager_poll_sec', 1, v => v >= 0.5, '要是 0.5 以上的秒數，或留白');
   const musicQuietRatio = optNum('music_quiet_ratio', 0.5, v => v > 0 && v <= 1, '要是大於 0、最多 1 的數字，或留白');
-  // v12.16.0（選填）：news_sec＝等候步驟的新聞幾秒自動換下一則（預設 15，最少 5）
+  // v12.16.0（選填）：news_sec＝等候步驟的新聞幾秒自動換下一則（預設 15，最少 5）。
+  // v12.21.0 起駕駛艙不再自動換則（改成「下一則」按鈕），這個鍵沒有用了；照舊讀、照舊驗證（填了不會出錯），之後可從設定表拿掉
   const newsSec = optNum('news_sec', 15, v => v >= 5, '要是 5 以上的秒數，或留白');
   // v12.14.1（選填）：alert_repeat＝管理室提示音（他選了下一步、按了平板暫停、平板開始）一次響幾輪，每輪約 0.7 秒、震動跟著同樣輪數（1 到 10 的整數，留白＝4，約 2.8 秒）
   const alertRepeat = (() => { const t = String(meta.alert_repeat ?? '').trim(); if (!t) return 4; if (/^\d+$/.test(t) && +t >= 1 && +t <= 10) return +t; P.push(`meta 分頁 alert_repeat「${t}」要是 1 到 10 的整數，或留白`); return 4; })();

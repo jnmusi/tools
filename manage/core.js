@@ -23,6 +23,8 @@
             （req／ok／off 按 id 聯集、pick 與 cats 取新的），兩台手機各自加的不會互蓋；其他欄位與合併寫入照舊。
    v13.5.1：候選勾選改按週存（news.picks，同一週取新的；舊格式 pick 照讀照寫），合併仍由 ../star/news.js mergeNews 做，這裡不變。
    v13.6.1：新帳本的上月剩餘併入本月、不歸零（新管理端原本沒帶 keepFrom，每月第一次結算後會把上月剩下的新星清掉；改成跟現行 star/ v12.15.1 一樣）。
+   v13.7.0：一鍵「做完了」（nquick，開始與完成同一刻）10 秒內撤銷：整步回到還沒做（同 nundo），一併清掉指向它的 lastDone；一般計時步驟的撤銷照舊回到進行中。
+            收尾送出（正式與試跑）一律清掉這一格的 running（含等候中的等候步驟），平板不會停在已送出那一格的等候畫面。
 */
 (function(){
 'use strict';
@@ -542,7 +544,7 @@ function act0(a,ds){ var x=nctx(), d=x.d, sk=ds.k||'', st=sk?findSt(d,sk):null, 
     var rw=runningOf(d,x.slot), was=rw?E.nameOf(rw):'', pk0=rw&&rw.pkMs!=null?rw.pkMs:null; if(rw&&skey(rw)!==k+'|'+rep){ clearRunIf(x,rw); d.steps.splice(d.steps.indexOf(rw),1); }
     nDoStart(x,d,k,rep); if(pk0!=null)findSt(d,k+'|'+rep).pkMs=pk0; if(UI.nflash)UI.nflash[UI.fkey]=null; saveND(d,true);
     H.toast('改記成「'+k+'」'+(was?'，「'+was+'」回到未做':'')); return; }
-  if(a==='ntrysubmit'){ if(!x.isTry)return; d.submitted=true; if(curIs(x))setCur(null); RUN.lastSlotDone={date:x.date,slot:x.slot,'try':true,at:nowIso(),sum:slotSummary(x,d)}; UI.trySent={key:UI.fkey,at:Date.now(),sum:RUN.lastSlotDone.sum}; saveND(d,true); return; }
+  if(a==='ntrysubmit'){ if(!x.isTry)return; d.submitted=true; if(curIs(x))setCur(null); if(runCell(x))RUN.running=null; /* v13.7.0 同正式送出 */ RUN.lastSlotDone={date:x.date,slot:x.slot,'try':true,at:nowIso(),sum:slotSummary(x,d)}; UI.trySent={key:UI.fkey,at:Date.now(),sum:RUN.lastSlotDone.sum}; saveND(d,true); return; }
   /* 起點、終點：記現在（正在進行的時段）或選時刻 */
   if(a==='nmark'){ var dfm=E.defOf(ST,x.slot,k); if(!dfm||!x.live)return; if(dfm.kind==='anchor')setCur(x.date,x.slot,x.isTry); var s0=ensureSt(d,k,1); s0.mAt=Date.now(); s0.e=nowTP(s0.mAt).hm; feed('你',k+' '+s0.e); saveND(d,false); return; }
   if(a==='nrec'){ var df=E.defOf(ST,x.slot,k); if(UI.nflash)UI.nflash[UI.fkey]=null;
@@ -559,7 +561,10 @@ function act0(a,ds){ var x=nctx(), d=x.d, sk=ds.k||'', st=sk?findSt(d,sk):null, 
   if(a==='nmvx'){ if(st&&st.mv&&mvPending(st)){ var cx=E.nameOf(st); if(st.s){ st.s=null; delete st.sAt; if(isRunOf(x,st))RUN.running=null; } mvCancel(x,d,st); H.toast('「'+cx+'」取消開始'); } saveND(d,true); return; }
   if(a==='nchk'){ if(!st)return; var ci=+ds.i, arr=st.chk=(st.chk||[]).slice(), at=arr.indexOf(ci); if(at>=0)arr.splice(at,1); else arr.push(ci); saveND(d); return; }
   if(a==='nchkall'){ if(!st)return; st.chk=checksOf(x,st).map(function(_,i){return i}); saveND(d); return; }
-  if(a==='nunfin'){ if(!canUnfin(x,st)){ H.toast('這一步不能撤銷了'); H.render(); return; } st.e=null; delete st.eAt; unfix(st); RUN.running=runOfSt(x,st); if(RUN.lastDone&&RUN.lastDone.k===E.nameOf(st)&&RUN.lastDone.date===x.date&&RUN.lastDone.slot===x.slot)RUN.lastDone=null; UI.nundoF=null; if(UI.nflash)UI.nflash[UI.fkey]=null; feed('你','撤銷 '+E.nameOf(st)); saveND(d,true); return; }
+  if(a==='nunfin'){ if(!canUnfin(x,st)){ H.toast('這一步不能撤銷了'); H.render(); return; }
+    /* v13.7.0 一鍵「做完了」（開始與完成同一刻）的撤銷：整步回到還沒做（同 nundo），不回到進行中 */
+    if(UI.nundoF&&UI.nundoF.quick&&UI.nundoF.fkey===UI.fkey&&UI.nundoF.sk===sk){ clearRunIf(x,st); d.steps.splice(d.steps.indexOf(st),1); if(RUN.lastDone&&RUN.lastDone.k===E.nameOf(st)&&RUN.lastDone.date===x.date&&RUN.lastDone.slot===x.slot&&!!RUN.lastDone['try']===!!x.isTry)RUN.lastDone=null; UI.nundoF=null; if(UI.nflash)UI.nflash[UI.fkey]=null; feed('你','撤銷 '+E.nameOf(st)+'，改回還沒做'); saveND(d,true); return; }
+    st.e=null; delete st.eAt; unfix(st); RUN.running=runOfSt(x,st); if(RUN.lastDone&&RUN.lastDone.k===E.nameOf(st)&&RUN.lastDone.date===x.date&&RUN.lastDone.slot===x.slot)RUN.lastDone=null; UI.nundoF=null; if(UI.nflash)UI.nflash[UI.fkey]=null; feed('你','撤銷 '+E.nameOf(st)); saveND(d,true); return; }
   if(a==='nmakeup'){ if(!canUnfin(x,st)){ H.toast('這一步不能補做了'); H.render(); return; } var tm=Date.now(); unfix(st);
     st.segs=(st.segs||[]).concat([{s:st.s,e:st.e,sAt:st.sAt,eAt:st.eAt!=null?st.eAt:null,pms:runPms(st)}]); st.s=nowTP(tm).hm; st.sAt=tm; st.e=null; delete st.eAt; st.pausedAt=null; st.pzReason='';
     RUN.running=runOfSt(x,st); if(RUN.lastDone&&RUN.lastDone.k===E.nameOf(st)&&RUN.lastDone.date===x.date&&RUN.lastDone.slot===x.slot)RUN.lastDone=null; UI.nundoF=null; if(UI.nflash)UI.nflash[UI.fkey]=null; feed('你','接著補做 '+E.nameOf(st)); saveND(d,true); return; }
@@ -578,7 +583,7 @@ function act0(a,ds){ var x=nctx(), d=x.d, sk=ds.k||'', st=sk?findSt(d,sk):null, 
   if(a==='nfinish'){ st=st||ensureSt(d,k,rep); if(x.live&&!checksOk(x,st)){ H.render(); return {ask:'checks'}; } if(!x.live){ saveND(d); return; } nDoFinish(x,d,st); doneFlash(x,st); saveND(d,true); return; }
   /* 不計時步驟一鍵「做完了」：記開始再記完成（同一刻；日曆行只寫星數，跟按開始再按完成一樣） */
   if(a==='nquick'){ var dfq=E.defOf(ST,x.slot,k); if(!dfq||!x.live)return; if(afterAsk('nquick',k,1))return; var ru4=askRun(d,x.slot,k+'|1'); if(ru4){ UI.nask={key:UI.fkey,k:k,rep:1,a:'nquick',ds:ds}; H.render(); return; }
-    nDoStart(x,d,k,1); var sq=findSt(d,k+'|1'); if(!checksOk(x,sq)){ saveND(d,true); return {ask:'checks',sk:k+'|1'}; } nDoFinish(x,d,sq); doneFlash(x,sq); saveND(d,true); return; }
+    nDoStart(x,d,k,1); var sq=findSt(d,k+'|1'); if(!checksOk(x,sq)){ saveND(d,true); return {ask:'checks',sk:k+'|1'}; } nDoFinish(x,d,sq); if(UI.nundoF&&UI.nundoF.sk===skey(sq))UI.nundoF.quick=true; /* v13.7.0 撤銷時整步回到還沒做 */ doneFlash(x,sq); saveND(d,true); return; }
   if(a==='nnow'){ if(!x.live)return; st=st||ensureSt(d,k,rep); unfix(st); var tn=Date.now(); st[ds.f]=nowTP(tn).hm; if(ds.f==='e'){ var dfn=E.defOf(ST,x.slot,k); if(dfn.kind==='timed'||dfn.kind==='untimed'){ nDoFinish(x,d,st); now=true; } else if(dfn.kind==='anchor'||dfn.kind==='point')st.mAt=tn; } saveND(d,now); return; }
   if(!st&&['nbusy','nstat','nvar','nstar','nheard'].indexOf(a)>=0)st=ensureSt(d,k,rep);
   if(a==='nbusy')st.busy=!st.busy;
@@ -597,7 +602,7 @@ function act0(a,ds){ var x=nctx(), d=x.d, sk=ds.k||'', st=sk?findSt(d,sk):null, 
   if(a==='nsendprep'){ var sb0=standbyOf(d); if(sb0)mvCancel(x,d,sb0); }
   if(a==='nsubmit'){ if(busy||x.isTry)return; var key=UI.fkey, sc=E.cellScore(ST,x.slot,x.date,d,true), saved=JSON.parse(JSON.stringify(d));
     if(x.date===M.today)RUN.lastSlotDone={date:x.date,slot:x.slot,'try':false,at:nowIso(),sum:slotSummary(x,d)}; if(curIs(x))setCur(null);
-    var rs=runningOf(d,x.slot); if(rs)clearRunIf(x,rs);
+    if(runCell(x))RUN.running=null; /* v13.7.0 這一格的 running 一律清掉（含等候中的等候步驟；runningOf 不含等候步驟，原本會留著） */
     UI.sentAt=UI.sentAt||{}; UI.sentAt[key]=Date.now();
     return writeCell(key,sc.total,nLines(x.slot,x.date,d),saved,true); }
   saveND(d,now); }

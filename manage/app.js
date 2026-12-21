@@ -14,6 +14,8 @@
             兌換庫還沒上架時結算卡提醒「去上架」。平板送申請時響提示音並唸 texts mgr_voice_kidreq。
    v13.5.0：右上選單多一行「早餐新聞」（畫面與動作在 ./news.js，這裡只留選單那一行與把抽屜、動作表交給它）。
    v13.6.0：「早餐新聞」那一行從右上選單搬到「本週」分頁（兌換庫上面），選單不再有這一行。 */
+/* v13.7.0：等候中（等候步驟有 ends_on）且等的那一步還沒做、沒被 after 擋住時，主卡「下一步」預設就是那一步（大人「換一步」選的照舊優先）；
+            計時步驟的主卡多一個「其他」（同點步驟格，有取消計時、其實是別步），原本只有完成／暫停。 */
 (function(){
 'use strict';
 var MG=window.MG, ST=MG.ST, E=MG.E, UI=MG.UI, RUN=MG.RUN, NET=MG.NET, ENV=window.MANAGE_ENV||{}, TK=window.MG_TICKET;
@@ -108,6 +110,8 @@ function nextOf(x){ var d=x.d, defs=x.defs;
     if(kp){ var w=todo.filter(function(t){ return t.df.kind==='wait'&&t.df.endsOn===kp.df.k&&!t.st; })[0]; return {type:'step',t:w||kp,kid:kp,wait:w||null}; }
     var man=V.nextPick[x.key], mp=man&&todo.filter(function(t){return t.df.k===man})[0]; if(mp)return {type:'step',t:mp};
     var ok=function(t){ return !t.held&&!E.blockedAll(ST,x.slot,x.date,d,t.df).length; };
+    /* v13.7.0 等候中（等候步驟有 ends_on）：等的那一步還沒做、沒被 after 擋住，就是預設的下一步（不再照表格順序挑到別的小步驟） */
+    var wt=MG.waitingOf(d,x.slot), wdf=wt&&E.defOf(ST,x.slot,wt.k), we=wdf&&wdf.endsOn?todo.filter(function(t){ return t.df.k===wdf.endsOn; })[0]:null; if(we&&ok(we))return {type:'step',t:we};
     /* v13.1.0：從最近一個現場完成的步驟往後找（排到最後再從頭）；還沒有現場完成的照順序第一個 */
     var lst=lastLive(x); if(lst){ var ks=defs.map(function(df){ return df.k; }), i0=ks.indexOf(lst.k);
       if(i0>=0)for(var j=1;j<ks.length;j++){ var kk=ks[(i0+j)%ks.length], tt=todo.filter(function(t){ return t.df.k===kk; })[0]; if(tt&&ok(tt))return {type:'step',t:tt}; } }
@@ -143,7 +147,7 @@ function runCard(x,st){ var df=E.defOf(ST,x.slot,st.k), kd=df.kind, ref=kd==='ti
       +'<div class="acts">'+btn('act','繼續','big b-warn',dA({act:'nresume',k:sk}))+btn('step','其他','big b-sec',dA({k:sk}))+'</div>'+echoHtml()+'</div>'; }
   return '<div class="card hero run" id="hero"><div><div class="hname">'+esc(nm(st))+'</div><div class="hsub">'+esc(st.s)+' 開始'+(E.segsOf(st).length?'（補做）':'')+' · '+esc(refL)+'</div></div>'
     +'<div class="hline"><div class="clock'+(ref&&sec0>ref*60?' over':'')+'" id="hclock">'+mmss(sec0)+'</div><div class="proj">現在完成'+(lv?' <span class="tagw">'+esc(lv)+'</span>':'')+'<b id="hproj">'+STAR+' '+(p.stars==null?'—':p.stars)+'</b></div></div>'
-    +ckl+'<div class="acts">'+btn('done','完成','big b-pri',dA({k:sk}))+(kd==='timed'?btn('sheet','暫停','big b-sec',dA({s:'pause',k:sk})):btn('step','其他','big b-sec',dA({k:sk})))+'</div>'+echoHtml()+'</div>'; }
+    +ckl+'<div class="acts">'+btn('done','完成','big b-pri',dA({k:sk}))+(kd==='timed'?btn('sheet','暫停','big b-sec',dA({s:'pause',k:sk})):'')+btn('step','其他','big b-sec',dA({k:sk}))+'</div>'+echoHtml()+'</div>'; }
 function moveCard(x,st){ var sk=MG.skey(st), go=st.mv&&st.mv.go, df=E.defOf(ST,x.slot,st.k), ref=df.kind==='timed'?E.refOf(df,st):null;
   if(!go){ var au=MG.mvAuto(st); V.tick.push(function(){ var el=$('hmv'); if(el)el.textContent=String(Math.max(0,Math.ceil((au-Date.now())/1000))); });
     return '<div class="card hero wait" id="hero"><div><div class="hname">'+esc(nm(st))+'</div><div class="hsub">等他搬好平板、在平板按開始</div></div><div class="hline"><div class="clock"><span id="hmv">'+Math.max(0,Math.ceil((au-Date.now())/1000))+'</span><small> 秒</small></div><div class="proj">後自動開始'+(ref!=null?'<b>參考 '+refTxt(ref)+'</b>':'')+'</div></div><div class="acts">'+btn('act','現在開始','big b-pri',dA({act:'nmvgo',k:sk}))+btn('act','取消','big b-sec',dA({act:'nmvx',k:sk}))+'</div>'+echoHtml()+'</div>'; }
