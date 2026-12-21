@@ -5,6 +5,7 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src https://fonts.gstatic.com; frame-src https://accounts.google.com; connect-src https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com https://sheets.googleapis.com; img-src 'self' data:">
 <title>星星管理室</title>
+<!-- v12.22.3：補做、撤銷完成或平板重開後接回計時，已經過 15 秒就不再說「開始」，語音引導從當下那段接著唸（工單 SK-009） -->
 <!-- 星星管理室 GitHub 版 v12.22.2（v12.22.2：駕駛艙〔cockpit/〕記住帳號的修正與打開自動繼續；本頁畫面與行為不變，版本字樣跟著） -->
 <!-- 星星管理室 GitHub 版 v12.22.1（v12.22.1：⋯ 選單拿掉舊的「回報問題（複製）」〔已由新管理端 manage/ 的工單取代〕；等候新聞相關的註解改用中性名稱；其他畫面與行為不變） -->
 <!-- 星星管理室 GitHub 版 v12.22.0（v12.22.0：駕駛艙〔cockpit/〕登入頁記住帳號、「歡迎回來」繼續不跳選帳號畫面；本頁畫面與行為不變） -->
@@ -18,7 +19,7 @@
 <link rel="icon" href="./icons/icon-192.png">
 <link rel="apple-touch-icon" href="./icons/apple-180.png">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="./style.css?v=12.22.2">
+<link rel="stylesheet" href="./style.css?v=12.22.3">
 </head><body>
 <section id="gate" aria-live="polite">
 <h1><span class="star" aria-hidden="true">★</span> 星星管理室</h1>
@@ -54,8 +55,8 @@
   <h2 class="sec">平板背景音樂</h2>
   <div id="pane-music"></div>
 </section>
-<footer>說明與規則見 <a href="#" data-url="spec" target="_blank" rel="noopener">星星管理室 規格 ↗</a>｜GitHub 版 v12.22.2</footer>
+<footer>說明與規則見 <a href="#" data-url="spec" target="_blank" rel="noopener">星星管理室 規格 ↗</a>｜GitHub 版 v12.22.3</footer>
 </div>
 <div id="relogin" hidden><span id="relogin-msg">登入已過期</span><button type="button" id="relogin-btn">重新登入</button></div>
-<script type="module" src="./boot.js?v=12.22.2"></script>
+<script type="module" src="./boot.js?v=12.22.3"></script>
 </body></html>

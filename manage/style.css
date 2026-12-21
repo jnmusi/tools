@@ -296,3 +296,14 @@ svg.rate polyline{fill:none;stroke-width:2}svg.rate .lm{stroke:var(--acc);fill:v
 /* v13.7.3 試跑中的說明條（點了開抽屜）、試跑抽屜的提醒字 */
 .tryalert{width:100%;text-align:left;border:0;background:var(--warnbg);color:var(--warn);font:inherit;font-weight:700;font-size:14px;cursor:pointer}
 .hint.warn{color:var(--warn);font-weight:600}
+/* v13.7.4 晚歸：開關（在家吃／外食旁邊、記錄中的今晚主卡下面）與「今天晚歸嗎？」 */
+.laterow{display:flex;align-items:center;gap:10px;margin-top:8px}
+.laterow span{font-size:12px;color:var(--sub)}
+.latechip{min-height:36px;padding:0 14px;border-radius:18px;border:1px solid #cfd3d8;background:transparent;color:var(--sub);font-weight:600}
+.latechip.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.lateq{margin-top:10px;padding:10px;border-radius:10px;background:#fff6e0;border:1px solid #f0c36a}
+.lateq .lq{font-size:17px;font-weight:700;margin-bottom:8px}
+.lateq.big .lq{font-size:22px;margin:0}
+.lateq .seg button.on{background:var(--acc);color:#fff;box-shadow:none}
+.latecard{padding:10px 14px}
+.latecard .laterow{margin-top:0}

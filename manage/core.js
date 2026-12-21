@@ -27,6 +27,8 @@
             收尾送出（正式與試跑）一律清掉這一格的 running（含等候中的等候步驟），平板不會停在已送出那一格的等候畫面。
    v13.7.3：重新打開時剛才在試跑（mg-try）不再默默回到試跑，改設 UI.tryAsk 由畫面問；tryResumeGo＝回到試跑；
             tryPromote＝把今天的試跑轉成同一格的正式草稿（正式格沒有記錄、沒寫日曆、沒免登才轉；running／lastDone 一起改指正式格，計時接著算）。
+   v13.7.4：晚歸可以在開始今晚時一起選：openCell(key,mode,late)、tryEnter(slot,wed,mode,late) 把晚歸帶進草稿（d.late）；
+            草稿多 lateSet＝大人回答過「今天晚歸嗎？」；新動作 nlateset（是／不是）；nlate 也記 lateSet。
 */
 (function(){
 'use strict';
@@ -565,13 +567,15 @@ function act0(a,ds){ var x=nctx(), d=x.d, sk=ds.k||'', st=sk?findSt(d,sk):null, 
   if(a==='nchkall'){ if(!st)return; st.chk=checksOf(x,st).map(function(_,i){return i}); saveND(d); return; }
   if(a==='nunfin'){ if(!canUnfin(x,st)){ H.toast('這一步不能撤銷了'); H.render(); return; }
     /* v13.7.0 一鍵「做完了」（開始與完成同一刻）的撤銷：整步回到還沒做（同 nundo），不回到進行中 */
-    if(UI.nundoF&&UI.nundoF.quick&&UI.nundoF.fkey===UI.fkey&&UI.nundoF.sk===sk){ clearRunIf(x,st); d.steps.splice(d.steps.indexOf(st),1); if(RUN.lastDone&&RUN.lastDone.k===E.nameOf(st)&&RUN.lastDone.date===x.date&&RUN.lastDone.slot===x.slot&&!!RUN.lastDone['try']===!!x.isTry)RUN.lastDone=null; UI.nundoF=null; if(UI.nflash)UI.nflash[UI.fkey]=null; feed('你','撤銷 '+E.nameOf(st)+'，改回還沒做'); saveND(d,true); return; }
+    if(UI.nundoF&&UI.nundoF.quick&&Date.now()-UI.nundoF.at<UNDO_MS&&UI.nundoF.fkey===UI.fkey&&UI.nundoF.sk===sk){ clearRunIf(x,st); d.steps.splice(d.steps.indexOf(st),1); if(RUN.lastDone&&RUN.lastDone.k===E.nameOf(st)&&RUN.lastDone.date===x.date&&RUN.lastDone.slot===x.slot&&!!RUN.lastDone['try']===!!x.isTry)RUN.lastDone=null; UI.nundoF=null; if(UI.nflash)UI.nflash[UI.fkey]=null; feed('你','撤銷 '+E.nameOf(st)+'，改回還沒做'); saveND(d,true); return; }
     st.e=null; delete st.eAt; unfix(st); RUN.running=runOfSt(x,st); if(RUN.lastDone&&RUN.lastDone.k===E.nameOf(st)&&RUN.lastDone.date===x.date&&RUN.lastDone.slot===x.slot)RUN.lastDone=null; UI.nundoF=null; if(UI.nflash)UI.nflash[UI.fkey]=null; feed('你','撤銷 '+E.nameOf(st)); saveND(d,true); return; }
   if(a==='nmakeup'){ if(!canUnfin(x,st)){ H.toast('這一步不能補做了'); H.render(); return; } var tm=Date.now(); unfix(st);
     st.segs=(st.segs||[]).concat([{s:st.s,e:st.e,sAt:st.sAt,eAt:st.eAt!=null?st.eAt:null,pms:runPms(st)}]); st.s=nowTP(tm).hm; st.sAt=tm; st.e=null; delete st.eAt; st.pausedAt=null; st.pzReason='';
     RUN.running=runOfSt(x,st); if(RUN.lastDone&&RUN.lastDone.k===E.nameOf(st)&&RUN.lastDone.date===x.date&&RUN.lastDone.slot===x.slot)RUN.lastDone=null; UI.nundoF=null; if(UI.nflash)UI.nflash[UI.fkey]=null; feed('你','接著補做 '+E.nameOf(st)); saveND(d,true); return; }
   if(a==='ndlgo'){ if(!st||!st.hold||st.e)return; var rdl=runningOf(d,x.slot); if(rdl){ H.toast('先完成「'+E.nameOf(rdl)+'」再繼續'); return; } delete st.hold; if(x.live&&st.sAt)RUN.running=dlRun(x,st); UI.kidPick=null; saveND(d,true); return; }
-  if(a==='nlate'){ d.late=!d.late; saveND(d,true); return; }
+  if(a==='nlate'){ d.late=!d.late; d.lateSet=true; saveND(d,true); return; }
+  /* v13.7.4「今天晚歸嗎？」是／不是（lateSet＝大人回答過，不再問） */
+  if(a==='nlateset'){ if(ds.v==='1')d.late=true; else delete d.late; d.lateSet=true; saveND(d,true); return; }
   if(a==='nwednext'&&x.isTry){ if(x.slot!=='N')return; if(d.tryWedNext)delete d.tryWedNext; else d.tryWedNext=true; saveND(d,true); return; }
   if(a==='nwednext'){ if(x.isTry||x.slot!=='N')return; var nd=addDays(x.date,1), w0=RUN.wedNext, on=!(w0&&w0.date===nd&&w0.on), mk=nd+'|M', md0=fdGet(mk);
     RUN.wedNext=on?{date:nd,on:true,at:Date.now()}:null;
@@ -927,9 +931,10 @@ async function load(){ if(busy)return; busy=true; UI.loading=true; H.status('先
 function tryMark(v){ try{ if(v)localStorage.setItem(TRY_KEY,JSON.stringify(v)); else localStorage.removeItem(TRY_KEY); }catch(e){} }
 function tryShow(v){ UI.try={slot:v.slot,date:v.date,key:v.key}; UI.trySent=null; H.tryChanged(); H.render(); }
 /* v13.1.0：晚上的試跑先問在家吃／外食（mode），不再默默照在家；cur 指向試跑那格 */
-function tryEnter(slot,wed,mode){ UI.tryWed=!!wed; var today=nowTP().date, key='try|'+today+'|'+slot, d=fdGet(key);
+function tryEnter(slot,wed,mode,late){ UI.tryWed=!!wed; var today=nowTP().date, key='try|'+today+'|'+slot, d=fdGet(key);
   if(!d||d.sys!==12)d=ndFromStar(null); var pn=slot==='M'?fdGet('try|'+addDays(today,-1)+'|N'):null; d.asWed=!!UI.tryWed||!!(pn&&pn.tryWedNext&&wd(today)!==3); d['try']=true;
   if(slot==='N'&&(mode==='在家'||mode==='外食')){ d.mode=mode; d.modeSet=true; }
+  if(slot==='N'&&late!=null){ if(late)d.late=true; else delete d.late; d.lateSet=true; } /* v13.7.4 試跑開始時一起選晚歸 */
   delete d.submitted; setCur(today,slot,true);
   tryMark({slot:slot,date:today,key:key}); fdSet(key,d,true); tryShow({slot:slot,date:today,key:key}); }
 /* v13.7.3 重新打開不再默默回到試跑：先問（UI.tryAsk＝{slot,date,key,n}；app.js 自動開「剛才在試跑」的抽屜），選了才回到試跑或結束試跑 */
@@ -984,9 +989,10 @@ function realKey(){ if(!M)return null; var tn=nowTP(), td=tn.date, hm=tn.hm;
   return td+'|M'; }
 /* 開始今早／今晚：今天的新制格一打開就有草稿（駕駛艙才顯示圖卡）；空草稿 at:0，別台已經記的不會被蓋掉 */
 /* v13.1.0：晚上要先選在家吃／外食（mode）才開格；草稿記 modeSet，cur 指向這一格 */
-function openCell(key,mode){ withKey(key,function(){ var kp=fkParts(key), ms=kp.slot==='N'&&(mode==='在家'||mode==='外食'); if(kp.slot==='N'&&!ms)return; if(!kp.isTry)setCur(kp.date,kp.slot,false);
-  if(!kp.isTry&&isNewCell(kp.date)&&!M.byKey[key]&&!fdGet(key))fdSeed(key,Object.assign(ndFromStar(null),{from:'local'},wedFlag(key)?{asWed:true}:{},ms?{mode:mode,modeSet:true}:{}));
-  else if(ms){ var d=curND(); if(d.mode!==mode||!d.modeSet){ d.mode=mode; d.modeSet=true; saveND(d,true); } else syncNow('_cur'); }
+/* v13.7.4 late＝開格時一起選的晚歸（true／false＝回答過，記 lateSet；null＝沒選，不動） */
+function openCell(key,mode,late){ withKey(key,function(){ var kp=fkParts(key), ms=kp.slot==='N'&&(mode==='在家'||mode==='外食'), ls=kp.slot==='N'&&late!=null; if(kp.slot==='N'&&!ms)return; if(!kp.isTry)setCur(kp.date,kp.slot,false);
+  if(!kp.isTry&&isNewCell(kp.date)&&!M.byKey[key]&&!fdGet(key))fdSeed(key,Object.assign(ndFromStar(null),{from:'local'},wedFlag(key)?{asWed:true}:{},ms?{mode:mode,modeSet:true}:{},ls?(late?{late:true,lateSet:true}:{lateSet:true}):{}));
+  else if(ms){ var d=curND(), ch=false; if(d.mode!==mode||!d.modeSet){ d.mode=mode; d.modeSet=true; ch=true; } if(ls&&(!!d.late!==!!late||!d.lateSet)){ if(late)d.late=true; else delete d.late; d.lateSet=true; ch=true; } if(ch)saveND(d,true); else syncNow('_cur'); }
   else syncNow('_cur'); }); H.render(); }
 /* 改這一格：日曆上已送出的格重新開成草稿 */
 function reopenCell(key){ withKey(key,function(){ if(fdGet(key))return; var s=M.byKey[key]; if(!s)return; if(s.isNew||isNewCell(key.split('|')[0],s.desc)){ var d=ndFromStar(s); d.from='local'; fdSet(key,d,true); } else { var f=fdFromStar(s); saveFD(f,key); } }); H.render(); }

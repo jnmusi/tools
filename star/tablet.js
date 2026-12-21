@@ -293,7 +293,7 @@ function voiceTick(now){ var r=S.running; if(!r)return; if(r._mv&&now<r._mv.star
   if(!sp||sp.ref!==r.ref||sp.rps!==rps){ var first=!sp, keepEnc=!first&&sp.ref===r.ref?sp.encAt:0; sp=S.spoken[key]={ref:r.ref,rps:rps,plan:cuePlan(r,df),done:{},paused:first?pz:sp.paused,encAt:keepEnc};
     sp.plan.forEach(function(c,i){ if(c.t<=el)sp.done[i]=1; }); /* 已經過了的不補講 */
     if(!first)return;
-    if(!r.mv)speak(r.untimed?TV('voice_start_untimed',{step:stepName(r)}):TV('voice_start',{step:stepName(r),min:r.ref})); /* v12.11.0 搬平板的步驟倒數已經說了開始 */
+    if(!r.mv&&el<15000)speak(r.untimed?TV('voice_start_untimed',{step:stepName(r)}):TV('voice_start',{step:stepName(r),min:r.ref})); /* v12.11.0 搬平板的步驟倒數已經說了開始；v12.22.3 已經過 15 秒才拿到這次計時（補做、撤銷、平板重開）不再說開始，語音引導從當下那段接著 */
     var g=guideOf(df); if(g&&!pz&&!quietOf(r,df)){ var acc=0; for(var i=0;i<g.length;i++){ if(el<acc+segMs(g[i])){ if(el-acc<15000&&!g[i].cd)speak(guideLine(g,i)); break; } acc+=segMs(g[i]); } } /* 這一段剛開始就接著唸（倒數段由 cdVoice 唸） */
     return; }
   if(pz!==sp.paused){ sp.paused=pz; speak(T(pz?'voice_pause':'voice_resume',{step:stepName(r)})); return; }
