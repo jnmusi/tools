@@ -1144,3 +1144,8 @@ body.kid .st-view.chesting .sm-conf{opacity:0;animation:chin .6s ease-out 1.1s 1
 @keyframes chfade{to{opacity:0;transform:translateY(12%) scale(.9)}}
 @keyframes chin{to{opacity:1}}
 @media (prefers-reduced-motion:reduce){ body.kid .chest-svg,body.kid .chest-lid,body.kid .chest-glow,body.kid .chest-burst i,body.kid .chest-item,body.kid .st-view.chesting .st-right>*,body.kid .st-view.chesting .sm-conf{animation:none!important} body.kid .chest-item,body.kid .st-view.chesting .st-right>*{opacity:1;transform:none} body.kid .chest-svg,body.kid .chest-glow{display:none} }
+/* v12.22.0 駕駛艙登入頁「歡迎回來」（同管理端）：data-st＝first 只顯示登入、back 顯示帳號、繼續與換一個帳號（文字鈕，比繼續小一號） */
+body.kid #gate .gst{display:none}
+body.kid #gate[data-st="first"] .gst[data-s="first"],body.kid #gate[data-st="back"] .gst[data-s="back"]{display:block}
+body.kid #gate p.gwho{font-size:22px;font-weight:700;color:var(--ny);margin:4px 0 6px;overflow-wrap:anywhere}
+body.kid #gate button.glnk{min-height:52px;margin-top:6px;padding:0 18px;background:transparent;border-color:transparent;box-shadow:none;color:var(--ink);font-size:20px;text-decoration:underline;text-underline-offset:6px}

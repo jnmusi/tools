@@ -8,6 +8,7 @@
 //          不改 shared/auth.js：先載入 Google 登入元件，包一層 initTokenClient，這一次要求時把 prompt 換成 ''（不跳選帳號）或 'select_account'（選帳號）。
 // v13.5.0 早餐新聞：window.STAR_NEWS（../star/news.js 的函式＋read＝讀設定表 news、news_cats 分頁，沒有這兩個分頁不擋啟動）、
 //          MANAGE_ENV.email（這台登入的帳號，新聞的 by 用）；載入 ../star/zhuyin.js（預覽的注音）與 ./news.js（畫面）。
+// v13.7.1 續期不跳選帳號：整個啟動成功後也把 email 設成 login hint（shared/auth.js 記在記憶體，登出才清），第一次登入之後的續期、重新登入鈕、背景續期都帶著。
 import { isConfigured, STAR_SETTINGS_SHEET_ID } from '../shared/config.js';
 import { signIn, signOut, getState, onChange, googleFetch, getToken, AuthError, setLoginHint } from '../shared/auth.js';
 import { loadSettings, SettingsError } from '../shared/settings.js';
@@ -20,7 +21,7 @@ import { makeLibrary, DRIVE_FILE_SCOPE } from '../star/library.js';
 import { makeMusicFile } from '../star/music-file.js';
 import * as NEWS from '../star/news.js';
 
-export const VERSION = '13.7.0';
+export const VERSION = '13.7.1';
 const SCOPES = [CAL_SCOPE, SHEETS_SCOPE, APPDATA_SCOPE, DRIVE_FILE_SCOPE];
 const ONLY = { includeGrantedScopes: false };
 // 帳號不在 meta allowed_admins、或固定 id 的同步檔這個帳號還讀不到：停在登入頁，不建同步、不寫任何檔（同 6-4 的 star/boot.js）
@@ -143,7 +144,7 @@ async function start(how) {
     await loadScript('./news.js' + V); // v13.5.0 早餐新聞
     appLoaded = true;
     gateStep(3);
-    if (em) rememberAccount(em); /* 整個啟動成功（含 allowed_admins）才記，只記 email */
+    if (em) { rememberAccount(em); setLoginHint(em); } /* 整個啟動成功（含 allowed_admins）才記，只記 email；v13.7.1 也當之後續期的 login hint */
     $('gate').hidden = true;
   } catch (e) {
     let msg;
