@@ -1,4 +1,4 @@
-/* 星星管理室 v13.6.0 早餐新聞：「本週」分頁的「早餐新聞」那一行與它的抽屜（貼連結或原文、待核可、平板上、本週候選、搜尋關鍵字、預覽、週日晚上的提醒）。
+/* 星星管理室 v13.6.0 等候新聞：「本週」分頁的「新聞」那一行與它的抽屜（貼連結或原文、待核可、平板上、本週候選、搜尋關鍵字、預覽、週日晚上的提醒）。
    v13.6.0：入口從右上選單搬到「本週」分頁（weekRow）；勾興趣類別改成搜尋關鍵字（live.json news.kw，可新增、改字、刪除；沒存過時照勾著的類別換算，見 ../star/news.js kwSeed），貼連結時選的與候選下面顯示的都是關鍵字。
    這支手機不能寫設定試算表、也叫不到改寫：貼的東西存進 live.json 的 news.req，排程任務讀了改寫成一句話＋注音＋插圖，寫進設定表 news 分頁；
    大人在這裡按「上傳」才寫 news.ok，平板照 ../star/news.js 的 timeline 決定放哪三則（新核可的放第一、最舊的掉出去；下架＝news.off）。
@@ -23,7 +23,7 @@ var K={
   mnews_on_paste:'第 {i} 則・{md} 起・你們貼的', mnews_on_cand:'第 {i} 則・{md} 起・候選', mnews_editing:'重貼中', mnews_off:'下架',
   mnews_cand_grp:'本週候選', mnews_cand_row:'{md} 找的 {n} 則', mnews_cand_picked:'已勾 {n}／{need}', mnews_cand_nopick:'還沒勾', mnews_cand_none:'還沒有候選',
   mnews_cand_next:'{md} 起換成勾的這幾則', mnews_remind_line:'候選還沒勾，{md} 會自動上排在最前面的 {n} 則',
-  mnews_kw:'搜尋關鍵字', mnews_kw_n:'{n} 個', mnews_week_row:'早餐新聞', mnews_hint:'候選沒勾的話，會自動上排在最前面的 {n} 則。',
+  mnews_kw:'搜尋關鍵字', mnews_kw_n:'{n} 個', mnews_week_row:'新聞', mnews_hint:'候選沒勾的話，會自動上排在最前面的 {n} 則。',
   mnews_loading:'讀取中…', mnews_read_err:'新聞分頁讀不到：{err}', mnews_no_tab:'設定表還沒有新聞分頁，排程第一次寫入後才會有。',
   mnews_paste_title:'貼連結或原文', mnews_repaste_title:'改貼原文', mnews_edit_title:'重貼這一則',
   mnews_paste_meta:'貼網址或直接貼新聞文字都可以。排程改寫成一句話、注音和插圖，轉好會出現在「待核可」。', mnews_paste_orig:'原本：{src}',

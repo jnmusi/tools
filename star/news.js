@@ -1,4 +1,4 @@
-// 早餐新聞（星星駕駛艙 v12.20.0、星星管理室 v13.6.0 共用）：等候步驟（steps news=1）輪流放的新聞，最多三則。
+// 等候新聞（星星駕駛艙 v12.20.0、星星管理室 v13.6.0 共用）：等候步驟（steps news=1）輪流放的新聞，最多三則。
 // 資料兩處：
 //   1. 設定試算表 news、news_cats 兩個分頁（排程任務寫；管理室與駕駛艙只讀，讀不到或沒有這兩個分頁＝沒有資料，不擋啟動）
 //      news：id, kind(paste|cand), week(候選所屬的週一 YYYY-MM-DD), req_id, cat, src_url, src_name, src_date, text, zhuyin, art, warn, fail, rank, at

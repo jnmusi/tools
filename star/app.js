@@ -12,15 +12,15 @@
    v12.16.0：管理室不變（版本字樣）；駕駛艙安靜模式與等候步驟的新聞見 tablet.js 開頭。
    v12.16.1：管理室不變（版本字樣）；駕駛艙挑格先看 live.json 的 cur，見 tablet.js 開頭。
    v12.17.0：steps days 可填星期幾清單（engine daySteps 照真正的星期篩），這個檔不變（版本字樣）。
-   v12.18.0：寫 live.json 改成合併寫入（liveObj 從剛讀到的檔案出發，只蓋這一頁管的欄位），新管理端與駕駛艙加的欄位不會被洗掉；其他不變。 */
+   v12.18.0：寫 live.json 改成合併寫入（liveObj 從剛讀到的檔案出發，只蓋這一頁管的欄位），新管理端與駕駛艙加的欄位不會被洗掉；其他不變。
+   v12.22.1：⋯ 選單拿掉舊的「回報問題（複製）」與它的處理程式（已由新管理端 manage/ 的工單取代）；只為它存在的 VER、SPEC_VER、SPEC_URL 一起拿掉（ST.reportProject 管理端工單還在用，留著）。 */
 (function(){
 'use strict';
 var ST=window.STAR, GA=window.GAPI, SY=window.SYNC, LIB=window.LIBRARY, AUTH=window.STAR_AUTH, E=window.STAR_ENGINE, fillT=window.STAR_TEXT;
-var VER=ST.version, SPEC_VER=ST.specVersion;
 var CAL=ST.kidCal, HOL=ST.holCal, CAL_LBL=ST.kidCalLabel;
 var SINCE=ST.since, DUE=ST.due, SET_AT=ST.settleAt, OPEN_FLOW=ST.open, EFF=ST.effective, NLS=ST.newLedgerStart;
 var CACHE='star12-cache', FLOW_KEY='star12-flow', TAB_KEY='star12-tab', TOMB_KEY='star12-tomb', TRY_KEY='star12-try';
-var PAGE_URL=ST.urls.self, SPEC_URL='https://docs.google.com/document/d/'+encodeURIComponent(ST.specDocId)+'/edit';
+var PAGE_URL=ST.urls.self;
 var REM_VER='v1.10';
 var REM_RE=/^\s*(✓\s*)?(重複\s*)?(補登星數|補記結算)\s+(\d{2})\/(\d{2})\s*(早|晚|週)\s*$/;
 var REHEARSAL={}; ST.rehearsal.forEach(function(d){REHEARSAL[d]=1});
@@ -1383,12 +1383,6 @@ function confirmBox(root,label,cb){ var box=root.querySelector('[data-role="conf
 function setSt(d){ var sat=M.sats.filter(function(x){return x.date===d})[0]; return UI.set[d]||(UI.set[d]=newSt(sat)); }
 
 document.addEventListener('click',function(ev){ var t=ev.target.closest('[data-act]'); if(!t)return; var a=t.dataset.act;
-  /* 回報問題：複製一段給維護對話的文字（頁面、版本、規格、當下開著哪一格），問題寫在最後一行 */
-  if(a==='report'){ closeMenu(); var nt=nowTP(), fk=UI.fkey?UI.fkey.split('|'):null;
-    var txt='星星管理室要修\n頁面：'+PAGE_URL+'（GitHub 版 v'+VER+'）\n規格：星星管理室 規格 v'+SPEC_VER+' '+SPEC_URL+'\n當下：'+nt.date+' '+nt.hm+'，'+(fk?'開著 '+md(fk[0])+' '+(fk[1]==='M'?'早上':'晚上')+' 的面板':'沒開面板')+'\n先讀規格與頁面現行版；改頁面前先用白話說明要改什麼，我確認後再發布。\n問題：';
-    var fb=function(){ status('<span>沒辦法自動複製，請長按下面的框全選複製，貼到 '+esc(ST.reportProject)+' 新對話，在最後一行寫問題</span><textarea class="repbox" readonly>'+esc(txt)+'</textarea>'); var bx=document.querySelector('.repbox'); if(bx){ bx.focus(); bx.select(); } };
-    try{ navigator.clipboard.writeText(txt).then(function(){ toast('<span class="ok">已複製</span><span>貼到 '+esc(ST.reportProject)+' 新對話，在最後一行寫問題</span>'); },fb); }catch(e2){ fb(); }
-    return; }
   /* 試跑（不寫日曆） */
   if(a==='tryopen'){ closeMenu(); if(UI.try)return; UI.tryPick=!UI.tryPick; UI.fkey=null; goTab('today'); renderReg(); var tp=$('trypick'); if(tp&&tp.scrollIntoView)tp.scrollIntoView({block:'start'}); return; }
   if(a==='trycancel'){ UI.tryPick=false; renderReg(); return; }

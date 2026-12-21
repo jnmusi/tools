@@ -12,8 +12,8 @@
             顯示在週六結算卡（「現在」頁，真正的週六）與本週頁的週六結算卡，分頁加紅點（週六在「現在」，週日到週五在「本週」）；
             有申請時「開始結算」先開預選好的確認頁（確認兌換／改選別的／存起來；按「先存著」的預選「他有提」），沒有申請照舊三步。
             兌換庫還沒上架時結算卡提醒「去上架」。平板送申請時響提示音並唸 texts mgr_voice_kidreq。
-   v13.5.0：右上選單多一行「早餐新聞」（畫面與動作在 ./news.js，這裡只留選單那一行與把抽屜、動作表交給它）。
-   v13.6.0：「早餐新聞」那一行從右上選單搬到「本週」分頁（兌換庫上面），選單不再有這一行。 */
+   v13.5.0：右上選單多一行「新聞」（畫面與動作在 ./news.js，這裡只留選單那一行與把抽屜、動作表交給它）。
+   v13.6.0：「新聞」那一行從右上選單搬到「本週」分頁（兌換庫上面），選單不再有這一行。 */
 /* v13.7.0：等候中（等候步驟有 ends_on）且等的那一步還沒做、沒被 after 擋住時，主卡「下一步」預設就是那一步（大人「換一步」選的照舊優先）；
             計時步驟的主卡多一個「其他」（同點步驟格，有取消計時、其實是別步），原本只有完成／暫停。 */
 (function(){
@@ -390,7 +390,7 @@ function weekHtml(){ var M=MG.M; if(!M)return ''; var ws=MG.weekStart(M.today), 
   h+='</div>';
   if(B&&wd(M.today)===6){ var cxt=MG.cxOn(M.today); h+='<div class="card rows">'+btn('gosat',esc(B.name)+' +'+B.stars+'<span class="rv'+(cxt?' on':'')+'">'+(cxt?'已加':'未加')+' ›</span>','row')+'</div>'; }
   var shelf=MG.libItems().filter(function(it){ return it.onShelf&&it.status!=='刪除'&&it.status!=='已兌換'; }).length;
-  h+='<div class="card rows">'+(window.MG_NEWS?window.MG_NEWS.weekRow():'') /* v13.6.0 早餐新聞（原在右上選單） */+btn('sheet','兌換庫<span class="rv">上架 '+shelf+' 項 ›</span>','row',dA({s:'lib'}))+btn('sheet','回顧<span class="rv">得星率、常超時 ›</span>','row',dA({s:'review'}))+btn('sheet','過去各週結算<span class="rv">›</span>','row',dA({s:'past'}))+'</div>';
+  h+='<div class="card rows">'+(window.MG_NEWS?window.MG_NEWS.weekRow():'') /* v13.6.0 等候新聞（原在右上選單） */+btn('sheet','兌換庫<span class="rv">上架 '+shelf+' 項 ›</span>','row',dA({s:'lib'}))+btn('sheet','回顧<span class="rv">得星率、常超時 ›</span>','row',dA({s:'review'}))+btn('sheet','過去各週結算<span class="rv">›</span>','row',dA({s:'past'}))+'</div>';
   return h; }
 
 /* ---------- 頂列、分頁 ---------- */
@@ -540,7 +540,7 @@ function statusSheet(){ var t=MG.tabletState(), pend=MG.pendingCount(), h=H3('�
   if(NET.needPick)h+=btn('pickfiles','去選檔','opt wide mt');
   return h+btn('reload','重新讀取','primary'); }
 function menuSheet(){ var ch=onKey(CHIME_KEY), vo=onKey(VOICE_KEY);
-  return H3('選單')+'<div class="grp">平板</div>'+btn('music','平板音樂<span class="rv '+(RUN.musicOff?'off':'on')+'">'+(RUN.musicOff?'關':'開')+'</span>','row')+btn('mvol','音樂音量<span class="rv">'+(RUN.musicQuiet?'小聲':'大聲')+'</span>','row')+btn('sheet','定時提醒<span class="rv">›</span>','row',dA({s:'remind'}))+btn('sheet','背景音樂歌單<span class="rv">›</span>','row',dA({s:'songs'}))/* v13.6.0 早餐新聞搬到「本週」分頁 */
+  return H3('選單')+'<div class="grp">平板</div>'+btn('music','平板音樂<span class="rv '+(RUN.musicOff?'off':'on')+'">'+(RUN.musicOff?'關':'開')+'</span>','row')+btn('mvol','音樂音量<span class="rv">'+(RUN.musicQuiet?'小聲':'大聲')+'</span>','row')+btn('sheet','定時提醒<span class="rv">›</span>','row',dA({s:'remind'}))+btn('sheet','背景音樂歌單<span class="rv">›</span>','row',dA({s:'songs'}))/* v13.6.0 等候新聞搬到「本週」分頁 */
     +'<div class="grp">這支手機</div>'+btn('chime','提示音與震動<span class="rv '+(ch?'on':'off')+'">'+(ch?'開':'關')+'</span>','row')+btn('voice','語音告知<span class="rv '+(vo?'on':'off')+'">'+(vo?'開':'關')+'</span>','row')
     +btn('lock','只看（主卡不能按）<span class="rv '+(lockOn()?'on':'off')+'">'+(lockOn()?'開':'關')+'</span>','row')
     +'<div class="grp">其他</div>'+btn('sheet','回報問題<span class="rv">›</span>','row',dA({s:'report'}))+btn('signout','登出<span class="rv small">v'+esc(ENV.version||'')+'</span>','row'); }

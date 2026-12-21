@@ -80,7 +80,7 @@
             換好了的那一次播寶箱打開動畫（約 3 秒：寶箱晃、開蓋、星星噴出、目標的圖升起，再出現「換好了！」與名稱；同一次回覆只播一次，記在這台的 localStorage；
             減少動態時直接顯示結果）。畫面上的字與語音都可由設定試算表 texts 的 settle_* 改（沒填用內建的字與注音）。
             一句一行：放不下就縮字（最多縮到 85%，且不小於 1316×689 時的 30px，選目標畫面 24px），data-fit 標的元素才縮。
-   v12.19.0：早餐新聞。等候步驟的新聞改看大人在管理室核可或勾選的（window.STAR_NEWS＝../star/news.js：設定表 news 分頁＋live.json news，
+   v12.19.0：等候新聞。等候步驟的新聞改看大人在管理室核可或勾選的（window.STAR_NEWS＝../star/news.js：設定表 news 分頁＋live.json news，
             timeline 取三則、新的放第一）；news 分頁開機讀一次、之後每 10 分鐘、live.json 的 news 變了（最快 30 秒一次）再讀；
             算出來一則都沒有（沒有分頁、讀不到、都下架了）就照舊放 texts news_1–news_3。畫面、換則、圓點都不變。
    v12.19.1：每週的候選看那一週自己的勾選（live.json news.picks，見 ../star/news.js 開頭）；這支檔案的程式不變。
@@ -363,7 +363,7 @@ function floatsHtml(list){ return list.map(function(df,i){ return '<span class="
 /* ---------- v12.16.0 等候步驟的新聞（steps news=1、STAR.news 至少一則）：在 #tb-main 裡換掉圖、名稱與「等候中」，不蓋住最上層的東西、不唸 ---------- */
 var NEWS_EL=(function(){ var d=document.createElement('div'); d.className='tb-news'; d.id='tb-news'; d.hidden=true; $('tb-main').appendChild(d); return d; })();
 function newsOf(r){ if(!r||!r.wait)return null; var df=defOf(r.slot,r.k), L=newsList(); return df&&df.news&&L.length?L:null; }
-/* v12.19.0 早餐新聞：管理室核可／勾選的三則（S.nw.list），一則都沒有就照舊 texts news_1–news_3（ST.news） */
+/* v12.19.0 等候新聞：管理室核可／勾選的三則（S.nw.list），一則都沒有就照舊 texts news_1–news_3（ST.news） */
 var NWS=window.STAR_NEWS||null, NW_EVERY=10*60000, NW_FORCE_GAP=30000;
 S.nw={items:null,at:0,tryAt:0,busy:false,sig:null,list:[],calcAt:0};
 function newsList(){ return S.nw.list.length?S.nw.list:(ST.news||[]); }
@@ -748,7 +748,7 @@ async function poll(){ clearTimeout(S.timer); if(S.authLost)return;
   try{ var f=await SY.read(); S.hb=new Date().toISOString(); S.seenV=(f&&f.updatedAt)||null; S.pollWrote=false; /* v12.15.0 心跳：這次輪詢的時刻與讀到的版本，之後這次輪詢的寫入都會帶 */
     S.err=''; S.live=f; if(S.kerr){ S.kerr=null; S.kerrSent=0; writeKid(); }
     settlePoll(f); /* v12.18.0 管理室的回覆（kidAck） */
-    { var nsg=JSON.stringify((f&&f.news)||null); if(nsg!==S.nw.sig){ var nf=S.nw.sig!==null; S.nw.sig=nsg; nwCalc(true); if(nf)nwLoad(true); } nwLoad(false); nwCalc(false); } /* v12.19.0 早餐新聞 */
+    { var nsg=JSON.stringify((f&&f.news)||null); if(nsg!==S.nw.sig){ var nf=S.nw.sig!==null; S.nw.sig=nsg; nwCalc(true); if(nf)nwLoad(true); } nwLoad(false); nwCalc(false); } /* v12.19.0 等候新聞 */
     var fd=(f&&f.drafts)||{}, td=todayTP(); Object.keys(fd).forEach(function(k){ if(fd[k]&&fd[k].sys===12)S.seen[k]=fd[k]; }); /* v12.8.2 記住讀過的草稿：送出後草稿刪了，總結頁的長條照這裡算 */
     Object.keys(S.seen).forEach(function(k){ if(!fd[k]&&cellOf({drafts:{}},k).date!==td)delete S.seen[k]; });
     autoSumGc(fd); /* v12.21.0 */

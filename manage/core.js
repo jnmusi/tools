@@ -19,7 +19,7 @@
                申請顯示在週六結算卡與本週頁，開始結算先開預選好的確認頁；只有大人按確認才寫 S-n（writeSet）。
             ⑤ 結算寫成後寫 live.json kidAck＝{at,req,week,result:'redeemed'|'saved'|'declined',id,name,icon}；換掉的是目標那一項就清掉目標。
                那一週已經在別處結算（舊管理頁等）、平板的申請還掛著：照日曆的結算紀錄補寫 kidAck。
-   v13.5.0：早餐新聞（live.json news，格式與合併見 ../star/news.js）：RUN.news 由 ./news.js 改（newsEdit），寫入、讀檔時跟檔案的 news 合併
+   v13.5.0：等候新聞（live.json news，格式與合併見 ../star/news.js）：RUN.news 由 ./news.js 改（newsEdit），寫入、讀檔時跟檔案的 news 合併
             （req／ok／off 按 id 聯集、pick 與 cats 取新的），兩台手機各自加的不會互蓋；其他欄位與合併寫入照舊。
    v13.5.1：候選勾選改按週存（news.picks，同一週取新的；舊格式 pick 照讀照寫），合併仍由 ../star/news.js mergeNews 做，這裡不變。
    v13.6.1：新帳本的上月剩餘併入本月、不歸零（新管理端原本沒帶 keepFrom，每月第一次結算後會把上月剩下的新星清掉；改成跟現行 star/ v12.15.1 一樣）。
@@ -121,9 +121,9 @@ function liveObj(remote){ var loc=fdAll(), before=JSON.stringify([loc,RUN_F.map(
   var o={}; if(remote&&typeof remote==='object')Object.keys(remote).forEach(function(k){ if(LIVE_OWN.indexOf(k)<0)o[k]=remote[k]; });
   Object.assign(o,{drafts:m.drafts,tomb:m.tomb,running:RUN.running,lastDone:RUN.lastDone,lastSlotDone:RUN.lastSlotDone,musicOff:!!RUN.musicOff}); if(RUN.goal)o.goal=RUN.goal; if(RUN.kidview)o.kidview=RUN.kidview; if(RUN.kidAck)o.kidAck=RUN.kidAck; if(RUN.wedNext)o.wedNext=RUN.wedNext; if(RUN.musicQuiet)o.musicQuiet=true; if(runVal('remind',RUN.remind))o.remind=RUN.remind; o.cur=runVal('cur',RUN.cur); /* v13.1.0 這台正在記的那一格（舊版沒有這欄，駕駛艙照舊規則） */
   var od=offList(remote); if(od.length)o.off=od;
-  var nw=newsMerge(RUN.news,remote&&remote.news); if(nw){ if(JSON.stringify(nw)!==JSON.stringify(RUN.news))setTimeout(H.render,0); RUN.news=nw; o.news=nw; } /* v13.5.0 早餐新聞 */
+  var nw=newsMerge(RUN.news,remote&&remote.news); if(nw){ if(JSON.stringify(nw)!==JSON.stringify(RUN.news))setTimeout(H.render,0); RUN.news=nw; o.news=nw; } /* v13.5.0 等候新聞 */
   return o; }
-/* v13.5.0 早餐新聞（live.json news）：跟檔案的合併（../star/news.js mergeNews）；改內容一律經 newsEdit */
+/* v13.5.0 等候新聞（live.json news）：跟檔案的合併（../star/news.js mergeNews）；改內容一律經 newsEdit */
 function newsMerge(a,b){ var N=window.STAR_NEWS; return N?N.mergeNews(a,b):(b||a||null); }
 function newsEdit(fn){ var N=window.STAR_NEWS; if(!N)return; var n=N.normNews(RUN.news); fn(n); RUN.news=n; syncNow('news'); H.render(); }
 /* v13.4.0 這一頁管的 live.json 欄位（合併寫入時照這台的寫；其他欄位照檔案留著）；v、updatedAt、device 由 sync.js 蓋 */
@@ -189,7 +189,7 @@ async function pullLive(){ if(livePollBusy||!tokenOk()||Object.keys(UNSYNC).leng
     noteOther(f,loc);
     var m=SY.mergeDrafts(loc,tombAll(),f,Date.now());
     RUN_F.forEach(function(k){ if(JSON.stringify(runVal(k,RUN[k]))===RUN_BASE[k]){ RUN[k]=runVal(k,f[k]); RUN_BASE[k]=JSON.stringify(RUN[k]); } });
-    var nwb=JSON.stringify(RUN.news); RUN.news=newsMerge(RUN.news,f.news); /* v13.5.0 早餐新聞：這台有、檔案沒有的（照理不會，寫入時已合併）排一次寫入 */
+    var nwb=JSON.stringify(RUN.news); RUN.news=newsMerge(RUN.news,f.news); /* v13.5.0 等候新聞：這台有、檔案沒有的（照理不會，寫入時已合併）排一次寫入 */
     var ch=JSON.stringify(m.drafts)!==JSON.stringify(loc)||JSON.stringify(RUN_F.map(function(k){return runVal(k,RUN[k])}))!==beforeRun||JSON.stringify(RUN.news)!==nwb;
     if(from&&ch){ diffOther(loc,m.drafts).forEach(function(o){ H.other(o); }); }
     fdSave(m.drafts); tombSave(m.tomb);

@@ -92,7 +92,7 @@ async function start(how) {
     window.SYNC = makeSync({ googleFetch, fileId: F.live || undefined }); // live.json：只讀
     window.KIDFILE = makeSync({ googleFetch, name: KID_NAME, fileId: F.kid || undefined }); // kid.json：駕駛艙只寫這個
     window.KIDMUSICFILE = makeMusicFile({ googleFetch, getToken, ids: F.music, ids2: F.music2 }); // v12.4.1：大人頁上傳的等待音樂（只讀；6-4 起 meta music_ids 有填就用固定格子）
-    // v12.19.0 早餐新聞：設定表 news 分頁（只讀，沒有這個分頁＝照舊放 texts news_1–news_3）與 live.json news 決定等候步驟放哪三則（../star/news.js）
+    // v12.19.0 等候新聞：設定表 news 分頁（只讀，沒有這個分頁＝照舊放 texts news_1–news_3）與 live.json news 決定等候步驟放哪三則（../star/news.js）
     window.STAR_NEWS = Object.freeze(Object.assign({}, NEWS, { conf: NEWS.cfg(S.meta), read: () => NEWS.readAll(googleFetch, STAR_SETTINGS_SHEET_ID, SHEETS_READONLY) }));
     window.STAR_AUTH = Object.freeze({ relogin: () => signIn(SCOPES, ONLY), isAuthLost, getState, onChange });
     $('gate').hidden = true;
