@@ -1,5 +1,5 @@
 /* 行程管理器 GitHub 版的畫面與呼叫層。版本號見 version.js，改版說明見 CHANGELOG.md */
-/* 畫面與呼叫層；一般 script，載入前 window.SETTINGS、window.GAPI 與 sm.js 必須已備好 */
+/* 畫面與呼叫層；一般 script，載入前 window.SETTINGS、window.GAPI、parse.js、rules.js 必須已備好 */
 /* ========== 行程管理器：畫面與呼叫層 ========== */
 (function(){
 'use strict';
