@@ -10,7 +10,7 @@ import { signIn, signOut, getState, onChange, googleFetch, AuthError, setLoginHi
 import { loadSettings, SettingsError, SHEETS_READONLY } from '../shared/settings.js';
 import { parseAccess } from '../star/settings-map.js';
 import { accountEmail, accountAllowed } from '../star/sync.js';
-import { loadMoney, readJson, writeJson, newId, FILE_SCOPE, VERSION } from './store.js?v=1.0.1';
+import { loadMoney, readJson, writeJson, newId, FILE_SCOPE, VERSION } from './store.js?v=1.1.0';
 
 const E = window.Engine, ZY = window.ZY, Q = new URLSearchParams(location.search), DEMO = Q.get('demo') === '1';
 const SCOPES = [SHEETS_READONLY, FILE_SCOPE], ONLY = { includeGrantedScopes: false };

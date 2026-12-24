@@ -80,7 +80,7 @@ var f2 = s.prices.fund[2], k2 = s.prices.stock[2];
 eq(f2, E.nextPrice('fund', 10, 'seed-test', 2), '基金第 2 週價格'); eq(k2, E.nextPrice('stock', 10, 'seed-test', 2), '股票第 2 週價格');
 var wr = E.weekReport(s, 1);
 eq(wr.pl.fund, f2 - 10, '基金 1 份的賺賠'); eq(wr.pl.stock, k2 - 10, '股票 1 份的賺賠'); eq(wr.pl.dep, 0, '定存還沒到期');
-eq(wr.depLeft, { 3: 2 }, '2 份定存還剩 3 週'); eq(wr.buckets.invest, 0, '週報的投資筒');
+eq(wr.depLeft, { 3: 2 }, '2 份定存還剩 3 週'); eq(wr.buckets.invest, 40, '週報的投資筒：買了的錢還在筒裡');
 eq(wr.investIn, 40, '第 1 週放進投資 40');
 sync(s); eq(open(s), [2], '第 2 週的 50 元');
 
@@ -140,7 +140,7 @@ E.takeBack(t, ['need']); E.syncBags(t, { '2026-12-26': { c: { 5: 10 } } }); eq([
 E.syncBags(t, { '2026-12-26': { skip: true } }); eq([t.bags.length, t.weeks[1].noAllow], [0, true], '改成不給：袋子收走'); E.syncBags(t, { '2026-12-26': { c: { 10: 5 } } }); eq([t.bags.length, t.weeks[1].noAllow], [1, false], '改回要給');
 E.drop(t, 'need', 10); E.syncBags(t, { '2026-12-26': { skip: true } }); eq([t.buckets.need, E.curBag(t).clash], [10, true], '丟過才改不給：不收回，只標記');
 // 找零
-t = mk({ invest: 25 }); E.advanceTo(t, 1); eq(t.coins.invest, { 50: 0, 10: 2, 5: 1, 1: 0 }, '25 元＝10、10、5'); t.prices.stock[1] = 13; E.buy(t, 'stock', 1); eq([t.buckets.invest, E.sumCoins(t.coins.invest)], [12, 12], '湊不剛好就換零錢，總額不差');
+t = mk({ invest: 25 }); E.advanceTo(t, 1); eq(t.coins.invest, { 50: 0, 10: 2, 5: 1, 1: 0 }, '25 元＝10、10、5'); t.prices.stock[1] = 13; E.buy(t, 'stock', 1); eq([t.buckets.invest, E.sumCoins(t.coins.invest)], [12, 25], '買了以後硬幣不動：可以用 12、筒裡 25'); eq([E.custody(t), E.jarTotal(t, 'invest'), E.checkState(t)], [13, 25, true], '投資中 13');
 E.undo(t, t.ledger[t.ledger.length - 1].id); eq(t.coins.invest, { 50: 0, 10: 2, 5: 1, 1: 0 }, '復原後硬幣也原樣');
 // 對帳只套一次、存檔檢查
 t = mk(); E.advanceTo(t, 1); eq(E.applyAdjusts(t, [{ id: 'a1', bucket: 'need', to: 33 }]), 1, '對帳'); eq(E.applyAdjusts(t, [{ id: 'a1', bucket: 'need', to: 33 }]), 0, '同一筆不再套'); eq(t.buckets.need, 33, '改成 33'); okk(E.checkState(JSON.parse(JSON.stringify(t))), '存檔讀回來是好的'); t.buckets.need = 34; eq(E.checkState(t), false, '金額和硬幣對不起來要擋');
@@ -240,9 +240,9 @@ eq([ncl[1].kind, ncl[1].toInvest, ncl[1].toWant], ['dep', 10, 1], '定存到期�
   function strip(s) { s = cp(s); delete s.ops; delete s.rev; s.ledger.forEach(function (e) { delete e.t; }); return s; }
   // 1. 對帳跨週：1/2 買定存，1/28 對帳投資筒 0→2，1/30 才開
   var L = live(), a = E.fromRun(RUN), b, x; E.applyLive(a, L, '2027-01-02'); E.buy(a, 'dep', 1); b = cp(a);
-  L.adjusts = [{ id: 'j1', bucket: 'invest', to: 2, day: '2027-01-28' }];
+  L.adjusts = [{ id: 'j1', bucket: 'invest', to: 12, day: '2027-01-28' }];
   E.applyLive(a, L, '2027-01-30'); eq(a.buckets.invest, 12, '對帳跨週：下個星期六發的 10 元沒有被蓋掉');
-  E.applyLive(b, L, '2027-01-28'); eq(b.buckets.invest, 2, '對帳當週先開：2 元'); E.applyLive(b, L, '2027-01-30'); eq(strip(b), strip(a), '有沒有在那週開過，結果一樣');
+  E.applyLive(b, L, '2027-01-28'); eq([b.buckets.invest, E.jarTotal(b, 'invest')], [2, 12], '對帳當週先開：可以用 2、筒裡 12'); E.applyLive(b, L, '2027-01-30'); eq(strip(b), strip(a), '有沒有在那週開過，結果一樣');
   x = E.fromRun(RUN); E.applyLive(x, live(), '2027-01-02'); E.buy(x, 'dep', 1); E.applyLive(x, live(), '2027-01-30'); eq(x.buckets.invest, 10, '還沒收到對帳就跨週'); E.applyLive(x, L, '2027-01-30'); eq(x.buckets.invest, 12, '跨週後才收到對帳，補差額'); eq(x.weeks[4].snap.invest, 12, '週報的數字一起改');
   eq(E.checkState(x), true, '存檔檢查');
   x = E.fromRun(RUN); L.adjusts = [{ id: 'j2', bucket: 'need', to: 7, day: '2027-01-09' }]; E.applyLive(x, L, '2027-01-02'); eq(x.buckets.need, 0, '還沒到的對帳先不套');
@@ -281,6 +281,19 @@ eq([ncl[1].kind, ncl[1].toInvest, ncl[1].toWant], ['dep', 10, 1], '定存到期�
   eq(bad, 0, '200 次兩台亂按再合併，總數都是 60 元');
   // 5. 第 3 週才第一次開
   a = E.fromRun(RUN); E.applyLive(a, live(), '2027-01-16'); eq([a.seen, a.week, a.bags.reduce(function (m, g) { return m + E.sumCoins(g.all); }, 0)], [0, 3, 150], '第 3 週才開：三袋 150 元');
+})();
+
+/* ---------- 規則書 v0.6：買了的錢留在投資筒裡，星期六只結算差額 ---------- */
+(function () {
+  function go(p2, n) { var s = E.newState({ run: 'x', seed: 'k', startYmd: '2027-01-02', invest: 30 }); E.advanceTo(s, 1); E.buy(s, 'stock', 2); E.advanceTo(s, 2); s.prices.stock[2] = p2; E.sell(s, 'stock', n || 2); return s; }
+  var s = go(13); eq([s.buckets.invest, E.custody(s), E.sumCoins(s.coins.invest)], [10, 20, 30], '按賣出那一刻，筒裡一樣 30 元');
+  eq([E.nextCash(s).list[0].toWant, E.nextCash(s).list[0].lose], [6, 0], '下個星期六：放 6 元進想要筒'); E.advanceTo(s, 3); eq([s.buckets.invest, E.sumCoins(s.coins.invest), s.buckets.want, E.checkState(s)], [30, 30, 6, true], '賺：投資筒還是 30，想要筒多 6');
+  s = go(9); E.advanceTo(s, 3); eq([s.buckets.invest, E.sumCoins(s.coins.invest), s.buckets.want, s.weeks[2].payouts[0].lose, E.checkState(s)], [28, 28, 0, 2, true], '賠：從投資筒拿出 2 元（換零錢），剩 28');
+  s = go(10); E.advanceTo(s, 3); eq([s.buckets.invest, s.buckets.want, s.weeks[2].payouts[0].lose], [30, 0, 0], '沒賺沒賠：都不用動');
+  s = E.newState({ run: 'x', seed: 'k', startYmd: '2027-01-02', invest: 30 }); E.advanceTo(s, 1); E.buy(s, 'dep', 2); E.advanceTo(s, 4); eq([s.buckets.invest, E.jarTotal(s, 'invest')], [10, 30], '定存放著時筒裡一樣 30'); E.advanceTo(s, 5); eq([s.buckets.invest, E.sumCoins(s.coins.invest), s.buckets.want], [30, 30, 2], '定存到期：本金不動，想要筒多 2');
+  eq(E.spend((s = go(9)), 'invest', 11, 't').ok, false, '投資中的錢不能拿去用'); eq(E.spend(s, 'invest', 10, 't').ok, true, '可以用的可以拿'); eq([E.sumCoins(s.coins.invest), E.checkState(s)], [20, true], '拿完筒裡剩投資中的 20');
+  E.adjust(s, 'invest', 5); eq(E.jarTotal(s, 'invest'), 20, '對帳不能比投資中的少');
+  s = go(13, 1); E.undo(s, s.ledger[s.ledger.length - 1].id); E.advanceTo(s, 3); eq([s.stock.units, E.jarTotal(s, 'invest'), E.checkState(s)], [2, 30, true], '不賣了：照舊');
 })();
 
 console.log('\n通過', pass, '項；失敗', failN, '項');
