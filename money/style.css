@@ -307,7 +307,7 @@ body.tall #shoppanel { left: 4%; right: 4%; top: 38%; font-size: 17px; justify-c
 /* 直著拿看不到三家店，直接請他轉過來 */
 #turn{display:none}
 @media (max-aspect-ratio:1/1){#turn{display:flex!important;align-items:center;justify-content:center;position:fixed;inset:0;z-index:999;background:#2b1a10;color:#fff6e0;font-size:min(8vw,44px);text-align:center;padding:24px}}
-/* 市集與店裡的字放大（2026-12-25 Anders：國字和注音都太小）：平板上國字至少 24、注音至少 12。木牌移到上面、說明紙條移到下面，兩邊都有位置 */
+/* 市集與店裡的字放大（2026-12-25：國字和注音都太小）：平板上國字至少 24、注音至少 12。木牌移到上面、說明紙條移到下面，兩邊都有位置 */
 .board { top: 14%; width: 26.5%; aspect-ratio: 5 / 3.35; font-size: 1.02em; } .board .face { gap: .3em; }
 .board .chip { font-size: .98em; padding: .1em .8em; } .board .bl { font-size: .92em; } .board .price { font-size: 1.15em; } .board .price b { font-size: 1.7em; }
 .satnote { top: auto; bottom: 3%; font-size: .94em; max-width: 88vw; padding: .5em 1em; gap: .22em; } .satnote .satnext { font-size: 1.05em; margin-top: .35em; }
