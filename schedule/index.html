@@ -8,7 +8,9 @@
 <!-- 版本號只寫在 version.js（樣式、程式、頁尾都從它來）；改版說明在 CHANGELOG.md -->
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600&display=swap">
 <link rel="manifest" href="./manifest.webmanifest">
-<meta name="theme-color" content="#1f3a60">
+<!-- 手機狀態列跟著頁面底色走，才不會在暖米色頁面上多一條別的顏色；兩個值要和 style.css 的 --bg（淺色、深色）相同，有測試比對 -->
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#fbfaf7">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1d1c1a">
 <link rel="icon" href="./icons/icon-192.png">
 <link rel="apple-touch-icon" href="./icons/apple-180.png">
 <meta name="mobile-web-app-capable" content="yes">
