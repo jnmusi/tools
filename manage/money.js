@@ -62,6 +62,8 @@ function mainHtml(s){ var R=E.RULES, t=today(), h='', w=s.week, cur=w>=1?E.weekS
   if(w>=1){ pay=w>=2?s.weeks[w-1].payouts:[]; wk=weekState(s,cur); cash=pay.reduce(function(a,x){ return a+x.cash; },0)+(wk.g.skip?0:R.allowance);
     h+=card('<div class="lab">'+md(cur)+' 星期六要給他的現金</div><div class="wbig">'+cash+' <small>元</small></div><div class="sums">'+sum('零用錢',wk.g.skip?'這週不給':R.allowance+' 元')+payLines(pay)+'</div>'+(pay.length?'<div class="hint">'+pay.reduce(function(a,x){ return a+x.toInvest; },0)+' 元放回投資筒、'+pay.reduce(function(a,x){ return a+x.toWant; },0)+' 元放進想要筒。</div>':'')); }
   else h+=card('<div class="hname">'+md(s.startYmd)+' 開始</div><div class="hsub">在那之前孩子頁看得到四個筒，還不能丟硬幣。</div>');
+  if(w>=2){ var old='', i, c; for(i=w-1;i>=Math.max(1,w-4);i--){ c=(i>=2?s.weeks[i-1].payouts:[]).reduce(function(a,x){ return a+x.cash; },0)+(s.weeks[i].noAllow?0:R.allowance); old+=sum(md(E.addDays(cur,7*(i-w))),c+' 元'); }
+    h+=card('<div class="lab">前幾個星期六該給的（零用錢加定存、賣出）</div><div class="sums">'+old+'</div>'); }
   if(w>=1)h+=coinCard(s,cur,'這個星期的硬幣'); h+=coinCard(s,next,w>=1?'下個星期六的硬幣':'第一個星期六的硬幣');
   var b=s.buckets; h+=card('<div class="lab">四個筒'+(kid&&kid.run===s.run&&D.kid.updatedAt?'（孩子頁 '+esc(when(D.kid.updatedAt))+' 存的）':'（孩子頁還沒開過）')+'</div><div class="sums">'+E.BUCKETS.map(function(k){ return sum(BN[k],b[k]+' 元'); }).join('')+'</div>'+btn('sheet','對帳（改成實際數到的）','opt wide',dA({s:'moadj'})));
   nc=E.nextCash(s); h+=card('<div class="lab">投資</div><div class="sums">'+sum('定存',s.dep.length+' 份')+sum('基金（一份 '+E.priceNow(s,'fund')+' 元）',s.fund.units+' 份')+sum('股票（一份 '+E.priceNow(s,'stock')+' 元）',s.stock.units+' 份')+sum('他交給你保管的硬幣',E.custody(s)+' 元')+'</div>'

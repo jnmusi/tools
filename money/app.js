@@ -204,10 +204,11 @@ function satTap(k) {
   note(h.info.say, SHOPS.every(function (x) { return seen[x.k]; }) ? 'slip' : '', '看看這個星期拿多少');
 }
 function satSlip() {
-  var D = since(), bag = E.bagOf(S, S.week), al = bag ? E.sumCoins(bag.all) : 0, cash = 0, inv = 0, want = 0, dep = 0, sold = { stock: 0, fund: 0 }, loss = false, L = [], parts = [];
+  var D = since(), from = Math.max(1, S.seen), gap = S.week - from, al = 0, cash = 0, inv = 0, want = 0, dep = 0, sold = { stock: 0, fund: 0 }, loss = false, L = [], parts = [];
   D.pay.forEach(function (p) { cash += p.cash; inv += p.toInvest; want += p.toWant; if (p.kind === 'dep') dep += p.cash; else { sold[p.prod] += p.cash; if (p.cash < p.cost) loss = true; } });
+  for (var w = from + 1, bag; w <= S.week; w++) { bag = E.bagOf(S, w); if (bag) al += E.sumCoins(bag.all); }   // 好幾週沒開時，把那幾週的一起算
   snd.chime(); slipOn = true;
-  L.push('<span class="zrow">' + Z('這個星期跟爸爸媽媽拿') + '<b>' + (al + cash) + '</b>' + Z('元。') + '</span>');
+  L.push('<span class="zrow">' + Z(gap > 1 ? '這 ' + gap + ' 個星期跟爸爸媽媽拿' : '這個星期跟爸爸媽媽拿') + '<b>' + (al + cash) + '</b>' + Z('元。') + '</span>');
   parts.push(al ? '零用錢 ' + al + ' 元' : '這個星期沒有新的零用錢'); if (dep) parts.push('定存拿回 ' + dep + ' 元'); if (sold.stock) parts.push('賣股票 ' + sold.stock + ' 元'); if (sold.fund) parts.push('賣基金 ' + sold.fund + ' 元');
   L.push(parts.join('，') + '。');
   if (cash) L.push((inv ? inv + ' 元放回投資筒' : '') + (inv && want ? '，' : '') + (want ? want + ' 元放進想要筒' : '') + '。');
