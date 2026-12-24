@@ -307,3 +307,15 @@ body.tall #shoppanel { left: 4%; right: 4%; top: 38%; font-size: 17px; justify-c
 /* 直著拿看不到三家店，直接請他轉過來 */
 #turn{display:none}
 @media (max-aspect-ratio:1/1){#turn{display:flex!important;align-items:center;justify-content:center;position:fixed;inset:0;z-index:999;background:#2b1a10;color:#fff6e0;font-size:min(8vw,44px);text-align:center;padding:24px}}
+/* 市集與店裡的字放大（2026-12-25 Anders：國字和注音都太小）：平板上國字至少 24、注音至少 12。木牌移到上面、說明紙條移到下面，兩邊都有位置 */
+.board { top: 14%; width: 26.5%; aspect-ratio: 5 / 3.35; font-size: 1.02em; } .board .face { gap: .3em; }
+.board .chip { font-size: .98em; padding: .1em .8em; } .board .bl { font-size: .92em; } .board .price { font-size: 1.15em; } .board .price b { font-size: 1.7em; }
+.satnote { top: auto; bottom: 3%; font-size: .94em; max-width: 88vw; padding: .5em 1em; gap: .22em; } .satnote .satnext { font-size: 1.05em; margin-top: .35em; }
+#shoppanel { left: 38.5%; right: 1.8%; font-size: 1.02em; gap: .38em; } #shopnpc { left: 22%; } #shop[data-k=fund] #shopnpc { left: 23%; }
+#shoppanel h2 { font-size: 1.22em; } #shoppanel h2 .chip { font-size: .86em; padding: .12em .8em; }
+#shoppanel .talk { font-size: .87em; padding: .4em .6em; } #shoppanel .pinfo { padding: .35em .7em; } #shoppanel .pl { font-size: .86em; } #shoppanel .purse, #shoppanel .tip { font-size: .86em; }
+#shoppanel .cbtn small { font-size: .86em; } #shoppanel .act { font-size: .86em; } #shoppanel .act .cbtn.sm { font-size: 1em; } #shoppanel .chart { width: min(100%, 13em); }
+#shoppanel .pots svg { width: 1.2em; height: 1.5em; } #shoppanel .acts { gap: .35em .5em; } #shoppanel .act { padding: .15em .4em .15em .7em; }
+#shoppanel .pinfo { grid-template-columns: auto auto 1fr; } #shoppanel .pinfo .chart { grid-column: 3; grid-row: 1; width: 100%; max-width: 10.5em; justify-self: end; }
+/* 大人的帳號打開：右上角一直寫「只能看」 */
+#viewtag { display: none; } body.viewonly #viewtag { display: block; position: fixed; right: 2.2%; top: 3%; z-index: 40; pointer-events: none; background: rgba(40, 22, 6, .72); color: #fff8e6; border-radius: .8em; padding: .3em .8em; font-size: calc(40px * var(--u)); } body.viewonly #link:not([hidden]) ~ #viewtag { display: none; }

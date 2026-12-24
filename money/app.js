@@ -19,9 +19,9 @@ var JARS = [
   { k: 'want', n: 4, bk: ['want'], amb: 'star', name: '想要筒', x: 2070, gx: '50%', gy: '62%', gc: 'rgba(150,175,255,.6)', rc: 'rgba(110,130,255,.55)', stars: true }
 ];
 var SHOPS = [
-  { k: 'dep', npc: 'owl', x: 17.5, nx: 20, name: '貓頭鷹銀行', prod: '定存', amb: 'dust', rc: 'rgba(170,215,205,.5)' },
-  { k: 'stock', npc: 'fox', x: 48.6, nx: 50, name: '狐狸玩具工坊', prod: '股票', amb: 'dust', rc: 'rgba(255,190,150,.5)' },
-  { k: 'fund', npc: 'rabbit', x: 83.6, nx: 81, name: '兔子合作社', prod: '基金', amb: 'petal', rc: 'rgba(190,215,255,.5)' }
+  { k: 'dep', npc: 'owl', x: 19.6, nx: 20, name: '貓頭鷹銀行', prod: '定存', amb: 'dust', rc: 'rgba(170,215,205,.5)' },
+  { k: 'stock', npc: 'fox', x: 50, nx: 50, name: '狐狸玩具工坊', prod: '股票', amb: 'dust', rc: 'rgba(255,190,150,.5)' },
+  { k: 'fund', npc: 'rabbit', x: 80.4, nx: 80.4, name: '兔子合作社', prod: '基金', amb: 'petal', rc: 'rgba(190,215,255,.5)' }
 ];
 var PN = { dep: '定存', fund: '基金', stock: '股票' };
 var BN = { need: '需要筒', home: '分享筒「家裡用的」', give: '分享筒「給別人的」', invest: '投資筒', want: '想要筒' };
@@ -241,10 +241,10 @@ function sprout(age) { var a = Math.max(0, Math.min(1, age / R.dep.weeks)), h = 
 function depLines() { var m = {}; S.dep.forEach(function (d) { var l = d.due - S.week; m[l] = (m[l] || 0) + 1; }); return m; }
 var COL = { fund: '#3f7fc4', stock: '#d1493f' };
 function chart(ser, big) {
-  var ks = Object.keys(ser), n = ser[ks[0]].length, all = [], w = 340, h = big ? 150 : 92, p = 22; ks.forEach(function (k) { all = all.concat(ser[k]); });
-  var lo = Math.min.apply(0, all) - 1, hi = Math.max.apply(0, all) + 1, X = function (i) { return p + (n < 2 ? 0 : i * (w - p * 1.8) / (n - 1)); }, Y = function (v) { return h - 14 - (v - lo) * (h - 30) / Math.max(1, hi - lo); };
+  var ks = Object.keys(ser), n = ser[ks[0]].length, all = [], w = big ? 340 : 176, h = big ? 150 : 84, p = big ? 22 : 14; ks.forEach(function (k) { all = all.concat(ser[k]); });
+  var lo = Math.min.apply(0, all) - 1, hi = Math.max.apply(0, all) + 1, X = function (i) { return p + (n < 2 ? 0 : i * (w - p * 1.8) / (n - 1)); }, Y = function (v) { return h - 14 - (v - lo) * (h - (big ? 30 : 42)) / Math.max(1, hi - lo); };
   return '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="每個星期的價錢"><path d="M' + p + ' ' + (h - 12) + 'H' + (w - 8) + '" stroke="#b79a6b" stroke-width="1.5"/>' + ks.map(function (k) {
-    return '<polyline fill="none" stroke="' + COL[k] + '" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="' + ser[k].map(function (v, i) { return X(i).toFixed(1) + ',' + Y(v).toFixed(1); }).join(' ') + '"/>' + ser[k].map(function (v, i) { return i === n - 1 || i === 0 ? '<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(v).toFixed(1) + '" r="4.5" fill="' + COL[k] + '"/><text x="' + X(i).toFixed(1) + '" y="' + (Y(v) - 9).toFixed(1) + '" font-size="15" text-anchor="' + (i ? 'end' : 'start') + '" fill="' + COL[k] + '">' + v + '</text>' : ''; }).join('');
+    return '<polyline fill="none" stroke="' + COL[k] + '" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="' + ser[k].map(function (v, i) { return X(i).toFixed(1) + ',' + Y(v).toFixed(1); }).join(' ') + '"/>' + ser[k].map(function (v, i) { return i === n - 1 || i === 0 ? '<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(v).toFixed(1) + '" r="4.5" fill="' + COL[k] + '"/><text x="' + X(i).toFixed(1) + '" y="' + (Y(v) - 9).toFixed(1) + '" font-size="' + (big ? 15 : 24) + '" text-anchor="' + (i ? 'end' : 'start') + '" fill="' + COL[k] + '">' + v + '</text>' : ''; }).join('');
   }).join('') + '</svg>';
 }
 function shopHtml() {
@@ -253,14 +253,15 @@ function shopHtml() {
   if (n >= R[k].cap) why = '已經買滿 ' + R[k].cap + ' 份了。'; else if (!max) why = '可以用的錢不夠買一份。';
   o = '<h2>' + Z(h.name) + '<span class="chip">' + Z(h.prod) + '</span></h2><div class="card say talk">' + Z(sayOf(k), 'zl') + '</div>';
   o += '<div class="card pinfo"><div class="pp">' + Z('一份') + '<b>' + p + '</b>' + Z('元') + '</div><div class="ph">' + Z(n ? '你有 ' + n + ' 份' : '你還沒有買') + '</div>';
-  if (k === 'dep' && n) { m = depLines(); o += '<div class="pots">' + S.dep.slice(0, 10).map(function (d) { return sprout(R.dep.weeks - (d.due - S.week)); }).join('') + '</div>' + Object.keys(m).sort(function (a, b) { return a - b; }).reduce(function (o, l, i, all) { var t = m[l] + ' 份再等 ' + l + ' 個星期'; if (all.length > 2 && i % 2) o[o.length - 1] += '，' + t; else o.push(t); return o; }, []).map(function (t) { return '<div class="pl">' + Z(t) + '</div>'; }).join(''); }
-  if (k !== 'dep') { ser[k] = S.prices[k].slice(Math.max(1, S.week - 12), S.week + 1); if (ser[k].length > 1) o += chart(ser); if (n) o += '<div class="pl">' + Z('買的時候花了 ' + S[k].cost + ' 元，現在值 ' + n * p + ' 元') + '</div>'; }
+  if (k === 'dep' && n) { m = depLines(); o += '<div class="pots">' + S.dep.slice(0, 10).map(function (d) { return sprout(R.dep.weeks - (d.due - S.week)); }).join('') + '</div>' + Object.keys(m).sort(function (a, b) { return a - b; }).reduce(function (o, l, i, all) { var t = m[l] + (all.length > 2 ? ' 份等 ' : ' 份再等 ') + l + ' 個星期'; if (all.length > 2 && i % 2) o[o.length - 1] += '，' + t; else o.push(t); return o; }, []).map(function (t) { return '<div class="pl">' + Z(t) + '</div>'; }).join(''); }
+  if (k !== 'dep') { ser[k] = S.prices[k].slice(Math.max(1, S.week - 12), S.week + 1); if (ser[k].length > 1) o += chart(ser); if (n) o += '<div class="pl">' + Z('買的時候是 ' + S[k].cost + ' 元，現在值 ' + n * p + ' 元') + '</div>'; }
+  var ps = S.sells.reduce(function (m, x) { return m + (x.prod === k ? x.units : 0); }, 0); if (ps) o += '<div class="pl">' + Z('賣掉的 ' + ps + ' 份，下個星期六算好。') + '</div>';
   o += '</div><div class="trade"><div class="step">' + btn('qty', '−', 'rd', { d: -1 }, qty <= 1) + '<b>' + qty + '</b>' + Z('份') + btn('qty', '＋', 'rd', { d: 1 }, qty >= top) + '</div>' +
-    btn('buy', Z('買') + '<small>' + Z('付 ' + qty * p + ' 元') + '</small>', 'gold', null, qty > max) + (k === 'dep' ? '' : btn('sell', Z('賣') + '<small>' + Z('值 ' + qty * p + ' 元') + '</small>', 'blue', null, qty > n)) +
+    btn('buy', Z('買') + '<small>' + Z('用 ' + qty * p + ' 元') + '</small>', 'gold', null, qty > max) + (k === 'dep' ? '' : btn('sell', Z('賣') + '<small>' + Z('值 ' + qty * p + ' 元') + '</small>', 'blue', null, qty > n)) +
     '<div class="purse">' + Z(why || '投資筒裡可以用的有 ' + S.buckets.invest + ' 元') + '</div></div>';
-  if (k === 'dep') o += '<div class="tip">' + Z('定存不用賣，時間到了自己會回來。') + '</div>';
-  var acts = S.ledger.filter(function (e) { return e.week === S.week && !e.undone && e.prod === k && (e.type === 'buy' || e.type === 'sell') && E.canUndo(S, e.id); }).slice(-2);
-  if (acts.length) o += '<div class="acts">' + acts.map(function (e) { return '<div class="act">' + Z('這個星期' + (e.type === 'buy' ? '買' : '賣') + '了 ' + e.units + ' 份') + btn('undo', Z(e.type === 'buy' ? '不買了' : '不賣了'), 'sm ghost', { id: e.id }) + '</div>'; }).join('') + '</div>';
+  if (k === 'dep' && !n) o += '<div class="tip">' + Z('定存不用賣，時間到了自己會回來。') + '</div>';
+  var acts = S.ledger.filter(function (e) { return e.week === S.week && !e.undone && e.prod === k && (e.type === 'buy' || e.type === 'sell') && E.canUndo(S, e.id); }).slice(-1);   /* 只放最後一筆，前面的在小帳本也能復原 */
+  if (acts.length) o += '<div class="acts">' + acts.map(function (e) { return '<div class="act">' + Z((e.type === 'buy' ? '買' : '賣') + '了 ' + e.units + ' 份') + btn('undo', Z(e.type === 'buy' ? '不買了' : '不賣了'), 'sm ghost', { id: e.id }) + '</div>'; }).join('') + '</div>';
   return o;
 }
 function shopPanel() { var p = $('#shoppanel'); p.classList.add('still'); p.innerHTML = shopHtml(); }
@@ -376,7 +377,7 @@ function quarterPage(q) {
 }
 function entry(e) {
   if (e.type === 'alloc') return '分 ' + (e.need + e.home + e.give + e.invest) + ' 元：需要 ' + e.need + '，家裡用的 ' + e.home + '，給別人的 ' + e.give + '，投資 ' + e.invest;
-  if (e.type === 'buy') return '買 ' + e.units + ' 份' + PN[e.prod] + '，花 ' + e.cost + ' 元';
+  if (e.type === 'buy') return '買 ' + e.units + ' 份' + PN[e.prod] + '，用 ' + e.cost + ' 元';
   if (e.type === 'sell') return '賣 ' + e.units + ' 份' + PN[e.prod] + '，價錢是 ' + e.units * e.price + ' 元';
   if (e.type === 'spend') return '從' + BN[e.bucket] + '拿 ' + e.amount + ' 元' + (e.what ? '：' + e.what : '');
   if (e.type === 'goal') return '買到目標「' + e.what + '」，花 ' + e.amount + ' 元';
@@ -514,7 +515,7 @@ function refresh() { if (!started) return; if (cur || busy) { later = true; retu
 function swapped(failed) {
   if (!started) return;
   if (busy) { setTimeout(function () { swapped(failed); }, 700); return; }
-  if (failed) { closeSheet(); toast('另一台也動過，有的動作沒有算進去，看一看數字對不對。'); }
+  if (failed) { closeSheet(); toast('有的動作沒有算進去。請爸爸媽媽一起看，數字對不對。'); }
   if (!cur) { hud(); refresh(); } else if (shop) shopPanel(); else if (mode === 'jar') { rePile(); panelSoft(); } else later = true;
 }
 function start() {

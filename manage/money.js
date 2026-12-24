@@ -1,4 +1,4 @@
-/* 星星管理室 v13.8.0「錢」分頁：投資模擬的大人這一邊（孩子那一邊是 ../money/，平板上用孩子帳號開）。
+/* 星星管理室「錢」分頁（v13.8.0 起）：投資模擬的大人這一邊（孩子那一邊是 ../money/，平板上用孩子帳號開）。
    大人在這裡：按開始（開始的星期六、四個筒現有幾元）、填每週給哪幾顆硬幣、按「這週不給」、看星期六要給多少現金、對帳。
    資料：投資模擬自己的設定表（規則數字）與兩個雲端檔——money-live.json 只有這裡寫、money-kid.json 只有孩子頁寫（../money/store.js）。
    第一次按到這個分頁才載入規則引擎與讀檔；出錯只影響這個分頁，不影響星星的紀錄。 */
@@ -11,9 +11,9 @@ var D={at:0,busy:false,err:'',need:false,ids:null,book:'',live:null,kid:null,sav
 var K=[50,10,5,1], BN={need:'需要筒',home:'分享筒・家裡用的',give:'分享筒・給別人的',invest:'投資筒',want:'想要筒'}, PN={dep:'定存',fund:'基金',stock:'股票'};
 var EVERY=60000;
 function today(){ return MG.M?MG.M.today:E.toYmd(new Date()); }
-function loadEngine(){ if(window.Engine)return Promise.resolve(); return new Promise(function(res,rej){ var s=document.createElement('script'); s.src='../money/engine.js?v=1.1.0'; s.onload=res; s.onerror=function(){ rej(new Error('載入 ../money/engine.js 失敗')); }; document.body.appendChild(s); }); }
+function loadEngine(){ if(window.Engine)return Promise.resolve(); return new Promise(function(res,rej){ var s=document.createElement('script'); s.src='../money/engine.js?v=1.2.0'; s.onload=res; s.onerror=function(){ rej(new Error('載入 ../money/engine.js 失敗')); }; document.body.appendChild(s); }); }
 function load(){ if(D.busy)return; D.busy=true; D.err='';
-  Promise.all([import('../money/store.js?v=1.1.0'),loadEngine()]).then(function(r){ ST=r[0]; E=window.Engine; return D.ids?null:ST.loadMoney(E).then(function(m){ D.ids=m.ids; D.book=m.rulebook; }); })
+  Promise.all([import('../money/store.js?v=1.2.0'),loadEngine()]).then(function(r){ ST=r[0]; E=window.Engine; return D.ids?null:ST.loadMoney(E).then(function(m){ D.ids=m.ids; D.book=m.rulebook; }); })
   .then(function(){ return Promise.all([ST.readJson(ENV.googleFetch,D.ids.live),ST.readJson(ENV.googleFetch,D.ids.kid)]); })
   .then(function(r){ D.live=r[0]; D.kid=r[1]; D.need=false; },function(e){ if(e&&(e.status===404||e.status===403)&&D.ids)D.need=true; else D.err=e&&e.message?e.message:String(e); console.error('錢分頁',e); })
   .then(function(){ D.busy=false; D.at=Date.now(); draw(); }); }
@@ -43,6 +43,7 @@ function html(){
 function card(x,cls){ return '<div class="card '+(cls||'')+'">'+x+'</div>'; }
 /* 打過的數字先記在 F，抽屜重畫時不會不見 */
 var F={};
+document.addEventListener('click',function(e){ var b=e.target&&e.target.closest&&e.target.closest('[data-s=moadj],[data-s=mobegin]'); if(b)F={}; },true);   // 重新打開抽屜就從現在的數字開始，不留上次沒存的
 document.addEventListener('input',function(e){ var t=e.target; if(t&&/^mo-/.test(t.id||''))F[t.id]=t.value; });
 function numIn(id,v){ return '<input type="number" inputmode="numeric" min="0" max="99999" id="'+id+'" value="'+esc(String(F[id]!=null?F[id]:v))+'">'; }
 function setupHtml(){ var sat=E.nextSaturday(today()), i, o=''; SET=SET||{start:sat};
@@ -61,7 +62,7 @@ function payLines(L){ return L.map(function(x){ return sum((x.kind==='dep'?'定�
 function tot(L,k){ return L.reduce(function(a,x){ return a+x[k]; },0); }
 function mainHtml(s){ var R=E.RULES, t=today(), h='', w=s.week, cur=w>=1?E.weekStart(s,w):null, next=w>=1?E.addDays(cur,7):s.startYmd, pay, cash, wk, nc, kid=D.kid&&D.kid.state;
   if(w>=1){ pay=w>=2?s.weeks[w-1].payouts:[]; wk=weekState(s,cur); cash=tot(pay,'toWant')+(wk.g.skip?0:R.allowance);
-    h+=card('<div class="lab">'+md(cur)+' 星期六要給他的現金</div><div class="wbig">'+cash+' <small>元</small></div><div class="sums">'+sum('零用錢',wk.g.skip?'這週不給':R.allowance+' 元')+payLines(pay)+'</div>'+(tot(pay,'lose')?'<div class="warnline">他賣掉的賠了，從投資筒拿出 '+tot(pay,'lose')+' 元給你。</div>':'')+(pay.length?'<div class="hint">本金一直在投資筒裡，不用動。</div>':'')); }
+    h+=card('<div class="lab">'+md(cur)+' 星期六要給他的現金</div><div class="wbig">'+cash+' <small>元</small></div><div class="sums">'+sum('零用錢',wk.g.skip?'這週不給':R.allowance+' 元')+payLines(pay)+'</div>'+(tot(pay,'lose')?'<div class="warnline">他賣掉的賠了，從投資筒拿出 '+tot(pay,'lose')+' 元給你。</div>':'')+(pay.length?'<div class="hint">'+(tot(pay,'lose')?'其他的錢留在投資筒裡，不用動。':'本金一直在投資筒裡，不用動。')+'</div>':'')); }
   else h+=card('<div class="hname">'+md(s.startYmd)+' 開始</div><div class="hsub">在那之前孩子頁看得到四個筒，還不能丟硬幣。</div>');
   if(w>=2){ var old='', i, c; for(i=w-1;i>=Math.max(1,w-4);i--){ pay=i>=2?s.weeks[i-1].payouts:[]; c=tot(pay,'toWant')+(s.weeks[i].noAllow?0:s.weeks[i].given!=null?s.weeks[i].given:R.allowance); old+=sum(md(E.addDays(cur,7*(i-w))),c+' 元'+(tot(pay,'lose')?'，拿出 '+tot(pay,'lose')+' 元':'')); }
     h+=card('<div class="lab">前幾個星期六該給的（零用錢加賺的）</div><div class="sums">'+old+'</div>'); }
@@ -76,7 +77,7 @@ function when(iso){ var d=new Date(iso); return isNaN(d)?'':(d.getMonth()+1)+'/'
 
 /* ---------- 抽屜 ---------- */
 function beginSheet(){ if(!SET||!E)return ''; return APP.H3('從 '+md(SET.start)+' 開始')+'<div class="meta">四個存錢筒現在各有多少元，數一數再填；空的就 0。</div><div class="mogrid">'+E.BUCKETS.map(function(b){ return '<label>'+BN[b]+numIn('mo-i-'+b,0)+'</label>'; }).join('')+'</div><div class="hint">開始後要換日期，只能「全部重來」。</div><div class="g2 mt">'+btn('close','先不要','opt')+btn('mobegin','開始','opt pri')+'</div>'; }
-function adjSheet(){ var s=state(); if(!s)return ''; return APP.H3('對帳')+'<div class="meta">把頁面的數字改成實際數到的。投資筒連投資中的一起數。會在孩子的小帳本留一筆「爸爸媽媽對帳」。</div><div class="mogrid">'+E.BUCKETS.map(function(b){ return '<label>'+BN[b]+numIn('mo-a-'+b,E.jarTotal(s,b))+'</label>'; }).join('')+'</div>'+btn('moadj','存','opt pri wide mt'); }
+function adjSheet(){ var s=state(); if(!s)return ''; return APP.H3('對帳')+'<div class="meta">把頁面的數字改成實際數到的。投資筒連投資中的一起數。從開始數到按「存」，請他先不要動平板。會在孩子的小帳本留一筆「爸爸媽媽對帳」。</div><div class="mogrid">'+E.BUCKETS.map(function(b){ return '<label>'+BN[b]+numIn('mo-a-'+b,E.jarTotal(s,b))+'</label>'; }).join('')+'</div>'+btn('moadj','存','opt pri wide mt'); }
 function resetSheet(){ return APP.H3('全部重來')+'<div class="warnline">四個筒、買賣、目標、記帳全部清掉，不能復原。</div><label class="hsub">要重來就輸入「重來」<input type="text" id="mo-word" autocomplete="off"></label>'+btn('moreset','清掉全部紀錄','opt danger wide mt'); }
 Object.assign(APP.SHEETS,{mobegin:beginSheet,moadj:adjSheet,moreset:resetSheet});
 

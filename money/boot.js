@@ -1,7 +1,8 @@
 // 投資模擬 小孩頁的啟動：登入（平板用小孩帳號；大人帳號也可以開來看）→ 讀帳號設定與投資模擬設定表 → 讀兩個雲端檔 → 開始。
 // 權限只要「讀試算表」與「選過的檔」兩個（include_granted_scopes=false）；權杖只在 shared/auth.js 的記憶體裡。登入做法同星星駕駛艙。
 // 存檔：每動一下先存在這台（localStorage），再寫進 money-kid.json；寫不進去時右上角出現「點一下繼續」，連上後補寫，紀錄不會不見。
-// 只打開來看不會寫檔。別台也動過時，以雲端那份為底把這台的動作重做一遍（engine.js replay），做不了的會跟他說。
+// 只有平板的帳號（設定表 kid_account）能操作；大人的帳號打開只能看，不寫檔（2026-12-25 Anders 定）。
+// 只打開來看不會寫檔。寫進雲端的回應斷掉、或同一個帳號開了兩台時，以雲端那份為底把這台的動作重做一遍（engine.js replay），做不了的會跟他說。
 // 每 20 秒讀一次大人那邊的檔（這週給哪幾顆硬幣、這週不給、對帳），換日、換週也在這時候補上。
 // 代碼：E1 沒設定、E2 登入沒完成、E3 設定表讀不到、E4 設定表寫錯、E5 程式檔載不到、E6 還沒選檔、E7 帳號不對、E9 其他。
 // 網址 ?demo=1＝示範：假的錢、不登入、不碰雲端，關掉就消失；&day=YYYY-MM-DD 可指定從哪天開始。
@@ -10,14 +11,14 @@ import { signIn, signOut, getState, onChange, googleFetch, AuthError, setLoginHi
 import { loadSettings, SettingsError, SHEETS_READONLY } from '../shared/settings.js';
 import { parseAccess } from '../star/settings-map.js';
 import { accountEmail, accountAllowed } from '../star/sync.js';
-import { loadMoney, readJson, writeJson, newId, FILE_SCOPE, VERSION } from './store.js?v=1.1.0';
+import { loadMoney, readJson, writeJson, newId, FILE_SCOPE, VERSION } from './store.js?v=1.2.0';
 
 const E = window.Engine, ZY = window.ZY, Q = new URLSearchParams(location.search), DEMO = Q.get('demo') === '1';
 const SCOPES = [SHEETS_READONLY, FILE_SCOPE], ONLY = { includeGrantedScopes: false };
 const $ = id => document.getElementById(id);
 const LAST_KEY = 'money-last-account', LOCAL_KEY = 'money-kid-2', POLL_MS = 20000;
 const DEV = newId(); // 這一次開頁的代號
-let state = null, live = null, ids = null, ops = [], stamp = '', turn = 0, dirty = false, writing = false, timer = 0, acc = null, demoDay = '';
+let state = null, live = null, ids = null, ops = [], stamp = '', turn = 0, view = false, viewSeen = 0, dirty = false, writing = false, timer = 0, acc = null, demoDay = '';
 
 /* ---------- 給 app.js 用 ---------- */
 const today = () => (DEMO ? demoDay : E.toYmd(new Date()));
@@ -26,28 +27,32 @@ const today = () => (DEMO ? demoDay : E.toYmd(new Date()));
 function build() {
   if (!live || !live.run || !live.run.id) { state = null; return false; }
   let ch = false; if (!state || state.run !== live.run.id) { state = E.fromRun(live.run); ops = []; ch = true; }
-  const had = state.adj.length; if (E.applyLive(state, live, today())) ch = true;
-  state.adj.slice(had).forEach(id => E.noteAdj(state, ops, DEV, id));
+  if (E.applyLive(state, live, today())) ch = true;
   if (ch) keep();
   return ch;
 }
 /** 他按的每一個動作都記下來；兩台都動過、或寫進去了但回應斷掉時，用來重做 */
-E.OPS.forEach(f => { const fn = E[f]; E[f] = (s, ...a) => (s === state ? E.doOp(s, ops, DEV, f, a) : fn(s, ...a)); });
+E.OPS.forEach(f => { const fn = E[f]; E[f] = (s, ...a) => {
+  if (s !== state) return fn(s, ...a);
+  if (!view) return E.doOp(s, ops, DEV, f, a);
+  if (f === 'markSeen') { viewSeen = s.week; s.seen = s.week; return { ok: false }; } // 大人看過結果：只在這一次開頁記得
+  window.MONEY_APP.toast('這裡只能看，要用平板才能動。'); return { ok: false, err: 'view' };
+}; });
 function keep() {
-  if (DEMO) return; const old = Date.now() - 1800000; ops = ops.filter(o => !o.k || o.t > old).slice(-400);
+  if (DEMO || view) return; const old = Date.now() - 1800000; ops = ops.filter(o => !o.k || o.t > old).slice(-400);
   try { localStorage.setItem(LOCAL_KEY, JSON.stringify({ state, ops, stamp })); } catch (e) { /* 存不了就只靠雲端 */ }
 }
-function save() { if (DEMO) return; keep(); dirty = true; clearTimeout(timer); timer = setTimeout(flush, 500); }
+function save() { if (DEMO || view) return; keep(); dirty = true; clearTimeout(timer); timer = setTimeout(flush, 500); }
 /** 雲端那份不是這台上次寫的：以雲端為底，把這台還沒在裡面的動作重做一遍。S 是同一個物件，所以就地換內容。 */
 const plain = s => { const o = Object.assign({}, s); delete o.rev; delete o.ops; return JSON.stringify(o); };
 function merge(far) {
   const fs = far && far.state; if (!fs || !state || fs.run !== state.run || (far.stamp || '') === stamp || !E.checkState(fs)) return;
-  const before = plain(state), r = E.replay(fs, ops, live, today()); stamp = far.stamp || ''; r.state.rev = Math.max(fs.rev || 0, state.rev || 0) + (r.redo ? 1 : 0);
+  const before = plain(state), r = E.replay(fs, ops, live, today()); if (view) r.state.seen = Math.max(r.state.seen, Math.min(viewSeen, r.state.week)); stamp = far.stamp || ''; r.state.rev = Math.max(fs.rev || 0, state.rev || 0) + (r.redo ? 1 : 0);
   Object.keys(state).forEach(k => delete state[k]); Object.assign(state, r.state); if (r.redo) dirty = true; keep();
   if (window.MONEY_APP && plain(state) !== before) window.MONEY_APP.swapped(r.failed);
 }
 async function flush() {
-  if (DEMO || !dirty || writing || !ids) return;
+  if (DEMO || view || !dirty || writing || !ids) return;
   if (!getState().signedIn) { linkUi(true); return; }
   writing = true;
   try {
@@ -101,7 +106,7 @@ async function start(how, auto) {
     const star = await loadSettings([], STAR_SETTINGS_SHEET_ID); acc = parseAccess(star.meta, []);
     const em = await accountEmail(googleFetch, FILE_SCOPE);
     if (!accountAllowed(em, acc.accounts.admins.concat(acc.accounts.kid || []))) { last.set(''); await signOut(); throw new KidError('E7', '這個帳號不在允許的帳號裡，已登出'); }
-    last.set(em); setLoginHint(em);
+    last.set(em); setLoginHint(em); view = acc.accounts.admins.map(x => x.toLowerCase()).includes(String(em).toLowerCase()); document.body.classList.toggle('viewonly', view); if (view) $('viewtag').innerHTML = ZY.html('只能看');
     ids = (await loadMoney(E)).ids;
     await openFiles();
   } catch (e) {
@@ -118,7 +123,7 @@ async function openFiles() {
   let loc = null; try { loc = JSON.parse(localStorage.getItem(LOCAL_KEY) || 'null'); } catch (e) { loc = null; }
   const run = live.run && live.run.id, good = s => s && s.run === run && E.checkState(s), fs = good(far.state) ? far.state : null;
   if (far.state && far.state.run === run && !fs) throw new KidError('E9', '雲端存檔看起來壞了，沒有動它');
-  const mine = loc && loc.state && loc.state.run === run && Array.isArray(loc.ops) ? loc : null; ops = mine ? mine.ops : []; stamp = fs ? far.stamp || '' : ''; state = fs;
+  const mine = !view && loc && loc.state && loc.state.run === run && Array.isArray(loc.ops) ? loc : null; ops = mine ? mine.ops : []; stamp = fs ? far.stamp || '' : ''; state = fs;
   if (fs && ops.length) { const r = E.replay(fs, ops, live, today()); state = r.state; if (r.redo) dirty = true; } // 上次沒寫上去的補做
   else if (!fs && mine && good(mine.state)) { state = mine.state; dirty = ops.some(o => o.f !== 'adj'); }
   await begin();
