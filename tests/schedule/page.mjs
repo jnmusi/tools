@@ -64,6 +64,9 @@ row('找事件', '搜尋未結的事', async u => { await u.click('#btn-find'); 
 row('其他', '維修：開得起來', async u => { await u.click('#btn-fix'); assert.match(await u.page.evaluate(() => document.body.innerText + (window.__opened || []).join()), /維修行程管理器/); });
 row('其他', '登出後回到登入頁', async u => { await u.click('#btn-signout'); await u.p.until(() => !document.getElementById('gate').hidden, '登入頁'); });
 
+// 其他情境放在 cases/ 底下，一個功能一個檔，互不相撞：export default (row, tools) => { row('區塊', '名稱', async u => { … }); }
+for (const f of fs.readdirSync(new URL('./cases/', import.meta.url)).filter(f => f.endsWith('.mjs')).sort()) (await import('./cases/' + f)).default(row, { assert, CAL, TODAY, day });
+
 const INIT = `window.__opened=[]; window.open=function(u){ window.__opened.push('open '+u); return null; };
 document.addEventListener('click', function(e){ var a=e.target&&e.target.closest&&e.target.closest('a[href]'); if(a){ window.__opened.push('link '+a.getAttribute('href')); e.preventDefault(); } });
 try{ Object.defineProperty(navigator,'clipboard',{value:{writeText:function(t){ window.__opened.push('copy '+t); return Promise.resolve(); }}}); }catch(e){}`;

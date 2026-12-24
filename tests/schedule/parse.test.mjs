@@ -52,3 +52,9 @@ test('寫入前日曆已被別處改過：停下、不寫', async () => {
   await assert.rejects(SM.runBatch(api, [{ type: 'tick', calId: CAL.ctx, id: 'c3', ev: page }], STAMP), x => x.code === 'stale'); assert.equal(wrote, 0);
 });
 test('只准建立規定的那幾種標題', () => assert.throws(() => SM.buildCreate({ calId: CAL.ctx, summary: '隨便建一件', allday: true, date: TODAY })));
+
+test('過時順延：同時段的自建事件不佔掉空檔（規格【十六】第 2 條的例子）', () => {
+  const V = n => `① 測試專案｜${n}\n② 歸屬：${n}\n③ 開場`, L = [timed('rev', 0, '09:00', '09:45', '回訪', V('回訪')), timed('self', 0, '09:10', '09:40', '自己記的事'), timed('rem', 0, '09:45', '10:15', '提醒', '① 測試專案｜甲\n② 內容'), timed('mt', 0, '11:15', '11:30', '會議', '日期固定')].map(e => one(e));
+  const r = SM.postpone(L, SM.slots(true), true, false, 630).map(x => [x.e.id, x.to.s, x.to.e]);
+  assert.deepEqual(plain(r), [['rev', 630, 675], ['rem', 690, 720]]);
+});
