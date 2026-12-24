@@ -1,0 +1,61 @@
+name: 推送檢查
+on:
+  push:
+    branches: ['**']
+permissions:
+  contents: read
+env:
+  TZ: Asia/Taipei
+jobs:
+  forbidden:
+    name: 禁用字
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: 比對現行檔案與這次推的提交
+        env:
+          FORBIDDEN_WORDS: ${{ secrets.FORBIDDEN_WORDS }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if ! git cat-file -e "$BEFORE" 2>/dev/null; then BEFORE=$(git merge-base HEAD origin/main); fi
+          node tests/checks/forbidden.mjs "$BEFORE" HEAD
+  static:
+    name: 版本、語法、寫入出口、金鑰
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node tests/checks/static.mjs
+  scenarios:
+    name: 規則測試與情境測試
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+        working-directory: tests
+      - run: npm run rules
+        working-directory: tests
+      - run: npm run page
+        working-directory: tests
+        env: { REPORT: /tmp/report.md }
+      - if: always()
+        run: '[ -f /tmp/report.md ] && cat /tmp/report.md >> "$GITHUB_STEP_SUMMARY" || true'
+  live:
+    name: 線上版號等於這次的版號
+    if: github.ref == 'refs/heads/main'
+    needs: [static]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          want=$(grep -oP "SCHEDULE_VERSION = '\K[0-9.]+" schedule/version.js)
+          for i in $(seq 1 40); do
+            got=$(curl -fsS "https://jnmusi.github.io/tools/schedule/version.js?t=$(date +%s)" | grep -oP "SCHEDULE_VERSION = '\K[0-9.]+" || true)
+            [ "$got" = "$want" ] && { echo "線上已是 v$want"; exit 0; }
+            sleep 15
+          done
+          echo "等了 10 分鐘，線上是 v${got:-讀不到}，這次是 v$want"; exit 1

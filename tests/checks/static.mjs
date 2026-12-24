@@ -1,0 +1,42 @@
+// 不開瀏覽器就能查的幾件事：版本號一致、語法、寫入出口、金鑰。任何一項不對就結束代碼 1。
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), bad = [], ok = [];
+const files = execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8' }).split('\0').filter(f => f && fs.existsSync(path.join(ROOT, f)));
+const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8'), js = files.filter(f => /\.m?js$/.test(f));
+const check = (name, list) => list.length ? bad.push([name, list]) : ok.push(name);
+
+// 1. 行程頁版本號只在 version.js，改版紀錄最上面那段要是同一版
+{
+  const v = (read('schedule/version.js').match(/SCHEDULE_VERSION = '(\d+\.\d+\.\d+)'/) || [])[1], out = [];
+  if (!v) out.push('schedule/version.js 找不到版本號');
+  const top = (read('schedule/CHANGELOG.md').match(/^## v(\d+\.\d+\.\d+)/m) || [])[1];
+  if (top !== v) out.push(`改版紀錄最上面是 v${top}，version.js 是 v${v}`);
+  for (const f of files.filter(f => /^schedule\/.*\.(js|html)$/.test(f) && f !== 'schedule/version.js')) read(f).split('\n').forEach((l, i) => { if (/\?v=\d+\.\d/.test(l) || (v && l.includes(`GitHub 版 v${v}`))) out.push(`${f}:${i + 1} 又寫了一次版本號`); });
+  check('行程頁版本號只有一處、和改版紀錄相同', out);
+}
+// 2. 行程頁載入清單和實際檔案對得上
+{
+  const m = read('schedule/boot.js').match(/const FILES = \[([^\]]*)\]/), list = m ? [...m[1].matchAll(/'([^']+)'/g)].map(x => x[1]) : [], own = ['boot.js', 'version.js', 'gapi.js', 'settings-map.js', 'sw.js'];
+  const have = files.filter(f => /^schedule\/[^/]+\.js$/.test(f)).map(f => f.slice(9)).filter(f => !own.includes(f));
+  check('行程頁每個程式檔都有載入', [...have.filter(f => !list.includes(f)).map(f => f + ' 沒有列進 boot.js 的載入清單'), ...list.filter(f => !have.includes(f)).map(f => f + ' 列了但檔案不存在')]);
+}
+// 3. 語法
+check('語法', js.map(f => [f, spawnSync(process.execPath, ['--check', ...(/\.mjs$/.test(f) || /^\s*(import|export)\s/m.test(read(f)) ? ['--experimental-default-type=module'] : []), path.join(ROOT, f)], { encoding: 'utf8' })]).filter(x => x[1].status).map(x => x[0] + ' ' + (x[1].stderr.match(/\w*Error: .*/) || [''])[0]));
+// 4. 試算表的寫入出口：會議頁只准在 write.js；行程頁完全不寫試算表
+{
+  const W = /:append\?|:batchUpdate|valueInputOption/, out = [];
+  for (const f of js.filter(f => /^(meeting|schedule)\//.test(f) && f !== 'meeting/write.js')) read(f).split('\n').forEach((l, i) => { if (W.test(l.replace(/^\s*(\/\/|\*).*/, ''))) out.push(`${f}:${i + 1}`); });
+  check('試算表寫入只在會議頁的 write.js', out);
+}
+// 5. 金鑰樣式（只報位置，不印內容）
+{
+  const K = [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, /\bGOCSPX-[\w-]{10,}/, /\bAIza[\w-]{30,}/, /\bgh[pousr]_[A-Za-z0-9]{30,}/, /\bgithub_pat_\w{30,}/, /\bsk-[A-Za-z0-9_-]{30,}/, /\bya29\.[\w-]{20,}/, /\bxox[abprs]-[\w-]{10,}/, /\bAKIA[0-9A-Z]{16}\b/], out = [];
+  for (const f of files.filter(f => !/\.(png|jpg|jpeg|webp|gif|ico|woff2?|mp3|mp4)$/i.test(f))) read(f).split('\n').forEach((l, i) => { if (K.some(k => k.test(l))) out.push(`${f}:${i + 1}`); });
+  check('沒有金鑰', out);
+}
+ok.forEach(n => console.log('✓ ' + n)); bad.forEach(([n, l]) => console.log('✗ ' + n + '\n    ' + l.slice(0, 20).join('\n    ')));
+process.exit(bad.length ? 1 : 0);
