@@ -12,8 +12,12 @@ const SCOPES = [CAL_SCOPE, SHEETS_SCOPE];
 const ONLY = { includeGrantedScopes: false };
 const $ = id => document.getElementById(id);
 let appLoaded = false;
+// 版本號只寫在 version.js；登入後依序載入的頁面程式列在這裡（順序有意義，不要對調）
+const VERSION = window.SCHEDULE_VERSION, SPEC = window.SCHEDULE_SPEC;
+const FILES = ['sm.js', 'app.js'];
+{ const g = document.querySelector('footer .ver-gh'), v = document.querySelector('footer .ver'); g.textContent = ' · GitHub 版 v' + VERSION; v.title = 'GitHub 版 v' + VERSION + '，規格 v' + SPEC + '；Claude 版停在 v3.91、不再同步；改版說明見 CHANGELOG.md'; }
 
-// ---------- v1.2.11 記住帳號、歡迎回來（做法同 cockpit/boot.js v12.22.2，不改 shared/auth.js） ----------
+// ---------- 記住帳號、歡迎回來（做法同 cockpit/boot.js v12.22.2，不改 shared/auth.js） ----------
 // 啟動成功後只把帳號 email 記在這台（localStorage，不存權杖）。下次打開先自己試著繼續（不跳選帳號畫面）；
 // 沒有手勢的彈出視窗被瀏覽器擋下時停在「歡迎回來」，點畫面任何地方繼續。換一個帳號、登出、Google 說帳號登不進去時忘掉。
 const LAST_KEY = 'schedule-last-account';
@@ -109,8 +113,7 @@ async function start(how, auto) {
     fillLinks(S);
     $('gate').hidden = true;
     $('wrap').classList.remove('pre-auth');
-    await loadScript('./sm.js?v=1.2.11');
-    await loadScript('./app.js?v=1.2.11');
+    for (const f of FILES) await loadScript('./' + f + '?v=' + VERSION);
     appLoaded = true;
   } catch (e) {
     let msg;
