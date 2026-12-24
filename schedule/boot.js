@@ -79,6 +79,11 @@ function loadScript(src) {
     document.body.appendChild(s);
   });
 }
+// 先同時下載全部檔案，再照清單一個一個執行；有一個載不到就停，不會缺一塊還繼續跑
+async function loadScripts(list) {
+  list.forEach(src => { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'script'; l.href = src; document.head.appendChild(l); });
+  for (const src of list) await loadScript(src);
+}
 
 function fillLinks(S) {
   const u = { dashboard: S.urls.dashboard, meeting: S.urls.meeting, star: S.urls.star, spec: S.urls.specDoc ? 'https://docs.google.com/document/d/' + encodeURIComponent(S.urls.specDoc) + '/edit' : '' };
@@ -113,7 +118,7 @@ async function start(how, auto) {
     fillLinks(S);
     $('gate').hidden = true;
     $('wrap').classList.remove('pre-auth');
-    for (const f of FILES) await loadScript('./' + f + '?v=' + VERSION);
+    await loadScripts(FILES.map(f => './' + f + '?v=' + VERSION));
     appLoaded = true;
   } catch (e) {
     let msg;

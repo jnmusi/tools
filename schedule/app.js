@@ -1,7 +1,4 @@
-/* 行程管理器 GitHub 版的畫面與呼叫層。版本號見 version.js，改版說明見 CHANGELOG.md */
-/* 畫面與呼叫層；一般 script，載入前 window.SETTINGS、window.GAPI、parse.js、rules.js 必須已備好 */
-/* ========== 行程管理器：畫面與呼叫層 ========== */
-(function(){
+/* 畫面與呼叫層（拆檔中，還沒搬出去的部分）；載入前 window.SETTINGS、window.GAPI、parse.js、rules.js 必須已備好 */
 'use strict';
 var $=function(id){return document.getElementById(id)}, esc=SM.esc, md=SM.md, hm=SM.hm, dur=SM.fmtDur;
 var S=window.SETTINGS, RT=SM.RT, LBL=SM.LBL, ADMIN_TO=S.adminGroup.name+(S.adminGroup.channel?'（'+S.adminGroup.channel+'）':''); /* 網頁版：設定試算表讀到的個人設定 */
@@ -2536,5 +2533,3 @@ if(c&&c.today){ state=c; if(!state.events.company)state.events.company=[]; rende
   if(c.today===SM.nowTaipei().slice(0,10)&&age<FRESH_MIN){ status('<span class="ok">已更新</span><span>'+esc(c.stampTime||'')+'（'+age+' 分鐘前；'+FRESH_MIN+' 分鐘內重開不重新讀取；要最新資料請按「重新讀取」）</span>'); }
   else { status('<span class="st">先顯示上次結果（'+esc(c.stampTime||'')+'），正在重新讀取</span>'); scan(); } }
 else { render(); scan(); }
-})();
-
