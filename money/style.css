@@ -297,7 +297,12 @@ body.flying .jar .halo { display: none; }
 body.tall #shoppanel { left: 4%; right: 4%; top: 38%; font-size: 17px; justify-content: flex-start; overflow: auto; } body.tall #shopnpc { left: 50%; bottom: 63%; height: 30%; } body.tall #sheet { font-size: 17px; } body.tall #toast { font-size: 16px; } body.tall .cols { grid-template-columns: 1fr; } body.tall #demo, body.tall #link { font-size: 14px; } body.tall .note { left: 50%; bottom: 14%; white-space: normal; width: 80%; } body.tall .shopshade { background: linear-gradient(180deg, rgba(20, 10, 0, 0) 30%, rgba(20, 10, 0, .5) 55%); }
 .note { left: 47%; }
 .satnote b { font-weight: 400; font-size: 1.35em; color: #b2471f; margin: 0 .12em; line-height: 1; } .satnote .zrow { display: inline-flex; align-items: center; }
-.goals:has(.goal + .goal) { display: grid; grid-template-columns: 1fr 1fr; max-width: none; } .goals:has(.goal + .goal) .goal { font-size: .88em; padding: .4em .6em; }
+.goals:has(.goal + .goal) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); max-width: none; } .goals:has(.goal + .goal) .goal { font-size: .88em; padding: .4em .6em; }
+/* 名字長就換行，按鈕不會被推出畫面 */
+.goal { min-width: 0; } .gh .em { flex: none; } .gh .zt { min-width: 0; flex-wrap: wrap; } .goal .gb { flex-wrap: wrap; justify-content: flex-end; } .goals:has(.goal + .goal) .gb .cbtn { padding-left: .5em; padding-right: .5em; } .goals:has(.goal + .goal) .gb { flex-wrap: nowrap; }
+/* 在店裡時提示放左邊，不蓋住「不買了」；硬幣很多時小袋子放寬一點、硬幣小一點 */
+#room.inshop ~ #toast { left: 24%; max-width: 42vw; }
+.pouch .row.many { max-width: 15em; font-size: .72em; }
 .note:empty{display:none}
 /* 直著拿看不到三家店，直接請他轉過來 */
 #turn{display:none}

@@ -166,7 +166,8 @@ function checkState(o) {
   if (typeof (o.prices.fund || [])[w] !== 'number' || typeof (o.prices.stock || [])[w] !== 'number') return false;
   return BUCKETS.every(function (b) { var v = o.buckets[b], c = o.coins[b]; return typeof v === 'number' && v >= 0 && Math.floor(v) === v && !!c && KINDS.every(function (k) { return c[k] >= 0 && Math.floor(c[k]) === c[k]; }) && sumCoins(c) === v; });
 }
-function log(s, e) { e.id = nid(s); e.week = s.week; e.t = e.t || Date.now(); s.ledger.push(e); return e; }
+var NOW = 0;   // 重做一遍（replay）時用當初按下的時間
+function log(s, e) { e.id = nid(s); e.week = s.week; e.t = e.t || NOW || Date.now(); s.ledger.push(e); return e; }
 function copyBuckets(b) { return { need: b.need, home: b.home, give: b.give, invest: b.invest, want: b.want }; }
 function ok(extra) { var r = { ok: true }, k; if (extra) for (k in extra) r[k] = extra[k]; return r; }
 function fail(code, extra) { var r = { ok: false, err: code }, k; if (extra) for (k in extra) r[k] = extra[k]; return r; }
@@ -238,26 +239,33 @@ function coinsFor(s, weeks, w) {
 function coinsProblem(c) { c = cloneCoins(c); if (sumCoins(c) !== RULES.allowance) return 'sum'; return splitOk(c, [RULES.minEach, RULES.minEach, RULES.minEach]) ? '' : 'split'; }
 function bagOf(s, w) { return s.bags.filter(function (b) { return b.week === w; })[0] || null; }
 function putCoins(bag) { var o = noCoins(); bag.put.forEach(function (p) { o[p.v]++; }); return o; }
-/** 照大人填的硬幣放好小袋子。已經丟進筒的不會被拿走：新的一組裝得下已經丟的才換，裝不下就標 clash，請他先拿回來。 */
+/** 照大人填的硬幣放好小袋子。已經丟進筒的不會被拿走：新的一組裝得下已經丟的才換，裝不下就標 clash，請他先拿回來。
+    過了那一週還沒分完的袋子也要看：大人可能在他開過頁面之後才改（這週不給、換硬幣、改回要給）。
+    過了那一週就不再請他拿回來：已經丟的算數，不給的那一週把剩下的收掉（rec.given 記那一週實際給了多少）。 */
 function syncBags(s, weeks) {
-  var changed = false, w, g, bag, used, left, rec;
+  var changed = false, w, g, bag, used, left, rec, past, was;
   for (w = 1; w <= s.week; w++) {
-    rec = s.weeks[w]; if (!rec || (!rec.open && w !== s.week)) continue;
-    g = coinsFor(s, weeks, w); bag = bagOf(s, w);
+    rec = s.weeks[w]; bag = bagOf(s, w); past = w < s.week;
+    if (!rec || (past && !rec.open && !(bag && !bag.done) && !rec.noAllow)) continue;
+    g = coinsFor(s, weeks, w); was = !!rec.noAllow;
     if (g.skip) {
-      if (bag && bag.put.length) { if (!bag.clash) { bag.clash = true; changed = true; } continue; }
+      if (bag && bag.put.length) {
+        if (past) { var pc = sums(bag); bag.c = noCoins(); bag.all = putCoins(bag); bag.done = true; bag.clash = false; rec.given = sumCoins(bag.all); bag.eid = log(s, { type: 'alloc', forWeek: w, need: pc.need, home: pc.home, give: pc.give, invest: pc.invest }).id; changed = true; }
+        else if (!bag.clash) { bag.clash = true; changed = true; }
+        continue;
+      }
       if (bag) { s.bags.splice(s.bags.indexOf(bag), 1); changed = true; }
       if (!rec.noAllow) { rec.noAllow = true; changed = true; }
       rec.open = false; continue;
     }
     if (coinsProblem(g.c)) g.c = cloneCoins(DEF_COINS);             // 存檔被改壞才會走到這裡
     if (rec.noAllow) { rec.noAllow = false; changed = true; }
-    if (!bag) { if (!rec.open && w !== s.week) continue; s.bags.push({ week: w, c: g.c, all: cloneCoins(g.c), put: [], done: false, eid: 0, clash: false }); s.bags.sort(function (a, b) { return a.week - b.week; }); rec.open = false; changed = true; continue; }
+    if (!bag) { if (!rec.open && past && !was) continue; s.bags.push({ week: w, c: g.c, all: cloneCoins(g.c), put: [], done: false, eid: 0, clash: false }); s.bags.sort(function (a, b) { return a.week - b.week; }); rec.open = false; changed = true; continue; }
     rec.open = false;
     if (KINDS.every(function (k) { return bag.all[k] === g.c[k]; })) { if (bag.clash) { bag.clash = false; changed = true; } continue; }
     if (bag.done) continue;
     used = putCoins(bag); left = noCoins(); KINDS.forEach(function (k) { left[k] = g.c[k] - used[k]; });
-    if (KINDS.some(function (k) { return left[k] < 0; }) || !splitOk(left, lacks(bag))) { if (!bag.clash) { bag.clash = true; changed = true; } continue; }
+    if (KINDS.some(function (k) { return left[k] < 0; }) || !splitOk(left, lacks(bag))) { if (bag.clash !== !past) { bag.clash = !past; changed = true; } continue; }
     bag.c = left; bag.all = cloneCoins(g.c); bag.clash = false; changed = true;
   }
   return changed;
@@ -274,7 +282,7 @@ function drop(s, bucket, v) {
   if (['need', 'home', 'give', 'invest'].indexOf(bucket) < 0) return fail('bucket');
   if (!bag || bag.done) return fail('no-allowance');
   if (!bag.c[v]) return fail('coin');
-  bag.c[v]--; bag.put.push({ b: bucket, v: v });
+  bag.c[v]--; bag.put.push({ b: bucket, v: v, w: s.week });
   if (!splitOk(bag.c, lacks(bag))) { bag.c[v]++; bag.put.pop(); return fail('min'); }   // 再丟下去，別的筒就湊不到 5 元
   var one = noCoins(); one[v] = 1; put(s, bucket, v, one);
   if (bucket === 'invest') s.weeks[s.week].investIn += v;
@@ -283,14 +291,14 @@ function drop(s, bucket, v) {
 }
 function canTakeBack(s, buckets) {
   var bag = curBag(s), i, p; if (!bag) return -1;
-  for (i = bag.put.length - 1; i >= 0; i--) { p = bag.put[i]; if (buckets.indexOf(p.b) >= 0 && s.buckets[p.b] >= p.v && s.coins[p.b][p.v] > 0 && (p.b !== 'invest' || s.weeks[s.week].investIn >= p.v)) return i; }
+  for (i = bag.put.length - 1; i >= 0; i--) { p = bag.put[i]; if (buckets.indexOf(p.b) >= 0 && s.buckets[p.b] >= p.v && s.coins[p.b][p.v] > 0 && (p.b !== 'invest' || s.weeks[p.w || s.week].investIn >= p.v)) return i; }
   return -1;
 }
 /** 把這一袋裡最後丟進這幾格的那一顆拿回來 */
 function takeBack(s, buckets) {
   var i = canTakeBack(s, buckets), bag = curBag(s), p, e; if (i < 0) return fail('none');
   p = bag.put.splice(i, 1)[0]; s.coins[p.b][p.v]--; s.buckets[p.b] -= p.v; bag.c[p.v]++;
-  if (p.b === 'invest') s.weeks[s.week].investIn -= p.v;
+  if (p.b === 'invest') s.weeks[p.w || s.week].investIn -= p.v;
   if (bag.done) { bag.done = false; e = s.ledger[findEntry(s, bag.eid)]; if (e) s.ledger.splice(s.ledger.indexOf(e), 1); bag.eid = 0; }
   return ok({ v: p.v, b: p.b });
 }
@@ -393,12 +401,69 @@ function undo(s, id) {
 }
 
 /* ---------- 大人的操作 ---------- */
-/** 大人在管理室按的對帳：每一筆只套用一次（id 記在 s.adj） */
-function applyAdjusts(s, list) {
-  var n = 0; (list || []).forEach(function (a) { if (!a || !a.id || s.adj.indexOf(a.id) >= 0) return; var r = adjust(s, a.bucket, a.to, ''); s.adj.push(a.id); if (r.ok) n++; }); return n;
+/* 對帳：每一筆只套用一次（id 記在 s.adj），而且照大人對帳的那一天算在哪一週。
+   好幾週沒開頁面時，先補到那一週、套用對帳，再發下一個星期六的錢；不然對帳的數字會把後來發的錢蓋掉。 */
+function adjWeek(s, a, last) { var d = a.day || (a.at ? toYmd(new Date(a.at)) : ''); return /^\d{4}-\d{2}-\d{2}$/.test(d) ? weekOf(s, d) : last; }
+/** 那一週已經結掉才收到的對帳：比照那一週結束前的金額，把差額補上去 */
+function adjustLate(s, w, bucket, to) {
+  var rec = s.weeks[w], paid = 0, i, d; to = Math.floor(+to);
+  if (BUCKETS.indexOf(bucket) < 0 || !(to >= 0) || to > MAX_MONEY) return fail('adjust');
+  rec.payouts.forEach(function (p) { paid += bucket === 'invest' ? p.toInvest : bucket === 'want' ? p.toWant : 0; });
+  d = to - (rec.snap[bucket] - paid);
+  for (i = w; i < s.week; i++) if (s.weeks[i] && s.weeks[i].snap) s.weeks[i].snap[bucket] = Math.max(0, s.weeks[i].snap[bucket] + d);
+  return adjust(s, bucket, Math.max(0, Math.min(MAX_MONEY, s.buckets[bucket] + d)), '');
 }
-/** 把大人那邊的檔（live）套進來：補到今天這一週、放好硬幣、套用對帳。回傳有沒有變 */
-function applyLive(s, live, todayYmd) { var n = advanceToDate(s, todayYmd), c = syncBags(s, live && live.weeks), a = applyAdjusts(s, live && live.adjusts); return !!(n || c || a); }
+function applyAdjust(s, a, last) {
+  var w = Math.max(s.week ? 1 : 0, adjWeek(s, a, last)); s.adj.push(a.id);
+  return w < s.week && s.weeks[w] && s.weeks[w].snap ? adjustLate(s, w, a.bucket, a.to) : adjust(s, a.bucket, a.to, '');
+}
+/** 套用到目前這一週為止的對帳；以後的先不動。hold 是先不要套的 id（重做時照原本的順序套）。 */
+function applyAdjusts(s, list, last, hold) {
+  var n = 0; if (last == null) last = s.week;
+  (list || []).forEach(function (a) { if (!a || !a.id || s.adj.indexOf(a.id) >= 0 || (hold && hold.indexOf(a.id) >= 0) || adjWeek(s, a, last) > s.week) return; applyAdjust(s, a, last); n++; });
+  return n;
+}
+/** 把大人那邊的檔（live）套進來：一週一週補到今天，每一週放好硬幣、套用對帳。回傳有沒有變 */
+function applyLive(s, live, todayYmd, hold) {
+  var last = Math.max(s.week, weekOf(s, todayYmd)), W = live && live.weeks, A = live && live.adjusts, ch = false;
+  if (syncBags(s, W)) ch = true; if (applyAdjusts(s, A, last, hold)) ch = true;
+  while (s.week < last) { openWeek(s, s.week + 1); syncBags(s, W); applyAdjusts(s, A, last, hold); ch = true; }
+  return ch;
+}
+
+/* ---------- 兩台都動過時：以雲端那份為底，把這台還沒寫進去的動作重做一遍 ---------- */
+function markSeen(s, w) { w = Math.min(s.week, int(w)); if (!(w > s.seen)) return fail('seen'); s.seen = w; return ok(); }
+var OPS = { drop: drop, takeBack: takeBack, buy: buy, sell: sell, spend: spend, addGoal: addGoal, removeGoal: removeGoal, swapGoals: swapGoals, buyGoal: buyGoal, undo: undo, markSeen: markSeen }, BY_ID = { removeGoal: 1, buyGoal: 1, undo: 1 };
+function markDone(s, dev, n) { var o = s.ops || (s.ops = {}), k; o[dev] = n; k = Object.keys(o); while (k.length > 30) delete o[k.shift()]; }
+/** 做一個動作並記下來：op = {d 哪一次開頁, n 第幾個, w 哪一週, f 動作, a 參數, i/j 用掉的編號, t 時間} */
+function doOp(s, ops, dev, f, a) {
+  var i = s.nextId, w = s.week, r = OPS[f].apply(null, [s].concat(a)), n;
+  if (r.ok) { n = ops.reduce(function (m, o) { return o.d === dev ? Math.max(m, o.n) : m; }, (s.ops || {})[dev] || 0) + 1; ops.push({ d: dev, n: n, w: w, f: f, a: a, i: i, j: s.nextId, t: Date.now() }); markDone(s, dev, n); }
+  return r;
+}
+/** 這台剛套用的對帳也記進順序裡（重做時才不會變成先對帳、再丟硬幣） */
+function noteAdj(s, ops, dev, id) { var n = ops.reduce(function (m, o) { return o.d === dev ? Math.max(m, o.n) : m; }, (s.ops || {})[dev] || 0) + 1; ops.push({ d: dev, n: n, w: s.week, f: 'adj', a: [id], i: 0, j: 0, t: Date.now() }); markDone(s, dev, n); }
+/** base 是雲端那份。已經在裡面的動作（s.ops 記著）不會重做；價錢已經換了的買賣不重做。回傳 {state, redo 重做了幾個, failed 做不了的幾個} */
+function replay(base, ops, live, todayYmd) {
+  var s = JSON.parse(JSON.stringify(base)), map = [], redo = 0, failed = 0;
+  var pend = ops.filter(function (o) { return o.n > ((s.ops || {})[o.d] || 0); }), hold = pend.filter(function (o) { return o.f === 'adj'; }).map(function (o) { return o.a[0]; });
+  pend.forEach(function (o) {
+    if (o.w >= s.week) applyLive(s, live, o.w < 1 ? addDays(s.startYmd, -1) : weekStart(s, o.w), hold);
+    if (o.f === 'adj') {
+      var a = ((live && live.adjusts) || []).filter(function (x) { return x && x.id === o.a[0]; })[0]; hold = hold.filter(function (id) { return id !== o.a[0]; });
+      if (a && s.adj.indexOf(a.id) < 0) applyAdjust(s, a, s.week);
+    } else {
+      var arg = o.a.slice(), m0, r;
+      if (BY_ID[o.f]) map.some(function (m) { if (arg[0] >= m[0] && arg[0] < m[1]) { arg[0] = m[2] + arg[0] - m[0]; return true; } return false; });
+      m0 = s.nextId; NOW = o.t || 0;
+      r = (o.f === 'buy' || o.f === 'sell' || o.f === 'undo') && o.w !== s.week ? fail('week') : OPS[o.f].apply(null, [s].concat(arg)); NOW = 0;
+      if (r.ok) { redo++; map.unshift([o.i, o.j, m0]); o.a = arg; o.i = m0; o.j = s.nextId; } else if (o.f !== 'markSeen') failed++;
+    }
+    markDone(s, o.d, o.n);
+  });
+  applyLive(s, live, todayYmd);
+  return { state: s, redo: redo, failed: failed };
+}
 /** 大人按「開始」時寫的 run：{id, seed, startYmd, need, home, give, invest, want} */
 function fromRun(run) { return newState({ run: run.id, seed: run.seed, startYmd: run.startYmd, need: run.need, home: run.home, give: run.give, invest: run.invest, want: run.want }); }
 /** 把某一筒的金額改成實際數到的（對帳用） */
@@ -475,7 +540,7 @@ return {
   weekOf: weekOf, weekStart: weekStart, rand01: rand01, drawMove: drawMove, nextPrice: nextPrice, randomSeed: randomSeed,
   newState: newState, advanceTo: advanceTo, advanceToDate: advanceToDate,
   setRules: setRules, KINDS: KINDS, DEF_COINS: DEF_COINS, noCoins: noCoins, cloneCoins: cloneCoins, sumCoins: sumCoins, countCoins: countCoins, change: change, pickExact: pickExact, splitOk: splitOk, parseCoins: parseCoins,
-  coinsFor: coinsFor, coinsProblem: coinsProblem, syncBags: syncBags, applyAdjusts: applyAdjusts, applyLive: applyLive, fromRun: fromRun, curBag: curBag, bagLeft: bagLeft, bagOf: bagOf, drop: drop, canTakeBack: canTakeBack, takeBack: takeBack,
+  coinsFor: coinsFor, coinsProblem: coinsProblem, syncBags: syncBags, applyAdjusts: applyAdjusts, applyLive: applyLive, markSeen: markSeen, OPS: Object.keys(OPS), doOp: doOp, noteAdj: noteAdj, replay: replay, fromRun: fromRun, curBag: curBag, bagLeft: bagLeft, bagOf: bagOf, drop: drop, canTakeBack: canTakeBack, takeBack: takeBack,
   priceNow: priceNow, held: held, canBuy: canBuy, buy: buy, sell: sell, spend: spend,
   addGoal: addGoal, removeGoal: removeGoal, swapGoals: swapGoals, goalProgress: goalProgress, buyGoal: buyGoal,
   canUndo: canUndo, undo: undo, adjust: adjust, custody: custody, nextCash: nextCash, checkState: checkState, MAX_MONEY: MAX_MONEY,
