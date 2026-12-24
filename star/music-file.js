@@ -101,7 +101,7 @@ export function makeMusicFile(deps, name) {
 export const SLOT_MIME = 'application/octet-stream';
 /** 6-4 固定格子的歌單（見檔頭）。介面同上。 */
 function makeSlots(deps, name) {
-  const gf = deps.googleFetch, S = [FILE_SCOPE], NAME = name || MUSIC_NAME, IDS = deps.ids.map(String).slice(0, MAX_TRACKS);
+  const gf = deps.googleFetch, S = [FILE_SCOPE], EMPTY = +deps.emptyMax || 0, NAME = name || MUSIC_NAME, IDS = deps.ids.map(String).slice(0, MAX_TRACKS);
   const types = {};
   async function slot(id) {
     try { return await gf(`${DRIVE}/${enc(id)}?fields=${enc('id,size,modifiedTime,createdTime,mimeType,appProperties')}`, S); }
@@ -114,7 +114,7 @@ function makeSlots(deps, name) {
     if (!out.some(x => x.file)) { const e = new Error('這個帳號還不能使用音樂檔：請先到設定頁選檔'); e.name = 'FileAccessError'; e.code = 'file_not_granted'; throw e; }
     return out;
   }
-  const full = f => !!f && (+f.size || 0) > 0;
+  const full = f => !!f && (+f.size || 0) > EMPTY; // emptyMax：投資模擬的格子剛建好時有幾個位元組的佔位內容，也算空的
   const one = f => { const ap = f.appProperties || {}; types[f.id] = ap.type || ''; return { id: f.id, size: +f.size || 0, modifiedTime: f.modifiedTime || '', createdTime: ap.at || f.createdTime || '', mimeType: ap.type || f.mimeType || '', orig: ap.orig || '', legacy: false }; };
   /** 歌單：有內容的格子，照加入先後（appProperties.at） */
   async function tracks() {

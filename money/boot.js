@@ -11,20 +11,22 @@ import { signIn, signOut, getState, onChange, googleFetch, AuthError, setLoginHi
 import { loadSettings, SettingsError, SHEETS_READONLY } from '../shared/settings.js';
 import { parseAccess } from '../star/settings-map.js';
 import { accountEmail, accountAllowed } from '../star/sync.js';
-import { loadMoney, readJson, writeJson, newId, FILE_SCOPE, VERSION } from './store.js?v=1.2.0';
+import { loadMoney, readJson, writeJson, newId, musicFile, FILE_SCOPE, VERSION } from './store.js?v=1.3.0';
+import { makePlayer } from './music.js?v=1.3.0';
 
 const E = window.Engine, ZY = window.ZY, Q = new URLSearchParams(location.search), DEMO = Q.get('demo') === '1';
 const SCOPES = [SHEETS_READONLY, FILE_SCOPE], ONLY = { includeGrantedScopes: false };
 const $ = id => document.getElementById(id);
 const LAST_KEY = 'money-last-account', LOCAL_KEY = 'money-kid-2', POLL_MS = 20000;
 const DEV = newId(); // 這一次開頁的代號
-let state = null, live = null, ids = null, ops = [], stamp = '', turn = 0, view = false, viewSeen = 0, dirty = false, writing = false, timer = 0, acc = null, demoDay = '';
+let player = null, state = null, live = null, ids = null, ops = [], stamp = '', turn = 0, view = false, viewSeen = 0, dirty = false, writing = false, timer = 0, acc = null, demoDay = '';
 
 /* ---------- 給 app.js 用 ---------- */
 const today = () => (DEMO ? demoDay : E.toYmd(new Date()));
 /** 大人還沒按開始＝null。大人重新開始（run 換了）就換一份新的。
     補週、放硬幣、對帳每台算出來都一樣，所以不寫雲端：只打開來看的那一台不會動到存檔。 */
 function build() {
+  if (player && live) player.set(live.music);
   if (!live || !live.run || !live.run.id) { state = null; return false; }
   let ch = false; if (!state || state.run !== live.run.id) { state = E.fromRun(live.run); ops = []; ch = true; }
   if (E.applyLive(state, live, today())) ch = true;
@@ -64,7 +66,7 @@ async function flush() {
   finally { turn++; writing = false; if (dirty && getState().signedIn) { clearTimeout(timer); timer = setTimeout(flush, 4000); } }
 }
 window.MONEY = {
-  demo: DEMO, version: VERSION, save,
+  demo: DEMO, version: VERSION, save, music: () => (player ? player.now() : null),
   state() { build(); return state; },
   demoNext() { demoDay = E.weekOf(state, demoDay) < 1 ? state.startYmd : E.addDays(E.weekStart(state, E.weekOf(state, demoDay)), 7); window.MONEY_APP.refresh(); }
 };
@@ -73,13 +75,18 @@ window.MONEY = {
 function linkUi(on) { const b = $('link'); if (on && b.hidden) b.innerHTML = ZY.html('點一下繼續'); b.hidden = !on; }
 $('link').addEventListener('click', async () => { try { if (!getState().signedIn) await signIn(SCOPES, ONLY); await poll(); await flush(); } catch (e) { console.warn(e); } });
 
+/* ---------- 大人的帳號：右上角「只能看」，點了可以換帳號 ---------- */
+$('viewtag').addEventListener('click', async () => { last.set(''); setLoginHint(''); try { sessionStorage.setItem('money-switch', '1'); } catch (e) { /* 照一般登入 */ } try { await signOut(); } catch (e) { /* 重新開頁就會登出 */ } location.reload(); });
+/* ---------- 大人上傳過歌、這個帳號還沒選那幾個檔：請大人選一次 ---------- */
+$('pickmusic').addEventListener('click', async () => { try { const m = await import('../shared/picker.js'), r = await m.pickFiles({ fileIds: ids.music, apiKey: acc.picker.apiKey, appId: acc.picker.appId, title: '選取背景音樂的檔（全部勾起來）' }); if (r.action === 'picked') player.retry(); } catch (e) { console.warn(e); } });
+
 /* ---------- 進門 ---------- */
 function gate(msg, btns, code, who) {
   $('gate').hidden = false; $('gatemsg').innerHTML = msg ? ZY.html(msg) : ''; $('gatecode').textContent = code || ''; $('gatewho').textContent = who || ''; $('gatebtns').innerHTML = '';
   (btns || []).forEach(([label, fn, cls]) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'cbtn ' + (cls || 'gold'); b.innerHTML = ZY.html(label); b.addEventListener('click', fn); $('gatebtns').appendChild(b); });
 }
 const last = { get() { try { const v = String(localStorage.getItem(LAST_KEY) || '').trim(); return /^[^@\s]+@[^@\s]+$/.test(v) ? v : ''; } catch (e) { return ''; } }, set(v) { try { if (v) localStorage.setItem(LAST_KEY, v); else localStorage.removeItem(LAST_KEY); } catch (e) { /* 無妨 */ } } };
-function home(code) { const em = last.get(); if (em) gate(code ? '打不開，請找爸爸媽媽' : '歡迎回來', [['繼續', () => start('back')], ['換一個帳號', () => { last.set(''); setLoginHint(''); start('switch'); }, 'lnk']], code, em); else gate(code ? '打不開，請找爸爸媽媽' : '請爸爸媽媽幫忙登入', [['登入', () => start('first')]], code); }
+function home(code) { const em = last.get(); if (em) gate(code ? '打不開，請找爸爸媽媽' : '歡迎回來', [['繼續', () => start('back')], ['換一個帳號', () => { last.set(''); setLoginHint(''); start('switch'); }, 'lnk']], code, em); else gate(code ? '打不開，請找爸爸媽媽' : '請爸爸媽媽幫忙登入', [['登入', () => { let sw = ''; try { sw = sessionStorage.getItem('money-switch'); sessionStorage.removeItem('money-switch'); } catch (e) { /* 無妨 */ } start(sw ? 'switch' : 'first'); }]], code); }
 /* 包一層 Google 登入元件，讓「繼續」不跳選帳號、「換一個帳號」一定跳（同星星駕駛艙 v12.22） */
 let GIS_MODE = null;
 async function gisPatch() {
@@ -106,8 +113,9 @@ async function start(how, auto) {
     const star = await loadSettings([], STAR_SETTINGS_SHEET_ID); acc = parseAccess(star.meta, []);
     const em = await accountEmail(googleFetch, FILE_SCOPE);
     if (!accountAllowed(em, acc.accounts.admins.concat(acc.accounts.kid || []))) { last.set(''); await signOut(); throw new KidError('E7', '這個帳號不在允許的帳號裡，已登出'); }
-    last.set(em); setLoginHint(em); view = acc.accounts.admins.map(x => x.toLowerCase()).includes(String(em).toLowerCase()); document.body.classList.toggle('viewonly', view); if (view) $('viewtag').innerHTML = ZY.html('只能看');
-    ids = (await loadMoney(E)).ids;
+    last.set(em); setLoginHint(em); view = acc.accounts.admins.map(x => x.toLowerCase()).includes(String(em).toLowerCase()); document.body.classList.toggle('viewonly', view); if (view) $('viewtag').innerHTML = ZY.html('只能看，按這裡換帳號');
+    ids = (await loadMoney(E)).ids; const song = musicFile(googleFetch, ids);
+    if (song && !player) player = makePlayer({ file: song, canLoad: () => getState().signedIn, onNeed: on => { const b = $('pickmusic'); if (on && b.hidden) b.innerHTML = ZY.html('請爸爸媽媽選音樂'); b.hidden = !on; } });
     await openFiles();
   } catch (e) {
     console.error('存錢筒啟動失敗', e);
@@ -119,17 +127,17 @@ async function start(how, auto) {
 async function openFiles() {
   let far;
   try { live = await readJson(googleFetch, ids.live); far = await readJson(googleFetch, ids.kid); }
-  catch (e) { if (e && (e.status === 404 || e.status === 403)) { gate('還差一步：請爸爸媽媽按「選檔」，把兩個檔都選起來。', [['選檔', pick], ['再試一次', () => openFiles().catch(() => home('E9')), 'ghost']], 'E6'); return; } throw e; }
+  catch (e) { if (e && (e.status === 404 || e.status === 403)) { gate('還差一步：請爸爸媽媽按「選檔」，把每一個檔都選起來。', [['選檔', pick], ['再試一次', () => openFiles().catch(() => home('E9')), 'ghost']], 'E6'); return; } throw e; }
   let loc = null; try { loc = JSON.parse(localStorage.getItem(LOCAL_KEY) || 'null'); } catch (e) { loc = null; }
   const run = live.run && live.run.id, good = s => s && s.run === run && E.checkState(s), fs = good(far.state) ? far.state : null;
   if (far.state && far.state.run === run && !fs) throw new KidError('E9', '雲端存檔看起來壞了，沒有動它');
-  const mine = !view && loc && loc.state && loc.state.run === run && Array.isArray(loc.ops) ? loc : null; ops = mine ? mine.ops : []; stamp = fs ? far.stamp || '' : ''; state = fs;
-  if (fs && ops.length) { const r = E.replay(fs, ops, live, today()); state = r.state; if (r.redo) dirty = true; } // 上次沒寫上去的補做
+  const mine = !view && loc && loc.state && loc.state.run === run && Array.isArray(loc.ops) ? loc : null; ops = mine ? mine.ops : []; let failed = 0; stamp = fs ? far.stamp || '' : ''; state = fs;
+  if (fs && ops.length) { const r = E.replay(fs, ops, live, today()); state = r.state; failed = r.failed; if (r.redo) dirty = true; } // 上次沒寫上去的補做
   else if (!fs && mine && good(mine.state)) { state = mine.state; dirty = ops.some(o => o.f !== 'adj'); }
-  await begin();
+  await begin(); if (failed && window.MONEY_APP) window.MONEY_APP.swapped(failed);
 }
 async function pick() {
-  try { const m = await import('../shared/picker.js'); const r = await m.pickFiles({ fileIds: [ids.live, ids.kid], apiKey: acc.picker.apiKey, appId: acc.picker.appId, title: '選取投資模擬的兩個檔' }); if (r.action === 'picked') await openFiles(); }
+  try { const m = await import('../shared/picker.js'); const r = await m.pickFiles({ fileIds: [ids.live, ids.kid].concat(ids.music), apiKey: acc.picker.apiKey, appId: acc.picker.appId, title: '選取投資模擬的檔（全部勾起來）' }); if (r.action === 'picked') await openFiles(); }
   catch (e) { console.error(e); home('E6'); }
 }
 let appOn = false;

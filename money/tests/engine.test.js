@@ -327,5 +327,20 @@ eq([ncl[1].kind, ncl[1].toInvest, ncl[1].toWant], ['dep', 10, 1], '定存到期�
   s = go(13, 1); E.undo(s, s.ledger[s.ledger.length - 1].id); E.advanceTo(s, 3); eq([s.stock.units, E.jarTotal(s, 'invest'), E.checkState(s)], [2, 30, true], '不賣了：照舊');
 })();
 
+/* ---------- 第三次審查找到的：離線時對帳後拿回硬幣、停在筒裡過夜到星期六、好幾筆對帳連著算 ---------- */
+(function () {
+  var cp = function (o) { return JSON.parse(JSON.stringify(o)); }, T = function (x) { return new Date(x).getTime(); }, now = T('2027-01-09T10:00:00'); E.setClock(function () { return now; });
+  var RUN = { id: 'r3', seed: 'k', startYmd: '2027-01-02', need: 0, home: 0, give: 0, invest: 20, want: 5 }, adj = function (b, to, x) { return { id: b + x, bucket: b, to: to, day: x.slice(0, 10), at: new Date(x).toISOString() }; };
+  // 1. 星期六放 10 元進需要筒 → 大人數到 10（平板離線，不知道）→ 他拿回來 → 關掉重開
+  var s = E.fromRun(RUN), L = { run: RUN, weeks: {}, adjusts: [] }, ops = []; now = T('2027-01-02T10:00:00'); E.applyLive(s, L, '2027-01-02'); var far = cp(s);
+  var v = E.KINDS.filter(function (k) { return s.bags[0].left ? s.bags[0].left[k] : s.bags[0].c[k]; })[0]; now += 60000; E.doOp(s, ops, 'D', 'drop', ['need', v]);
+  L.adjusts.push({ id: 'z1', bucket: 'need', to: v, day: '2027-01-02', at: new Date(now + 60000).toISOString() }); now += 120000; var tb = E.doOp(s, ops, 'D', 'takeBack', [['need'], v]); eq(tb.ok, true, '離線時拿得回來');
+  now += 60000; var r = E.replay(far, ops, L, '2027-01-02'); eq([r.state.buckets.need, r.failed || 0, E.checkState(r.state)], [0, 0, true], '重開後需要筒是 0，跟實際一樣');
+  // 2. 平板停在筒裡過夜；星期六早上大人先數想要筒，賺的錢不會算兩次
+  s = E.fromRun(RUN); L = { run: RUN, weeks: {}, adjusts: [] }; now = T('2027-01-02T10:00:00'); E.applyLive(s, L, '2027-01-02'); E.buy(s, 'stock', 1); now = T('2027-01-09T10:00:00'); E.applyLive(s, L, '2027-01-09'); s.prices.stock[2] = 14; E.sell(s, 'stock', 1);
+  var pay = E.nextCash(s).list[0].toWant, w0 = s.buckets.want; now = T('2027-01-16T10:00:00'); L.adjusts.push({ id: 'z2', bucket: 'want', to: w0 + pay, day: '2027-01-16', at: new Date(T('2027-01-16T09:00:00')).toISOString() }); E.applyLive(s, L, '2027-01-16'); eq([pay > 0, s.buckets.want, E.checkState(s)], [true, w0 + pay, true], '過夜後先對帳：賺的只算一次');
+  eq(s.hist.some(function (h) { return h.t === T('2027-01-16T00:00:00'); }), true, '結算記在星期六 0 點'); E.setClock(null);
+})();
+
 console.log('\n通過', pass, '項；失敗', failN, '項');
 process.exit(failN ? 1 : 0);

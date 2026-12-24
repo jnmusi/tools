@@ -221,14 +221,14 @@ function satSlip() {
 }
 function toMarket() {   /* 從筒旁邊走到市集，或看完結果留在市集 */
   if (busy) return; mode = 'market'; var room = $('#room');
-  if (room.classList.contains('satmode')) { [].forEach.call(document.querySelectorAll('.board.done'), function (b) { b.classList.remove('done'); }); setTimeout(function () { buildMarket(); }, 1100); $('#satnote').classList.add('swap'); setTimeout(function () { $('#satnote').classList.remove('swap'); }, 1300); return; }
+  if (room.classList.contains('satmode')) { [].forEach.call(document.querySelectorAll('.board.done'), function (b) { b.classList.remove('done'); }); emit('market'); setTimeout(function () { buildMarket(); }, 1100); $('#satnote').classList.add('swap'); setTimeout(function () { $('#satnote').classList.remove('swap'); }, 1300); return; }
   busy = true; room.classList.remove('arrived', 'open'); emit('market');
   veil(.55, 2200); snd.whoosh(true, 2);
   setTimeout(function () { room.classList.remove('settle'); room.classList.add('satmode'); setBg('a/sat.jpg'); buildMarket(); homeLabel(); void room.offsetWidth; room.classList.add('arrived', 'settle'); Amb.start('dust'); }, 1000);
   setTimeout(function () { busy = false; }, 2100);
 }
 function backToJar() {
-  if (busy) return; busy = true; var room = $('#room'); room.classList.remove('arrived'); veil(.5, 2000); mode = 'jar';
+  if (busy) return; busy = true; emit('jar'); var room = $('#room'); room.classList.remove('arrived'); veil(.5, 2000); mode = 'jar';
   setTimeout(function () { room.classList.remove('satmode', 'settle'); setBg('a/scene3.jpg'); rePile(); panel(); homeLabel(); void room.offsetWidth; room.classList.add('arrived', 'settle'); Amb.start(cur.amb); }, 900);
   setTimeout(function () { room.classList.add('open'); busy = false; }, 1900);
 }
@@ -276,7 +276,7 @@ function openShop(k) {
   setTimeout(function () { sh.classList.add('arrived'); room.classList.add('shoparr'); snd.chime(); busy = false; }, 2300);
 }
 function closeShop() {
-  if (busy) return; busy = true; var sh = $('#shop'), room = $('#room'); sh.classList.remove('arrived'); room.classList.remove('shoparr'); veil(.55, 2000); snd.whoosh(false, 1.6);
+  if (busy) return; busy = true; emit('market'); var sh = $('#shop'), room = $('#room'); sh.classList.remove('arrived'); room.classList.remove('shoparr'); veil(.55, 2000); snd.whoosh(false, 1.6);
   setTimeout(function () { stopAnims(); shop = null; mode = 'market'; buildMarket(); $('#satnote').classList.remove('swap'); homeLabel(); sh.classList.remove('on'); room.classList.remove('inshop'); Amb.start('dust'); }, 900);
   setTimeout(function () { busy = false; }, 1700);
 }
