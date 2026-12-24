@@ -14,7 +14,7 @@ const $ = id => document.getElementById(id);
 let appLoaded = false;
 // 版本號只寫在 version.js；登入後依序載入的頁面程式列在這裡（順序有意義，不要對調）
 const VERSION = window.SCHEDULE_VERSION, SPEC = window.SCHEDULE_SPEC;
-const FILES = ['ui-shell.js', 'parse.js', 'rules.js', 'state.js', 'api.js', 'scan.js', 'model.js', 'ui-now.js', 'ui-hub.js', 'ui-daytools.js', 'ui-chat.js', 'ui-card.js', 'app.js'];
+const FILES = ['ui-shell.js', 'parse.js', 'rules.js', 'state.js', 'api.js', 'scan.js', 'model.js', 'ui-now.js', 'ui-hub.js', 'ui-daytools.js', 'ui-chat.js', 'ui-card.js', 'ui-ask.js', 'app.js'];
 { const g = document.querySelector('footer .ver-gh'), v = document.querySelector('footer .ver'); g.textContent = ' · GitHub 版 v' + VERSION; v.title = 'GitHub 版 v' + VERSION + '，規格 v' + SPEC + '；Claude 版停在 v3.91、不再同步；改版說明見 CHANGELOG.md'; }
 
 // ---------- 記住帳號、歡迎回來（做法同 cockpit/boot.js v12.22.2，不改 shared/auth.js） ----------
