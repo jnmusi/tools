@@ -1,4 +1,4 @@
-/* 行程管理器 GitHub 版 v1.2.9（規格 v4.48；v1.2.9：方案改 Max（只改 app.js 的 PLAN，本檔沒有改動）；v1.2.8：移除代記星星提醒（星星冒險太太已有自己的帳號與 app）；v1.2.7：預留占一條道；v1.2.6：晨間不排；v1.2.5：RS 加日期固定預留，預留區段不讓任何事疊上）；原 v1.1.0 註記：對應 Claude 版 v3.89、規格 v4.32；改版歷程見 git log 與 Drive 機制變更紀錄 */
+/* 行程管理器 GitHub 版 v1.2.10（規格 v4.49；v1.2.10：規劃明天時算出明天那份可用點數，用量超出往後移、提示句跟著改；排週五 21:00 重置後的日子從 0% 算（規格【三】第 16 條 (13) ③④⑥⑦）；v1.2.9：方案改 Max（只改 app.js 的 PLAN，本檔沒有改動）；v1.2.8：移除代記星星提醒（星星冒險太太已有自己的帳號與 app）；v1.2.7：預留占一條道；v1.2.6：晨間不排；v1.2.5：RS 加日期固定預留，預留區段不讓任何事疊上）；原 v1.1.0 註記：對應 Claude 版 v3.89、規格 v4.32；改版歷程見 git log 與 Drive 機制變更紀錄 */
 /* 純邏輯：SM（解析事件、時段、寫入內容）與 RS（規則排程）；一般 script，載入前 window.SETTINGS 必須已備好 */
 (function(){ function upd(){ var p=document.getElementById('pin'); if(p)document.documentElement.style.setProperty('--pin-h',p.offsetHeight+'px'); } try{ var p=document.getElementById('pin'); if(p&&window.ResizeObserver)new ResizeObserver(upd).observe(p); }catch(_){} window.addEventListener('resize',upd); upd(); })(); /* v1.85：排法標頭貼在凍結頁首下方 */
 /* v3.25 規格【三】第 1 條：日期頁籤捲過原位後縮成一行；縮小省下的高度補在下方，畫面不跳 */
@@ -610,10 +610,10 @@ function plan(inp){
     if(n&&n.k==='after'&&n.d>day&&!lk&&!it.must){ toRest(it,'after','備註：不早於 '+md(n.d),{minD:n.d}); return; }
     if(it.cal==='ctx'&&!work&&!lk){ toRest(it,'ctx','非工作日不排公司的事'); return; }
     if(it.carry&&!it.must){ toRest(it,'carry',it.carry); return; }
-    if(ahead&&it.heavy&&!it.must&&!it.rc&&!lk){ toRest(it,'heavy','用量超前 '+opt.aheadN+' 點，「重」的事不排今天',{win:true}); return; }
+    if(ahead&&it.heavy&&!it.must&&!it.rc&&!lk){ toRest(it,'heavy','用量超前 '+opt.aheadN+' 點，「重」的事不排'+(opt.dw||'今天'),{win:true}); return; }
     if(it.stepK&&stepOut[it.stepK]&&!lk){ toRest(it,'step','前一棒「'+stepOut[it.stepK]+'」沒排進今天，這棒跟著改期'); return; }
     if(it.blockedBy&&!lk){ toRest(it,'step','前一棒「'+it.blockedBy+'」排在之後，這棒不排今天'); if(it.stepK)stepOut[it.stepK]=stepOut[it.stepK]||it.title; return; }
-    if(isMax&&it.claude&&quota!=null&&bars+1>quota&&!it.must){ toRest(it,'quota','今天 Claude 對話已到配額 '+quota+' 棒'); if(it.stepK)stepOut[it.stepK]=it.title; return; }
+    if(isMax&&it.claude&&quota!=null&&bars+1>quota&&!it.must){ toRest(it,'quota',String(opt.dw||'今天').trim()+' Claude 對話已到配額 '+quota+' 棒'); if(it.stepK)stepOut[it.stepK]=it.title; return; }
     var keys=prefOf(it,work), floor=Math.max(it.minStart||0,it.stepK&&stepEnd[it.stepK]||0,minS[it.id]||0), maxS=null, lead='';
     if(it.rc&&dir==='照原本的排'&&!lk){ keys=slots.map(function(x){return x.k}).filter(function(k){ return prefOf(it,work).indexOf(k)>=0; }); floor=Math.max(floor,stepEnd.__rc||0); lead='照原本順序 '; }
     if(n&&(n.k==='am'||n.k==='pm'||n.k==='eve')&&!lk){ keys=[n.k]; lead='備註：'+n.raw+' '; }
@@ -636,7 +636,7 @@ function plan(inp){
     put(it,p,'可提前：今天還空 '+durT(fr)+'，原排 '+md(it.date)+(it.focus?'（優先推進）':'')+' '+where(p,keys,''),true); early.push(it.id); if(it.stepK)stepEnd[it.stepK]=p.e; if(it.focus)eF++; else eN++; });
   /* ③ 方案為 Max：今天已排點數－今天可用 ≥ 2 時，從排序最後面的 Claude 對話往後移（不動 本人 指定的） */
   var overN=0; if(isMax&&opt.avail!=null&&opt.bar>0){ var all=(inp.items||[]).concat(inp.early||[]), byId={}; all.forEach(function(x){ byId[x.id]=x; }); var tl=today.slice().reverse();
-    for(var i=0;i<tl.length&&(bars*opt.bar-opt.avail)>=MAX.over;i++){ var t=tl[i], it=byId[t.id]; if(!it||!it.claude||it.must||it.lock)continue; today.splice(today.indexOf(t),1); delete placedBy[t.id]; bars--; overN++; busy=busy.filter(function(z){return z.id!==t.id}); if(t.early){ early.splice(early.indexOf(t.id),1); continue; } toRest(it,'over','用量超出：已排 '+(Math.round((bars+1)*opt.bar*10)/10)+' 點、今天可用 '+opt.avail+' 點，往後移',{over:true}); } }
+    for(var i=0;i<tl.length&&(bars*opt.bar-opt.avail)>=MAX.over;i++){ var t=tl[i], it=byId[t.id]; if(!it||!it.claude||it.must||it.lock)continue; today.splice(today.indexOf(t),1); delete placedBy[t.id]; bars--; overN++; busy=busy.filter(function(z){return z.id!==t.id}); if(t.early){ early.splice(early.indexOf(t.id),1); continue; } toRest(it,'over','用量超出：已排 '+(Math.round((bars+1)*opt.bar*10)/10)+' 點、'+(opt.dw||'今天')+'可用 '+opt.avail+' 點，往後移',{over:true}); } }
   today.sort(function(a,b){ return a.s-b.s||sc(a.id,b.id); });
   return {today:today,rest:rest,early:early,rank:rank,free:freeMin(),bars:bars,quota:quota,overN:overN,earlyWhy:why0,nofit:nofit,resv:resv,resvMiss:resvMiss}; }
 /* 改期預選（【十三】第 9 條 (3)、第 16 條 (4)）：從明天起，先在放得下的工作日選最空（寬裕度最高）的一天，同樣空選較早；工作日都放不下才選放得下的非工作日；公司 的事不選非工作日；同事整天請假的日子跳過；都放不下選最空的工作日。o.fits(d)、o.slk(d)、o.peer(d) 由頁面給 */

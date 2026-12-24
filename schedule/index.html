@@ -5,7 +5,8 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src https://fonts.gstatic.com; frame-src https://accounts.google.com; connect-src https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com https://sheets.googleapis.com; img-src 'self' data:">
 <title>行程管理器</title>
-<!-- 行程管理器 GitHub 版 v1.2.9（規格 v4.48；Claude 版停在 v3.91、不再同步，見規格【十九】第 2 條；v1.2.0–v1.2.4 改動見 app.js 檔頭；原 v1.1.4 註記：對應 Claude 版 v3.91；領先處：可重疊類同一時刻最多 3 件、工作日白天只排 CTX 與 NDESS，規格 v4.36 已寫入、Claude 版未實作，2026-12-14 指示）；改版歷程見 git log 與 Drive 機制變更紀錄 -->
+<!-- 行程管理器 GitHub 版 v1.2.10（規格 v4.49；Claude 版停在 v3.91、不再同步，見規格【十九】第 2 條；v1.2.0–v1.2.4 改動見 app.js 檔頭；原 v1.1.4 註記：對應 Claude 版 v3.91；領先處：可重疊類同一時刻最多 3 件、工作日白天只排 CTX 與 NDESS，規格 v4.36 已寫入、Claude 版未實作，2026-12-14 指示）；改版歷程見 git log 與 Drive 機制變更紀錄 -->
+<!-- v1.2.10：規劃明天時算出明天那份可用點數，用量超出往後移、提示句跟著改；排週五 21:00 重置後的日子從 0% 算（規格【三】第 16 條 (13) ③④⑥⑦） -->
 <!-- v1.2.9：方案改 Max：app.js 的 PLAN 常數由 Ultra 改 Max，規劃排程開始套用 Max 才有的限制（每日棒數配額、用量超出往後移、超前時「重」的事不排今天、本次時段選填欄、照規則執行步驟預設 Sonnet/中）；其餘程式沒有改動（2026/12/24 批次盤點與互審，2026-12-24，規格 v4.48） -->
 <!-- v1.2.8：移除代記星星提醒：不再建、刪「代記星星 MM/DD 早／晚」提醒，拿掉早上「要請太太代記嗎」詢問與按鈕、請假面板「那晚我還是不在家」勾選、複製訊息與不佔時間的版面特例；設定表 templates 的兩格範本與 routine 的 star_ask_window 不再讀（維修行程管理器 12/19，2026-12-19，規格 v4.48） -->
 <!-- v1.2.7：日期固定預留改成占一條道（照同時件數，選 1 件的時段不疊）；固定日已過的定時事件也照原長度預留（維修行程管理器 12/17，2026-12-17，規格 v4.47） -->
@@ -22,7 +23,7 @@
 <link rel="icon" href="./icons/icon-192.png">
 <link rel="apple-touch-icon" href="./icons/apple-180.png">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="./style.css?v=1.2.9">
+<link rel="stylesheet" href="./style.css?v=1.2.10">
 </head><body>
 <section id="gate" aria-live="polite">
 <h1>行程管理器</h1>
@@ -34,8 +35,8 @@
 <header class="top pin" id="pin"><div class="r1"><span class="hdr-l"><button class="btn primary" id="btn-rescan" type="button" aria-label="重新讀取" title="重新讀取"><span class="htx">重新讀取</span><svg class="hic" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M12.6 9.2A4.8 4.8 0 1 1 11.3 4.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M12.2 1.9v3.1H9.1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button type="button" class="stamp" id="stamp" aria-expanded="false" title="看最新讀取與狀態訊息"><span class="lg">截至 </span>—</button><button class="btn" id="undo" type="button" hidden>復原<span class="lg">上一步</span></button></span><span class="hdr-r"><button class="btn" id="btn-ask" type="button" aria-expanded="false" data-w hidden title="先問你今天的方向（都可不答），再安排這天的待安排；排完還有空檔，會從之後幾天挑 1–2 件建議提前。今天已經排過就先顯示上次的結果；只產生預覽，不會改日曆">規劃<span class="lg">排程</span></button><button class="btn" id="btn-find" type="button" aria-expanded="false" title="找 7 天以外的事件，或搜尋所有未結事件；不改日期也能開對話、開事件">找<span class="lg">事件</span></button><button class="btn" id="btn-dt" type="button" aria-expanded="false" title="加班、請假、上班起點、起床睡覺、家人請假與今天工時">當天設定<b class="dt-bd" id="dt-bd" hidden></b></button><details class="more" id="more"><summary class="btn" title="其他頁面、維修" aria-label="其他"><span class="htx">⋯</span><svg class="hic" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="3" cy="8" r="1.4" fill="currentColor"/><circle cx="8" cy="8" r="1.4" fill="currentColor"/><circle cx="13" cy="8" r="1.4" fill="currentColor"/></svg></summary><div class="more-m"><nav class="quick" id="quick" aria-label="其他頁面"><a href="#" data-url="dashboard" hidden target="_blank" rel="noopener" title="開任務儀表板：各專案進行中的對話、待答題與規則檢查（另開分頁）">任務儀表板 ↗</a><a href="#" data-url="meeting" hidden target="_blank" rel="noopener" title="會議筆記：會議與訪談的議程與結論（另開分頁）">會議筆記 ↗</a><a href="#" data-url="star" hidden target="_blank" rel="noopener" title="開星星管理室：星星登記、免登與週六結算（另開分頁）">星星管理室 ↗</a></nav><button class="btn" id="btn-fix" type="button" title="開一條維修對話，開場白會帶入目前畫面與最近錯誤">維修</button><button class="btn" id="btn-signout" type="button" title="撤銷這次登入的權杖並回到登入畫面">登出</button></div></details></span></div><div class="stline"><div class="scan" id="scan" role="status"></div><div class="ask-note" id="ask-note" role="status"></div></div></header><div id="fixbox" hidden></div><div id="toast" role="status" hidden></div>
 <div id="find" hidden></div>
 <div id="app"></div>
-<footer>說明與規則見 <a href="#" data-url="spec" target="_blank" rel="noopener">行程管理 規格 ↗</a><span class="ver" title="GitHub 版 v1.2.9，規格 v4.48；Claude 版停在 v3.91、不再同步；改版歷程見 git log 與 Drive「機制變更紀錄」">v3.91</span><span class="ver-gh"> · GitHub 版 v1.2.9</span></footer>
+<footer>說明與規則見 <a href="#" data-url="spec" target="_blank" rel="noopener">行程管理 規格 ↗</a><span class="ver" title="GitHub 版 v1.2.10，規格 v4.49；Claude 版停在 v3.91、不再同步；改版歷程見 git log 與 Drive「機制變更紀錄」">v3.91</span><span class="ver-gh"> · GitHub 版 v1.2.10</span></footer>
 </div>
 <div id="relogin" hidden><span id="relogin-msg">登入已過期</span><button type="button" id="relogin-btn">重新登入</button></div>
-<script type="module" src="./boot.js?v=1.2.9"></script>
+<script type="module" src="./boot.js?v=1.2.10"></script>
 </body></html>
