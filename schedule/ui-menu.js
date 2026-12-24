@@ -16,7 +16,7 @@
    +'.upk.wrap .upk-o{white-space:normal;overflow-wrap:anywhere}'
    +'.upk.upk-sheet .upk-o{min-height:44px;align-items:center;padding:8px 16px;font-size:15px}'
    +'.upk-o:hover,.upk-o.upk-act{background:var(--wash,#f0eee8)}'
-   +'.upk-o .ck{flex:none;width:1.1em;text-align:center;font-size:.85em;color:var(--accent,#0f6e73)}'
+   +'.upk-o .ck{flex:none;width:1.1em;text-align:center;font-size:.85em;color:var(--accent,#7a5c3e)}'
    +'.upk-o.ov{color:var(--crit,#a8322a)}'
    +'.upk-o:disabled{color:var(--muted,#888);opacity:.55;cursor:default;background:none}'
    +'.upk-o.ph{color:var(--muted,#666);font-size:.92em}'
