@@ -35,8 +35,8 @@ export async function openPage(browser, { mobile = false, fake = makeFake(), ini
   });
   const nap = ms => new Promise(r => setTimeout(r, ms));
   // 靜下來：假 Google 連續一小段時間沒有新請求（規劃排程時「重新讀取」會一直停用，不能拿它當依據）
-  const idle = async (quiet = 60) => { const t0 = Date.now(); last = t0; while (Date.now() - last < quiet && Date.now() - t0 < 15000) await nap(10); await page.evaluate(() => 0); };
-  const tick = async ms => { await page.clock.runFor(ms); await idle(30); };
+  const idle = async (quiet = 120) => { const t0 = Date.now(); last = t0; while (Date.now() - last < quiet && Date.now() - t0 < 15000) await nap(10); await page.evaluate(() => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); })); };
+  const tick = async ms => { await page.clock.runFor(ms); await idle(70); };
   const until = async (fn, what, ms = 15000) => { const t0 = Date.now(); while (!(await page.evaluate(fn))) { if (Date.now() - t0 > ms) throw new Error('等不到：' + what); await nap(20); } };
   const signIn = async () => { await page.goto(BASE + '/schedule/'); await page.evaluate(() => document.getElementById('gate-signin').click()); await until(() => !document.getElementById('wrap').classList.contains('pre-auth'), '登入後的畫面'); await until(() => /已更新|讀取失敗/.test(document.getElementById('scan').textContent), '讀完日曆'); await tick(200); };
   return { ctx, page, errors, fake, tick, idle, until, signIn };

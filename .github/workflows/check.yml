@@ -11,7 +11,7 @@ jobs:
     name: 禁用字
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with: { fetch-depth: 0 }
       - name: 比對現行檔案與這次推的提交
         env:
@@ -24,16 +24,16 @@ jobs:
     name: 版本、語法、寫入出口、金鑰
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: 22 }
       - run: node tests/checks/static.mjs
   scenarios:
     name: 規則測試與情境測試
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with: { node-version: 22 }
       - run: npm ci
         working-directory: tests
@@ -50,7 +50,7 @@ jobs:
     needs: [static]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: |
           want=$(grep -oP "SCHEDULE_VERSION = '\K[0-9.]+" schedule/version.js)
           for i in $(seq 1 40); do
