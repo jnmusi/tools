@@ -4,6 +4,8 @@ export const CLIENT_ID = '637862917731-6lgva1i816evbp9c2d0ep1atu6jpic0g.apps.goo
 export const SETTINGS_SHEET_ID = '1KqjqMy-c_ugk81Pqm4cbp9vSjz_ZtVh1LrbqVw0W6wI';
 // 星星管理室的設定試算表（沒權限的人讀不到；id 公開無妨）
 export const STAR_SETTINGS_SHEET_ID = '1e4sSiRKm1_R6VLlaCYmwRt27tt8XUorncY7zoBqlqP4';
+// 投資模擬的設定試算表（規則數字、漲跌機率、兩個資料檔的 id；沒權限的人讀不到）
+export const MONEY_SETTINGS_SHEET_ID = '1yIHc1dqokgaVXOWwcCJqAt1wO50V3Kng1J3x4qDrcD4';
 
 // 設定試算表 meta 分頁 schema_version 必須等於這個值，否則停下來報錯。
 export const SCHEMA_VERSION = 1;

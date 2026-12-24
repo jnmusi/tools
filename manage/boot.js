@@ -11,6 +11,7 @@
 // v13.7.1 續期不跳選帳號：整個啟動成功後也把 email 設成 login hint（shared/auth.js 記在記憶體，登出才清），第一次登入之後的續期、重新登入鈕、背景續期都帶著。
 // v13.7.3 用記住的帳號繼續卻登入失敗時：只有帳號真的登不進去才忘掉；自己關掉登入視窗、視窗被擋、元件載不到（KEEP_ON）保留，下次仍是「歡迎回來」。
 // v13.7.4 晚歸找得到了（畫面在 app.js／core.js）：開始今晚時一起選晚歸、過了提問時刻先問「今天晚歸嗎？」、記錄中的今晚主卡下面有晚歸開關。
+// v13.8.0 「錢」分頁（投資模擬的大人這一邊，./money.js）：最後才載入，載不到不擋啟動；用到時才讀投資模擬的設定表與兩個檔。
 import { isConfigured, STAR_SETTINGS_SHEET_ID } from '../shared/config.js';
 import { signIn, signOut, getState, onChange, googleFetch, getToken, AuthError, setLoginHint } from '../shared/auth.js';
 import { loadSettings, SettingsError } from '../shared/settings.js';
@@ -23,7 +24,7 @@ import { makeLibrary, DRIVE_FILE_SCOPE } from '../star/library.js';
 import { makeMusicFile } from '../star/music-file.js';
 import * as NEWS from '../star/news.js';
 
-export const VERSION = '13.7.4';
+export const VERSION = '13.8.0';
 const SCOPES = [CAL_SCOPE, SHEETS_SCOPE, APPDATA_SCOPE, DRIVE_FILE_SCOPE];
 const ONLY = { includeGrantedScopes: false };
 // 帳號不在 meta allowed_admins、或固定 id 的同步檔這個帳號還讀不到：停在登入頁，不建同步、不寫任何檔（同 6-4 的 star/boot.js）
@@ -148,6 +149,7 @@ async function start(how) {
     await loadScript('../star/zhuyin.js' + V); // v13.5.0 等候新聞預覽的注音
     await loadScript('./news.js' + V); // v13.5.0 等候新聞
     appLoaded = true;
+    loadScript('./money.js' + V).catch(e => console.error('錢分頁沒載到', e)); // v13.8.0 不擋啟動
     gateStep(3);
     if (em) { rememberAccount(em); setLoginHint(em); } /* 整個啟動成功（含 allowed_admins）才記，只記 email；v13.7.1 也當之後續期的 login hint */
     $('gate').hidden = true;

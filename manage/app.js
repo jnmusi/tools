@@ -1,4 +1,4 @@
-/* 星星管理室（新管理端 manage/）畫面：底部三分頁「現在／紀錄／本週」＋右上三條橫線選單；資料與動作全部在 ./core.js（window.MG）。
+/* 星星管理室（新管理端 manage/）畫面：底部四分頁「現在／紀錄／本週／錢」＋右上三條橫線選單；資料與動作全部在 ./core.js（window.MG）。
    「現在」頁不用捲動：主卡（步驟、碼表、現在完成幾顆、檢查、完成／暫停、回條）→ 接下來 → 三個數字 → 步驟格 → 最近一行。
    平板事件（他選了下一步、平板按暫停、平板沒回應）響提示音並唸一句（texts mgr_voice_*）；另一台手機的動作只跳頂部通知。每台手機各自開關（存本機）。
    程式只放中性的預設文字；步驟、時刻、提醒句都在設定試算表。
@@ -36,6 +36,7 @@ var IC={
  now:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 3h6"/></svg>',
  log:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>',
  week:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/></svg>',
+ money:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M8 3h8v3l2.5 3v10a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2V9L8 6z"/><path d="M8 6h8"/><circle cx="12" cy="14.5" r="2.6"/></svg>',
  chk:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
  car:'<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>'
 };
@@ -432,7 +433,7 @@ function pillHtml(){ var pend=window.STAR_SYNC_PENDING?window.STAR_SYNC_PENDING(
 function topHtml(){ return slotChip()+'<span class="grow"></span>'+pillHtml(); }
 function tabsHtml(){ var M=MG.M, t=function(k,ic,l,dot){ return '<button type="button" class="'+(V.tab===k?'on':'')+'" data-a="gotab" data-v="'+k+'" aria-label="'+l+'">'+IC[ic]+l+(dot?'<span class="dot"></span>':'')+'</button>'; };
   var rq=M?MG.kidReq():null, sat=M&&wd(M.today)===6; /* v13.4.0 平板送來的申請：週六點「現在」、週日到週五點「本週」 */
-  return t('now','now','現在',!!rq&&sat)+t('log','log','紀錄',M&&M.miss>0)+t('week','week','本週',!!rq&&!sat); }
+  return t('now','now','現在',!!rq&&sat)+t('log','log','紀錄',M&&M.miss>0)+t('week','week','本週',!!rq&&!sat)+t('money','money','錢'); }
 
 /* ---------- 抽屜 ---------- */
 function H3(t){ return '<div class="sh"><h3>'+t+'</h3><button type="button" class="x" data-a="close" aria-label="關閉">'+IC.x+'</button></div>'; }
@@ -740,6 +741,8 @@ function pageHtml(){ var key=V.page.key, kp=MG.fkParts(key), M=MG.M; var isNew=k
   return '<div class="phd">'+btn('pageclose','‹ 返回','link')+'<span class="grow"></span></div>'+(UI.writing===key?'<div class="card"><div class="hname">寫入中…</div></div>':isNew?editorHtml(key,true):oldEditorHtml(key)); }
 
 /* ---------- 畫面組合 ---------- */
+/* v13.8.0「錢」分頁（投資模擬，畫面與動作在 ./money.js；那個檔沒載到時只有這一頁不能用） */
+function moneyHtml(){ try{ return window.MG_MONEY?window.MG_MONEY.html():'<div class="card"><div class="hsub">讀取中…</div></div>'; }catch(e){ console.error(e); return '<div class="card"><div class="warnline">錢的分頁出錯了：'+esc(e&&e.message||e)+'</div></div>'; } }
 function renderAll(){ if(!$('main'))return; var M=MG.M;
   if(M&&V.page&&!MG.fdGet(V.page.key)&&UI.writing!==V.page.key&&V.pageWrote){ V.page=null; V.pageWrote=false; }
   UI.pageKey=V.page?V.page.key:null; /* v13.1.0 補登頁那一格一律不是進行中（core nctx） */
@@ -748,7 +751,7 @@ function renderAll(){ if(!$('main'))return; var M=MG.M;
   var main=$('main'); main.className='main'+(V.tab!=='now'?' scroll':'');
   V.tick=[];
   var sy=main.scrollTop;
-  main.innerHTML=V.tab==='now'?nowHtml():V.tab==='log'?logHtml():weekHtml();
+  main.innerHTML=V.tab==='now'?nowHtml():V.tab==='log'?logHtml():V.tab==='money'?moneyHtml():weekHtml();
   main.scrollTop=sy;
   var pg=$('page'); if(V.page){ pg.hidden=false; var ps=pg.scrollTop, ae=document.activeElement; if(!(ae&&pg.contains(ae)&&/INPUT|TEXTAREA/.test(ae.tagName)&&ae.type!=='checkbox')){ pg.innerHTML=pageHtml(); pg.scrollTop=ps; } } else { pg.hidden=true; pg.innerHTML=''; }
   $('tabs').innerHTML=tabsHtml();
@@ -882,7 +885,7 @@ var A={
 };
 /* 回報問題的「現場」：最多 8 行「名稱：值」 */
 function scene(){ var a=[], lk=MG.liveKey(), kp=MG.fkParts(lk||''), d=lk?MG.fdGet(lk):null;
-  a.push('畫面：'+({now:'現在',log:'紀錄',week:'本週'}[V.tab]||V.tab)+(V.page?'／補登頁':''));
+  a.push('畫面：'+({now:'現在',log:'紀錄',week:'本週',money:'錢'}[V.tab]||V.tab)+(V.page?'／補登頁':''));
   a.push('格：'+(lk?md(kp.date)+' '+slotName(kp.slot)+(d?'（記錄中）':MG.M&&MG.M.byKey[lk]?'（已送出）':'（還沒開始）'):'沒開'));
   a.push('試跑：'+(UI.try?'是':UI.tryAsk?'待選（剛才在試跑）':'否')); /* v13.7.3 */
   var ru=null; if(d&&d.sys===12){ var x=MG.nctx(lk); ru=MG.runningOf(x.d,x.slot); }

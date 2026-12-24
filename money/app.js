@@ -1,0 +1,517 @@
+/* 投資模擬 小孩頁：筒裡的小世界。
+   畫面：家（四個玻璃筒）→ 走進筒（丟硬幣、拿錢出來用、目標）→ 投資筒裡的市集 → 三家店裡面（買、賣）；星期六早上先在市集看結果。
+   只管畫面與動作；帳都在 ./engine.js 算，登入、讀寫檔在 ./boot.js（window.MONEY）。設定表的數字由 boot.js 蓋進 Engine.RULES。
+   畫面上每個中文字都有注音（./zhuyin.js）；例外：輸入框裡正在打的字、數字。
+   背景音樂掛點：document 上的事件 money:home、money:enter、money:arrive、money:market、money:shop、money:leave（detail 帶筒或店的代號），之後從管理室配樂時接這裡。
+   動畫只動位置、大小、透明度，讓平板的顯示晶片自己算，畫面才平順不閃。 */
+(function () {
+'use strict';
+var E = window.Engine, R = E.RULES, M = window.MONEY, S = null;
+var $ = function (q) { return document.querySelector(q); };
+function Z(t, c) { return window.ZY.html(t, c); }
+var esc = window.ZY.esc;
+function emit(n, d) { try { document.dispatchEvent(new CustomEvent('money:' + n, { detail: d || null })); } catch (e) {} }
+var W = 2720, H = 1530, FOCUS = 1515;
+var JARS = [
+  { k: 'need', n: 1, bk: ['need'], amb: 'dust', name: '需要筒', x: 960, gx: '64%', gy: '33%', gc: 'rgba(255,205,120,.85)', rc: 'rgba(255,185,95,.6)' },
+  { k: 'share', n: 2, bk: ['home', 'give'], amb: 'petal', name: '分享筒', x: 1330, gx: '50%', gy: '24%', gc: 'rgba(255,248,200,.55)', rc: 'rgba(150,215,130,.5)' },
+  { k: 'invest', n: 3, bk: ['invest'], amb: 'bokeh', name: '投資筒', x: 1700, gx: '70%', gy: '50%', gc: 'rgba(255,205,120,.75)', rc: 'rgba(255,165,105,.55)' },
+  { k: 'want', n: 4, bk: ['want'], amb: 'star', name: '想要筒', x: 2070, gx: '50%', gy: '62%', gc: 'rgba(150,175,255,.6)', rc: 'rgba(110,130,255,.55)', stars: true }
+];
+var SHOPS = [
+  { k: 'dep', npc: 'owl', x: 17.5, nx: 20, name: '貓頭鷹銀行', prod: '定存', amb: 'dust', rc: 'rgba(170,215,205,.5)' },
+  { k: 'stock', npc: 'fox', x: 48.6, nx: 50, name: '狐狸玩具工坊', prod: '股票', amb: 'dust', rc: 'rgba(255,190,150,.5)' },
+  { k: 'fund', npc: 'rabbit', x: 83.6, nx: 81, name: '兔子合作社', prod: '基金', amb: 'petal', rc: 'rgba(190,215,255,.5)' }
+];
+var PN = { dep: '定存', fund: '基金', stock: '股票' };
+var BN = { need: '需要筒', home: '分享筒「家裡用的」', give: '分享筒「給別人的」', invest: '投資筒', want: '想要筒' };
+var SAY = {
+  alloc: '每個星期六你有 {a} 元。先分給三個筒：需要的、分享的、投資的，每個筒至少放 {m} 元。想要的那個筒，要靠投資賺到的錢來餵。',
+  dep: '把 {p} 元借給銀行 {w} 個星期，它還你 {b} 元。這 {w} 個星期不能拿回來。',
+  stock: '買一份，你就是玩具工坊的小老闆。新玩具大賣，價錢漲很多；沒人買，價錢跌很多。',
+  fund: '買一份，整條街的店你都有一點點。價錢每個星期動一點點，常常漲、有時候跌。',
+  loss: '投資的錢有時候會變少。變少的只會是投資筒裡的錢，其他三個筒不會被拿走。'
+};
+var GOAL_ICONS = [['🧸', '玩具'], ['📚', '書'], ['🌀', '陀螺'], ['⚽', '球'], ['🧱', '積木'], ['🖍️', '畫筆'], ['🚲', '腳踏車'], ['🎵', '樂器'], ['🎮', '遊戲'], ['🎁', '禮物'], ['⭐', '別的']];
+var SPEND_ICONS = [['✏️', '文具'], ['🍙', '吃的'], ['🧸', '玩具'], ['📚', '書'], ['🎁', '禮物'], ['⛪', '奉獻'], ['🚌', '車錢'], ['⭐', '別的']];
+var QUESTIONS = ['這一季，你最喜歡哪一樣商品？為什麼？', '有沒有哪一次價錢跌了？那時候你心裡在想什麼？', '如果重來一次，你會怎麼分 50 元？', '你的目標離你還有多遠？想不想換一個？'];
+var JW = 330, KINDS = [1, 5, 10, 50];
+var cur = null, base = .47, tall = false, busy = false, mode = 'jar', shop = null, slot = 'home', qty = 1, cid = 0, warnT = 0, warnTxt = '';
+
+function fill(t, o) { return t.replace(/\{(\w)\}/g, function (_, k) { return o[k]; }); }
+function sayOf(k) { return k === 'alloc' ? fill(SAY.alloc, { a: R.allowance, m: R.minEach }) : k === 'dep' ? fill(SAY.dep, { p: R.dep.price, w: R.dep.weeks, b: R.dep.back }) : SAY[k]; }
+function md(ymd) { var d = E.parseYmd(ymd); return (d.getMonth() + 1) + ' 月 ' + d.getDate() + ' 日'; }
+function amtOf(j) { return j.bk.reduce(function (a, b) { return a + S.buckets[b]; }, 0); }
+function shopOf(k) { return SHOPS.filter(function (x) { return x.k === k; })[0]; }
+function jarOf(k) { return JARS.filter(function (x) { return x.k === k; })[0]; }
+function satNow() { return S.week >= 2 && S.seen < S.week; }
+function save() { S.rev = (S.rev || 0) + 1; M.save(S); }
+
+/* ---------- 版面：整張畫照螢幕縮放 ---------- */
+function fit() {
+  var vw = innerWidth, vh = innerHeight, r = vw / vh, s, ox = 0;
+  tall = r < 1.25;
+  if (tall) { s = vw / 1900; ox = (W / 2 - FOCUS) * s; } else { s = Math.max(vw / W, vh / H); }
+  base = s; document.body.classList.toggle('tall', tall);
+  var st = document.documentElement.style;
+  st.setProperty('--s', s.toFixed(4)); st.setProperty('--u', s.toFixed(4)); st.setProperty('--ox', ox.toFixed(1) + 'px'); st.setProperty('--oy', '0px');
+}
+
+/* ---------- 家：四個筒 ---------- */
+function stars(n) { var out = '', i; for (i = 0; i < n; i++) out += '<i class="star" style="left:' + (18 + Math.random() * 64).toFixed(1) + '%;top:' + (26 + Math.random() * 52).toFixed(1) + '%;animation-delay:-' + (Math.random() * 2.6).toFixed(2) + 's"></i>'; return out; }
+function flecks(n) { var out = '', i; for (i = 0; i < n; i++) out += '<i class="fleck" style="left:' + (22 + Math.random() * 56).toFixed(0) + '%;animation-delay:-' + (Math.random() * 5).toFixed(2) + 's;animation-duration:' + (4 + Math.random() * 3).toFixed(1) + 's"></i>'; return out; }
+function buildJars() {
+  $('#jars').innerHTML = JARS.map(function (j, i) {
+    return '<div class="jar" id="jar-' + j.k + '" data-k="' + j.k + '" role="button" aria-label="' + j.name + '" style="left:' + (j.x - JW / 2) + 'px;top:425px;--mask:url(a/jar' + j.n + '_mask.webp);--gx:' + j.gx + ';--gy:' + j.gy + ';--gc:' + j.gc + ';--d:-' + (i * 1.7) + 's;--r:' + [-2, 1.5, -1, 2][i] + 'deg">' +
+      '<div class="halo"></div><div class="sh"></div><div class="lift"><img src="a/jar' + j.n + '_c.webp" alt="" draggable="false">' +
+      '<div class="glow"></div>' + (j.stars ? stars(9) : flecks(3)) + '<div class="shine"></div></div><div class="tag" id="tag-' + j.k + '"></div></div>';
+  }).join('');
+}
+var was = {};
+function put(id, html) { if (was[id] === html) return; was[id] = html; $(id).innerHTML = html; }   /* 內容沒變就不重寫，畫面才不會閃 */
+function tags() { JARS.forEach(function (j) { put('#tag-' + j.k, Z(j.name) + '<span class="amt"><b>' + amtOf(j) + '</b>' + Z('元') + '</span>'); }); }
+function hintText() {
+  var b = E.curBag(S);
+  if (S.week < 1) return '星期六開始！' + md(S.startYmd) + '見。';
+  if (satNow()) return '星期六到了！走進投資筒，看看這個星期的結果。';
+  if (b && b.clash) return '爸爸媽媽換了硬幣，先把丟進去的拿回來。';
+  if (b && !b.done) return b.week < S.week ? '先分 ' + md(E.weekStart(S, b.week)) + '那個星期的 ' + R.allowance + ' 元。' : '點一個筒，走進去看看。';
+  if (!b && S.weeks[S.week] && S.weeks[S.week].noAllow) return '這個星期沒有新的零用錢。';
+  return '這個星期的 ' + R.allowance + ' 元分完了。';
+}
+function hud() {
+  if (!S) return;
+  tags(); put('#hint', Z(hintText()));
+  $('#jar-invest').classList.toggle('call', satNow());
+  var b = E.curBag(S), c = '', show = !!b && !b.done && !satNow();
+  if (show) [50, 10, 5, 1].forEach(function (v) { for (var i = 0; i < b.c[v]; i++) c += '<i class="c k' + v + '"></i>'; });
+  $('#pouch').hidden = !show;
+  if (show) put('#pouch', Z('小袋子') + '<div class="row">' + c + '</div><div class="left">' + Z('還有') + '<b>' + E.sumCoins(b.c) + '</b>' + Z('元') + '</div>');
+  put('#bookbtn', '<i class="bk"></i>' + Z('小帳本'));
+}
+
+/* ---------- 筒裡的硬幣：自動疊成一疊一疊 ---------- */
+/* 每種硬幣有自己固定的位置，由左到右是 50、10、5、1，越小的越靠前；一疊滿了多出來的排到後面 */
+var PRIMARY = { 50: [28.5, 80.8, 2], 10: [47, 82.2, 3], 5: [63.5, 83.6, 4], 1: [76, 85, 5] }, EXTRA = [[38, 76.4, 1], [58, 76.6, 1], [72, 77.2, 1], [24, 77, 1]], STEP = 2.7, SHOWMAX = 60;
+function coinCount(j) { var o = {}; KINDS.forEach(function (v) { o[v] = Math.min(SHOWMAX, j.bk.reduce(function (a, b) { return a + S.coins[b][v]; }, 0)); }); return o; }
+/** 畫面上的硬幣（有編號，動畫要認得是哪一顆）對齊存檔裡的顆數 */
+function syncCoins(j) {
+  var want = coinCount(j); j.coins = j.coins || [];
+  KINDS.forEach(function (v) { var a = j.coins.filter(function (c) { return c.v === v; }), n = want[v] - a.length;
+    while (n-- > 0) j.coins.push({ v: v, id: ++cid });
+    a.slice(want[v]).forEach(function (c) { j.coins.splice(j.coins.indexOf(c), 1); }); });
+}
+function layout(coins) {
+  var cap = 12, by = function (v) { return coins.filter(function (c) { return c.v === v; }); }, extra = function () { return [50, 10, 5, 1].reduce(function (n, v) { return n + Math.max(0, Math.ceil(by(v).length / cap) - 1); }, 0); };
+  while (extra() > EXTRA.length && cap < 26) cap += 2;
+  var out = {}, ei = 0, pl = function (st, sp, z0) { st.forEach(function (c, lv) { out[c.id] = { x: sp[0] + ((c.id * 37) % 5 - 2) * .3, y: sp[1] - lv * STEP, z: sp[2] * 100 + lv }; }); };
+  [50, 10, 5, 1].forEach(function (v) { var a = by(v), k; if (!a.length) return; pl(a.slice(0, cap), PRIMARY[v]); for (k = cap; k < a.length; k += cap) pl(a.slice(k, k + cap), EXTRA[Math.min(ei++, EXTRA.length - 1)]); });
+  return out;
+}
+function coinHtml(c, p, cls) { return '<i class="coin k' + c.v + (cls ? ' ' + cls : '') + '" data-id="' + c.id + '" style="left:' + p.x.toFixed(2) + '%;top:' + p.y.toFixed(2) + '%;--y:' + p.y.toFixed(2) + '%;z-index:' + p.z + '"></i>'; }
+function pileHtml(j) { syncCoins(j); var L = layout(j.coins); return j.coins.map(function (c) { return coinHtml(c, L[c.id]); }).join(''); }
+function settle(j) { var L = layout(j.coins); [].forEach.call($('#pile').children, function (el) { var p = L[el.getAttribute('data-id')]; if (!p) return; el.style.left = p.x.toFixed(2) + '%'; el.style.top = p.y.toFixed(2) + '%'; el.style.setProperty('--y', p.y.toFixed(2) + '%'); el.style.zIndex = p.z; }); return L; }
+
+/* ---------- 走進筒裡看到的牌子 ---------- */
+function btn(act, label, cls, data, dis) { var d = '', k; for (k in data || {}) d += ' data-' + k + '="' + esc(data[k]) + '"'; return '<button type="button" class="cbtn ' + (cls || '') + '" data-act="' + act + '"' + d + (dis ? ' disabled' : '') + '>' + label + '</button>'; }
+function panelHtml() {
+  var j = cur, b = E.curBag(S), h = '<h2>' + Z(j.name) + '</h2><div class="card amount">' + Z('裡面有') + '<b id="amt">' + amtOf(j) + '</b>' + Z('元') + '</div>', line = '';
+  if (j.k === 'want') return h + goalsHtml();
+  if (j.k === 'need') line = amtOf(j) >= R.needLine ? '緊急預備金有 ' + R.needLine + ' 元了。' : '緊急預備金的線是 ' + R.needLine + ' 元，還差 ' + (R.needLine - amtOf(j)) + ' 元。';
+  var bar = j.k === 'need' && !warnTxt ? '<div class="bar2"><i style="width:' + Math.min(100, Math.round(amtOf(j) / R.needLine * 100)) + '%"></i></div>' : '';
+  if (j.k === 'invest') line = '這裡的錢可以拿去市集，讓錢去賺錢。';
+  if (j.k === 'share') h += '<div class="slots">' + [['home', '家裡用的'], ['give', '給別人的']].map(function (x) { return '<button type="button" class="slot' + (slot === x[0] ? ' on' : '') + '" data-act="slot" data-s="' + x[0] + '">' + Z(x[1]) + '<span class="n"><b>' + S.buckets[x[0]] + '</b>' + Z('元') + '</span></button>'; }).join('') + '</div>';
+  if (warnTxt) line = warnTxt;
+  if (S.week >= 1 && b && (!b.done || E.canTakeBack(S, j.bk) >= 0)) {
+    h += '<div class="card say' + (warnTxt ? ' warn' : '') + '">' + Z(line || (b.done ? '這個星期的 ' + R.allowance + ' 元分完了。' : j.k === 'share' ? '先選一格，再丟硬幣。' : '選一個硬幣丟進去。')) + bar + '</div>';
+    h += '<div class="left2">' + (b.done ? Z('小袋子空了') : Z('小袋子還有') + '<b>' + E.sumCoins(b.c) + '</b>' + Z('元')) + '</div>';
+    h += '<div class="tray">' + KINDS.filter(function (v) { return b.all[v]; }).map(function (v) { return btn('drop', '<i class="ci"></i>' + Z(v + ' 元') + '<span class="cnt">' + b.c[v] + '</span>', 'k' + v, { v: v }, !b.c[v]); }).join('') +
+      btn('back', Z('拿回來'), 'ghost', null, E.canTakeBack(S, j.bk) < 0) + '</div>';
+  } else h += '<div class="card say">' + Z(line || (S.week < 1 ? '星期六才開始。' : '這個星期的錢分完了。')) + bar + '</div>';
+  h += '<div class="tray low">' + (j.k === 'invest' ? btn('market', Z('去市集'), 'gold', null, S.week < 1) : '') + btn('spend', Z('拿錢出來用'), 'ghost', null, !amtOf(j)) + '</div>';
+  return h;
+}
+function goalsHtml() {
+  var gp = E.goalProgress(S), h = '<div class="card say">' + Z(gp.length ? '想要筒只收投資賺到的錢。錢會先存給第一個目標。' : '想要筒只收投資賺到的錢。你想存錢買什麼？') + '</div><div class="goals">';
+  gp.forEach(function (g, i) {
+    h += '<div class="card goal"><div class="gh"><span class="em">' + esc(g.icon) + '</span>' + Z((i ? '第二：' : '第一：') + g.name) + '</div><div class="bar"><i style="width:' + Math.round(g.have / g.price * 100) + '%"></i></div>' +
+      '<div class="gl">' + Z(g.done ? '存到 ' + g.price + ' 元了！' : '有 ' + g.have + ' 元，還差 ' + g.lack + ' 元') + '</div><div class="gb">' + (g.done ? btn('goalbuy', Z('買到了'), 'sm gold', { id: g.id }) : '') + btn('goaldel', Z('不要了'), 'sm ghost', { id: g.id }) + '</div></div>';
+  });
+  return h + '</div><div class="tray low">' + (gp.length < R.maxGoals ? btn('goalnew', Z('加一個目標'), 'gold') : '') + (gp.length > 1 ? btn('goalswap', Z('換順序'), 'ghost') : '') + btn('spend', Z('拿錢出來用'), 'ghost', null, !amtOf(cur)) + '</div>';
+}
+function panel() { $('#panel').innerHTML = panelHtml(); }
+function panelSoft() { var r = $('#room'); r.classList.add('soft'); panel(); void r.offsetWidth; setTimeout(function () { r.classList.remove('soft'); }, 60); }
+function warn(t) { warnTxt = t; clearTimeout(warnT); warnT = setTimeout(function () { warnTxt = ''; if (cur && mode === 'jar') panelSoft(); }, 5200); snd.tick(330, .05); }
+function bump() { var b = $('#amt'); if (!b) return; b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
+function drop(v) {
+  var j = cur, bk = j.k === 'share' ? slot : j.k, r = E.drop(S, bk, v);
+  if (!r.ok) { if (r.err === 'min') { warn('留一點給別的筒，每個筒至少放 ' + R.minEach + ' 元。'); panelSoft(); } return; }
+  warnTxt = ''; save(); syncCoins(j);
+  var pile = $('#pile'), L = settle(j), c = j.coins.filter(function (x) { return x.v === v; }).pop();
+  if (c && !pile.querySelector('[data-id="' + c.id + '"]')) {
+    pile.insertAdjacentHTML('beforeend', coinHtml(c, L[c.id], 'drop')); var el = pile.lastElementChild;
+    setTimeout(function () { snd.clink(v); sparks(el); bump(); }, 590); setTimeout(function () { el.classList.remove('drop'); }, 900);
+  } else snd.clink(v);
+  panelSoft(); if (r.done) setTimeout(snd.chime, 1000);
+}
+function takeBack() {
+  var j = cur, r = E.takeBack(S, j.k === 'share' && E.canTakeBack(S, [slot]) >= 0 ? [slot] : j.bk); if (!r.ok) return;
+  save(); var pile = $('#pile'), old = {}; j.coins.forEach(function (c) { old[c.id] = 1; }); syncCoins(j); j.coins.forEach(function (c) { delete old[c.id]; });
+  Object.keys(old).forEach(function (id) { var el = pile.querySelector('[data-id="' + id + '"]'); if (el) { el.removeAttribute('data-id'); el.classList.remove('drop'); el.classList.add('out'); setTimeout(function () { el.remove(); }, 340); } });
+  settle(j); snd.tick(900, .05); panelSoft(); bump();
+}
+function rePile() { if ($('#pile') && cur) $('#pile').innerHTML = pileHtml(cur); }
+
+/* ---------- 市集：三家店的木牌 ---------- */
+var seen = {}, slipOn = false;
+function priceFrom(k) { return S.prices[k][Math.max(1, Math.min(S.seen || 1, S.week))]; }
+/** 上次看過之後到現在：每一週發的錢與賺賠合起來 */
+function since() { var o = { pay: [], pl: { dep: 0, fund: 0, stock: 0 } }, w, r; for (w = Math.max(1, S.seen); w < S.week; w++) { r = S.weeks[w]; if (!r) continue; r.payouts.forEach(function (p) { o.pay.push(p); }); ['dep', 'fund', 'stock'].forEach(function (k) { o.pl[k] += r.pl[k]; }); } return o; }
+function depNext() { return S.dep.reduce(function (m, d) { return Math.min(m, d.due - S.week); }, 99); }
+function boardFront(h) {
+  var n = E.held(S, h.k), p = E.priceNow(S, h.k);
+  return Z(h.name) + '<span class="chip">' + Z(h.prod) + '</span>' + (mode === 'market' ? '<span class="bl">' + Z('一份 ' + p + ' 元') + '</span><span class="bl">' + Z(n ? '你有 ' + n + ' 份' : '你還沒有') + '</span>' : '');
+}
+function satInfo(h, D) {
+  var k = h.k, n = E.held(S, k), a, b, d, L = [];
+  if (k === 'dep') {
+    var m = D.pay.filter(function (p) { return p.kind === 'dep'; }), u = m.reduce(function (x, p) { return x + p.units; }, 0), c = m.reduce(function (x, p) { return x + p.cash; }, 0);
+    if (u) L.push(u + ' 份放滿 ' + R.dep.weeks + ' 個星期了，拿回 ' + c + ' 元。');
+    if (n) L.push((u ? '還有 ' : '你借給銀行 ') + n + ' 份，最快的再等 ' + depNext() + ' 個星期。');
+    if (!L.length) L.push('你現在沒有借錢給銀行。');
+    return { back: u ? Z('拿回') + '<b>' + c + '</b>' + Z('元') : Z(n ? '還在放' : '還沒有'), say: L };
+  }
+  a = priceFrom(k); b = E.priceNow(S, k); d = b - a;
+  L.push(k === 'stock' ? (n ? '你是玩具工坊的小老闆，有 ' + n + ' 份。' : '你現在不是玩具工坊的小老闆。') : (n ? '整條街的店你都有一點點，有 ' + n + ' 份。' : '你現在沒有合作社的份。'));
+  L.push(d ? '一份從 ' + a + ' 元變成 ' + b + ' 元，' + (d > 0 ? '多了 ' : '少了 ') + Math.abs(d) + ' 元。' : '一份還是 ' + b + ' 元，沒有變。');
+  if (D.pl[k]) L.push('你的份合起來' + (D.pl[k] > 0 ? '多了 ' : '少了 ') + Math.abs(D.pl[k]) + ' 元。');
+  return { back: '<b>' + a + '</b><i class="arr">→</i><b>' + b + '</b>' + Z('元'), say: L };
+}
+function buildMarket() {
+  var D = since(); seen = {}; slipOn = false;
+  $('#cast').innerHTML = SHOPS.map(function (h) { return '<div class="npc" data-shop="' + h.k + '" id="npc-' + h.k + '" style="left:' + h.nx + '%"><img src="a/npc_' + h.npc + '.webp" alt="" draggable="false"></div>'; }).join('');
+  $('#satbox').innerHTML = SHOPS.map(function (h) { h.info = satInfo(h, D); return '<div class="board" data-shop="' + h.k + '" id="board-' + h.k + '" role="button" aria-label="' + h.name + '" style="left:' + h.x + '%"><div class="sway"><div class="flip"><div class="face f">' + boardFront(h) + '</div><div class="face b"><span class="chip">' + Z(h.prod) + '</span><div class="price">' + h.info.back + '</div></div></div></div><i class="tap"></i></div>'; }).join('');
+  $('#satnote').innerHTML = '<div>' + Z(mode === 'sat' ? '星期六到了！點一家店，看看這個星期的結果。' : '點一家店，走進去看看。') + '</div>';
+}
+function note(rows, act, label) {
+  var n = $('#satnote'); n.classList.add('swap');
+  setTimeout(function () { n.innerHTML = rows.map(function (t) { return '<div>' + (t.charAt(0) === '<' ? t : Z(t)) + '</div>'; }).join('') + (act ? btn(act, Z(label), 'satnext gold') : ''); n.classList.remove('swap'); }, 300);
+}
+function hop(k) { var n = $('#npc-' + k); n.classList.remove('hop'); void n.offsetWidth; n.classList.add('hop'); }
+function satTap(k) {
+  var h = shopOf(k), b = $('#board-' + k); hop(k);
+  if (!seen[k]) { seen[k] = true; b.classList.add('done'); snd.tick(520, .05); setTimeout(function () { snd.tick(390, .04); }, 420); }
+  note(h.info.say, SHOPS.every(function (x) { return seen[x.k]; }) ? 'slip' : '', '看看這個星期拿多少');
+}
+function satSlip() {
+  var D = since(), bag = E.bagOf(S, S.week), al = bag ? E.sumCoins(bag.all) : 0, cash = 0, inv = 0, want = 0, dep = 0, sold = { stock: 0, fund: 0 }, loss = false, L = [], parts = [];
+  D.pay.forEach(function (p) { cash += p.cash; inv += p.toInvest; want += p.toWant; if (p.kind === 'dep') dep += p.cash; else { sold[p.prod] += p.cash; if (p.cash < p.cost) loss = true; } });
+  snd.chime(); slipOn = true;
+  L.push('<span class="zrow">' + Z('這個星期跟爸爸媽媽拿') + '<b>' + (al + cash) + '</b>' + Z('元。') + '</span>');
+  parts.push(al ? '零用錢 ' + al + ' 元' : '這個星期沒有新的零用錢'); if (dep) parts.push('定存拿回 ' + dep + ' 元'); if (sold.stock) parts.push('賣股票 ' + sold.stock + ' 元'); if (sold.fund) parts.push('賣基金 ' + sold.fund + ' 元');
+  L.push(parts.join('，') + '。');
+  if (cash) L.push((inv ? inv + ' 元放回投資筒' : '') + (inv && want ? '，' : '') + (want ? want + ' 元放進想要筒' : '') + '。');
+  if (loss) L.push(SAY.loss);
+  S.seen = S.week; save();
+  note(L, 'marketgo', '逛逛市集');
+}
+function toMarket() {   /* 從筒旁邊走到市集，或看完結果留在市集 */
+  if (busy) return; mode = 'market'; var room = $('#room');
+  if (room.classList.contains('satmode')) { [].forEach.call(document.querySelectorAll('.board.done'), function (b) { b.classList.remove('done'); }); setTimeout(function () { buildMarket(); }, 1100); $('#satnote').classList.add('swap'); setTimeout(function () { $('#satnote').classList.remove('swap'); }, 1300); return; }
+  busy = true; room.classList.remove('arrived', 'open'); emit('market');
+  veil(.55, 2200); snd.whoosh(true, 2);
+  setTimeout(function () { room.classList.remove('settle'); room.classList.add('satmode'); setBg('a/sat.jpg'); buildMarket(); homeLabel(); void room.offsetWidth; room.classList.add('arrived', 'settle'); Amb.start('dust'); }, 1000);
+  setTimeout(function () { busy = false; }, 2100);
+}
+function backToJar() {
+  if (busy) return; busy = true; var room = $('#room'); room.classList.remove('arrived'); veil(.5, 2000); mode = 'jar';
+  setTimeout(function () { room.classList.remove('satmode', 'settle'); setBg('a/scene3.jpg'); rePile(); panel(); homeLabel(); void room.offsetWidth; room.classList.add('arrived', 'settle'); Amb.start(cur.amb); }, 900);
+  setTimeout(function () { room.classList.add('open'); busy = false; }, 1900);
+}
+function setBg(u) { $('#roombg').style.backgroundImage = 'url(' + u + ')'; }
+function veil(o, ms) { anims.push($('#veil').animate([{ opacity: 0 }, { opacity: o, offset: .45 }, { opacity: 0 }], { duration: ms, easing: 'ease-in-out', fill: 'both' })); }
+function homeLabel() { var b = $('#room .home'); if (!b) return; var t = shop ? '回市集' : mode === 'market' ? '回投資筒' : '回家'; b.innerHTML = Z(t); }
+
+/* ---------- 走進店裡：買、賣 ---------- */
+function sprout(age) { var a = Math.max(0, Math.min(1, age / R.dep.weeks)), h = 6 + a * 22, lf = 3 + a * 8; return '<svg viewBox="0 0 40 52" aria-hidden="true"><path d="M9 34h22l-3 16H12z" fill="#b8683a" stroke="#6b3a1b" stroke-width="1.6"/><path d="M7 30h26v5H7z" fill="#cf7d49" stroke="#6b3a1b" stroke-width="1.6"/><path d="M20 30V' + (30 - h).toFixed(1) + '" stroke="#4d7d2b" stroke-width="2.4" fill="none" stroke-linecap="round"/><ellipse cx="' + (20 - lf * .8).toFixed(1) + '" cy="' + (31 - h).toFixed(1) + '" rx="' + lf.toFixed(1) + '" ry="' + (lf * .5).toFixed(1) + '" fill="#7dbb46" transform="rotate(24 ' + (20 - lf * .8).toFixed(1) + ' ' + (31 - h).toFixed(1) + ')"/><ellipse cx="' + (20 + lf * .8).toFixed(1) + '" cy="' + (31 - h).toFixed(1) + '" rx="' + lf.toFixed(1) + '" ry="' + (lf * .5).toFixed(1) + '" fill="#8fcb55" transform="rotate(-24 ' + (20 + lf * .8).toFixed(1) + ' ' + (31 - h).toFixed(1) + ')"/>' + (a >= 1 ? '<circle cx="20" cy="' + (28 - h).toFixed(1) + '" r="4" fill="#ffd54a"/>' : '') + '</svg>'; }
+function depLines() { var m = {}; S.dep.forEach(function (d) { var l = d.due - S.week; m[l] = (m[l] || 0) + 1; }); return m; }
+var COL = { fund: '#3f7fc4', stock: '#d1493f' };
+function chart(ser, big) {
+  var ks = Object.keys(ser), n = ser[ks[0]].length, all = [], w = 340, h = big ? 150 : 92, p = 22; ks.forEach(function (k) { all = all.concat(ser[k]); });
+  var lo = Math.min.apply(0, all) - 1, hi = Math.max.apply(0, all) + 1, X = function (i) { return p + (n < 2 ? 0 : i * (w - p * 1.8) / (n - 1)); }, Y = function (v) { return h - 14 - (v - lo) * (h - 30) / Math.max(1, hi - lo); };
+  return '<svg class="chart" viewBox="0 0 ' + w + ' ' + h + '" role="img" aria-label="每個星期的價錢"><path d="M' + p + ' ' + (h - 12) + 'H' + (w - 8) + '" stroke="#b79a6b" stroke-width="1.5"/>' + ks.map(function (k) {
+    return '<polyline fill="none" stroke="' + COL[k] + '" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="' + ser[k].map(function (v, i) { return X(i).toFixed(1) + ',' + Y(v).toFixed(1); }).join(' ') + '"/>' + ser[k].map(function (v, i) { return i === n - 1 || i === 0 ? '<circle cx="' + X(i).toFixed(1) + '" cy="' + Y(v).toFixed(1) + '" r="4.5" fill="' + COL[k] + '"/><text x="' + X(i).toFixed(1) + '" y="' + (Y(v) - 9).toFixed(1) + '" font-size="15" text-anchor="' + (i ? 'end' : 'start') + '" fill="' + COL[k] + '">' + v + '</text>' : ''; }).join('');
+  }).join('') + '</svg>';
+}
+function shopHtml() {
+  var h = shop, k = h.k, p = E.priceNow(S, k), n = E.held(S, k), max = E.canBuy(S, k), top = Math.max(1, max, k === 'dep' ? 0 : n), why = '', ser = {}, o, m;
+  qty = Math.max(1, Math.min(qty, top));
+  if (n >= R[k].cap) why = '已經買滿 ' + R[k].cap + ' 份了。'; else if (!max) why = '投資筒的錢不夠買一份。';
+  o = '<h2>' + Z(h.name) + '<span class="chip">' + Z(h.prod) + '</span></h2><div class="card say talk">' + Z(sayOf(k), 'zl') + '</div>';
+  o += '<div class="card pinfo"><div class="pp">' + Z('一份') + '<b>' + p + '</b>' + Z('元') + '</div><div class="ph">' + Z(n ? '你有 ' + n + ' 份' : '你還沒有買') + '</div>';
+  if (k === 'dep' && n) { m = depLines(); o += '<div class="pots">' + S.dep.slice(0, 10).map(function (d) { return sprout(R.dep.weeks - (d.due - S.week)); }).join('') + '</div>' + Object.keys(m).sort(function (a, b) { return a - b; }).map(function (l) { return '<div class="pl">' + Z(m[l] + ' 份再等 ' + l + ' 個星期') + '</div>'; }).join(''); }
+  if (k !== 'dep') { ser[k] = S.prices[k].slice(Math.max(1, S.week - 12), S.week + 1); if (ser[k].length > 1) o += chart(ser); if (n) o += '<div class="pl">' + Z('買的時候花了 ' + S[k].cost + ' 元，現在值 ' + n * p + ' 元') + '</div>'; }
+  o += '</div><div class="trade"><div class="step">' + btn('qty', '−', 'rd', { d: -1 }, qty <= 1) + '<b>' + qty + '</b>' + Z('份') + btn('qty', '＋', 'rd', { d: 1 }, qty >= top) + '</div>' +
+    btn('buy', Z('買') + '<small>' + Z('付 ' + qty * p + ' 元') + '</small>', 'gold', null, qty > max) + (k === 'dep' ? '' : btn('sell', Z('賣') + '<small>' + Z('拿 ' + qty * p + ' 元') + '</small>', 'blue', null, qty > n)) +
+    '<div class="purse">' + Z(why || '投資筒還有 ' + S.buckets.invest + ' 元') + '</div></div>';
+  if (k === 'dep') o += '<div class="tip">' + Z('定存不用賣，時間到了自己會回來。') + '</div>';
+  var acts = S.ledger.filter(function (e) { return e.week === S.week && !e.undone && e.prod === k && (e.type === 'buy' || e.type === 'sell') && E.canUndo(S, e.id); }).slice(-2);
+  if (acts.length) o += '<div class="acts">' + acts.map(function (e) { return '<div class="act">' + Z('這個星期' + (e.type === 'buy' ? '買' : '賣') + '了 ' + e.units + ' 份') + btn('undo', Z(e.type === 'buy' ? '不買了' : '不賣了'), 'sm ghost', { id: e.id }) + '</div>'; }).join('') + '</div>';
+  return o;
+}
+function shopPanel() { var p = $('#shoppanel'); p.classList.add('still'); p.innerHTML = shopHtml(); }
+function openShop(k) {
+  if (busy) return; busy = true; shop = shopOf(k); qty = 1; hop(k); emit('shop', k); snd.whoosh(true, 2);
+  var room = $('#room'), sh = $('#shop'), ox = shop.x + '% 62%';
+  $('#shopbg').style.backgroundImage = 'url(a/shop_' + k + '.jpg)'; $('#shoptable').hidden = k !== 'fund'; $('#shopnpc').innerHTML = '<img src="a/npc_' + shop.npc + '.webp" alt="" draggable="false">';
+  sh.style.setProperty('--rc', shop.rc); var p = $('#shoppanel'); p.classList.remove('still'); p.innerHTML = shopHtml(); sh.dataset.k = k;
+  [$('#roombg'), $('#satbox')].forEach(function (el) { el.style.transformOrigin = ox; anims.push(el.animate([{ transform: el.id === 'satbox' ? 'translate(-50%,-50%) scale(1)' : 'scale(1)', opacity: 1 }, { transform: el.id === 'satbox' ? 'translate(-50%,-50%) scale(1.9)' : 'scale(1.9)', opacity: el.id === 'satbox' ? 0 : 1 }], { duration: 1900, easing: 'cubic-bezier(.45,.05,.4,1)', fill: 'both' })); });
+  $('#satnote').classList.add('swap'); veil(.7, 2600);
+  setTimeout(function () { sh.classList.add('on'); room.classList.add('inshop'); homeLabel(); Amb.start(shop.amb); }, 1250);
+  setTimeout(function () { sh.classList.add('arrived'); room.classList.add('shoparr'); snd.chime(); busy = false; }, 2300);
+}
+function closeShop() {
+  if (busy) return; busy = true; var sh = $('#shop'), room = $('#room'); sh.classList.remove('arrived'); room.classList.remove('shoparr'); veil(.55, 2000); snd.whoosh(false, 1.6);
+  setTimeout(function () { stopAnims(); shop = null; mode = 'market'; buildMarket(); $('#satnote').classList.remove('swap'); homeLabel(); sh.classList.remove('on'); room.classList.remove('inshop'); Amb.start('dust'); }, 900);
+  setTimeout(function () { busy = false; }, 1700);
+}
+
+/* ---------- 進筒、回家的鏡頭（每次都走完整版） ---------- */
+var anims = [], rested = true, restT = 0, pose = null;
+function stopAnims() { anims.forEach(function (a) { try { a.cancel(); } catch (e) {} }); anims = []; }
+/* 人在筒裡的時候先把房間擺回「離那個筒近一點」的樣子，回家時只要從 1.6 倍慢慢退回原位，平板不用從 8 倍大的畫面一路重畫 */
+function rest() {
+  if (rested || !pose) return; rested = true; clearTimeout(restT);
+  var stg = $('#stage'), st = document.documentElement.style, vw = innerWidth, vh = innerHeight, z = 1.6;
+  var limX = Math.max(0, (W * base * z - vw) / 2), limY = Math.max(0, (H * base * z - vh) / 2), ox = -(pose.cx - vw / 2 - pose.ox0) * z, oy = -(pose.cy - vh / 2) * z;
+  stg.classList.remove('fly'); st.setProperty('--s', (base * z).toFixed(4));
+  st.setProperty('--ox', Math.max(-limX, Math.min(limX, ox)).toFixed(1) + 'px'); st.setProperty('--oy', Math.max(-limY, Math.min(limY, oy)).toFixed(1) + 'px');
+  $('#jars').classList.remove('pick'); var sel = $('#jars .sel'); if (sel) sel.classList.remove('sel');
+  document.body.classList.remove('flying'); void stg.offsetWidth;
+}
+function enter(j, el) {
+  if (busy || cur || !S) return; busy = true; cur = j; snd.unlock(); emit('enter', j.k); warnTxt = '';
+  var bw = $('#boywrap'); bw.classList.remove('look'); void bw.offsetWidth; bw.classList.add('look');
+  var from = el.querySelector('.lift').getBoundingClientRect(), big = $('#big'), room = $('#room'), bg = $('#roombg'), vw = innerWidth, vh = innerHeight, st = document.documentElement.style;
+  var cx = from.left + from.width / 2, cy = from.top + from.height * .56, ox0 = tall ? (W / 2 - FOCUS) * base : 0, z = Math.min(8, vh * 1.5 / from.height), sat = satNow() && j.k === 'invest';
+  room.style.setProperty('--rc', j.rc); mode = sat ? 'sat' : 'jar'; bg.style.transformOrigin = '50% 50%';
+  big.innerHTML = '<div class="refract"></div><div class="pile" id="pile">' + pileHtml(j) + '</div>' + '<img class="glass" src="a/glass.webp" alt=""><div class="gshine"></div><img class="cork" src="a/cork.webp" alt="">';
+  room.classList.toggle('satmode', sat); setBg(sat ? 'a/sat.jpg' : 'a/scene' + j.n + '.jpg'); if (sat) buildMarket(); panel();
+  if (!$('#room .home')) { var b = document.createElement('button'); b.type = 'button'; b.className = 'cbtn ghost home'; b.setAttribute('data-act', 'home'); room.appendChild(b); } homeLabel();
+  $('#jars').classList.add('pick'); el.classList.add('sel'); document.body.classList.add('inroom', 'quiet', 'flying'); pose = { cx: cx, cy: cy, ox0: ox0 }; rested = false; clearTimeout(restT); snd.tick(880, .035); setTimeout(function () { snd.tick(1320, .03); }, 160);
+  room.classList.remove('arrived', 'open', 'settle'); stopAnims();
+  setTimeout(function () {
+    st.setProperty('--fd', '3.6s'); $('#stage').classList.add('fly'); st.setProperty('--s', (base * z).toFixed(4));
+    st.setProperty('--ox', (-(cx - vw / 2 - ox0) * z).toFixed(1) + 'px'); st.setProperty('--oy', (-(cy - vh / 2) * z).toFixed(1) + 'px');
+    room.classList.add('on'); room.setAttribute('aria-hidden', 'false'); snd.whoosh(true, 3.6);
+    anims.push($('#veil').animate([{ opacity: 0 }, { opacity: .7, offset: .5 }, { opacity: 0 }], { duration: 3200, delay: 1500, easing: 'ease-in-out', fill: 'both' }));
+    anims.push(bg.animate([{ opacity: 0, transform: 'scale(1.2)' }, { opacity: 1, transform: 'scale(1.09)', offset: .5 }, { opacity: 1, transform: 'scale(1)' }], { duration: 3400, delay: 2500, easing: 'cubic-bezier(.3,.5,.3,1)', fill: 'both' }));
+    setTimeout(function () { Amb.start(sat ? 'dust' : j.amb); room.classList.add('arrived'); snd.chime(); emit('arrive', j.k); }, 4700);
+    setTimeout(function () { room.classList.add('settle'); }, 6000);
+    setTimeout(function () { if (!sat) { room.classList.add('open'); snd.pop(); } bg.style.opacity = 1; busy = false; }, 7000);
+    restT = setTimeout(rest, 9200);
+  }, 700);
+}
+function leave() {
+  if (busy || !cur) return; busy = true; emit('leave', cur.k);
+  var room = $('#room'), st = document.documentElement.style, bg = $('#roombg');
+  room.classList.remove('open', 'arrived'); snd.whoosh(false, 2.4); rest();
+  setTimeout(function () {
+    room.classList.remove('settle'); hud(); stopAnims(); bg.style.opacity = '';
+    anims.push(bg.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(1.14)' }], { duration: 1700, easing: 'ease-in-out', fill: 'both' })); veil(.45, 2200);
+    document.body.classList.remove('quiet'); st.setProperty('--fd', '2.4s'); $('#stage').classList.add('fly');
+    st.setProperty('--s', base.toFixed(4)); st.setProperty('--ox', (tall ? (W / 2 - FOCUS) * base : 0).toFixed(1) + 'px'); st.setProperty('--oy', '0px');
+    setTimeout(function () { document.body.classList.remove('inroom'); }, 1700);
+    setTimeout(function () { room.classList.remove('on', 'satmode'); room.setAttribute('aria-hidden', 'true'); Amb.stop(); stopAnims(); $('#stage').classList.remove('fly'); cur = null; mode = 'jar'; busy = false; hud(); emit('home'); if (resized) { resized = false; fit(); } if (later) { later = false; refresh(); } }, 2550);
+  }, 600);
+}
+function sparks(el) {
+  var r = el.getBoundingClientRect(), fx = $('#fx'), i, s;
+  for (i = 0; i < 7; i++) { s = document.createElement('i'); s.className = 'spark'; s.style.left = (r.left + r.width / 2) + 'px'; s.style.top = (r.top + r.height / 2) + 'px'; s.style.setProperty('--dx', ((Math.random() - .5) * 150).toFixed(0) + 'px'); s.style.setProperty('--dy', (-30 - Math.random() * 110).toFixed(0) + 'px'); fx.appendChild(s); (function (n) { setTimeout(function () { n.remove(); }, 720); })(s); }
+}
+
+/* ---------- 紙牌：目標、拿錢、確認、小帳本 ---------- */
+var draft = null, book = { t: 'week', i: 0 };
+function sheet(html, cls) { var s = $('#sheet'); s.innerHTML = '<div class="paper ' + (cls || '') + '">' + html + '</div>'; s.classList.add('on'); }
+function closeSheet() { $('#sheet').classList.remove('on'); draft = null; }
+function confirmSheet(text, yes, act, data) { sheet('<div class="lead">' + Z(text) + '</div><div class="tray mid">' + btn('close', Z('先不要'), 'ghost') + btn(act, Z(yes), 'gold', data) + '</div>', 'small'); }
+function toast(t) { var e = $('#toast'); e.innerHTML = Z(t); e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(function () { e.classList.remove('on'); }, 5200); }
+function picks(list, act) { return '<div class="picks">' + list.map(function (g, i) { return '<button type="button" class="pick' + (draft.icon === i ? ' on' : '') + '" data-act="' + act + '" data-i="' + i + '"><span class="em">' + g[0] + '</span>' + Z(g[1]) + '</button>'; }).join('') + '</div>'; }
+function pad(act, v, dn, up) { return '<div class="pricepad">' + dn.map(function (d) { return btn(act, String(d).replace('-', '−'), 'rd', { d: d }); }).join('') + '<b>' + v + '</b>' + Z('元') + up.map(function (d) { return btn(act, '+' + d, 'rd', { d: d }); }).join('') + '</div>'; }
+function goalSheet() {
+  sheet('<h3>' + Z('新的目標') + '</h3><div class="cap">' + Z('想要什麼？') + '</div>' + picks(GOAL_ICONS, 'gicon') +
+    '<label class="field"><input id="f-text" type="text" maxlength="12" autocomplete="off" value="' + esc(draft.name) + '" aria-label="名字"></label><div class="prev" id="f-prev">' + Z(draft.name) + '</div><div class="cap">' + Z('要多少元？') + '</div>' + pad('gprice', draft.price, [-10, -1], [1, 10, 100]) +
+    '<div class="tray mid">' + btn('close', Z('先不要'), 'ghost') + btn('goaladd', Z('好了'), 'gold') + '</div>');
+}
+function spendSheet() {
+  var bal = S.buckets[draft.b]; draft.n = Math.max(1, Math.min(draft.n, bal));
+  sheet('<h3>' + Z('拿錢出來用') + '</h3>' + (cur.k === 'share' ? '<div class="slots">' + [['home', '家裡用的'], ['give', '給別人的']].map(function (x) { return '<button type="button" class="slot' + (draft.b === x[0] ? ' on' : '') + '" data-act="sslot" data-s="' + x[0] + '"' + (S.buckets[x[0]] ? '' : ' disabled') + '>' + Z(x[1]) + '<span class="n"><b>' + S.buckets[x[0]] + '</b>' + Z('元') + '</span></button>'; }).join('') + '</div>' : '') +
+    '<div class="cap">' + Z('拿多少元？裡面有 ' + bal + ' 元') + '</div>' + pad('sprice', draft.n, [-10, -5, -1], [1, 5, 10]) + '<div class="cap">' + Z('用在什麼？') + '</div>' + picks(SPEND_ICONS, 'sicon') +
+    '<label class="field"><input id="f-text" type="text" maxlength="20" autocomplete="off" value="' + esc(draft.name) + '" aria-label="用在什麼"></label><div class="prev" id="f-prev">' + Z(draft.name) + '</div>' +
+    '<div class="tray mid">' + btn('close', Z('先不要'), 'ghost') + btn('spendok', Z('記下來'), 'gold') + '</div>');
+}
+function readText() { var i = $('#f-text'); if (i && draft) draft.name = i.value.trim(); }
+function pick(list, i) { readText(); if (!draft.name || list.some(function (g) { return g[1] === draft.name; })) draft.name = list[i][1]; draft.icon = i; }
+/* 小帳本：週報、月報、季報、記帳。只有數字，不評分、不跟別人比 */
+function plText(n) { return n > 0 ? '賺了 ' + n + ' 元' : n < 0 ? '賠了 ' + (-n) + ' 元' : '沒有賺也沒有賠'; }
+function names(L) { return L.map(function (k) { return PN[k]; }).join('、'); }
+function sec(t, b) { return '<div class="sec"><div class="st">' + Z(t) + '</div>' + b + '</div>'; }
+function plRows(pl) { return '<div class="sb">' + Z(plText(pl.total)) + '</div><div class="sl">' + ['dep', 'fund', 'stock'].map(function (k) { return Z(PN[k] + '：' + plText(pl[k])); }).join('') + '</div>'; }
+function weekPage(r) {
+  var L = Object.keys(r.depLeft || {}).sort(function (a, b) { return a - b; }).map(function (l) { return Z(r.depLeft[l] + ' 份再等 ' + l + ' 個星期'); }).join('');
+  return '<h3>' + Z('第 ' + r.week + ' 週的週報') + '</h3><div class="dt">' + Z(md(r.from) + '到 ' + md(r.to)) + '</div><div class="cols">' + sec('四個筒各有多少', '<div class="four">' + JARS.map(function (j) { return '<div><img src="a/jar' + j.n + '_c.webp" alt="">' + Z(j.name) + '<span class="amt"><b>' + j.bk.reduce(function (a, b) { return a + r.buckets[b]; }, 0) + '</b>' + Z('元') + '</span></div>'; }).join('') + '</div>') +
+    '<div>' + sec('這個星期投資', plRows(r.pl)) + sec('定存還剩幾個星期', '<div class="sl">' + (L || Z('現在沒有定存。')) + '</div>') + '</div></div>';
+}
+function spanPage(o, title, word) {
+  return '<h3>' + Z(title) + '</h3><div class="dt">' + Z(md(o.from) + '到 ' + md(o.to)) + '</div><div class="cols"><div>' + sec('這一' + word + '放進投資筒', '<div class="sb">' + Z(o.investIn + ' 元') + '</div>') + sec('這一' + word + '投資', plRows(o.pl)) + '</div><div>' +
+    sec('最賺的是', '<div class="sb">' + Z(o.best.length ? names(o.best) : '沒有賺的') + '</div>') + sec('最賠的是', '<div class="sb">' + Z(o.worst.length ? names(o.worst) : '沒有賠的') + '</div>') + '</div></div>';
+}
+function quarterPage(q) {
+  return spanPage(q, '第 ' + q.quarter + ' 季的季報', '季') + sec('價錢走勢圖', chart(q.series, true) + '<div class="lg"><i style="background:' + COL.fund + '"></i>' + Z('基金') + '<i style="background:' + COL.stock + '"></i>' + Z('股票') + '</div>') +
+    sec('爸爸想跟你聊的問題', '<div class="sb">' + Z(QUESTIONS[(q.quarter - 1) % QUESTIONS.length]) + '</div>') + (q.insurance ? sec('爸爸要講一個故事', '<div class="sb">' + Z('保險是什麼？') + '</div>') : '');
+}
+function entry(e) {
+  if (e.type === 'alloc') return '分 ' + (e.need + e.home + e.give + e.invest) + ' 元：需要 ' + e.need + '，家裡用的 ' + e.home + '，給別人的 ' + e.give + '，投資 ' + e.invest;
+  if (e.type === 'buy') return '買 ' + e.units + ' 份' + PN[e.prod] + '，花 ' + e.cost + ' 元';
+  if (e.type === 'sell') return '賣 ' + e.units + ' 份' + PN[e.prod] + '，可以拿 ' + e.units * e.price + ' 元';
+  if (e.type === 'spend') return '從' + BN[e.bucket] + '拿 ' + e.amount + ' 元' + (e.what ? '：' + e.what : '');
+  if (e.type === 'goal') return '買到目標「' + e.what + '」，花 ' + e.amount + ' 元';
+  if (e.type === 'adjust') return '爸爸媽媽對帳：' + BN[e.bucket] + '從 ' + e.from + ' 元改成 ' + e.to + ' 元';
+  return '';
+}
+function ledgerPage() {
+  var h = '<h3>' + Z('記帳') + '</h3>', w, es, pay, any = false;
+  for (w = S.week; w >= Math.max(0, S.week - 12); w--) {
+    es = S.ledger.filter(function (e) { return e.week === w && !e.undone; }).reverse(); pay = w >= 2 && S.weeks[w - 1] ? S.weeks[w - 1].payouts : []; if (!es.length && !pay.length) continue; any = true;
+    h += '<div class="wk">' + Z(w ? '第 ' + w + ' 週' : '開始以前') + '</div>' + es.map(function (e) { return '<div class="en">' + Z(entry(e), 'zl') + (e.type !== 'alloc' && E.canUndo(S, e.id) ? btn('undo', Z('復原'), 'sm ghost', { id: e.id }) : '') + '</div>'; }).join('') +
+      pay.map(function (p) { return '<div class="en">' + Z((p.kind === 'dep' ? '定存到期 ' + p.units + ' 份' : '賣 ' + p.units + ' 份' + PN[p.prod]) + '，領 ' + p.cash + ' 元', 'zl') + '</div>'; }).join('');
+  }
+  return h + (any ? '' : '<div class="sb">' + Z('還沒有記錄。') + '</div>');
+}
+function bookSheet() {
+  var N = { week: E.closedWeeks(S), month: E.monthsReady(S), quarter: E.quartersReady(S), log: 1 }, t = book.t, i, body, first;
+  if (!book.i || book.i > N[t]) book.i = N[t]; i = book.i;
+  if (t === 'log') body = ledgerPage();
+  else if (!N[t]) { first = t === 'week' ? 2 : t === 'month' ? R.monthWeeks + 1 : R.quarterWeeks + 1; body = '<div class="lead">' + Z('第一份' + { week: '週報', month: '月報', quarter: '季報' }[t] + '，' + md(E.weekStart(S, first)) + '星期六會出來。') + '</div>'; }
+  else body = (N[t] > 1 ? '<div class="pager">' + btn('page', '‹', 'rd', { d: -1 }, i <= 1) + '<span>' + i + ' / ' + N[t] + '</span>' + btn('page', '›', 'rd', { d: 1 }, i >= N[t]) + '</div>' : '') + (t === 'week' ? weekPage(E.weekReport(S, i)) : t === 'month' ? spanPage(E.monthReport(S, i), '第 ' + i + ' 個月的月報', '個月') : quarterPage(E.quarterReport(S, i)));
+  sheet('<div class="tabs">' + [['week', '週報'], ['month', '月報'], ['quarter', '季報'], ['log', '記帳']].map(function (x) { return '<button type="button" class="tab' + (t === x[0] ? ' on' : '') + '" data-act="booktab" data-t="' + x[0] + '">' + Z(x[1]) + '</button>'; }).join('') + btn('close', Z('合起來'), 'sm ghost') + '</div><div class="page">' + body + '</div>', 'book');
+}
+function welcome() { sheet('<h3>' + Z('四個存錢筒') + '</h3><div class="lead">' + Z(sayOf('alloc')) + '</div><div class="tray mid">' + btn('welcomeok', Z('開始'), 'gold') + '</div>'); }
+
+/* ---------- 動作 ---------- */
+var ACT = {
+  home: function () { if (shop) closeShop(); else if (mode === 'market') backToJar(); else leave(); },
+  drop: function (d) { drop(+d.v); }, back: takeBack, slot: function (d) { slot = d.s; snd.tick(700, .04); panelSoft(); },
+  market: toMarket, slip: satSlip, marketgo: toMarket,
+  qty: function (d) { qty += +d.d; snd.tick(700, .04); shopPanel(); },
+  buy: function () { var k = shop.k, p = E.priceNow(S, k), q = qty, r = E.buy(S, k, q); if (!r.ok) return; save(); snd.clink(10); hopShop(); qty = 1; shopPanel(); toast('買到了！把 ' + p * q + ' 元硬幣交給爸爸媽媽保管。'); },
+  sell: function () { var k = shop.k, c = qty * E.priceNow(S, k); confirmSheet('賣 ' + qty + ' 份，下個星期六爸爸媽媽給你 ' + c + ' 元。要賣嗎？', '要賣', 'sellok', { k: k, q: qty }); },
+  sellok: function (d) { var r = E.sell(S, d.k, +d.q); closeSheet(); if (!r.ok) return; save(); snd.chime(); hopShop(); qty = 1; shopPanel(); },
+  undo: function (d) { var r = E.undo(S, +d.id); if (!r.ok) return; save(); snd.tick(500, .05); if ($('#sheet').classList.contains('on')) bookSheet(); if (shop) shopPanel(); else if (cur && mode === 'jar') { rePile(); panelSoft(); } else hud(); },
+  goalnew: function () { draft = { icon: 0, name: GOAL_ICONS[0][1], price: 20 }; goalSheet(); }, gicon: function (d) { pick(GOAL_ICONS, +d.i); goalSheet(); },
+  gprice: function (d) { readText(); draft.price = Math.max(1, Math.min(9999, draft.price + +d.d)); goalSheet(); },
+  goaladd: function () { readText(); if (!E.addGoal(S, { name: draft.name || GOAL_ICONS[draft.icon][1], icon: GOAL_ICONS[draft.icon][0], price: draft.price }).ok) return; save(); closeSheet(); snd.chime(); panelSoft(); },
+  goalswap: function () { if (E.swapGoals(S).ok) { save(); snd.tick(700, .04); panelSoft(); } },
+  goaldel: function (d) { confirmSheet('不要這個目標了嗎？錢還是在想要筒裡。', '不要了', 'goaldelok', { id: d.id }); }, goaldelok: function (d) { E.removeGoal(S, +d.id); save(); closeSheet(); panelSoft(); },
+  goalbuy: function (d) { var g = S.goals.filter(function (x) { return x.id === +d.id; })[0]; if (g) confirmSheet('從想要筒拿 ' + g.price + ' 元，買到「' + g.name + '」了嗎？', '買到了', 'goalbuyok', { id: g.id }); },
+  goalbuyok: function (d) { var r = E.buyGoal(S, +d.id); closeSheet(); if (!r.ok) return; save(); snd.chime(); rePile(); panelSoft(); bump(); },
+  spend: function () { var b = cur.k === 'share' ? (S.buckets[slot] ? slot : slot === 'home' ? 'give' : 'home') : cur.k; draft = { b: b, n: Math.min(5, S.buckets[b]), icon: 0, name: SPEND_ICONS[0][1] }; spendSheet(); },
+  sslot: function (d) { readText(); draft.b = d.s; spendSheet(); }, sprice: function (d) { readText(); draft.n += +d.d; spendSheet(); }, sicon: function (d) { pick(SPEND_ICONS, +d.i); spendSheet(); },
+  spendok: function () { readText(); var r = E.spend(S, draft.b, draft.n, draft.name, SPEND_ICONS[draft.icon][0]); if (!r.ok) return; save(); closeSheet(); snd.clink(5); rePile(); panelSoft(); bump(); },
+  close: closeSheet, book: function () { if (cur || busy || S.week < 1) return; book = { t: 'week', i: 0 }; bookSheet(); }, booktab: function (d) { book = { t: d.t, i: 0 }; snd.tick(700, .03); bookSheet(); }, page: function (d) { book.i += +d.d; bookSheet(); },
+  welcomeok: function () { S.seen = S.week; save(); closeSheet(); snd.chime(); hud(); },
+  demonext: function () { if (cur || busy) return; closeSheet(); M.demoNext(); }
+};
+function hopShop() { var n = $('#shopnpc'); n.classList.remove('hop2'); void n.offsetWidth; n.classList.add('hop2'); }
+document.addEventListener('click', function (e) {
+  if (!S) return;
+  var a = e.target.closest('[data-act]'); if (a) { if (a.disabled) return; snd.unlock(); if (busy && a.getAttribute('data-act') !== 'close') return; var f = ACT[a.getAttribute('data-act')]; if (f) f(a.dataset); return; }
+  if (e.target.closest('#sheet')) { if (e.target.id === 'sheet' && !$('#sheet [data-act=welcomeok]')) closeSheet(); return; }
+  var sh = e.target.closest('[data-shop]'); if (sh && !busy && cur) { snd.unlock(); if (mode === 'sat') { if (!slipOn) satTap(sh.dataset.shop); } else if (mode === 'market' && !shop) openShop(sh.dataset.shop); return; }
+  var j = e.target.closest('.jar'); if (j && !cur) enter(jarOf(j.dataset.k), j);
+});
+document.addEventListener('input', function (e) { if (e.target.id === 'f-text') $('#f-prev').innerHTML = Z(e.target.value); });
+
+/* ---------- 筒裡的世界：每個場景有自己會動的東西 ---------- */
+var Amb = (function () {
+  var g, P = [], md2 = '', raf = 0, last = 0, W = 960, H = 540, shoot = null, nextShoot = 0;
+  function rnd(a, b) { return a + Math.random() * (b - a); }
+  function spawn(m, any) {
+    if (m === 'dust') return { x: rnd(0, W), y: any ? rnd(0, H) : H + 5, r: rnd(.7, 2.4), vx: rnd(-5, 5), vy: rnd(-14, -4), p: rnd(0, 6.28), s: rnd(.6, 1.6) };
+    if (m === 'petal') return { x: any ? rnd(0, W) : rnd(-40, W * .8), y: any ? rnd(0, H) : -10, r: rnd(3, 6.5), vx: rnd(14, 34), vy: rnd(12, 30), p: rnd(0, 6.28), s: rnd(1, 2.4), c: ['#ffd9e6', '#fff3f6', '#ffc2d4', '#fff8d8'][Math.floor(rnd(0, 4))] };
+    if (m === 'bokeh') return { x: rnd(0, W), y: any ? rnd(0, H) : H + 20, r: rnd(5, 18), vx: rnd(-4, 4), vy: rnd(-16, -5), p: rnd(0, 6.28), s: rnd(.4, 1.1), c: ['255,214,140', '255,190,120', '255,236,180'][Math.floor(rnd(0, 3))] };
+    return { x: rnd(0, W), y: rnd(0, H * .78), r: rnd(.6, 2), p: rnd(0, 6.28), s: rnd(.7, 2.6) };
+  }
+  function frame(now) {
+    var dt = Math.min(.05, (now - last) / 1000), i, m, a; last = now; g.clearRect(0, 0, W, H);
+    for (i = 0; i < P.length; i++) {
+      m = P[i]; m.p += dt * m.s;
+      if (md2 === 'dust') { m.x += m.vx * dt + Math.sin(m.p) * .15; m.y += m.vy * dt; if (m.y < -6) P[i] = m = spawn(md2); a = .25 + .6 * (.5 + .5 * Math.sin(m.p * 1.7)); g.fillStyle = 'rgba(255,232,170,' + a.toFixed(3) + ')'; g.beginPath(); g.arc(m.x, m.y, m.r, 0, 6.283); g.fill(); }
+      else if (md2 === 'petal') { m.x += (m.vx + Math.sin(m.p) * 22) * dt; m.y += m.vy * dt; if (m.y > H + 10 || m.x > W + 20) P[i] = m = spawn(md2); g.save(); g.translate(m.x, m.y); g.rotate(m.p); g.scale(1, .55 + .4 * Math.sin(m.p * 1.3)); g.fillStyle = m.c; g.globalAlpha = .85; g.beginPath(); g.ellipse(0, 0, m.r, m.r * .62, 0, 0, 6.283); g.fill(); g.restore(); }
+      else if (md2 === 'bokeh') { m.x += m.vx * dt; m.y += m.vy * dt; if (m.y < -24) P[i] = m = spawn(md2); a = .1 + .22 * (.5 + .5 * Math.sin(m.p)); var gr = g.createRadialGradient(m.x, m.y, 0, m.x, m.y, m.r); gr.addColorStop(0, 'rgba(' + m.c + ',' + a.toFixed(3) + ')'); gr.addColorStop(1, 'rgba(' + m.c + ',0)'); g.fillStyle = gr; g.beginPath(); g.arc(m.x, m.y, m.r, 0, 6.283); g.fill(); }
+      else { a = .15 + .85 * Math.pow(.5 + .5 * Math.sin(m.p), 2); g.fillStyle = 'rgba(225,235,255,' + a.toFixed(3) + ')'; g.beginPath(); g.arc(m.x, m.y, m.r * (.7 + .5 * a), 0, 6.283); g.fill(); }
+    }
+    if (md2 === 'star') {
+      if (!shoot && now > nextShoot) shoot = { x: rnd(W * .25, W * .9), y: rnd(10, H * .3), t: 0 };
+      if (shoot) { shoot.t += dt; var k = Math.min(1, shoot.t / .9), sx = shoot.x - k * 260, sy = shoot.y + k * 120, lg = g.createLinearGradient(sx, sy, sx + 90, sy - 42); lg.addColorStop(0, 'rgba(255,255,255,' + (1 - k).toFixed(2) + ')'); lg.addColorStop(1, 'rgba(255,255,255,0)'); g.strokeStyle = lg; g.lineWidth = 2; g.beginPath(); g.moveTo(sx, sy); g.lineTo(sx + 90, sy - 42); g.stroke(); if (k >= 1) { shoot = null; nextShoot = now + rnd(3500, 8000); } }
+    }
+    raf = requestAnimationFrame(frame);
+  }
+  return {
+    start: function (m) { g = $('#amb').getContext('2d'); md2 = m; P = []; var i, n = { dust: 60, petal: 34, bokeh: 30, star: 90 }[m] || 0; for (i = 0; i < n; i++) P.push(spawn(m, true)); shoot = null; nextShoot = performance.now() + 1800; cancelAnimationFrame(raf); last = performance.now(); raf = requestAnimationFrame(frame); },
+    stop: function () { cancelAnimationFrame(raf); if (g) g.clearRect(0, 0, W, H); md2 = ''; }
+  };
+})();
+
+/* ---------- 聲音 ---------- */
+var snd = (function () {
+  var AC = null;
+  function unlock() { if (AC) { if (AC.state === 'suspended') AC.resume().catch(function () {}); return; } try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { AC = null; } }
+  function tick(f, vol) { if (!AC) return; var t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(.0001, t + .25); o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + .26); }
+  function whoosh(inward, sec) {
+    if (!AC) return; var t = AC.currentTime, n = Math.floor(AC.sampleRate * sec), buf = AC.createBuffer(1, n, AC.sampleRate), d = buf.getChannelData(0), i;
+    for (i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(Math.sin(Math.PI * i / n), 2);
+    var src = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(); src.buffer = buf; f.type = 'bandpass'; f.Q.value = 1.2;
+    f.frequency.setValueAtTime(inward ? 220 : 900, t); f.frequency.exponentialRampToValueAtTime(inward ? 1100 : 220, t + sec * .92); g.gain.value = .045; src.connect(f); f.connect(g); g.connect(AC.destination); src.start(t);
+  }
+  function chime() { [784, 1047, 1319].forEach(function (f, i) { setTimeout(function () { tick(f, .035); }, i * 260); }); }
+  function pop() { if (!AC) return; var t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(520, t); o.frequency.exponentialRampToValueAtTime(140, t + .12); g.gain.setValueAtTime(.16, t); g.gain.exponentialRampToValueAtTime(.0001, t + .16); o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + .17); }
+  function clink(v) { var b = { 1: 2900, 5: 2500, 10: 2100, 50: 1750 }[v] || 2500; tick(b, .09); tick(b * 1.5, .05); setTimeout(function () { tick(b * 1.19, .05); }, 70); }
+  return { unlock: unlock, tick: tick, whoosh: whoosh, chime: chime, pop: pop, clink: clink };
+})();
+
+/* ---------- 窗外的海、光裡的灰塵、視差 ---------- */
+function birds() { var h = '', i; for (i = 0; i < 3; i++) h += '<i style="top:' + (70 + i * 62 + Math.random() * 30).toFixed(0) + 'px;animation-duration:' + (20 + i * 5) + 's;animation-delay:-' + (i * 9 + 2) + 's"></i>'; $('#birds').innerHTML = h; }
+function glints() { var h = '', i; for (i = 0; i < 16; i++) h += '<i style="left:' + (700 + Math.random() * 1450).toFixed(0) + 'px;top:' + (335 + Math.random() * 50).toFixed(0) + 'px;animation-delay:-' + (Math.random() * 3.2).toFixed(2) + 's"></i>'; $('#glints').innerHTML = h; }
+function dust() {
+  var cv = $('#dust'), g = cv.getContext('2d'), P = [], i, last = performance.now(), still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches, on = false;
+  for (i = 0; i < 46; i++) P.push({ x: 90 + Math.random() * 860, y: 120 + Math.random() * 600, r: .6 + Math.random() * 1.7, vx: (Math.random() - .5) * 4, vy: -1.5 - Math.random() * 4, p: Math.random() * 6.28, s: .6 + Math.random() * 1.4 });
+  function frame(now) {
+    if (document.hidden || cur) { on = false; return; } var dt = Math.min(.05, (now - last) / 1000); last = now; g.clearRect(0, 0, 1360, 765);
+    for (i = 0; i < P.length; i++) { var m = P[i]; m.x += m.vx * dt + Math.sin(now / 1900 + m.p) * .06; m.y += m.vy * dt; m.p += dt * m.s; if (m.y < 100) { m.y = 720; m.x = 90 + Math.random() * 860; }
+      g.beginPath(); g.fillStyle = 'rgba(255,236,180,' + (.25 + .55 * (.5 + .5 * Math.sin(m.p))).toFixed(3) + ')'; g.arc(m.x, m.y, m.r, 0, 6.283); g.fill(); }
+    requestAnimationFrame(frame);
+  }
+  function go() { if (on || still || document.hidden || cur) return; on = true; last = performance.now(); requestAnimationFrame(frame); }
+  go(); document.addEventListener('visibilitychange', go); document.addEventListener('money:home', go);
+}
+function parallax() {
+  var st = document.documentElement.style, tx = 0, x = 0, shown = '';
+  addEventListener('pointermove', function (e) { tx = (e.clientX / innerWidth - .5) * 2; });
+  addEventListener('deviceorientation', function (e) { if (e.gamma == null) return; var a = (Math.abs(window.orientation || 0) === 90 ? e.beta : e.gamma) || 0; tx = Math.max(-1, Math.min(1, a / 18)); });
+  (function loop() { x += (tx - x) * .06; var v = x.toFixed(3); if (v !== shown && !cur) { shown = v; st.setProperty('--px', v); } requestAnimationFrame(loop); })();
+}
+
+/* ---------- 開始、更新 ---------- */
+var resized = false, later = false, keep = [], started = false;
+/** 大人那邊改了、換了一天、或另一台存了比較新的：人在筒裡時先記著，回家再更新 */
+function refresh() { if (!started) return; if (cur || busy) { later = true; return; } S = M.state(); if (!S) { location.reload(); return; } hud(); if (S.week === 1 && S.seen === 0 && !$('#sheet').classList.contains('on')) welcome(); }
+function start() {
+  S = M.state(); started = true; fit(); buildJars(); was = {}; glints(); birds(); dust(); parallax(); hud();
+  addEventListener('resize', function () { if (!cur) fit(); else resized = true; });
+  $('#demo').hidden = !M.demo; if (M.demo) $('#demo').textContent = '示範：跳到下一個星期六';
+  setTimeout(function () { ['a/scene1.jpg', 'a/scene2.jpg', 'a/scene3.jpg', 'a/scene4.jpg', 'a/glass.webp', 'a/glass_mask.webp', 'a/cork.webp', 'a/sat.jpg', 'a/npc_owl.webp', 'a/npc_fox.webp', 'a/npc_rabbit.webp', 'a/shop_dep.jpg', 'a/shop_stock.jpg', 'a/shop_fund.jpg'].forEach(function (u) { var im = new Image(); im.src = u; if (im.decode) im.decode().catch(function () {}); keep.push(im); }); }, 1500);
+  refresh();
+}
+window.MONEY_APP = { start: start, refresh: refresh, toast: toast, busy: function () { return !!(cur || busy); }, _: { act: ACT, enter: function (k) { enter(jarOf(k), $('#jar-' + k)); }, tap: function (k) { if (mode === 'sat') satTap(k); else openShop(k); }, mode: function () { return { mode: mode, shop: shop && shop.k, busy: busy, cur: cur && cur.k }; } } };
+})();
