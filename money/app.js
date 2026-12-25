@@ -73,8 +73,8 @@ function put(id, html) { if (was[id] === html) return; was[id] = html; $(id).inn
 function tags() { JARS.forEach(function (j) { put('#tag-' + j.k, Z(j.name) + '<span class="amt"><b>' + amtOf(j) + '</b>' + Z('元') + '</span>'); }); }
 /* 大人改的跟他丟進去的不合：能拿回來就請他拿回來；買了東西的先退；已經花掉、拿不回來的請爸爸媽媽來看 */
 function clashText(b) {
-  if (E.canTakeBack(S, ['need', 'home', 'give', 'invest']) >= 0) return '爸爸媽媽換了硬幣，先把丟進去的拿回來。';
-  if (b.put.some(function (p) { return p.b === 'invest'; }) && S.ledger.some(function (e) { return e.type === 'buy' && E.canUndo(S, e.id); })) return '爸爸媽媽換了硬幣。先去市集按「不買了」，再把硬幣拿回來。';
+  if (E.canTakeBack(S, ['need', 'home', 'give', 'invest']) >= 0) return '爸爸媽媽改了這次的錢，先把丟進去的拿回來。';
+  if (b.put.some(function (p) { return p.b === 'invest'; }) && S.ledger.some(function (e) { return e.type === 'buy' && E.canUndo(S, e.id); })) return '爸爸媽媽改了這次的錢。先去市集按「不買了」，再把硬幣拿回來。';
   return '爸爸媽媽改了這次的錢，請他們來看一下。';
 }
 function hintText() {
@@ -161,7 +161,7 @@ function drop(v) {
   } else snd.clink(v);
   panelSoft(); if (r.done) setTimeout(snd.chime, 1000);
 }
-function takeBack() {
+function takeBack() { warnTxt = '';
   var j = cur, r = E.takeBack(S, j.k === 'share' && E.canTakeBack(S, [slot]) >= 0 ? [slot] : j.bk); if (!r.ok) return;
   save(); if (E.curBag(S).clash) M.state(); var pile = $('#pile'), old = {}; j.coins.forEach(function (c) { old[c.id] = 1; }); syncCoins(j); j.coins.forEach(function (c) { delete old[c.id]; });
   Object.keys(old).forEach(function (id) { var el = pile.querySelector('[data-id="' + id + '"]'); if (el) { el.removeAttribute('data-id'); el.classList.remove('drop'); el.classList.add('out'); setTimeout(function () { el.remove(); }, 340); } });
@@ -412,7 +412,8 @@ function welcome() { var b = E.curBag(S), a = b ? E.sumCoins(b.all) : R.allowanc
 /* ---------- 動作 ---------- */
 var ACT = {
   home: function () { if (shop) closeShop(); else if (mode === 'market') backToJar(); else leave(); },
-  drop: function (d) { var b = E.curBag(S); if (b && b.clash && E.canTakeBack(S, ['need', 'home', 'give', 'invest']) >= 0) { warn(clashText(b)); return; } drop(+d.v); },   // 大人改過、他還沒拿回來：先不讓他再丟 back: takeBack, slot: function (d) { slot = d.s; snd.tick(700, .04); panelSoft(); },
+  drop: function (d) { var b = E.curBag(S); if (b && b.clash && E.canTakeBack(S, ['need', 'home', 'give', 'invest']) >= 0) { warn(clashText(b)); return; } drop(+d.v); },   // 大人改過、他還沒拿回來：先不讓他再丟
+  back: takeBack, slot: function (d) { slot = d.s; snd.tick(700, .04); panelSoft(); },
   market: toMarket, slip: satSlip, marketgo: toMarket,
   qty: function (d) { qty += +d.d; snd.tick(700, .04); shopPanel(); },
   buy: function () { var k = shop.k, p = E.priceNow(S, k), q = qty, r = E.buy(S, k, q); if (!r.ok) return; save(); snd.clink(10); hopShop(); qty = 1; shopPanel(); toast('買到了！這 ' + p * q + ' 元留在投資筒裡，先不能拿去用。'); },
@@ -518,7 +519,7 @@ var resized = false, later = false, keep = [], started = false, greeted = false;
 /** 大人那邊改了、換了一天、或另一台存了比較新的：人在筒裡時先記著，回家再更新 */
 function refresh() { if (!started) return;
   if (cur && !busy) { later = true; var b0 = E.curBag(S), n0 = b0 ? E.sumCoins(b0.all) : 0, c0 = !!(b0 && b0.clash), b1; if (!M.sync()) return;   // 人在筒裡、店裡：大人剛改的也馬上算進來（換週的除外，回到家才換）
-    b1 = E.curBag(S); if (b1 && b1.clash && !c0) toast(clashText(b1)); else if (n0 !== (b1 ? E.sumCoins(b1.all) : 0)) toast('爸爸媽媽改了這次的錢。'); if (shop) shopPanel(); else if (mode === 'jar') { rePile(); panelSoft(); } return; }
+    b1 = E.curBag(S); if (b1 && b1.clash && !c0) { if (mode !== 'jar' || cur.k === 'want') toast(clashText(b1)); } else if (n0 !== (b1 ? E.sumCoins(b1.all) : 0)) toast('爸爸媽媽改了這次的錢。'); if (shop) shopPanel(); else if (mode === 'jar') { rePile(); panelSoft(); } return; }
   if (cur || busy) { later = true; return; } S = M.state(); if (!S) { location.reload(); return; } hud(); if (S.week >= 1 && S.seen === 0 && !greeted && !$('#sheet').classList.contains('on')) welcome(); }
 /** 別台也動過，兩邊的動作合在一起了：把現在看到的畫面換成新的數字 */
 function swapped(failed) {
