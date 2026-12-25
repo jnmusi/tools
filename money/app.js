@@ -71,11 +71,17 @@ function buildJars() {
 var was = {};
 function put(id, html) { if (was[id] === html) return; was[id] = html; $(id).innerHTML = html; }   /* 內容沒變就不重寫，畫面才不會閃 */
 function tags() { JARS.forEach(function (j) { put('#tag-' + j.k, Z(j.name) + '<span class="amt"><b>' + amtOf(j) + '</b>' + Z('元') + '</span>'); }); }
+/* 大人改的跟他丟進去的不合：能拿回來就請他拿回來；買了東西的先退；已經花掉、拿不回來的請爸爸媽媽來看 */
+function clashText(b) {
+  if (E.canTakeBack(S, ['need', 'home', 'give', 'invest']) >= 0) return '爸爸媽媽換了硬幣，先把丟進去的拿回來。';
+  if (b.put.some(function (p) { return p.b === 'invest'; }) && S.ledger.some(function (e) { return e.type === 'buy' && E.canUndo(S, e.id); })) return '爸爸媽媽換了硬幣。先去市集按「不買了」，再把硬幣拿回來。';
+  return '爸爸媽媽改了這次的錢，請他們來看一下。';
+}
 function hintText() {
   var b = E.curBag(S);
   if (S.week < 1) return '星期六開始！' + md(S.startYmd) + '見。';
   if (satNow()) return '星期六到了！走進投資筒，看看這個星期的結果。';
-  if (b && b.clash) return E.canTakeBack(S, ['need', 'home', 'give', 'invest']) >= 0 ? '爸爸媽媽換了硬幣，先把丟進去的拿回來。' : '爸爸媽媽換了硬幣。先去市集按「不買了」，再把硬幣拿回來。';
+  if (b && b.clash) return clashText(b);
   if (b && !b.done) return b.week < S.week ? '先分 ' + md(E.weekStart(S, b.week)) + '那個星期的 ' + E.sumCoins(b.all) + ' 元。' : '點一個筒，走進去看看。';
   if (!b && S.weeks[S.week] && S.weeks[S.week].noAllow) return '這個星期沒有新的零用錢。';
   return '這個星期的 ' + (b ? E.sumCoins(b.all) : R.allowance) + ' 元分完了。';
@@ -401,7 +407,7 @@ function bookSheet() {
   else body = (N[t] > 1 ? '<div class="pager">' + btn('page', '‹', 'rd', { d: -1 }, i <= 1) + '<span>' + i + ' / ' + N[t] + '</span>' + btn('page', '›', 'rd', { d: 1 }, i >= N[t]) + '</div>' : '') + (t === 'week' ? weekPage(E.weekReport(S, i)) : t === 'month' ? spanPage(E.monthReport(S, i), '第 ' + i + ' 個月的月報', '個月') : quarterPage(E.quarterReport(S, i)));
   sheet('<div class="tabs">' + [['week', '週報'], ['month', '月報'], ['quarter', '季報'], ['log', '記帳']].map(function (x) { return '<button type="button" class="tab' + (t === x[0] ? ' on' : '') + '" data-act="booktab" data-t="' + x[0] + '">' + Z(x[1]) + '</button>'; }).join('') + btn('close', Z('合起來'), 'sm ghost') + '</div><div class="page">' + body + '</div>', 'book');
 }
-function welcome() { sheet('<h3>' + Z('四個存錢筒') + '</h3><div class="lead">' + Z(sayOf('alloc')) + '</div><div class="tray mid">' + btn('welcomeok', Z('開始'), 'gold') + '</div>'); }
+function welcome() { var b = E.curBag(S), a = b ? E.sumCoins(b.all) : R.allowance, t = sayOf('alloc'); if (a !== R.allowance) t = t.replace('每個星期六你有 ' + R.allowance + ' 元。', '這個星期六你有 ' + a + ' 元。'); sheet('<h3>' + Z('四個存錢筒') + '</h3><div class="lead">' + Z(t) + '</div><div class="tray mid">' + btn('welcomeok', Z('開始'), 'gold') + '</div>'); }
 
 /* ---------- 動作 ---------- */
 var ACT = {
@@ -510,7 +516,10 @@ function parallax() {
 /* ---------- 開始、更新 ---------- */
 var resized = false, later = false, keep = [], started = false, greeted = false;
 /** 大人那邊改了、換了一天、或另一台存了比較新的：人在筒裡時先記著，回家再更新 */
-function refresh() { if (!started) return; if (cur || busy) { later = true; return; } S = M.state(); if (!S) { location.reload(); return; } hud(); if (S.week >= 1 && S.seen === 0 && !greeted && !$('#sheet').classList.contains('on')) welcome(); }
+function refresh() { if (!started) return;
+  if (cur && !busy) { later = true; var b0 = E.curBag(S), n0 = b0 ? E.sumCoins(b0.all) : 0, b1; if (!M.sync()) return;   // 人在筒裡、店裡：大人剛改的也馬上算進來（換週的除外，回到家才換）
+    b1 = E.curBag(S); if (n0 !== (b1 ? E.sumCoins(b1.all) : 0)) toast('爸爸媽媽改了這次的錢。'); if (shop) shopPanel(); else if (mode === 'jar') { rePile(); panelSoft(); } return; }
+  if (cur || busy) { later = true; return; } S = M.state(); if (!S) { location.reload(); return; } hud(); if (S.week >= 1 && S.seen === 0 && !greeted && !$('#sheet').classList.contains('on')) welcome(); }
 /** 別台也動過，兩邊的動作合在一起了：把現在看到的畫面換成新的數字 */
 function swapped(failed) {
   if (!started) return;

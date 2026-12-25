@@ -354,5 +354,16 @@ eq([ncl[1].kind, ncl[1].toInvest, ncl[1].toWant], ['dep', 10, 1], '定存到期�
   L.weeks['2027-01-02'] = { c: { 5: 4 } }; E.applyLive(s, L, '2027-01-02'); eq(s.bags[0].clash, true, '改成沒有 10 元的一組：請他先拿回來');
 })();
 
+/* ---------- 第四次審查：分完才多給、改少、不給 ---------- */
+(function () {
+  var RUN = { id: 'r4', seed: 'k', startYmd: '2027-01-02', need: 0, home: 0, give: 0, invest: 0, want: 0 }, L = { run: RUN, weeks: {}, adjusts: [] }, s = E.fromRun(RUN), b, i;
+  E.applyLive(s, L, '2027-01-02'); ['need', 'home', 'invest'].forEach(function (k) { E.drop(s, k, 5); }); while (!s.bags[0].done) { b = s.bags[0]; E.drop(s, 'need', E.KINDS.filter(function (v) { return b.c[v]; })[0]); }
+  L.weeks['2027-01-02'] = { c: E.coinsKeep(80, s.bags[0]) }; eq(E.bagFits(s.bags[0], L.weeks['2027-01-02'].c), '', '分完再多給：配得出留著原來硬幣的一組'); E.applyLive(s, L, '2027-01-02'); eq([s.bags[0].done, E.bagLeft(s), E.sumCoins(s.bags[0].all), E.checkState(s), s.ledger.filter(function (e) { return e.type === 'alloc'; }).length], [false, 30, 80, true, 0], '分完 50 元再改成 80：小袋子多 30 元');
+  L.weeks['2027-01-02'] = { c: E.coinsFit(50) }; E.applyLive(s, L, '2027-01-02'); while (!s.bags[0].done) { b = s.bags[0]; if (!E.drop(s, 'need', E.KINDS.filter(function (v) { return b.c[v]; })[0]).ok) break; } b = E.sumCoins(s.bags[0].all);
+  L.weeks['2027-01-02'] = { c: { 5: 3 } }; E.applyLive(s, L, '2027-01-02'); eq([E.sumCoins(s.bags[0].all), s.bags[0].clash, s.bags[0].done], [b, false, true], '分完才改少：照他分的算，不催他'); L.weeks['2027-01-02'] = { skip: true }; E.applyLive(s, L, '2027-01-02'); eq([s.bags[0].clash, s.bags[0].done, s.weeks[1].noAllow], [false, true, false], '分完才按不給：一樣照他分的');
+  var bad = 0; for (i = 0; i < 400; i++) { s = E.fromRun(RUN); E.applyLive(s, { run: RUN, weeks: {}, adjusts: [] }, '2027-01-02'); var n = Math.floor(E.rand01('keep', i, 1) * 12), j; for (j = 0; j < n; j++) E.drop(s, ['need', 'home', 'give', 'invest'][Math.floor(E.rand01('keep', i, 'b' + j) * 4)], E.KINDS[Math.floor(E.rand01('keep', i, 'v' + j) * 4)]);
+    var put = s.bags[0].put.reduce(function (a, p) { return a + p.v; }, 0), amt = 50 + Math.floor(E.rand01('keep', i, 'a') * 100), c = E.coinsKeep(amt, s.bags[0]); if (E.sumCoins(c) !== amt || E.coinsProblem(c, amt) || E.bagFits(s.bags[0], c)) { bad++; if (bad < 3) console.log(i, amt, put, c); } } eq(bad, 0, '丟到一半多給：400 局都不用他拿回來');
+})();
+
 console.log('\n通過', pass, '項；失敗', failN, '項');
 process.exit(failN ? 1 : 0);

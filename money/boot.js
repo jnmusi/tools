@@ -68,6 +68,8 @@ async function flush() {
 window.MONEY = {
   demo: DEMO, version: VERSION, save, music: () => (player ? player.now() : null),
   state() { build(); return state; },
+  /** 人在筒裡時用：同一週之內才把大人剛改的套進來，回傳有沒有變 */
+  sync() { return !!(live && live.run && state && live.run.id === state.run && E.weekOf(state, today()) === state.week) && build(); },
   demoNext() { demoDay = E.weekOf(state, demoDay) < 1 ? state.startYmd : E.addDays(E.weekStart(state, E.weekOf(state, demoDay)), 7); window.MONEY_APP.refresh(); }
 };
 

@@ -247,6 +247,19 @@ function coinsFit(amount) {
   if (r >= 100) { f = Math.floor((r - 50) / 50); o[50] += f; r -= f * 50; }
   o[10] += Math.floor(r / 10); r %= 10; o[5] += Math.floor(r / 5); o[1] += r % 5; return o;
 }
+/** 他已經丟了幾顆：配的時候先把那幾顆留在裡面，還沒湊到 5 元的筒也留得到，他才不用拿回來。放不下就回一般的配法 */
+function coinsKeep(amount, bag) {
+  var a = Math.floor(+amount), std = coinsFit(a), o, r; if (!std || !bag || !bag.put.length) return std;
+  o = putCoins(bag); if (KINDS.every(function (k) { return std[k] >= o[k]; }) && splitOk(minus(std, o), lacks(bag))) return std;
+  r = a - sumCoins(o); lacks(bag).forEach(function (n) { if (n > 0) { var c = change(n); KINDS.forEach(function (k) { o[k] += c[k]; }); r -= n; } });
+  if (r < 0) return std; o[10] += Math.floor(r / 10); r %= 10; o[5] += Math.floor(r / 5); o[1] += r % 5; return o;
+}
+function minus(a, b) { var o = noCoins(); KINDS.forEach(function (k) { o[k] = a[k] - b[k]; }); return o; }
+/** 他已經丟的跟這一組合不合：'' 合得起來；'back' 他要先拿回來；'done' 已經分完，換不了 */
+function bagFits(bag, c) {
+  if (!bag || !bag.put.length) return ''; var l = minus(cloneCoins(c), putCoins(bag)), neg = KINDS.some(function (k) { return l[k] < 0; });
+  if (bag.done) return neg ? 'done' : ''; return neg || !splitOk(l, lacks(bag)) ? 'back' : '';
+}
 /** 大人填的這一組能不能存：加起來等於這次要給的 amount（沒給就不查），而且分得出三個筒各至少 5 元 */
 function coinsProblem(c, amount) { c = cloneCoins(c); if (amount != null && sumCoins(c) !== +amount) return 'sum'; if (sumCoins(c) < 3 * RULES.minEach) return 'small'; return splitOk(c, [RULES.minEach, RULES.minEach, RULES.minEach]) ? '' : 'split'; }
 function bagOf(s, w) { return s.bags.filter(function (b) { return b.week === w; })[0] || null; }
@@ -261,6 +274,7 @@ function syncBags(s, weeks) {
     if (!rec || (past && !rec.open && !(bag && !bag.done) && !rec.noAllow)) continue;
     g = coinsFor(s, weeks, w); was = !!rec.noAllow;
     if (g.skip) {
+      if (bag && bag.done) { if (bag.clash) { bag.clash = false; changed = true; } continue; }   // 已經分完才改不給：這次照他分的算
       if (bag && bag.put.length) {
         if (past) { var pc = sums(bag); bag.c = noCoins(); bag.all = putCoins(bag); bag.done = true; bag.clash = false; rec.given = sumCoins(bag.all); bag.eid = log(s, { type: 'alloc', forWeek: w, need: pc.need, home: pc.home, give: pc.give, invest: pc.invest }).id; changed = true; }
         else if (!bag.clash) { bag.clash = true; changed = true; }
@@ -275,10 +289,16 @@ function syncBags(s, weeks) {
     if (!bag) { if (!rec.open && past && !was) continue; s.bags.push({ week: w, c: g.c, all: cloneCoins(g.c), put: [], done: false, eid: 0, clash: false }); rec.given = sumCoins(g.c); s.bags.sort(function (a, b) { return a.week - b.week; }); rec.open = false; changed = true; continue; }
     rec.open = false;
     if (KINDS.every(function (k) { return bag.all[k] === g.c[k]; })) { if (bag.clash) { bag.clash = false; changed = true; } continue; }
-    if (bag.done) continue;
     used = putCoins(bag); left = noCoins(); KINDS.forEach(function (k) { left[k] = g.c[k] - used[k]; });
+    if (bag.done) {   // 已經分完：大人又多給，而且原來那幾顆都還在裡面，就把多的放回小袋子讓他接著分；改少的不動
+      if (bag.clash) { bag.clash = false; changed = true; }
+      if (past || !countCoins(left) || KINDS.some(function (k) { return left[k] < 0; })) continue;
+      var ei = findEntry(s, bag.eid); if (ei >= 0) s.ledger.splice(ei, 1);
+      bag.eid = 0; bag.done = false; bag.c = left; bag.all = cloneCoins(g.c); rec.given = sumCoins(g.c); changed = true; continue;
+    }
     if (KINDS.some(function (k) { return left[k] < 0; }) || !splitOk(left, lacks(bag))) { if (bag.clash !== !past) { bag.clash = !past; changed = true; } continue; }
     bag.c = left; bag.all = cloneCoins(g.c); rec.given = sumCoins(g.c); bag.clash = false; changed = true;
+    if (!countCoins(left)) { var ps = sums(bag); bag.done = true; bag.eid = log(s, { type: 'alloc', forWeek: w, need: ps.need, home: ps.home, give: ps.give, invest: ps.invest }).id; }   // 改成剛好等於他已經丟的：就算分完了
   }
   return changed;
 }
@@ -572,7 +592,7 @@ return {
   weekOf: weekOf, weekStart: weekStart, rand01: rand01, drawMove: drawMove, nextPrice: nextPrice, randomSeed: randomSeed,
   newState: newState, advanceTo: advanceTo, advanceToDate: advanceToDate,
   setRules: setRules, KINDS: KINDS, DEF_COINS: DEF_COINS, noCoins: noCoins, cloneCoins: cloneCoins, sumCoins: sumCoins, countCoins: countCoins, change: change, pickExact: pickExact, splitOk: splitOk, parseCoins: parseCoins,
-  coinsFor: coinsFor, coinsProblem: coinsProblem, coinsFit: coinsFit, syncBags: syncBags, applyAdjusts: applyAdjusts, applyLive: applyLive, markSeen: markSeen, OPS: Object.keys(OPS), doOp: doOp, replay: replay, setClock: function (f) { CLOCK = f; }, fromRun: fromRun, curBag: curBag, bagLeft: bagLeft, bagOf: bagOf, drop: drop, canTakeBack: canTakeBack, takeBack: takeBack,
+  coinsFor: coinsFor, coinsProblem: coinsProblem, coinsFit: coinsFit, coinsKeep: coinsKeep, bagFits: bagFits, syncBags: syncBags, applyAdjusts: applyAdjusts, applyLive: applyLive, markSeen: markSeen, OPS: Object.keys(OPS), doOp: doOp, replay: replay, setClock: function (f) { CLOCK = f; }, fromRun: fromRun, curBag: curBag, bagLeft: bagLeft, bagOf: bagOf, drop: drop, canTakeBack: canTakeBack, takeBack: takeBack,
   priceNow: priceNow, held: held, canBuy: canBuy, buy: buy, sell: sell, spend: spend,
   addGoal: addGoal, removeGoal: removeGoal, swapGoals: swapGoals, goalProgress: goalProgress, buyGoal: buyGoal,
   canUndo: canUndo, undo: undo, adjust: adjust, custody: custody, jarTotal: jarTotal, sellCost: sellCost, nextCash: nextCash, checkState: checkState, MAX_MONEY: MAX_MONEY,
