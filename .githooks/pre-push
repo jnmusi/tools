@@ -1,0 +1,11 @@
+#!/bin/sh
+# 推送前檢查：真正擋在公開之前的那一道（GitHub 上的檢查是推上去之後才跑）。
+# git 不會跟著下載啟用這個檔，每份新下載的 repo 都要先跑一次：git config core.hooksPath .githooks
+# 並把禁用字清單放在 repo 外：~/.config/forbidden-words.txt（一行一個）。
+zero=0000000000000000000000000000000000000000
+while read -r lref lsha rref rsha; do
+  [ "$lsha" = "$zero" ] && continue
+  if [ "$rsha" = "$zero" ] || ! git cat-file -e "$rsha" 2>/dev/null; then from=$(git merge-base "$lsha" origin/main 2>/dev/null); else from=$rsha; fi
+  node tests/checks/forbidden.mjs $from "$lsha" || { echo "推送已擋下，沒有送出任何東西。"; exit 1; }
+done
+node tests/checks/static.mjs || { echo "推送已擋下，沒有送出任何東西。"; exit 1; }

@@ -4,5 +4,7 @@ self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', (e) => {
   if (new URL(e.request.url).origin !== self.location.origin) return;
-  e.respondWith(fetch(e.request));
+  // 版本號檔每次都向伺服器確認有沒有新的，免得瀏覽器拿 10 分鐘內的舊版本號、看不到剛上線的版本
+  const fresh = /\/version\.js$/.test(new URL(e.request.url).pathname);
+  e.respondWith(fetch(e.request, fresh ? { cache: 'no-cache' } : undefined));
 });
