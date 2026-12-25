@@ -13,7 +13,7 @@ var esc=MG.esc, md=MG.md, btn=APP.btn, dA=APP.dA, toast=APP.toast, V=APP.V, A=AP
 var D={at:0,busy:false,err:'',auth:false,ids:null,book:'',start:'',live:null,kid:null,saving:false,quiet:false,skip:false,raw:'',expired:false,more:false,force:false}, SET=null, PICK='', ED=null, EDS={}, F={};
 var K=[50,10,5,1], PN={dep:'定存',fund:'基金',stock:'股票'};
 var JARS=[{k:'need',n:'需要筒',b:['need']},{k:'share',n:'分享筒',b:['home','give']},{k:'invest',n:'投資筒',b:['invest']},{k:'want',n:'想要筒',b:['want']}];
-var EVERY=60000, MAXAMT=1000, VER='1.4.3';
+var EVERY=60000, MAXAMT=1000, VER='1.5.0';
 function today(){ return MG.M?MG.M.today:E.toYmd(new Date()); }
 function loadEngine(){ if(window.Engine)return Promise.resolve(); return new Promise(function(res,rej){ var s=document.createElement('script'); s.src='../money/engine.js?v='+VER; s.onload=res; s.onerror=function(){ rej(new Error('載入 ../money/engine.js 失敗')); }; document.body.appendChild(s); }); }
 function load(){ if(D.busy)return; D.busy=true; D.err='';

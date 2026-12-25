@@ -77,12 +77,15 @@ function clashText(b) {
   if (b.put.some(function (p) { return p.b === 'invest'; }) && S.ledger.some(function (e) { return e.type === 'buy' && E.canUndo(S, e.id); })) return '爸爸媽媽改了這次的錢。先去市集按「不買了」，再把硬幣拿回來。';
   return '爸爸媽媽改了這次的錢，請他們來看一下。';
 }
+/** 每個筒至少 5 元：這個筒這次還差幾元（0＝夠了）；家裡的提示寫哪幾個筒還沒放到 */
+function lackOf(k, b) { return Math.max(0, E.lacks(b)[{ need: 0, share: 1, invest: 2 }[k]]); }
+function hintLack(b) { var a = JARS.filter(function (j) { return j.k !== 'want' && lackOf(j.k, b) > 0; }); return !b.put.length ? '點一個筒，走進去放錢。' : a.length ? '還沒放到 ' + R.minEach + ' 元：' + a.map(function (j) { return j.name; }).join('、') + '。' : '小袋子還有錢，再選一個筒放進去。'; }
 function hintText() {
   var b = E.curBag(S);
   if (S.week < 1) return '星期六開始！' + md(S.startYmd) + '見。';
   if (satNow()) return '星期六到了！走進投資筒，看看這個星期的結果。';
   if (b && b.clash) return clashText(b);
-  if (b && !b.done) return b.week < S.week ? '先分 ' + md(E.weekStart(S, b.week)) + '那個星期的 ' + E.sumCoins(b.all) + ' 元。' : '點一個筒，走進去看看。';
+  if (b && !b.done) return b.week < S.week ? '先分 ' + md(E.weekStart(S, b.week)) + '那個星期的 ' + E.sumCoins(b.all) + ' 元。' : hintLack(b);
   if (!b && S.weeks[S.week] && S.weeks[S.week].noAllow) return '這個星期沒有新的零用錢。';
   return '這個星期的 ' + (b ? E.sumCoins(b.all) : R.allowance) + ' 元分完了。';
 }
@@ -94,7 +97,7 @@ function hud() {
   if (show) [50, 10, 5, 1].forEach(function (v) { for (var i = 0; i < b.c[v]; i++) c += '<i class="c k' + v + '"></i>'; });
   $('#pouch').hidden = !show;
   if (show) put('#pouch', Z('小袋子') + '<div class="row' + (E.countCoins(b.c) > 21 ? ' many' : '') + '">' + c + '</div><div class="left">' + Z('還有') + '<b>' + E.sumCoins(b.c) + '</b>' + Z('元') + '</div>');
-  put('#bookbtn', '<i class="bk"></i>' + Z('小帳本'));
+  put('#bookbtn', '<i class="bk"></i>' + Z('小帳本')); put('#byebtn', Z('今天玩好了'));
 }
 
 /* ---------- 筒裡的硬幣：自動疊成一疊一疊 ---------- */
@@ -131,7 +134,8 @@ function panelHtml() {
   if (b && b.clash) line = clashText(b); if (warnTxt) line = warnTxt;
   if (S.week >= 1 && b && (!b.done || E.canTakeBack(S, j.bk) >= 0)) {
     h += '<div class="card say' + (warnTxt ? ' warn' : '') + '">' + Z(line || (b.done ? '這個星期的 ' + E.sumCoins(b.all) + ' 元分完了。' : j.k === 'share' ? '先選一格，再丟硬幣。' : '選一個硬幣丟進去。')) + bar + '</div>';
-    h += '<div class="left2">' + (b.done ? Z('小袋子空了') : Z('小袋子還有') + '<b>' + E.sumCoins(b.c) + '</b>' + Z('元')) + '</div>';
+    h += '<div class="left2">' + (b.done ? Z('小袋子空了') : Z('小袋子 ' + E.sumCoins(b.c) + ' 元，點硬幣丟進去。')) + '</div>';
+    if (!b.done) { var lk = lackOf(j.k, b); h += '<div class="how">' + '<span class="' + (lk ? 'lk' : 'ok') + '">' + Z(lk ? '這個筒至少放 ' + R.minEach + ' 元，還差 ' + lk + ' 元。' : '這個筒夠 ' + R.minEach + ' 元了，還可以再放。') + '</span></div>'; }
     h += '<div class="tray">' + KINDS.filter(function (v) { return b.all[v]; }).map(function (v) { return btn('drop', '<i class="ci"></i>' + Z(v + ' 元') + '<span class="cnt">' + b.c[v] + '</span>', 'k' + v, { v: v }, !b.c[v]); }).join('') +
       btn('back', Z('拿回來'), 'ghost', null, E.canTakeBack(S, j.bk) < 0) + '</div>';
   } else h += '<div class="card say">' + Z(line || (S.week < 1 ? '星期六才開始。' : !b && S.weeks[S.week].noAllow ? '這個星期沒有新的零用錢。' : '這個星期的錢分完了。')) + bar + '</div>';
@@ -277,7 +281,7 @@ function openShop(k) {
   $('#shopbg').style.backgroundImage = 'url(a/shop_' + k + '.jpg)'; $('#shoptable').hidden = k !== 'fund'; $('#shopnpc').innerHTML = '<img src="a/npc_' + shop.npc + '.webp" alt="" draggable="false">';
   sh.style.setProperty('--rc', shop.rc); var p = $('#shoppanel'); p.classList.remove('still'); p.innerHTML = shopHtml(); sh.dataset.k = k;
   [$('#roombg'), $('#satbox')].forEach(function (el) { el.style.transformOrigin = ox; anims.push(el.animate([{ transform: el.id === 'satbox' ? 'translate(-50%,-50%) scale(1)' : 'scale(1)', opacity: 1 }, { transform: el.id === 'satbox' ? 'translate(-50%,-50%) scale(1.9)' : 'scale(1.9)', opacity: el.id === 'satbox' ? 0 : 1 }], { duration: 1900, easing: 'cubic-bezier(.45,.05,.4,1)', fill: 'both' })); });
-  $('#satnote').classList.add('swap'); veil(.7, 2600);
+  $('#satnote').classList.add('swap'); veil(.5, 2600);
   setTimeout(function () { sh.classList.add('on'); room.classList.add('inshop'); homeLabel(); Amb.start(shop.amb); }, 1250);
   setTimeout(function () { sh.classList.add('arrived'); room.classList.add('shoparr'); snd.chime(); busy = false; }, 2300);
 }
@@ -315,7 +319,7 @@ function enter(j, el) {
     st.setProperty('--fd', '3.6s'); $('#stage').classList.add('fly'); st.setProperty('--s', (base * z).toFixed(4));
     st.setProperty('--ox', (-(cx - vw / 2 - ox0) * z).toFixed(1) + 'px'); st.setProperty('--oy', (-(cy - vh / 2) * z).toFixed(1) + 'px');
     room.classList.add('on'); room.setAttribute('aria-hidden', 'false'); snd.whoosh(true, 3.6);
-    anims.push($('#veil').animate([{ opacity: 0 }, { opacity: .7, offset: .5 }, { opacity: 0 }], { duration: 3200, delay: 1500, easing: 'ease-in-out', fill: 'both' }));
+    anims.push($('#veil').animate([{ opacity: 0 }, { opacity: .45, offset: .5 }, { opacity: 0 }], { duration: 3200, delay: 1500, easing: 'ease-in-out', fill: 'both' }));
     anims.push(bg.animate([{ opacity: 0, transform: 'scale(1.2)' }, { opacity: 1, transform: 'scale(1.09)', offset: .5 }, { opacity: 1, transform: 'scale(1)' }], { duration: 3400, delay: 2500, easing: 'cubic-bezier(.3,.5,.3,1)', fill: 'both' }));
     setTimeout(function () { Amb.start(sat ? 'dust' : j.amb); room.classList.add('arrived'); snd.chime(); emit('arrive', j.k); }, 4700);
     setTimeout(function () { room.classList.add('settle'); }, 6000);
@@ -400,7 +404,7 @@ function ledgerPage() {
     h += '<div class="wk">' + Z(w ? '第 ' + w + ' 週' : '開始以前') + '</div>' + es.map(function (e) { return '<div class="en">' + Z(entry(e), 'zl') + (e.type !== 'alloc' && E.canUndo(S, e.id) ? btn('undo', Z('復原'), 'sm ghost', { id: e.id }) : '') + '</div>'; }).join('') +
       pay.map(function (p) { return '<div class="en">' + Z((p.kind === 'dep' ? '定存到期 ' + p.units + ' 份' : '賣 ' + p.units + ' 份' + PN[p.prod]) + (p.toWant ? '，' + p.toWant + ' 元放進想要筒' : p.lose ? '，從投資筒拿出 ' + p.lose + ' 元' : '，沒有賺也沒有賠'), 'zl') + '</div>'; }).join('');
   }
-  return h + (any ? '' : '<div class="sb">' + Z('還沒有記錄。') + '</div>');
+  return h + (any ? '' : '<div class="sb">' + Z('還沒有記錄。分完錢、買賣、用錢，都會寫在這裡。') + '</div>');
 }
 function bookSheet() {
   var N = { week: E.closedWeeks(S), month: E.monthsReady(S), quarter: E.quartersReady(S), log: 1 }, t = book.t, i, body, first;
@@ -433,7 +437,9 @@ var ACT = {
   spend: function () { var b = cur.k === 'share' ? (S.buckets[slot] ? slot : slot === 'home' ? 'give' : 'home') : cur.k; draft = { b: b, n: Math.min(5, S.buckets[b]), icon: 0, name: SPEND_ICONS[0][1] }; spendSheet(); },
   sslot: function (d) { readText(); draft.b = d.s; spendSheet(); }, sprice: function (d) { readText(); draft.n += +d.d; spendSheet(); }, sicon: function (d) { pick(SPEND_ICONS, +d.i); spendSheet(); },
   spendok: function () { readText(); var r = E.spend(S, draft.b, draft.n, draft.name, SPEND_ICONS[draft.icon][0]); if (!r.ok) return; save(); closeSheet(); snd.clink(5); rePile(); panelSoft(); bump(); },
-  close: closeSheet, book: function () { if (cur || busy || S.week < 1) return; book = { t: 'week', i: 0 }; bookSheet(); }, booktab: function (d) { book = { t: d.t, i: 0 }; snd.tick(700, .03); bookSheet(); }, page: function (d) { book.i += +d.d; bookSheet(); },
+  close: closeSheet, book: function () { if (cur || busy || S.week < 1) return; book = { t: E.closedWeeks(S) ? 'week' : 'log', i: 0 }; bookSheet(); },   // 還沒有週報時先翻到記帳，不會是一張空白的紙
+  bye: function () { if (cur || busy) return; confirmSheet('今天玩到這裡嗎？', '離開', 'byeok'); },
+  byeok: function () { sheet('<div class="lead">' + Z('正在存起來…') + '</div>', 'small'); M.bye().then(function (ok) { window.close(); setTimeout(function () { sheet('<div class="lead">' + Z((ok ? '都存好了。' : '先存在這台平板了，下次打開再補上。') + '按平板的首頁鍵，就可以離開。') + '</div><div class="tray mid">' + btn('close', Z('再玩一下'), 'ghost') + '</div>', 'small'); }, 500); }); }, booktab: function (d) { book = { t: d.t, i: 0 }; snd.tick(700, .03); bookSheet(); }, page: function (d) { book.i += +d.d; bookSheet(); },
   welcomeok: function () { greeted = true; if (S.week === 1 && E.markSeen(S, 1).ok) save(); closeSheet(); snd.chime(); hud(); },
   demonext: function () { if (cur || busy) return; closeSheet(); M.demoNext(); }
 };

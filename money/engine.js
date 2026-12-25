@@ -597,7 +597,7 @@ return {
   newState: newState, advanceTo: advanceTo, advanceToDate: advanceToDate,
   setRules: setRules, KINDS: KINDS, DEF_COINS: DEF_COINS, noCoins: noCoins, cloneCoins: cloneCoins, sumCoins: sumCoins, countCoins: countCoins, change: change, pickExact: pickExact, splitOk: splitOk, parseCoins: parseCoins,
   coinsFor: coinsFor, coinsProblem: coinsProblem, coinsFit: coinsFit, coinsKeep: coinsKeep, bagFits: bagFits, syncBags: syncBags, applyAdjusts: applyAdjusts, applyLive: applyLive, markSeen: markSeen, OPS: Object.keys(OPS), doOp: doOp, replay: replay, setClock: function (f) { CLOCK = f; }, fromRun: fromRun, curBag: curBag, bagLeft: bagLeft, bagOf: bagOf, drop: drop, canTakeBack: canTakeBack, takeBack: takeBack,
-  priceNow: priceNow, held: held, canBuy: canBuy, buy: buy, sell: sell, spend: spend,
+  lacks: lacks, priceNow: priceNow, held: held, canBuy: canBuy, buy: buy, sell: sell, spend: spend,
   addGoal: addGoal, removeGoal: removeGoal, swapGoals: swapGoals, goalProgress: goalProgress, buyGoal: buyGoal,
   canUndo: canUndo, undo: undo, adjust: adjust, custody: custody, jarTotal: jarTotal, sellCost: sellCost, nextCash: nextCash, checkState: checkState, MAX_MONEY: MAX_MONEY,
   holdingsValue: holdingsValue, weekReport: weekReport, closedWeeks: closedWeeks, monthsReady: monthsReady, quartersReady: quartersReady,

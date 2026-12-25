@@ -11,8 +11,8 @@ import { signIn, signOut, getState, onChange, googleFetch, AuthError, setLoginHi
 import { loadSettings, SettingsError, SHEETS_RW } from '../shared/settings.js';
 import { parseAccess } from '../star/settings-map.js';
 import { accountEmail, accountAllowed, FILE_SCOPE } from '../star/sync.js';
-import { loadMoney, readJson, writeJson, newId, musicBox, VERSION } from './store.js?v=1.4.3';
-import { makePlayer } from './music.js?v=1.4.3';
+import { loadMoney, readJson, writeJson, newId, musicBox, VERSION } from './store.js?v=1.5.0';
+import { makePlayer } from './music.js?v=1.5.0';
 
 const E = window.Engine, ZY = window.ZY, Q = new URLSearchParams(location.search), DEMO = Q.get('demo') === '1';
 const SCOPES = [SHEETS_RW, FILE_SCOPE], ONLY = { includeGrantedScopes: false };
@@ -68,6 +68,8 @@ async function flush() {
 window.MONEY = {
   demo: DEMO, version: VERSION, save, music: () => (player ? player.now() : null),
   state() { build(); return state; },
+  /** 「今天玩好了」：等存檔寫完（最多 5 秒）。true＝雲端也存好了 */
+  async bye() { if (DEMO || view) return true; clearTimeout(timer); const t = Date.now(); if (dirty) flush(); while ((dirty || writing) && getState().signedIn && Date.now() - t < 5000) await new Promise(r => setTimeout(r, 200)); return !dirty && !writing; },
   /** 人在筒裡時用：同一週之內才把大人剛改的套進來，回傳有沒有變 */
   sync() { return !!(live && live.run && state && live.run.id === state.run && E.weekOf(state, today()) === state.week) && build(); },
   demoNext() { demoDay = E.weekOf(state, demoDay) < 1 ? state.startYmd : E.addDays(E.weekStart(state, E.weekOf(state, demoDay)), 7); window.MONEY_APP.refresh(); }
@@ -87,7 +89,7 @@ function gate(msg, btns, code, who) {
   (btns || []).forEach(([label, fn, cls]) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'cbtn ' + (cls || 'gold'); b.innerHTML = ZY.html(label); b.addEventListener('click', fn); $('gatebtns').appendChild(b); });
 }
 const last = { get() { try { const v = String(localStorage.getItem(LAST_KEY) || '').trim(); return /^[^@\s]+@[^@\s]+$/.test(v) ? v : ''; } catch (e) { return ''; } }, set(v) { try { if (v) localStorage.setItem(LAST_KEY, v); else localStorage.removeItem(LAST_KEY); } catch (e) { /* 無妨 */ } } };
-function home(code, e) { const em = last.get(); if (em) gate(code ? '打不開，請找爸爸媽媽' : '歡迎回來', [['繼續', () => start('back')], ['換一個帳號', () => { last.set(''); setLoginHint(''); start('switch'); }, 'lnk']], code, [em, why(e)].filter(Boolean).join('　')); else gate(code ? '打不開，請找爸爸媽媽' : '請爸爸媽媽幫忙登入', [['登入', () => { let sw = ''; try { sw = sessionStorage.getItem('money-switch'); sessionStorage.removeItem('money-switch'); } catch (e) { /* 無妨 */ } start(sw ? 'switch' : 'first'); }]], code, why(e)); }
+function home(code, e) { const em = last.get(); if (em) gate(code ? '打不開，請找爸爸媽媽' : '歡迎回來', [['繼續', () => start('back')], ...(code ? [['換一個帳號', () => { last.set(''); setLoginHint(''); start('switch'); }, 'lnk']] : [])], code, [em, why(e)].filter(Boolean).join('　')); else gate(code ? '打不開，請找爸爸媽媽' : '請爸爸媽媽幫忙登入', [['登入', () => { let sw = ''; try { sw = sessionStorage.getItem('money-switch'); sessionStorage.removeItem('money-switch'); } catch (e) { /* 無妨 */ } start(sw ? 'switch' : 'first'); }]], code, why(e)); }
 /* 包一層 Google 登入元件，讓「繼續」不跳選帳號、「換一個帳號」一定跳（同星星駕駛艙 v12.22） */
 let GIS_MODE = null;
 async function gisPatch() {

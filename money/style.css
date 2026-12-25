@@ -1,6 +1,6 @@
 /* 投資模擬 小孩頁：筒裡的小世界。舞台是 2720×1530 的畫，照螢幕大小整個縮放；Galaxy Tab S10 FE 橫放是 16:10，左右各裁掉一點。 */
 @font-face { font-family: 'Iansui'; src: url('fonts/iansui.woff2') format('woff2'); font-display: swap; }
-:root { color-scheme: light; --s: .47; --u: .47; --px: 0; --py: 0; --ink: #4a321e; --paper: #fff8e6; --line: #8a6a3c; --ease: cubic-bezier(.2, .8, .2, 1); }
+:root { color-scheme: only light; --s: .47; --u: .47; --px: 0; --py: 0; --ink: #4a321e; --paper: #fff8e6; --line: #8a6a3c; --ease: cubic-bezier(.2, .8, .2, 1); }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #2b1d12; font-family: 'Iansui', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif; color: var(--ink); -webkit-user-select: none; user-select: none; touch-action: manipulation; }
 button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; }
@@ -169,7 +169,7 @@ body.inroom #hud { opacity: 0; transition-duration: .4s; }
 .left2 { font-size: .8em; color: #fff8e6; background: rgba(40, 22, 6, .55); border-radius: 999px; padding: .25em .8em; display: flex; align-items: center; } .left2 b { font-weight: 400; font-size: 1.3em; margin: 0 .12em; color: #ffd76a; }
 
 /* 穿過玻璃時的一層暖光：很慢地亮起來、再慢慢散掉（不閃） */
-#veil { position: fixed; inset: 0; opacity: 0; pointer-events: none; background: radial-gradient(circle at 50% 50%, rgba(255, 251, 236, .96), rgba(255, 245, 218, .8) 45%, rgba(255, 240, 206, .6)); will-change: opacity; }
+#veil { position: fixed; inset: 0; opacity: 0; pointer-events: none; background: radial-gradient(circle at 50% 50%, rgb(150, 112, 70), rgb(112, 78, 46) 60%, rgb(84, 56, 32)); /* v1.5.0 用跟畫面差不多亮的木頭色，不再泛白 */ will-change: opacity; }
 #fx { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
 .spark { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: #fff3b0; box-shadow: 0 0 12px 5px rgba(255, 220, 120, .9); animation: spark .7s ease-out forwards; }
 @keyframes spark { to { transform: translate(var(--dx), var(--dy)) scale(.2); opacity: 0; } }
@@ -329,3 +329,8 @@ body.tall #shoppanel { left: 4%; right: 4%; top: 38%; font-size: 17px; justify-c
 /* v1.4.3 沒載到時的「再試一次」：平常藏著；guard.js 加 .stuck 就出現，guard.js 也沒載到時 18 秒後自己出現 */
 #gate .late { visibility: hidden; animation: gatelate 0s linear 18s forwards; } #gate.stuck .late { visibility: visible; } #gate a.cbtn { text-decoration: none; color: var(--ink); }
 @keyframes gatelate { to { visibility: visible; } }
+
+/* v1.5.0 丟硬幣的說明、「今天玩好了」 */
+.how { color: #fff8e6; font-size: .8em; text-shadow: 0 .06em .2em rgba(30, 15, 0, .8); display: flex; flex-wrap: wrap; gap: .1em .5em; align-items: baseline; margin-top: -.15em; } .how .ok, .how .lk { background: rgba(255, 248, 230, .92); color: var(--ink); text-shadow: none; border-radius: .6em; padding: .12em .55em; } .how .ok { background: #dff0c8; } .panel .how .zt { flex-wrap: wrap; }
+#byebtn { position: absolute; left: 2.2%; top: 3%; pointer-events: auto; background: linear-gradient(#f4dcae, #e2bf85); border: calc(5px * var(--u)) solid #7a5628; border-radius: .7em; padding: .35em .7em; font-size: .78em; box-shadow: 0 .18em 0 rgba(60, 35, 10, .35), 0 .5em 1em rgba(40, 20, 0, .3); } #byebtn:active { transform: translateY(.1em); } #byebtn:empty { display: none; } body.inroom #byebtn { pointer-events: none; }
+.left2 .zp.zn { color: #ffd76a; }
