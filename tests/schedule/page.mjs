@@ -33,7 +33,7 @@ row('卡片', '改重要度', async u => { await u.pick('c2'); await u.set('[dat
 row('卡片', '標為等候，寫對象與追蹤日', async u => { await u.pick('c2'); await u.twice('[data-hold1="c2"]'); await u.type('input[data-holdf="who"]', '窗口乙'); await u.click('[data-holdgo="c2"]'); assert.match(u.ev('c2').description, /等候：窗口乙/); });
 row('卡片', '等到了：拿掉等候行', async u => { await u.openAll(); await u.click('[data-hub="wt"]'); await u.click('[data-holdok="c11"]'); assert.doesNotMatch(u.ev('c11').description, /等候：/); });
 row('卡片', '改提醒時間', async u => { await u.pick('c2'); await u.set('[data-trem="c2"]', '15'); await u.click('[data-tgo="c2"]'); assert.equal(u.ev('c2').reminders.overrides[0].minutes, 15); });
-row('卡片', '寫入前日曆已被別處改過：不覆蓋，畫面同步', async u => { await u.pick('c2'); u.ev('c2').start.dateTime = TODAY + 'T17:00:00+08:00'; u.ev('c2').end.dateTime = TODAY + 'T17:30:00+08:00'; const n = u.fake.writes.length; await u.click('[data-tick="c2"]'); assert.equal(u.fake.writes.length, n); assert.match(await u.text('#scan'), /已是|同步/); });
+row('卡片', '寫入前日曆已被別處改過：不覆蓋，畫面同步', async u => { await u.pick('c2'); u.ev('c2').start.dateTime = TODAY + 'T17:00:00+08:00'; u.ev('c2').end.dateTime = TODAY + 'T17:45:00+08:00'; const n = u.fake.writes.length; await u.click('[data-tick="c2"]'); assert.equal(u.fake.writes.length, n); assert.match(await u.text('#scan'), /已是|同步/); });
 row('卡片', '日曆拒絕寫入：講出原因', async u => { await u.pick('c2'); u.fake.failWrites = true; await u.click('[data-tick="c2"]'); assert.match(await u.text('#scan'), /權限|not_granted|403/); });
 row('卡片', '拖到明天', async u => { await u.drag('c2', '.day[data-day="1"]'); assert.match(JSON.stringify(u.ev('c2').start), new RegExp(day(1))); });
 
