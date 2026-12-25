@@ -11,8 +11,8 @@ import { signIn, signOut, getState, onChange, googleFetch, AuthError, setLoginHi
 import { loadSettings, SettingsError, SHEETS_RW } from '../shared/settings.js';
 import { parseAccess } from '../star/settings-map.js';
 import { accountEmail, accountAllowed, FILE_SCOPE } from '../star/sync.js';
-import { loadMoney, readJson, writeJson, newId, musicBox, VERSION } from './store.js?v=1.4.2';
-import { makePlayer } from './music.js?v=1.4.2';
+import { loadMoney, readJson, writeJson, newId, musicBox, VERSION } from './store.js?v=1.4.3';
+import { makePlayer } from './music.js?v=1.4.3';
 
 const E = window.Engine, ZY = window.ZY, Q = new URLSearchParams(location.search), DEMO = Q.get('demo') === '1';
 const SCOPES = [SHEETS_RW, FILE_SCOPE], ONLY = { includeGrantedScopes: false };
@@ -156,12 +156,14 @@ onChange(() => { if (appOn && !DEMO && !getState().signedIn) linkUi(true); });
 
 /* ---------- 開頁 ---------- */
 document.addEventListener('contextmenu', e => { if (!/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) e.preventDefault(); }, true); document.addEventListener('dragstart', e => e.preventDefault(), true);
+if (!window.ZYDATA) throw new Error('注音資料沒載到'); // 停在開頭，由 guard.js 處理
 ZY.apply(document); $('gatever').textContent = 'v' + VERSION;
 if (DEMO) {
   const d = Q.get('day'); demoDay = /^\d{4}-\d{2}-\d{2}$/.test(d || '') ? d : E.nextSaturday(E.toYmd(new Date()));
   live = { v: 1, run: { id: 'demo', seed: 'demo-' + (Q.get('seed') || E.randomSeed()), startYmd: E.nextSaturday(demoDay), need: 0, home: 0, give: 0, invest: 0, want: 0 }, weeks: {}, adjusts: [] };
-  begin().catch(e => { console.error(e); home('E5'); });
+  begin().catch(e => { console.error(e); gate('打不開，請找爸爸媽媽', [['再試一次', () => location.reload()]], 'E5'); });
 } else {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
   home(); if (last.get() && isConfigured()) start('back', true); else gisPatch().catch(() => {});
 }
+if (E && ZY && window.MONEY_UP) window.MONEY_UP(); // 告訴 guard.js：程式都載到了
