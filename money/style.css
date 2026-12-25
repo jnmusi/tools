@@ -323,3 +323,5 @@ body.tall #shoppanel { left: 4%; right: 4%; top: 38%; font-size: 17px; justify-c
 #toast, #link, #viewtag { font-size: calc(54px * var(--u)) !important; } .paper.small { font-size: 1.12em; } .paper.small .cbtn.ghost { font-size: 1em; }
 #room.inshop ~ #link, #room.inshop ~ #viewtag { right: auto !important; left: 2.4%; top: 17% !important; max-width: 34vw; }
 #bookbtn:empty { display: none; }
+/* v1.4.1：目標的價格可以直接打字或貼上 */
+.pricepad input { font: inherit; font-size: 1.5em; color: #b2471f; width: 4.2em; text-align: center; border: 2px solid #d8c295; border-radius: .4em; background: #fff; padding: .08em .1em; -webkit-user-select: text; user-select: text; } #f-pnote { min-height: 1.2em; text-align: center; }

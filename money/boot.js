@@ -11,8 +11,8 @@ import { signIn, signOut, getState, onChange, googleFetch, AuthError, setLoginHi
 import { loadSettings, SettingsError, SHEETS_RW } from '../shared/settings.js';
 import { parseAccess } from '../star/settings-map.js';
 import { accountEmail, accountAllowed, FILE_SCOPE } from '../star/sync.js';
-import { loadMoney, readJson, writeJson, newId, musicBox, VERSION } from './store.js?v=1.4.0';
-import { makePlayer } from './music.js?v=1.4.0';
+import { loadMoney, readJson, writeJson, newId, musicBox, VERSION } from './store.js?v=1.4.1';
+import { makePlayer } from './music.js?v=1.4.1';
 
 const E = window.Engine, ZY = window.ZY, Q = new URLSearchParams(location.search), DEMO = Q.get('demo') === '1';
 const SCOPES = [SHEETS_RW, FILE_SCOPE], ONLY = { includeGrantedScopes: false };
@@ -155,7 +155,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && ap
 onChange(() => { if (appOn && !DEMO && !getState().signedIn) linkUi(true); });
 
 /* ---------- 開頁 ---------- */
-document.addEventListener('contextmenu', e => e.preventDefault(), true); document.addEventListener('dragstart', e => e.preventDefault(), true);
+document.addEventListener('contextmenu', e => { if (!/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) e.preventDefault(); }, true); document.addEventListener('dragstart', e => e.preventDefault(), true);
 ZY.apply(document); $('gatever').textContent = 'v' + VERSION;
 if (DEMO) {
   const d = Q.get('day'); demoDay = /^\d{4}-\d{2}-\d{2}$/.test(d || '') ? d : E.nextSaturday(E.toYmd(new Date()));

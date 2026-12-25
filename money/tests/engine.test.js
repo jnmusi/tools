@@ -172,7 +172,7 @@ eq(E.advanceToDate(t, '2026-12-01'), 0, '日期倒退不會倒帳');
 /* 記帳、目標 */
 t = mk({ need: 30, want: 25 }); E.advanceTo(t, 1);
 eq(E.spend(t, 'need', 31, '文具').err, 'cash', '不能超過筒裡的錢'); okk(E.spend(t, 'need', 12, '文具', 'pencil').ok, '記一筆'); eq(t.buckets.need, 18, '需要筒剩 18');
-okk(E.addGoal(t, { name: '戰鬥陀螺', icon: 'top', price: 20 }).ok, '目標一'); okk(E.addGoal(t, { name: '書', icon: 'book', price: 30 }).ok, '目標二'); eq(E.addGoal(t, { name: '三', price: 5 }).err, 'full', '最多 2 個');
+okk(E.addGoal(t, { name: '玩具', icon: 'top', price: 20 }).ok, '目標一'); okk(E.addGoal(t, { name: '書', icon: 'book', price: 30 }).ok, '目標二'); eq(E.addGoal(t, { name: '三', price: 5 }).err, 'full', '最多 2 個');
 var gp = E.goalProgress(t); eq([gp[0].have, gp[1].have], [20, 5], '錢先算給第一個目標'); E.swapGoals(t); gp = E.goalProgress(t); eq([gp[0].name, gp[0].have, gp[1].have], ['書', 25, 0], '換順序');
 eq(E.buyGoal(t, t.goals[0].id).err, 'cash', '還沒存到'); var gid = t.goals[1].id; var bg = E.buyGoal(t, gid); okk(bg.ok, '買下第二個目標'); eq(t.buckets.want, 5, '想要筒剩 5'); eq(t.goals.length, 1, '剩一個目標');
 okk(E.undo(t, bg.entry.id).ok, '這週可以復原'); eq(t.buckets.want, 25, '錢回來'); eq(t.goals.length, 2, '目標回來');

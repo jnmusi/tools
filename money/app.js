@@ -351,8 +351,8 @@ function picks(list, act) { return '<div class="picks">' + list.map(function (g,
 function pad(act, v, dn, up) { return '<div class="pricepad">' + dn.map(function (d) { return btn(act, String(d).replace('-', '−'), 'rd', { d: d }); }).join('') + '<b>' + v + '</b>' + Z('元') + up.map(function (d) { return btn(act, '+' + d, 'rd', { d: d }); }).join('') + '</div>'; }
 function goalSheet() {
   sheet('<h3>' + Z('新的目標') + '</h3><div class="cap">' + Z('想要什麼？') + '</div>' + picks(GOAL_ICONS, 'gicon') +
-    '<label class="field"><input id="f-text" type="text" maxlength="12" autocomplete="off" value="' + esc(draft.name) + '" aria-label="名字"></label><div class="prev" id="f-prev">' + Z(draft.name) + '</div><div class="cap">' + Z('要多少元？') + '</div>' + pad('gprice', draft.price, [-10, -1], [1, 10, 100]) +
-    '<div class="tray mid">' + btn('close', Z('先不要'), 'ghost') + btn('goaladd', Z('好了'), 'gold') + '</div>');
+    '<label class="field"><input id="f-text" type="text" maxlength="12" autocomplete="off" value="' + esc(draft.name) + '" aria-label="名字"></label><div class="prev" id="f-prev">' + Z(draft.name) + '</div><div class="cap">' + Z('要多少元？') + '</div>' + pad('gprice', draft.price, [-10, -1], [1, 10, 100]).replace(/<b>.*?<\/b>/, '<input id="f-price" type="text" inputmode="numeric" maxlength="20" autocomplete="off" aria-label="要多少元" value="' + (draft.price || '') + '">') +
+    '<div class="cap" id="f-pnote"></div><div class="tray mid">' + btn('close', Z('先不要'), 'ghost') + btn('goaladd', Z('好了'), 'gold') + '</div>'); priceNote();
 }
 function spendSheet() {
   var bal = S.buckets[draft.b]; draft.n = Math.max(1, Math.min(draft.n, bal));
@@ -361,6 +361,9 @@ function spendSheet() {
     '<label class="field"><input id="f-text" type="text" maxlength="20" autocomplete="off" value="' + esc(draft.name) + '" aria-label="用在什麼"></label><div class="prev" id="f-prev">' + Z(draft.name) + '</div>' +
     '<div class="tray mid">' + btn('close', Z('先不要'), 'ghost') + btn('spendok', Z('記下來'), 'gold') + '</div>');
 }
+/* 價格可以打字或整段貼上：認得「NT$1,299」「299.00」「２９９元」，小數四捨五入；超過 99999 或沒有數字就請他看一下 */
+function readPrice(t) { t = String(t).replace(/[０-９．，]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 65248); }).replace(/,/g, ''); var m = /\d+(\.\d+)?/.exec(t), v = m ? Math.round(+m[0]) : 0; return v >= 1 && v <= 99999 ? v : 0; }
+function priceNote() { var i = $('#f-price'); if (!i || !draft) return; draft.price = readPrice(i.value); var b = $('#sheet [data-act=goaladd]'); if (b) b.disabled = !draft.price; $('#f-pnote').innerHTML = draft.price ? '' : Z('價錢要填 1 到 99999 的數字。'); }
 function readText() { var i = $('#f-text'); if (i && draft) draft.name = i.value.trim(); }
 function pick(list, i) { readText(); if (!draft.name || list.some(function (g) { return g[1] === draft.name; })) draft.name = list[i][1]; draft.icon = i; }
 /* 小帳本：週報、月報、季報、記帳。只有數字，不評分、不跟別人比 */
@@ -421,8 +424,8 @@ var ACT = {
   sellok: function (d) { var r = E.sell(S, d.k, +d.q); closeSheet(); if (!r.ok) return; save(); snd.chime(); hopShop(); qty = 1; shopPanel(); },
   undo: function (d) { var r = E.undo(S, +d.id); if (!r.ok) return; save(); snd.tick(500, .05); if ($('#sheet').classList.contains('on')) bookSheet(); if (shop) shopPanel(); else if (cur && mode === 'jar') { rePile(); panelSoft(); } else hud(); },
   goalnew: function () { draft = { icon: 0, name: GOAL_ICONS[0][1], price: 20 }; goalSheet(); }, gicon: function (d) { pick(GOAL_ICONS, +d.i); goalSheet(); },
-  gprice: function (d) { readText(); draft.price = Math.max(1, Math.min(9999, draft.price + +d.d)); goalSheet(); },
-  goaladd: function () { readText(); if (!E.addGoal(S, { name: draft.name || GOAL_ICONS[draft.icon][1], icon: GOAL_ICONS[draft.icon][0], price: draft.price }).ok) return; save(); closeSheet(); snd.chime(); panelSoft(); },
+  gprice: function (d) { readText(); draft.price = Math.max(1, Math.min(99999, draft.price + +d.d)); goalSheet(); },
+  goaladd: function () { readText(); if (!draft.price) { priceNote(); return; } if (!E.addGoal(S, { name: draft.name || GOAL_ICONS[draft.icon][1], icon: GOAL_ICONS[draft.icon][0], price: draft.price }).ok) return; save(); closeSheet(); snd.chime(); panelSoft(); },
   goalswap: function () { if (E.swapGoals(S).ok) { save(); snd.tick(700, .04); panelSoft(); } },
   goaldel: function (d) { confirmSheet('不要這個目標了嗎？錢還是在想要筒裡。', '不要了', 'goaldelok', { id: d.id }); }, goaldelok: function (d) { E.removeGoal(S, +d.id); save(); closeSheet(); panelSoft(); },
   goalbuy: function (d) { var g = S.goals.filter(function (x) { return x.id === +d.id; })[0]; if (g) confirmSheet('從想要筒拿 ' + g.price + ' 元，買到「' + g.name + '」了嗎？', '買到了', 'goalbuyok', { id: g.id }); },
@@ -442,7 +445,8 @@ document.addEventListener('click', function (e) {
   var sh = e.target.closest('[data-shop]'); if (sh && !busy && cur) { snd.unlock(); if (mode === 'sat') { if (!slipOn) satTap(sh.dataset.shop); } else if (mode === 'market' && !shop) openShop(sh.dataset.shop); return; }
   var j = e.target.closest('.jar'); if (j && !cur) enter(jarOf(j.dataset.k), j);
 });
-document.addEventListener('input', function (e) { if (e.target.id === 'f-text') $('#f-prev').innerHTML = Z(e.target.value); });
+document.addEventListener('input', function (e) { if (e.target.id === 'f-text') $('#f-prev').innerHTML = Z(e.target.value); if (e.target.id === 'f-price') priceNote(); });
+document.addEventListener('change', function (e) { if (e.target.id === 'f-price' && draft && draft.price) e.target.value = draft.price; });   // 打完把貼上的「NT$1,299」整理成數字
 
 /* ---------- 筒裡的世界：每個場景有自己會動的東西 ---------- */
 var Amb = (function () {
