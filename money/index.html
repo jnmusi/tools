@@ -7,7 +7,7 @@
 <meta name="color-scheme" content="only light">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com https://apis.google.com https://www.gstatic.com; font-src 'self' data: https://fonts.gstatic.com; frame-src https://accounts.google.com https://docs.google.com https://drive.google.com https://content.googleapis.com; connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com https://sheets.googleapis.com https://content.googleapis.com; img-src 'self' data: https://ssl.gstatic.com https://www.gstatic.com https://drive-thirdparty.googleusercontent.com https://lh3.googleusercontent.com; media-src 'self' blob:">
 <title>小小理財家</title>
-<!-- 投資模擬 小孩頁 v1.5.2（v1.5.2：投資筒不能直接拿錢出來用；v1.5.1：拿掉離開鈕、變順（底下的首頁會停住、大圖要用才解開、平板傾斜不再整頁重算）、三家店可以各放一首歌、「去市集」改「去投資」；v1.5.0：不讓瀏覽器自動轉深色、每個筒寫清楚怎麼丟和還差幾元、進筒不再泛白、開頭拿掉換帳號；v1.4.3：程式沒載到時自己重試一次，再不行出現「再試一次」；v1.4.2：頁面改名「小小理財家」；v1.4.1：目標價格可以直接打字或貼上；v1.4.0：不用選檔，每次給多少錢由大人填；v1.3.0：背景音樂：大人在管理室上傳，到不同地方可以放不同的歌；v1.2.0：對帳與「這週不給」跨週、兩台都動過時合併、漏開時的現金）：家（四個玻璃筒）、走進筒丟硬幣、市集、三家店買賣、星期六看結果、小帳本。大人設定在星星管理室的「錢」分頁。網址加 ?demo=1 是示範（假的錢、不登入、不存雲端）。 -->
+<!-- 投資模擬 小孩頁 v1.5.3（v1.5.3：修好小帳本上面四個分頁和換頁按了沒反應（v1.5.1 弄壞的）；v1.5.2：投資筒不能直接拿錢出來用；v1.5.1：拿掉離開鈕、變順（底下的首頁會停住、大圖要用才解開、平板傾斜不再整頁重算）、三家店可以各放一首歌、「去市集」改「去投資」；v1.5.0：不讓瀏覽器自動轉深色、每個筒寫清楚怎麼丟和還差幾元、進筒不再泛白、開頭拿掉換帳號；v1.4.3：程式沒載到時自己重試一次，再不行出現「再試一次」；v1.4.2：頁面改名「小小理財家」；v1.4.1：目標價格可以直接打字或貼上；v1.4.0：不用選檔，每次給多少錢由大人填；v1.3.0：背景音樂：大人在管理室上傳，到不同地方可以放不同的歌；v1.2.0：對帳與「這週不給」跨週、兩台都動過時合併、漏開時的現金）：家（四個玻璃筒）、走進筒丟硬幣、市集、三家店買賣、星期六看結果、小帳本。大人設定在星星管理室的「錢」分頁。網址加 ?demo=1 是示範（假的錢、不登入、不存雲端）。 -->
 <link rel="manifest" href="./manifest.webmanifest">
 <meta name="theme-color" content="#2b1d12">
 <link rel="icon" href="./icons/icon-192.png">
@@ -16,9 +16,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="小小理財家">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<script src="./guard.js?v=1.5.2"></script>
+<script src="./guard.js?v=1.5.3"></script>
 <link rel="preload" href="fonts/iansui.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="./style.css?v=1.5.2">
+<link rel="stylesheet" href="./style.css?v=1.5.3">
 </head><body>
 <div id="back"></div>
 <div id="view"><div id="stage">
@@ -51,8 +51,8 @@
 <button type="button" id="viewtag"></button>
 <div id="turn"><div data-zy="請把平板轉成橫的"></div></div>
 <section id="gate" aria-live="polite"><img src="a/jar3_c.webp" alt=""><h1 data-zy="小小理財家"></h1><div id="gatemsg"><span class="late"><span class="zt" role="text" aria-label="還沒打開，再試一次看看。"><span class="zc"><span class="zch">還</span><span class="zy"><span class="zyb"><span>ㄏ</span><span>ㄞ</span></span><span class="zyt">ˊ</span></span></span><span class="zc"><span class="zch">沒</span><span class="zy"><span class="zyb"><span>ㄇ</span><span>ㄟ</span></span><span class="zyt">ˊ</span></span></span><span class="zc"><span class="zch">打</span><span class="zy"><span class="zyb"><span>ㄉ</span><span>ㄚ</span></span><span class="zyt">ˇ</span></span></span><span class="zc"><span class="zch">開</span><span class="zy"><span class="zyb"><span>ㄎ</span><span>ㄞ</span></span></span><span class="zp">，</span></span><span class="zc"><span class="zch">再</span><span class="zy"><span class="zyb"><span>ㄗ</span><span>ㄞ</span></span><span class="zyt">ˋ</span></span></span><span class="zc"><span class="zch">試</span><span class="zy"><span class="zyb"><span>ㄕ</span></span><span class="zyt">ˋ</span></span></span><span class="zc"><span class="zch">一</span><span class="zy"><span class="zyb"><span class="zi">ㄧ</span></span></span></span><span class="zc"><span class="zch">次</span><span class="zy"><span class="zyb"><span>ㄘ</span></span><span class="zyt">ˋ</span></span></span><span class="zc"><span class="zch">看</span><span class="zy"><span class="zyb"><span>ㄎ</span><span>ㄢ</span></span><span class="zyt">ˋ</span></span></span><span class="zc"><span class="zch">看</span><span class="zy"><span class="zyb"><span class="zyd">˙</span><span>ㄎ</span><span>ㄢ</span></span></span><span class="zp">。</span></span></span></span></div><div class="who" id="gatewho"></div><div class="gb" id="gatebtns"><a class="cbtn gold late" href=""><span class="zt" role="text" aria-label="再試一次"><span class="zc"><span class="zch">再</span><span class="zy"><span class="zyb"><span>ㄗ</span><span>ㄞ</span></span><span class="zyt">ˋ</span></span></span><span class="zc"><span class="zch">試</span><span class="zy"><span class="zyb"><span>ㄕ</span></span><span class="zyt">ˋ</span></span></span><span class="zc"><span class="zch">一</span><span class="zy"><span class="zyb"><span class="zi">ㄧ</span></span></span></span><span class="zc"><span class="zch">次</span><span class="zy"><span class="zyb"><span>ㄘ</span></span><span class="zyt">ˋ</span></span></span></span></a></div><div class="code" id="gatecode"></div><div class="ver" id="gatever"></div></section>
-<script src="./zydata.js?v=1.5.2"></script>
-<script src="./zhuyin.js?v=1.5.2"></script>
-<script src="./engine.js?v=1.5.2"></script>
-<script type="module" src="./boot.js?v=1.5.2"></script>
+<script src="./zydata.js?v=1.5.3"></script>
+<script src="./zhuyin.js?v=1.5.3"></script>
+<script src="./engine.js?v=1.5.3"></script>
+<script type="module" src="./boot.js?v=1.5.3"></script>
 </body></html>

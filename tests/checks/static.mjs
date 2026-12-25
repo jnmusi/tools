@@ -46,5 +46,12 @@ check('語法', js.map(f => [f, spawnSync(process.execPath, ['--check', ...(/\.m
     if (/\b(blue|navy|cyan|aqua|teal|skyblue|royalblue|dodgerblue|steelblue|slateblue)\b/i.test(l)) out.push(`${f}:${i + 1} 藍色的顏色名稱`); });
   check('駕駛艙介面沒有藍色', out);
 }
+// 7. 孩子的理財頁：畫面上每顆按鈕都接得到動作（v1.5.1 拿掉離開鈕時，把小帳本換頁的動作一起拿掉了，沒有人發現）
+{
+  const s = read('money/app.js'), used = new Set(), at = s.indexOf('var ACT = {'), body = s.slice(at, s.indexOf('\n};', at));
+  for (const re of [/\bbtn\('(\w+)'/g, /data-act="(\w+)"/g, /\bpad\('(\w+)'/g, /\bpicks\(\w+, '(\w+)'/g, /\bconfirmSheet\([^\n]*?, '(\w+ok)'/g]) for (const m of s.matchAll(re)) used.add(m[1]);
+  const have = new Set([...body.matchAll(/(?:^|[\s,{])(\w+): (?:function|\w+[,\n ])/g)].map(m => m[1]));
+  check('理財頁每顆按鈕都接得到動作', at < 0 || used.size < 20 ? ['讀不到 money/app.js 的按鈕'] : [...used].filter(k => !have.has(k)));
+}
 ok.forEach(n => console.log('✓ ' + n)); bad.forEach(([n, l]) => console.log('✗ ' + n + '\n    ' + l.slice(0, 20).join('\n    ')));
 process.exit(bad.length ? 1 : 0);
