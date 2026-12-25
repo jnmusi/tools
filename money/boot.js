@@ -11,8 +11,8 @@ import { signIn, signOut, getState, onChange, googleFetch, AuthError, setLoginHi
 import { loadSettings, SettingsError, SHEETS_RW } from '../shared/settings.js';
 import { parseAccess } from '../star/settings-map.js';
 import { accountEmail, accountAllowed, FILE_SCOPE } from '../star/sync.js';
-import { loadMoney, readJson, writeJson, newId, musicBox, VERSION } from './store.js?v=1.5.0';
-import { makePlayer } from './music.js?v=1.5.0';
+import { loadMoney, readJson, writeJson, newId, musicBox, VERSION } from './store.js?v=1.5.1';
+import { makePlayer } from './music.js?v=1.5.1';
 
 const E = window.Engine, ZY = window.ZY, Q = new URLSearchParams(location.search), DEMO = Q.get('demo') === '1';
 const SCOPES = [SHEETS_RW, FILE_SCOPE], ONLY = { includeGrantedScopes: false };
@@ -68,8 +68,6 @@ async function flush() {
 window.MONEY = {
   demo: DEMO, version: VERSION, save, music: () => (player ? player.now() : null),
   state() { build(); return state; },
-  /** 「今天玩好了」：等存檔寫完（最多 5 秒）。true＝雲端也存好了 */
-  async bye() { if (DEMO || view) return true; clearTimeout(timer); const t = Date.now(); if (dirty) flush(); while ((dirty || writing) && getState().signedIn && Date.now() - t < 5000) await new Promise(r => setTimeout(r, 200)); return !dirty && !writing; },
   /** 人在筒裡時用：同一週之內才把大人剛改的套進來，回傳有沒有變 */
   sync() { return !!(live && live.run && state && live.run.id === state.run && E.weekOf(state, today()) === state.week) && build(); },
   demoNext() { demoDay = E.weekOf(state, demoDay) < 1 ? state.startYmd : E.addDays(E.weekStart(state, E.weekOf(state, demoDay)), 7); window.MONEY_APP.refresh(); }
@@ -144,7 +142,7 @@ async function begin() {
   build(); if (dirty) save();
   if (!state) { // 登入好了，只是大人還沒按開始：每 15 秒自己再看一次，也可以先玩示範
     gate('登入好了！等爸爸媽媽按「開始」，就會打開。', [['先玩玩看', () => { location.href = './?demo=1'; }], ['再看一次', again, 'ghost']], '', last.get()); clearTimeout(waitT); waitT = setTimeout(again, 15000); return; }
-  if (!appOn) { await new Promise((res, rej) => { const s = document.createElement('script'); s.src = './app.js?v=' + VERSION; s.onload = res; s.onerror = () => rej(new KidError('E5', '載入 app.js 失敗')); document.body.appendChild(s); }); appOn = true; window.MONEY_APP.start(); if (!DEMO) { setInterval(tick, POLL_MS); } }
+  if (!appOn) { await new Promise((res, rej) => { const s = document.createElement('script'); s.src = './app.js?v=' + VERSION; s.onload = res; s.onerror = () => rej(new KidError('E5', '載入 app.js 失敗')); document.body.appendChild(s); }); appOn = true; await window.MONEY_APP.start(); if (!DEMO) { setInterval(tick, POLL_MS); } }
   else window.MONEY_APP.refresh();
   $('gate').hidden = true;
 }

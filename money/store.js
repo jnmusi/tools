@@ -1,6 +1,6 @@
 // 投資模擬的資料：設定表（rules、moves、meta）與兩張資料表。小孩頁與星星管理室「理財儲蓄」分頁共用。
 // v1.4.0：改存在兩張 Google 試算表，用「可寫試算表」的權限（同會議頁），只要那張表有分享給這個帳號就能用，不必在檔案選擇器選檔。
-//   大人的表（meta live_sheet）只有大人寫：data 分頁＝{v, run:{id,seed,startYmd,need,home,give,invest,want}, weeks:{'週六日期':{c:{50,10,5,1}}|{skip:true}}, adjusts:[{id,bucket,to,at,by}], music:{off,quiet,n,rev,where}}；m1～m4 分頁＝背景音樂，一頁一首
+//   大人的表（meta live_sheet）只有大人寫：data 分頁＝{v, run:{id,seed,startYmd,need,home,give,invest,want}, weeks:{'週六日期':{c:{50,10,5,1}}|{skip:true}}, adjusts:[{id,bucket,to,at,by}], music:{off,quiet,n,rev,where}}；m1～m6 分頁＝背景音樂，一頁一首
 //   孩子的表（meta kid_sheet）只有小孩頁寫：data 分頁＝{v, state:<engine.js 的狀態>}
 // data 分頁的 A 欄：A1＝「v1 字數 段數」，A2 起＝JSON 切段（每段前面加 ~）。一次寫整欄，讀到的字數或段數不合就當沒讀到（丟錯），不會拿半份去用。
 // 兩邊各寫各的，不會互相蓋掉。權杖由 shared/auth.js 管，這裡不碰。
@@ -8,7 +8,7 @@ import { MONEY_SETTINGS_SHEET_ID } from '../shared/config.js';
 import { loadSettings, SettingsError, SHEETS_RW } from '../shared/settings.js';
 import { getToken, getState } from '../shared/auth.js';
 
-export const VERSION = '1.5.0';
+export const VERSION = '1.5.1';
 export const RULEBOOK = '0.7'; // 這版程式照規則書的哪一版做；設定表 meta rulebook_version 不同時管理室會提醒
 export const SCOPE = SHEETS_RW;
 const API = 'https://sheets.googleapis.com/v4/spreadsheets', enc = encodeURIComponent;
@@ -54,8 +54,8 @@ export async function writeJson(googleFetch, id, obj) {
   await googleFetch(`${API}/${enc(id)}/values/${enc(rg)}?valueInputOption=RAW`, [SCOPE], jsonInit('PUT', { range: rg, majorDimension: 'ROWS', values: pack(obj) }));
 }
 
-/* ---------- 背景音樂：大人的表 m1～m4 分頁，一頁一首。A1＝這首的說明（最後才寫，沒寫就算沒有這首），A2 起＝音樂檔（base64 切段） ---------- */
-const TABS = ['m1', 'm2', 'm3', 'm4'], MROWS = 400, BATCH = 30;
+/* ---------- 背景音樂：大人的表 m1～m6 分頁，一頁一首。A1＝這首的說明（最後才寫，沒寫就算沒有這首），A2 起＝音樂檔（base64 切段） ---------- */
+const TABS = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'], MROWS = 400, BATCH = 30;
 export const SONG_MAX = 8 * 1024 * 1024;
 const b64 = file => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(new Error('這個檔讀不出來')); r.readAsDataURL(file); });
 export function musicBox(googleFetch, id) {

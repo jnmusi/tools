@@ -1,13 +1,15 @@
-// 投資模擬 小孩頁的背景音樂：歌由大人在星星管理室「錢」分頁上傳（四首以內），這裡只播放，沒有上傳就安靜。
-// 每首歌可以指定放在哪裡：all 到處、room 房間和存錢筒、market 市集和店裡。換地方時慢慢換過去；同一首還適用就不中斷。
+// 投資模擬 小孩頁的背景音樂：歌由大人在星星管理室「錢」分頁上傳（六首以內），這裡只播放，沒有上傳就安靜。
+// 每首歌可以指定放在哪裡：all 到處、room 房間和存錢筒、market 市集、dep／stock／fund 三家店。店有指定自己的歌就只放那首，沒有就放市集的。換地方時慢慢換過去；同一首還適用就不中斷。
 // 瀏覽器規定要先碰過畫面才能出聲，所以第一次碰到畫面才開始；頁面藏起來就停、回來接著放。
-// 大人那邊的開關寫在大人那張資料表的 music：{off, quiet, n:幾首, rev:歌單改過就換, where:{m1～m4: 地方}}。
+// 大人那邊的開關寫在大人那張資料表的 music：{off, quiet, n:幾首, rev:歌單改過就換, where:{m1～m6: 地方}}。
 export const VOL = 0.32, VOL_QUIET = 0.14;
-const FADE = 1800;
+const FADE = 1800, SHOPS = ['dep', 'stock', 'fund'];
 
 /** 這個地方可以放哪幾首（照歌單順序） */
 export function songsFor(tracks, where, place) {
-  return tracks.filter(t => { const w = (where && where[t.id]) || 'all'; return w === 'all' || w === place; });
+  const w = t => (where && where[t.id]) || 'all', shop = SHOPS.includes(place);
+  if (shop) { const own = tracks.filter(t => w(t) === place); if (own.length) return own; }
+  return tracks.filter(t => w(t) === 'all' || w(t) === (shop ? 'market' : place));
 }
 /** 下一首：同一個地方輪流放；只有一首就重播 */
 export function nextSong(list, id) { if (!list.length) return null; const i = list.findIndex(t => t.id === id); return list[(i + 1) % list.length]; }
@@ -56,7 +58,8 @@ export function makePlayer(o) {
   document.addEventListener('visibilitychange', sync);
   const go = p => () => { if (place !== p) { place = p; sync(); } };
   ['enter', 'jar', 'leave', 'home'].forEach(n => document.addEventListener('money:' + n, go('room')));
-  ['market', 'shop'].forEach(n => document.addEventListener('money:' + n, go('market')));
+  document.addEventListener('money:market', go('market'));
+  document.addEventListener('money:shop', e => go(SHOPS.includes(e.detail) ? e.detail : 'market')());
   return {
     /** 每次讀到大人的檔就叫一次；歌單沒變只套開關與大小聲 */
     set(m) { const was = JSON.stringify(cfg); cfg = m || {}; if (was !== JSON.stringify(cfg)) sync(); if (!cfg.off && cfg.n > 0 && (cfg.rev || '') !== rev) load(); else if (!(cfg.n > 0) && tracks.length) { tracks = []; sync(); } },
