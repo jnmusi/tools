@@ -1,7 +1,7 @@
-// 投資模擬 小孩頁的背景音樂（v1.3.0）：歌由大人在星星管理室「錢」分頁上傳（四個格子，一格一首），這裡只播放，沒有上傳就安靜。
+// 投資模擬 小孩頁的背景音樂：歌由大人在星星管理室「錢」分頁上傳（四首以內），這裡只播放，沒有上傳就安靜。
 // 每首歌可以指定放在哪裡：all 到處、room 房間和存錢筒、market 市集和店裡。換地方時慢慢換過去；同一首還適用就不中斷。
 // 瀏覽器規定要先碰過畫面才能出聲，所以第一次碰到畫面才開始；頁面藏起來就停、回來接著放。
-// 大人那邊的開關寫在 money-live.json 的 music：{off, quiet, n:幾首, rev:歌單改過就換, where:{格子id: 地方}}。
+// 大人那邊的開關寫在 money-live.json 的 music：{off, quiet, n:幾首, rev:歌單改過就換, where:{m1～m4: 地方}}。
 export const VOL = 0.32, VOL_QUIET = 0.14;
 const FADE = 1800;
 
@@ -12,7 +12,7 @@ export function songsFor(tracks, where, place) {
 /** 下一首：同一個地方輪流放；只有一首就重播 */
 export function nextSong(list, id) { if (!list.length) return null; const i = list.findIndex(t => t.id === id); return list[(i + 1) % list.length]; }
 
-/** @param {{file:object, canLoad:Function, onNeed:Function}} o file＝makeMusicFile 的歌單；canLoad()＝現在能不能下載；onNeed(true)＝有歌但這個帳號還沒選檔 */
+/** @param {{file:object, canLoad:Function}} o file＝store.js 的 musicBox；canLoad()＝現在能不能下載 */
 export function makePlayer(o) {
   let cfg = {}, rev = null, tracks = [], place = 'room', cur = null, touched = false, loading = false;
   const url = {}, stamp = {}, pos = {};
@@ -40,7 +40,7 @@ export function makePlayer(o) {
   async function load() {
     if (loading || !o.canLoad()) return; loading = true; const want = cfg.rev || '';
     try {
-      const got = await o.file.tracks(), keep = got.map(t => t.id); o.onNeed(got.length < (cfg.n || 0));
+      const got = await o.file.tracks(), keep = got.map(t => t.id);
       Object.keys(url).forEach(id => { const t = got.find(x => x.id === id); if (!t || stamp[id] !== t.modifiedTime) { if (cur && cur.id === id) drop(); const u = url[id]; delete url[id]; delete pos[id]; setTimeout(() => URL.revokeObjectURL(u), FADE + 500); } });
       tracks = got; sync(); let bad = false;
       for (const t of got) { // 一次抓一首，抓好一首就能放
@@ -48,7 +48,7 @@ export function makePlayer(o) {
         try { url[t.id] = await o.file.trackUrl(t.id); stamp[t.id] = t.modifiedTime; sync(); } catch (e) { bad = true; console.warn('背景音樂抓不到，稍後再試', e); }
       }
       if (keep.length || !(cfg.n > 0)) rev = bad ? null : want;
-    } catch (e) { if (e && e.code === 'file_not_granted') { o.onNeed((cfg.n || 0) > 0); rev = want; } else console.warn('背景音樂讀不到，稍後再試', e); }
+    } catch (e) { console.warn('背景音樂讀不到，稍後再試', e); }
     finally { loading = false; }
   }
   const touch = () => { if (!touched) { touched = true; sync(); } };
@@ -59,8 +59,7 @@ export function makePlayer(o) {
   ['market', 'shop'].forEach(n => document.addEventListener('money:' + n, go('market')));
   return {
     /** 每次讀到大人的檔就叫一次；歌單沒變只套開關與大小聲 */
-    set(m) { const was = JSON.stringify(cfg); cfg = m || {}; if (was !== JSON.stringify(cfg)) sync(); if (!cfg.off && cfg.n > 0 && (cfg.rev || '') !== rev) load(); else if (!(cfg.n > 0) && tracks.length) { tracks = []; o.onNeed(false); sync(); } },
-    retry() { rev = null; load(); },
+    set(m) { const was = JSON.stringify(cfg); cfg = m || {}; if (was !== JSON.stringify(cfg)) sync(); if (!cfg.off && cfg.n > 0 && (cfg.rev || '') !== rev) load(); else if (!(cfg.n > 0) && tracks.length) { tracks = []; sync(); } },
     now: () => ({ place, id: cur && cur.id, vol: cur ? cur.el.volume : 0, paused: cur ? cur.el.paused : true, ready: Object.keys(url).length })
   };
 }

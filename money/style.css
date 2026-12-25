@@ -322,5 +322,4 @@ body.tall #shoppanel { left: 4%; right: 4%; top: 38%; font-size: 17px; justify-c
 /* v1.3.0：提示和「要賣嗎」的字放大；右上角的牌子在店裡改放左邊「回市集」下面，不蓋住商品的名字 */
 #toast, #link, #viewtag { font-size: calc(54px * var(--u)) !important; } .paper.small { font-size: 1.12em; } .paper.small .cbtn.ghost { font-size: 1em; }
 #room.inshop ~ #link, #room.inshop ~ #viewtag { right: auto !important; left: 2.4%; top: 17% !important; max-width: 34vw; }
-/* 大人上傳過歌、這台還沒選檔：只在房間的時候出現 */
-#pickmusic { position: fixed; right: 2.2%; top: 14%; z-index: 20; background: #ffe9a8; border: calc(5px * var(--u)) solid #8a5a16; border-radius: .8em; padding: .3em .8em; font-size: calc(48px * var(--u)); } body.inroom #pickmusic { display: none; }
+#bookbtn:empty { display: none; }

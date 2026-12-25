@@ -14,7 +14,7 @@
 // v13.9.1 「錢」分頁（投資模擬的大人這一邊，./money.js）：最後才載入，載不到不擋啟動；用到時才讀投資模擬的設定表與兩個檔。
 import { isConfigured, STAR_SETTINGS_SHEET_ID } from '../shared/config.js';
 import { signIn, signOut, getState, onChange, googleFetch, getToken, AuthError, setLoginHint } from '../shared/auth.js';
-import { loadSettings, SettingsError } from '../shared/settings.js';
+import { loadSettings, SettingsError, SHEETS_RW } from '../shared/settings.js';
 import { mountRenew } from '../shared/renew.js?v=2';
 import { buildStar, deepFreeze, fillText, TABS, SettingsMapError, VERSION as STAR_VERSION, SPEC_VERSION } from '../star/settings-map.js';
 import { makeGapi, CAL_SCOPE, SHEETS_SCOPE } from '../schedule/gapi.js';
@@ -24,9 +24,11 @@ import { makeLibrary, DRIVE_FILE_SCOPE } from '../star/library.js';
 import { makeMusicFile } from '../star/music-file.js';
 import * as NEWS from '../star/news.js';
 
-export const VERSION = '13.10.0';
+export const VERSION = '13.11.0';
 const SCOPES = [CAL_SCOPE, SHEETS_SCOPE, APPDATA_SCOPE, DRIVE_FILE_SCOPE];
 const ONLY = { includeGrantedScopes: false };
+// v13.11.0「錢」分頁要寫試算表：這個帳號在「錢」分頁按過同意（MONEY_KEY 記帳號）之後，用記住的帳號繼續時一起要，就不用每次再按。沒按過的人不會多看到這項權限
+const MONEY_KEY = 'mg-money-account', moneyOK = () => { try { const v = localStorage.getItem(MONEY_KEY); return !!v && v === lastAccount(); } catch (e) { return false; } };
 // 帳號不在 meta allowed_admins、或固定 id 的同步檔這個帳號還讀不到：停在登入頁，不建同步、不寫任何檔（同 6-4 的 star/boot.js）
 // v13.1.0：pick＝true 表示是同步檔讀不到（v13.2.0 起換成「還差一步」畫面）；v13.2.0：account＝true 表示帳號不在允許清單（忘掉記住的帳號）
 class GateError extends Error { constructor(m, pick, account) { super(m); this.name = 'GateError'; this.pick = !!pick; this.account = !!account; } }
@@ -76,7 +78,10 @@ async function doSignIn(how) {
   if (how === 'back') setLoginHint(lastAccount()); else if (how === 'switch') setLoginHint('');
   await gisPatch();
   GIS_MODE = how === 'back' ? 'quiet' : how === 'switch' ? 'choose' : null;
-  try { await signIn(SCOPES, ONLY); } finally { GIS_MODE = null; }
+  const extra = how === 'back' && moneyOK();
+  try { await signIn(extra ? SCOPES.concat(SHEETS_RW) : SCOPES, ONLY); }
+  catch (e) { if (extra && e && e.type === 'scope_missing') { try { localStorage.removeItem(MONEY_KEY); } catch (x) { /* 無妨 */ } } throw e; } // 不同意「錢」那項：下次就不一起要，星星照常能用
+  finally { GIS_MODE = null; }
 }
 function loadScript(src) {
   return new Promise((resolve, reject) => {
@@ -131,7 +136,7 @@ async function start(how) {
     }
     window.STAR_NEWS = Object.freeze(Object.assign({}, NEWS, { conf: NEWS.cfg(S.meta), read: () => NEWS.readAll(googleFetch, STAR_SETTINGS_SHEET_ID, SHEETS_SCOPE) })); // v13.5.0 等候新聞
     window.MANAGE_ENV = Object.freeze({ version: VERSION, starVersion: STAR_VERSION, specVersion: SPEC_VERSION, short: shortMap(raw.steps), googleFetch, DRIVE_FILE_SCOPE, email: em, signOut: () => { forgetAccount(); return signOut(); },
-      ticketId: F.ticket || String((S.meta || {}).ticket_sheet_id || '').trim(), pick: (ids, title) => pickIds(S, ids, title) });
+      ticketId: F.ticket || String((S.meta || {}).ticket_sheet_id || '').trim(), pick: (ids, title) => pickIds(S, ids, title), moneyOn: () => { try { if (em) localStorage.setItem(MONEY_KEY, em); } catch (e) { /* 下次再按一次 */ } } });
     window.GAPI = makeGapi({ googleFetch, tz: S.tz, onAuthLost: () => showRelogin('Google 登入已失效，按這裡重新登入') });
     window.SYNC = makeSync({ googleFetch, readFirst: true, fileId: F.live || undefined,
       canWrite: () => { const st = getState(); return st.signedIn && st.minutesLeft >= 1; },

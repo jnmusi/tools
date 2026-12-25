@@ -232,16 +232,23 @@ function advanceTo(s, target) {
 function advanceToDate(s, todayYmd) { return advanceTo(s, weekOf(s, todayYmd)); }
 
 /* ---------- 孩子的操作 ---------- */
-/** live.weeks（以週六日期為鍵：{c:{50,10,5,1}, skip}）裡第 w 週要給哪幾顆。沒填就沿用最近一次有填的；「這週不給」的那一週不會被沿用。 */
+/** live.weeks（以週六日期為鍵：{c:{50,10,5,1}, skip}）裡第 w 週要給哪幾顆。沒填就沿用最近一次剛好等於平常零用錢（allowance）的那一組；多給、少給、不給的那一週只算那一次，不會被沿用。 */
 function coinsFor(s, weeks, w) {
   weeks = weeks || {}; var x = weeks[weekStart(s, w)], i;
   if (x && x.skip) return { skip: true, from: w, c: noCoins() };
   if (x && x.c) return { skip: false, from: w, c: cloneCoins(x.c) };
-  for (i = w - 1; i >= 1; i--) { x = weeks[weekStart(s, i)]; if (x && !x.skip && x.c) return { skip: false, from: i, c: cloneCoins(x.c) }; }
+  for (i = w - 1; i >= 1; i--) { x = weeks[weekStart(s, i)]; if (x && !x.skip && x.c && sumCoins(x.c) === RULES.allowance) return { skip: false, from: i, c: cloneCoins(x.c) }; }
   return { skip: false, from: 0, c: cloneCoins(DEF_COINS) };
 }
-/** 大人填的這一組能不能存：剛好 50 元，而且分得出三個筒各至少 5 元 */
-function coinsProblem(c) { c = cloneCoins(c); if (sumCoins(c) !== RULES.allowance) return 'sum'; return splitOk(c, [RULES.minEach, RULES.minEach, RULES.minEach]) ? '' : 'split'; }
+/** 這個金額可以拿哪幾顆：先有平常那一組（不到 50 元就先留三個 5 元），多的用 10、5、1 元；多出 100 元以上才用到 50 元，一個 50 元只能進一個筒。太少（不到三個筒各 5 元）回 null */
+function coinsFit(amount) {
+  var a = Math.floor(+amount), m = RULES.minEach, o, r, f; if (!(a >= 3 * m) || a > 9999) return null;
+  if (a >= RULES.allowance) { o = cloneCoins(DEF_COINS); r = a - RULES.allowance; } else { o = change(m); KINDS.forEach(function (k) { o[k] *= 3; }); r = a - 3 * m; }
+  if (r >= 100) { f = Math.floor((r - 50) / 50); o[50] += f; r -= f * 50; }
+  o[10] += Math.floor(r / 10); r %= 10; o[5] += Math.floor(r / 5); o[1] += r % 5; return o;
+}
+/** 大人填的這一組能不能存：加起來等於這次要給的 amount（沒給就不查），而且分得出三個筒各至少 5 元 */
+function coinsProblem(c, amount) { c = cloneCoins(c); if (amount != null && sumCoins(c) !== +amount) return 'sum'; if (sumCoins(c) < 3 * RULES.minEach) return 'small'; return splitOk(c, [RULES.minEach, RULES.minEach, RULES.minEach]) ? '' : 'split'; }
 function bagOf(s, w) { return s.bags.filter(function (b) { return b.week === w; })[0] || null; }
 function putCoins(bag) { var o = noCoins(); bag.put.forEach(function (p) { o[p.v]++; }); return o; }
 /** 照大人填的硬幣放好小袋子。已經丟進筒的不會被拿走：新的一組裝得下已經丟的才換，裝不下就標 clash，請他先拿回來。
@@ -265,13 +272,13 @@ function syncBags(s, weeks) {
     }
     if (coinsProblem(g.c)) g.c = cloneCoins(DEF_COINS);             // 存檔被改壞才會走到這裡
     if (rec.noAllow) { rec.noAllow = false; changed = true; }
-    if (!bag) { if (!rec.open && past && !was) continue; s.bags.push({ week: w, c: g.c, all: cloneCoins(g.c), put: [], done: false, eid: 0, clash: false }); s.bags.sort(function (a, b) { return a.week - b.week; }); rec.open = false; changed = true; continue; }
+    if (!bag) { if (!rec.open && past && !was) continue; s.bags.push({ week: w, c: g.c, all: cloneCoins(g.c), put: [], done: false, eid: 0, clash: false }); rec.given = sumCoins(g.c); s.bags.sort(function (a, b) { return a.week - b.week; }); rec.open = false; changed = true; continue; }
     rec.open = false;
     if (KINDS.every(function (k) { return bag.all[k] === g.c[k]; })) { if (bag.clash) { bag.clash = false; changed = true; } continue; }
     if (bag.done) continue;
     used = putCoins(bag); left = noCoins(); KINDS.forEach(function (k) { left[k] = g.c[k] - used[k]; });
     if (KINDS.some(function (k) { return left[k] < 0; }) || !splitOk(left, lacks(bag))) { if (bag.clash !== !past) { bag.clash = !past; changed = true; } continue; }
-    bag.c = left; bag.all = cloneCoins(g.c); bag.clash = false; changed = true;
+    bag.c = left; bag.all = cloneCoins(g.c); rec.given = sumCoins(g.c); bag.clash = false; changed = true;
   }
   return changed;
 }
@@ -565,7 +572,7 @@ return {
   weekOf: weekOf, weekStart: weekStart, rand01: rand01, drawMove: drawMove, nextPrice: nextPrice, randomSeed: randomSeed,
   newState: newState, advanceTo: advanceTo, advanceToDate: advanceToDate,
   setRules: setRules, KINDS: KINDS, DEF_COINS: DEF_COINS, noCoins: noCoins, cloneCoins: cloneCoins, sumCoins: sumCoins, countCoins: countCoins, change: change, pickExact: pickExact, splitOk: splitOk, parseCoins: parseCoins,
-  coinsFor: coinsFor, coinsProblem: coinsProblem, syncBags: syncBags, applyAdjusts: applyAdjusts, applyLive: applyLive, markSeen: markSeen, OPS: Object.keys(OPS), doOp: doOp, replay: replay, setClock: function (f) { CLOCK = f; }, fromRun: fromRun, curBag: curBag, bagLeft: bagLeft, bagOf: bagOf, drop: drop, canTakeBack: canTakeBack, takeBack: takeBack,
+  coinsFor: coinsFor, coinsProblem: coinsProblem, coinsFit: coinsFit, syncBags: syncBags, applyAdjusts: applyAdjusts, applyLive: applyLive, markSeen: markSeen, OPS: Object.keys(OPS), doOp: doOp, replay: replay, setClock: function (f) { CLOCK = f; }, fromRun: fromRun, curBag: curBag, bagLeft: bagLeft, bagOf: bagOf, drop: drop, canTakeBack: canTakeBack, takeBack: takeBack,
   priceNow: priceNow, held: held, canBuy: canBuy, buy: buy, sell: sell, spend: spend,
   addGoal: addGoal, removeGoal: removeGoal, swapGoals: swapGoals, goalProgress: goalProgress, buyGoal: buyGoal,
   canUndo: canUndo, undo: undo, adjust: adjust, custody: custody, jarTotal: jarTotal, sellCost: sellCost, nextCash: nextCash, checkState: checkState, MAX_MONEY: MAX_MONEY,

@@ -76,9 +76,9 @@ function hintText() {
   if (S.week < 1) return '星期六開始！' + md(S.startYmd) + '見。';
   if (satNow()) return '星期六到了！走進投資筒，看看這個星期的結果。';
   if (b && b.clash) return E.canTakeBack(S, ['need', 'home', 'give', 'invest']) >= 0 ? '爸爸媽媽換了硬幣，先把丟進去的拿回來。' : '爸爸媽媽換了硬幣。先去市集按「不買了」，再把硬幣拿回來。';
-  if (b && !b.done) return b.week < S.week ? '先分 ' + md(E.weekStart(S, b.week)) + '那個星期的 ' + R.allowance + ' 元。' : '點一個筒，走進去看看。';
+  if (b && !b.done) return b.week < S.week ? '先分 ' + md(E.weekStart(S, b.week)) + '那個星期的 ' + E.sumCoins(b.all) + ' 元。' : '點一個筒，走進去看看。';
   if (!b && S.weeks[S.week] && S.weeks[S.week].noAllow) return '這個星期沒有新的零用錢。';
-  return '這個星期的 ' + R.allowance + ' 元分完了。';
+  return '這個星期的 ' + (b ? E.sumCoins(b.all) : R.allowance) + ' 元分完了。';
 }
 function hud() {
   if (!S) return;
@@ -124,7 +124,7 @@ function panelHtml() {
   if (j.k === 'share') h += '<div class="slots">' + [['home', '家裡用的'], ['give', '給別人的']].map(function (x) { return '<button type="button" class="slot' + (slot === x[0] ? ' on' : '') + '" data-act="slot" data-s="' + x[0] + '">' + Z(x[1]) + '<span class="n"><b>' + S.buckets[x[0]] + '</b>' + Z('元') + '</span></button>'; }).join('') + '</div>';
   if (warnTxt) line = warnTxt;
   if (S.week >= 1 && b && (!b.done || E.canTakeBack(S, j.bk) >= 0)) {
-    h += '<div class="card say' + (warnTxt ? ' warn' : '') + '">' + Z(line || (b.done ? '這個星期的 ' + R.allowance + ' 元分完了。' : j.k === 'share' ? '先選一格，再丟硬幣。' : '選一個硬幣丟進去。')) + bar + '</div>';
+    h += '<div class="card say' + (warnTxt ? ' warn' : '') + '">' + Z(line || (b.done ? '這個星期的 ' + E.sumCoins(b.all) + ' 元分完了。' : j.k === 'share' ? '先選一格，再丟硬幣。' : '選一個硬幣丟進去。')) + bar + '</div>';
     h += '<div class="left2">' + (b.done ? Z('小袋子空了') : Z('小袋子還有') + '<b>' + E.sumCoins(b.c) + '</b>' + Z('元')) + '</div>';
     h += '<div class="tray">' + KINDS.filter(function (v) { return b.all[v]; }).map(function (v) { return btn('drop', '<i class="ci"></i>' + Z(v + ' 元') + '<span class="cnt">' + b.c[v] + '</span>', 'k' + v, { v: v }, !b.c[v]); }).join('') +
       btn('back', Z('拿回來'), 'ghost', null, E.canTakeBack(S, j.bk) < 0) + '</div>';

@@ -128,7 +128,7 @@ eq(E.drop(t, 'need', 50).err, 'coin', '袋子裡沒有的不能丟'); eq(E.drop(
 okk(E.drop(t, 'need', 10).ok && E.drop(t, 'need', 10).ok && E.drop(t, 'need', 5).ok && E.drop(t, 'need', 5).ok, '需要筒放 30'); eq(E.drop(t, 'need', 10).err, 'min', '再丟的話別的筒湊不到 5 元');
 okk(E.drop(t, 'give', 10).ok && E.drop(t, 'invest', 10).done, '剩下的分享、投資各 10'); eq(t.coins.need, { 50: 0, 10: 2, 5: 2, 1: 0 }, '筒裡就是丟進去的那幾顆');
 t = mk(); E.advanceTo(t, 1); E.syncBags(t, { '2026-12-26': { c: { 50: 0, 10: 3, 5: 0, 1: 20 } } }); [10, 1, 1, 1].forEach(function (v) { okk(E.drop(t, 'need', v).ok, '丟 ' + v); }); eq(t.buckets.need, 13, '需要筒可以放 13 元（不必是 5 的倍數）');
-eq(E.coinsProblem({ 50: 1 }), 'split', '一顆 50 元分不出三個筒'); eq(E.coinsProblem({ 10: 4, 5: 1 }), 'sum', '不是 50 元'); eq(E.coinsProblem({ 10: 5 }), '', '五顆 10 元可以'); eq(E.coinsProblem({ 10: 1, 5: 1, 1: 35 }), '', '零錢可以');
+eq(E.coinsProblem({ 50: 1 }), 'split', '一顆 50 元分不出三個筒'); eq(E.coinsProblem({ 10: 4, 5: 1 }, 50), 'sum', '不是 50 元'); eq(E.coinsProblem({ 10: 5 }), '', '五顆 10 元可以'); eq(E.coinsProblem({ 10: 1, 5: 1, 1: 35 }), '', '零錢可以');
 eq(E.splitOk({ 10: 1, 1: 9 }, [5, 5, 5]), false, '10＋九顆 1 元分不出三份 5 元'); eq(E.splitOk({ 5: 2, 1: 5 }, [5, 5, 5]), true, '5、5、五顆 1 元');
 // 沿用上一週；「這週不給」不沿用、也不會被沿用
 var L2 = { '2026-12-26': { c: { 10: 5 } }, '2027-01-09': { skip: true } };
@@ -340,6 +340,18 @@ eq([ncl[1].kind, ncl[1].toInvest, ncl[1].toWant], ['dep', 10, 1], '定存到期�
   s = E.fromRun(RUN); L = { run: RUN, weeks: {}, adjusts: [] }; now = T('2027-01-02T10:00:00'); E.applyLive(s, L, '2027-01-02'); E.buy(s, 'stock', 1); now = T('2027-01-09T10:00:00'); E.applyLive(s, L, '2027-01-09'); s.prices.stock[2] = 14; E.sell(s, 'stock', 1);
   var pay = E.nextCash(s).list[0].toWant, w0 = s.buckets.want; now = T('2027-01-16T10:00:00'); L.adjusts.push({ id: 'z2', bucket: 'want', to: w0 + pay, day: '2027-01-16', at: new Date(T('2027-01-16T09:00:00')).toISOString() }); E.applyLive(s, L, '2027-01-16'); eq([pay > 0, s.buckets.want, E.checkState(s)], [true, w0 + pay, true], '過夜後先對帳：賺的只算一次');
   eq(s.hist.some(function (h) { return h.t === T('2027-01-16T00:00:00'); }), true, '結算記在星期六 0 點'); E.setClock(null);
+})();
+
+/* ---------- 每次給的金額可以不一樣（2026-12-25） ---------- */
+(function () {
+  var RUN = { id: 'amt', seed: 'k', startYmd: '2027-01-02', need: 0, home: 0, give: 0, invest: 0, want: 0 }, i, c, bad = 0;
+  for (i = 15; i <= 600; i++) { c = E.coinsFit(i); if (!c || E.sumCoins(c) !== i || E.coinsProblem(c, i)) bad++; } eq(bad, 0, '15 到 600 元都配得出硬幣，而且三個筒各分得到 5 元');
+  eq([E.coinsFit(14), E.coinsFit(0), E.coinsFit('x'), E.coinsProblem({ 5: 2 }, 10)], [null, null, null, 'small'], '不到 15 元不能給'); eq(E.coinsProblem({ 50: 2 }, 100), 'split', '兩個 50 元分不開');
+  var s = E.fromRun(RUN), L = { run: RUN, weeks: { '2027-01-02': { c: { 10: 8, 5: 4 } }, '2027-01-16': { c: { 5: 6 } } }, adjusts: [] }; E.applyLive(s, L, '2027-01-02');
+  eq([E.sumCoins(s.bags[0].all), s.weeks[1].given], [100, 100], '這次給 100 元'); E.applyLive(s, L, '2027-01-09'); eq(E.sumCoins(E.bagOf(s, 2).all), 50, '下一次沒填就回到 50 元'); E.applyLive(s, L, '2027-01-23'); eq([E.sumCoins(E.bagOf(s, 3).all), E.sumCoins(E.bagOf(s, 4).all), s.weeks[3].given], [30, 50, 30], '給 30 元那次也只算一次');
+  L.weeks['2027-01-09'] = { c: { 10: 3, 5: 4 } }; L.weeks['2027-01-30'] = { skip: true }; eq([E.sumCoins(E.coinsFor(s, L.weeks, 6).c), E.coinsFor(s, L.weeks, 6).c[10]], [50, 3], '沿用最近一次剛好 50 元的那一組');
+  s = E.fromRun(RUN); L = { run: RUN, weeks: { '2027-01-02': { c: { 10: 8, 5: 4 } } }, adjusts: [] }; E.applyLive(s, L, '2027-01-02'); E.drop(s, 'need', 10); L.weeks['2027-01-02'] = { c: { 10: 1, 5: 4 } }; E.applyLive(s, L, '2027-01-02'); eq([E.sumCoins(s.bags[0].all), s.bags[0].clash, E.checkState(s)], [30, false, true], '丟了 10 元之後改成給 30 元，裝得下就換');
+  L.weeks['2027-01-02'] = { c: { 5: 4 } }; E.applyLive(s, L, '2027-01-02'); eq(s.bags[0].clash, true, '改成沒有 10 元的一組：請他先拿回來');
 })();
 
 console.log('\n通過', pass, '項；失敗', failN, '項');
