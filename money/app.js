@@ -139,7 +139,7 @@ function panelHtml() {
     h += '<div class="tray">' + KINDS.filter(function (v) { return b.all[v]; }).map(function (v) { return btn('drop', '<i class="ci"></i>' + Z(v + ' 元') + '<span class="cnt">' + b.c[v] + '</span>', 'k' + v, { v: v }, !b.c[v]); }).join('') +
       btn('back', Z('拿回來'), 'ghost', null, E.canTakeBack(S, j.bk) < 0) + '</div>';
   } else h += '<div class="card say">' + Z(line || (S.week < 1 ? '星期六才開始。' : !b && S.weeks[S.week].noAllow ? '這個星期沒有新的零用錢。' : '這個星期的錢分完了。')) + bar + '</div>';
-  h += '<div class="tray low">' + (j.k === 'invest' ? btn('market', Z('去投資'), 'gold', null, S.week < 1) : '') + btn('spend', Z('拿錢出來用'), 'ghost', null, !freeOf(j)) + '</div>';
+  h += '<div class="tray low">' + (j.k === 'invest' ? btn('market', Z('去投資'), 'gold', null, S.week < 1) : btn('spend', Z('拿錢出來用'), 'ghost', null, !freeOf(j))) + '</div>';
   return h;
 }
 function goalsHtml() {
@@ -442,7 +442,7 @@ var ACT = {
   goaldel: function (d) { confirmSheet('不要這個目標了嗎？錢還是在想要筒裡。', '不要了', 'goaldelok', { id: d.id }); }, goaldelok: function (d) { E.removeGoal(S, +d.id); save(); closeSheet(); panelSoft(); },
   goalbuy: function (d) { var g = S.goals.filter(function (x) { return x.id === +d.id; })[0]; if (g) confirmSheet('從想要筒拿 ' + g.price + ' 元，買到「' + g.name + '」了嗎？', '買到了', 'goalbuyok', { id: g.id }); },
   goalbuyok: function (d) { var r = E.buyGoal(S, +d.id); closeSheet(); if (!r.ok) return; save(); snd.chime(); rePile(); panelSoft(); bump(); },
-  spend: function () { var b = cur.k === 'share' ? (S.buckets[slot] ? slot : slot === 'home' ? 'give' : 'home') : cur.k; draft = { b: b, n: Math.min(5, S.buckets[b]), icon: 0, name: SPEND_ICONS[0][1] }; spendSheet(); },
+  spend: function () { if (cur.k === 'invest') return; var b = cur.k === 'share' ? (S.buckets[slot] ? slot : slot === 'home' ? 'give' : 'home') : cur.k; draft = { b: b, n: Math.min(5, S.buckets[b]), icon: 0, name: SPEND_ICONS[0][1] }; spendSheet(); },
   sslot: function (d) { readText(); draft.b = d.s; spendSheet(); }, sprice: function (d) { readText(); draft.n += +d.d; spendSheet(); }, sicon: function (d) { pick(SPEND_ICONS, +d.i); spendSheet(); },
   spendok: function () { readText(); var r = E.spend(S, draft.b, draft.n, draft.name, SPEND_ICONS[draft.icon][0]); if (!r.ok) return; save(); closeSheet(); snd.clink(5); rePile(); panelSoft(); bump(); },
   close: closeSheet, book: function () { if (cur || busy || S.week < 1) return; book = { t: E.closedWeeks(S) ? 'week' : 'log', i: 0 }; bookSheet(); },   // 還沒有週報時先翻到記帳，不會是一張空白的紙
