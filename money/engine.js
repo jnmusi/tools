@@ -273,6 +273,10 @@ function syncBags(s, weeks) {
     rec = s.weeks[w]; bag = bagOf(s, w); past = w < s.week;
     if (!rec || (past && !rec.open && !(bag && !bag.done) && !rec.noAllow)) continue;
     g = coinsFor(s, weeks, w); was = !!rec.noAllow;
+    /* 分完後多給、他還沒動，大人又改不給或改少：回到原來分完的樣子，不必叫他拿回來 */
+    if (bag && !bag.done && !past && bag.dn && bag.put.length === bag.dn && (g.skip || bagFits(bag, g.c))) {
+      var pd = sums(bag); bag.c = noCoins(); bag.all = putCoins(bag); bag.done = true; bag.clash = false; bag.dn = 0; rec.given = sumCoins(bag.all); bag.eid = log(s, { type: 'alloc', forWeek: w, need: pd.need, home: pd.home, give: pd.give, invest: pd.invest }).id; changed = true; continue;
+    }
     if (g.skip) {
       if (bag && bag.done) { if (bag.clash) { bag.clash = false; changed = true; } continue; }   // 已經分完才改不給：這次照他分的算
       if (bag && bag.put.length) {
@@ -294,7 +298,7 @@ function syncBags(s, weeks) {
       if (bag.clash) { bag.clash = false; changed = true; }
       if (past || !countCoins(left) || KINDS.some(function (k) { return left[k] < 0; })) continue;
       var ei = findEntry(s, bag.eid); if (ei >= 0) s.ledger.splice(ei, 1);
-      bag.eid = 0; bag.done = false; bag.c = left; bag.all = cloneCoins(g.c); rec.given = sumCoins(g.c); changed = true; continue;
+      bag.dn = bag.put.length; bag.eid = 0; bag.done = false; bag.c = left; bag.all = cloneCoins(g.c); rec.given = sumCoins(g.c); changed = true; continue;
     }
     if (KINDS.some(function (k) { return left[k] < 0; }) || !splitOk(left, lacks(bag))) { if (bag.clash !== !past) { bag.clash = !past; changed = true; } continue; }
     bag.c = left; bag.all = cloneCoins(g.c); rec.given = sumCoins(g.c); bag.clash = false; changed = true;
@@ -329,7 +333,7 @@ function canTakeBack(s, buckets, v) {
 /** 把這一袋裡最後丟進這幾格的那一顆拿回來。v 是重做時指定的那一種硬幣；對帳把硬幣換過、筒裡沒有那一種時就換零錢 */
 function takeBack(s, buckets, v) {
   var i = canTakeBack(s, buckets, v), bag = curBag(s), p, e; if (i < 0) return fail('none');
-  p = bag.put.splice(i, 1)[0]; if (s.coins[p.b][p.v] > 0) s.coins[p.b][p.v]--; else takeCoins(s, p.b, p.v); s.buckets[p.b] -= p.v; bag.c[p.v]++;
+  p = bag.put.splice(i, 1)[0]; bag.dn = 0; if (s.coins[p.b][p.v] > 0) s.coins[p.b][p.v]--; else takeCoins(s, p.b, p.v); s.buckets[p.b] -= p.v; bag.c[p.v]++;
   if (p.b === 'invest') s.weeks[p.w || s.week].investIn -= p.v;
   if (bag.done) { bag.done = false; e = s.ledger[findEntry(s, bag.eid)]; if (e) s.ledger.splice(s.ledger.indexOf(e), 1); bag.eid = 0; }
   return ok({ v: p.v, b: p.b });
@@ -488,7 +492,7 @@ function applyLive(s, live, todayYmd, until) {
 }
 
 /* ---------- 寫進雲端的回應斷掉、或同一個帳號開了兩台時：以雲端那份為底，把這台還沒寫進去的動作重做一遍 ---------- */
-function markSeen(s, w) { w = Math.min(s.week, int(w)); if (!(w > s.seen)) return fail('seen'); s.seen = w; return ok(); }
+function markSeen(s, w) { w = Math.min(s.week, int(w)); if (!(w > s.seen)) return fail('seen'); s.seenFrom = s.seen; s.seen = w; return ok(); }   // seenFrom：上一次看到第幾週，大人頁算現金要跟他看到的紙條一樣
 var OPS = { drop: drop, takeBack: takeBack, buy: buy, sell: sell, spend: spend, addGoal: addGoal, removeGoal: removeGoal, swapGoals: swapGoals, buyGoal: buyGoal, undo: undo, markSeen: markSeen }, BY_ID = { removeGoal: 1, buyGoal: 1, undo: 1 };
 function markDone(s, dev, n) { var o = s.ops || (s.ops = {}), k; o[dev] = n; k = Object.keys(o); while (k.length > 30) delete o[k.shift()]; }
 /** 做一個動作並記下來：op = {d 哪一次開頁, n 第幾個, w 哪一週, f 動作, a 參數, i/j 用掉的編號, t 時間} */

@@ -365,5 +365,15 @@ eq([ncl[1].kind, ncl[1].toInvest, ncl[1].toWant], ['dep', 10, 1], '定存到期�
     var put = s.bags[0].put.reduce(function (a, p) { return a + p.v; }, 0), amt = 50 + Math.floor(E.rand01('keep', i, 'a') * 100), c = E.coinsKeep(amt, s.bags[0]); if (E.sumCoins(c) !== amt || E.coinsProblem(c, amt) || E.bagFits(s.bags[0], c)) { bad++; if (bad < 3) console.log(i, amt, put, c); } } eq(bad, 0, '丟到一半多給：400 局都不用他拿回來');
 })();
 
+/* ---------- 第五次審查：分完多給後又改不給、上次看到第幾週 ---------- */
+(function () {
+  var RUN = { id: 'r5', seed: 'k', startYmd: '2027-01-02', need: 0, home: 0, give: 0, invest: 0, want: 0 }, L = { run: RUN, weeks: {}, adjusts: [] }, s = E.fromRun(RUN), b, t;
+  E.applyLive(s, L, '2027-01-02'); ['need', 'home', 'invest'].forEach(function (k) { E.drop(s, k, 5); }); while (!s.bags[0].done) { b = s.bags[0]; E.drop(s, 'need', E.KINDS.filter(function (v) { return b.c[v]; })[0]); } t = JSON.stringify(s);
+  L.weeks['2027-01-02'] = { c: E.coinsKeep(75, s.bags[0]) }; E.applyLive(s, L, '2027-01-02'); eq([s.bags[0].done, E.bagLeft(s)], [false, 25], '分完再多給 25'); L.weeks['2027-01-02'] = { skip: true }; E.applyLive(s, L, '2027-01-02');
+  var s2 = JSON.parse(t); E.applyLive(s2, L, '2027-01-02'); eq([s.bags[0].done, s.bags[0].clash, E.sumCoins(s.bags[0].all), s2.bags[0].done, E.sumCoins(s2.bags[0].all)], [true, false, 50, true, 50], '多給後他沒動又改不給：回到分完的 50 元，跟沒看過多給的那台一樣');
+  L.weeks['2027-01-02'] = { c: E.coinsKeep(75, s.bags[0]) }; E.applyLive(s, L, '2027-01-02'); E.takeBack(s, ['need']); L.weeks['2027-01-02'] = { skip: true }; E.applyLive(s, L, '2027-01-02'); eq([s.bags[0].done, s.bags[0].clash], [false, true], '他動過了：照一般的，請他拿回來'); eq(E.checkState(s), true, '存檔檢查');
+  s = E.fromRun(RUN); E.applyLive(s, { run: RUN, weeks: {}, adjusts: [] }, '2027-01-23'); E.markSeen(s, 4); eq([s.seen, s.seenFrom], [4, 0], '記得他上次看到第幾週');
+})();
+
 console.log('\n通過', pass, '項；失敗', failN, '項');
 process.exit(failN ? 1 : 0);

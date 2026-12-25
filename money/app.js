@@ -128,7 +128,7 @@ function panelHtml() {
   var bar = j.k === 'need' && !warnTxt ? '<div class="bar2"><i style="width:' + Math.min(100, Math.round(amtOf(j) / R.needLine * 100)) + '%"></i></div>' : '';
   if (j.k === 'invest') line = E.custody(S) ? '可以用的有 ' + S.buckets.invest + ' 元，投資中的有 ' + E.custody(S) + ' 元。投資中的先留在筒裡，不能拿去用。' : '這裡的錢可以拿去市集，讓錢去賺錢。';
   if (j.k === 'share') h += '<div class="slots">' + [['home', '家裡用的'], ['give', '給別人的']].map(function (x) { return '<button type="button" class="slot' + (slot === x[0] ? ' on' : '') + '" data-act="slot" data-s="' + x[0] + '">' + Z(x[1]) + '<span class="n"><b>' + S.buckets[x[0]] + '</b>' + Z('元') + '</span></button>'; }).join('') + '</div>';
-  if (warnTxt) line = warnTxt;
+  if (b && b.clash) line = clashText(b); if (warnTxt) line = warnTxt;
   if (S.week >= 1 && b && (!b.done || E.canTakeBack(S, j.bk) >= 0)) {
     h += '<div class="card say' + (warnTxt ? ' warn' : '') + '">' + Z(line || (b.done ? '這個星期的 ' + E.sumCoins(b.all) + ' 元分完了。' : j.k === 'share' ? '先選一格，再丟硬幣。' : '選一個硬幣丟進去。')) + bar + '</div>';
     h += '<div class="left2">' + (b.done ? Z('小袋子空了') : Z('小袋子還有') + '<b>' + E.sumCoins(b.c) + '</b>' + Z('元')) + '</div>';
@@ -412,7 +412,7 @@ function welcome() { var b = E.curBag(S), a = b ? E.sumCoins(b.all) : R.allowanc
 /* ---------- 動作 ---------- */
 var ACT = {
   home: function () { if (shop) closeShop(); else if (mode === 'market') backToJar(); else leave(); },
-  drop: function (d) { drop(+d.v); }, back: takeBack, slot: function (d) { slot = d.s; snd.tick(700, .04); panelSoft(); },
+  drop: function (d) { var b = E.curBag(S); if (b && b.clash && E.canTakeBack(S, ['need', 'home', 'give', 'invest']) >= 0) { warn(clashText(b)); return; } drop(+d.v); },   // 大人改過、他還沒拿回來：先不讓他再丟 back: takeBack, slot: function (d) { slot = d.s; snd.tick(700, .04); panelSoft(); },
   market: toMarket, slip: satSlip, marketgo: toMarket,
   qty: function (d) { qty += +d.d; snd.tick(700, .04); shopPanel(); },
   buy: function () { var k = shop.k, p = E.priceNow(S, k), q = qty, r = E.buy(S, k, q); if (!r.ok) return; save(); snd.clink(10); hopShop(); qty = 1; shopPanel(); toast('買到了！這 ' + p * q + ' 元留在投資筒裡，先不能拿去用。'); },
@@ -517,8 +517,8 @@ function parallax() {
 var resized = false, later = false, keep = [], started = false, greeted = false;
 /** 大人那邊改了、換了一天、或另一台存了比較新的：人在筒裡時先記著，回家再更新 */
 function refresh() { if (!started) return;
-  if (cur && !busy) { later = true; var b0 = E.curBag(S), n0 = b0 ? E.sumCoins(b0.all) : 0, b1; if (!M.sync()) return;   // 人在筒裡、店裡：大人剛改的也馬上算進來（換週的除外，回到家才換）
-    b1 = E.curBag(S); if (n0 !== (b1 ? E.sumCoins(b1.all) : 0)) toast('爸爸媽媽改了這次的錢。'); if (shop) shopPanel(); else if (mode === 'jar') { rePile(); panelSoft(); } return; }
+  if (cur && !busy) { later = true; var b0 = E.curBag(S), n0 = b0 ? E.sumCoins(b0.all) : 0, c0 = !!(b0 && b0.clash), b1; if (!M.sync()) return;   // 人在筒裡、店裡：大人剛改的也馬上算進來（換週的除外，回到家才換）
+    b1 = E.curBag(S); if (b1 && b1.clash && !c0) toast(clashText(b1)); else if (n0 !== (b1 ? E.sumCoins(b1.all) : 0)) toast('爸爸媽媽改了這次的錢。'); if (shop) shopPanel(); else if (mode === 'jar') { rePile(); panelSoft(); } return; }
   if (cur || busy) { later = true; return; } S = M.state(); if (!S) { location.reload(); return; } hud(); if (S.week >= 1 && S.seen === 0 && !greeted && !$('#sheet').classList.contains('on')) welcome(); }
 /** 別台也動過，兩邊的動作合在一起了：把現在看到的畫面換成新的數字 */
 function swapped(failed) {
