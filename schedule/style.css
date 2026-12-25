@@ -3,22 +3,20 @@
 .cpr.cprt{display:grid;gap:6px} .cpr.cprt .cpo{display:flex;align-items:flex-start;gap:8px;padding:7px 10px;border:1px solid var(--line);border-radius:6px;height:auto;white-space:normal} .cpr.cprt .cpo.on{border-color:var(--accent)} /* v3.27 午休加班路線二選一｜v3.28 拿掉選項下小字 */
 
 /* 版面：頁首 → 7 天頁籤 → 容量列（含請假、補班）→ 全天未排橫列（排完收起）→ 時段欄（工作日 晨間｜上午｜下午｜晚上；非工作日 上午｜下午｜晚上），窄螢幕改單欄堆疊。色票沿用 任務儀表板 */
+/* 底色、文字、線條、--fixed、--free 只在後段「v2.04 視覺重塑」定義（那段會整組蓋過這裡）；以前這裡留著一份沒作用的舊藍灰值，會讓人誤以為頁面是藍色調，所以不再寫。這裡只留後段沒有的，和重複但不偏藍的 */
 :root{
-  --bg:#f3f5f7; --surface:#ffffff; --fg:#1b2430; --muted:#5b6673; --line:#d9dfe6; --line-soft:#e9edf1;
-  --accent:#7a5c3e; --accent-soft:#efe7da; --fixed:#eceff2;
-  --s1:#8a6d4b; --s2:#eb6834; --s3:#6f7f4f; --s4:#eda100; --s5:#8c6a7a; --s6:#c2577a; --sh:#8a94a0; --plan:#c9a24a; --free:#e3e8ed;
+  --accent:#7a5c3e; --accent-soft:#efe7da;
+  --s1:#8a6d4b; --s2:#eb6834; --s3:#6f7f4f; --s4:#eda100; --s5:#8c6a7a; --s6:#c2577a; --plan:#c9a24a;
   --crit:#a8322a; --crit-soft:#f6e1de; --warn:#9a6400; --warn-soft:#f8ecd2; --good:#2f6b3a;
   --sans:"Noto Sans TC",system-ui,-apple-system,"Segoe UI",sans-serif; --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
 }
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
-  --bg:#141a21; --surface:#1c242d; --fg:#e6ebf0; --muted:#9aa6b2; --line:#303b47; --line-soft:#26303a;
-  --accent:#cbb08e; --accent-soft:#3a3128; --fixed:#232c36;
-  --s1:#b08f6a; --s2:#d95926; --s3:#98a876; --s4:#c98500; --s5:#b48f9f; --s6:#e07a9b; --sh:#7d8894; --plan:#a8853a; --free:#2a333d;
+  --accent:#cbb08e; --accent-soft:#3a3128;
+  --s1:#b08f6a; --s2:#d95926; --s3:#98a876; --s4:#c98500; --s5:#b48f9f; --s6:#e07a9b; --plan:#a8853a;
   --crit:#f08a80; --crit-soft:#4a2320; --warn:#e3b45a; --warn-soft:#46351a; --good:#8ccf98; color-scheme:dark } }
 :root[data-theme="dark"]{
-  --bg:#141a21; --surface:#1c242d; --fg:#e6ebf0; --muted:#9aa6b2; --line:#303b47; --line-soft:#26303a;
-  --accent:#cbb08e; --accent-soft:#3a3128; --fixed:#232c36;
-  --s1:#b08f6a; --s2:#d95926; --s3:#98a876; --s4:#c98500; --s5:#b48f9f; --s6:#e07a9b; --sh:#7d8894; --plan:#a8853a; --free:#2a333d;
+  --accent:#cbb08e; --accent-soft:#3a3128;
+  --s1:#b08f6a; --s2:#d95926; --s3:#98a876; --s4:#c98500; --s5:#b48f9f; --s6:#e07a9b; --plan:#a8853a;
   --crit:#f08a80; --crit-soft:#4a2320; --warn:#e3b45a; --warn-soft:#46351a; --good:#8ccf98; color-scheme:dark }
 *{box-sizing:border-box}
 body{background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:14px;line-height:1.5;margin:0}
@@ -140,7 +138,7 @@ body.is-drag .col[data-drop] .list{min-height:80px}
 .list{display:grid;gap:8px;padding:10px}
 .none{margin:0;color:var(--muted);font-size:12px}
 /* 卡片：左緣色條＝所屬日曆 */
-.card{position:relative;border:1px solid var(--line);border-left:4px solid var(--sh);border-radius:4px;padding:8px 10px 8px 26px;background:var(--surface);display:grid;gap:4px;min-width:0}
+.card{position:relative;border:1px solid var(--line);border-left:4px solid var(--ink-mid);border-radius:4px;padding:8px 10px 8px 26px;background:var(--surface);display:grid;gap:4px;min-width:0}
 .card.g1{border-left-color:var(--s1)} .card.g2{border-left-color:var(--s2)} .card.g3{border-left-color:var(--s3)} .card.g4{border-left-color:var(--s4)} .card.g5{border-left-color:var(--s5)} .card.g6{border-left-color:var(--s6)} .card .late{font-size:11px;font-weight:700;color:var(--crit);background:var(--crit-soft);border-radius:4px;padding:0 6px}
 .pq-mode .chip.mode{display:flex;flex-direction:column;align-items:flex-start;gap:2px;max-width:340px;white-space:normal} .pq-mode .chip.mode small{font-size:11px;color:var(--muted);font-weight:400} .pq-req{display:flex;flex-wrap:wrap;gap:6px} .pq-req select{max-width:100%} /* v1.59 */ .pk{display:flex;flex-wrap:wrap;gap:10px;padding:12px} .pkb{flex:1 1 260px;display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;font:inherit;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);cursor:pointer} .pkb b{font-size:15px;display:flex;gap:8px;align-items:center} .pkb b em{font-style:normal;font-size:11px;font-weight:500;color:var(--accent);border:1px solid var(--accent);border-radius:10px;padding:0 6px} .pkb span{font-size:12px;color:var(--muted)} .pkb.on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset} .pkb:hover{border-color:var(--accent)} /* v1.61 */ @keyframes pflash{0%{box-shadow:0 0 0 3px var(--accent)}100%{box-shadow:0 0 0 0 transparent}} section.plan.flash{animation:pflash 1.6s ease-out} .td-rr.back{background:var(--accent-soft)} /* v1.62 */ ol.steps li{padding:0} ol.steps .stp{font:inherit;color:inherit;background:none;border:0;padding:3px 10px;cursor:pointer;border-radius:999px} ol.steps .stp:hover{text-decoration:underline} /* v1.63 */ .td-add{margin:8px 12px;border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:13px} .td-add summary{cursor:pointer;color:var(--muted)} .td-add summary b{color:var(--accent);font-weight:500} .td-add h4{margin:8px 0 2px;font-size:12px;color:var(--muted)} .td-ar{display:flex;align-items:center;gap:8px;padding:4px 0;border-top:1px solid var(--line-soft);cursor:pointer} .td-ar span:nth-of-type(1){flex:1;display:flex;flex-wrap:wrap;gap:2px 8px} .td-ar em{font-style:normal;font-size:11px;color:var(--crit)} .td-ar small{font-size:11px;color:var(--muted)} .td-ar.on{background:var(--accent-soft)} /* v1.68 */ .card[draggable="true"]{cursor:grab} body.is-drag .col .card.ins{box-shadow:0 -4px 0 0 var(--accent);position:relative} body.is-drag .col .card.ins::before{content:'放這裡＝排在這件之前';position:absolute;top:-22px;left:8px;font-size:11px;color:var(--accent);background:var(--surface);padding:0 4px;border-radius:3px} /* v1.58 */ .card.dragging{opacity:.45}
 .card.fixed{background:var(--fixed)}
@@ -178,7 +176,7 @@ footer{margin-top:28px;color:var(--muted);font-size:12px;border-top:1px solid va
 .fd-wk{padding:4px 12px;font-size:11.5px;color:var(--muted);border-top:1px solid var(--line-soft)}
 .fd-gh{color:var(--fg);font-weight:600;font-size:12.5px} .fd-r.fd-in{padding-left:28px}
 .fd-r{display:flex;align-items:center;gap:10px;padding:6px 12px;border-top:1px solid var(--line-soft);cursor:pointer} .fd-r:hover{background:var(--line-soft)} .fd-r.open,.fd-ex{background:var(--accent-soft)}
-.fd-dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--sh)} .fd-dot.g1{background:var(--s1)} .fd-dot.g2{background:var(--s2)} .fd-dot.g3{background:var(--s3)} .fd-dot.g4{background:var(--s4)} .fd-dot.g5{background:var(--s5)} .fd-dot.g6{background:var(--s6)}
+.fd-dot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--ink-mid)} .fd-dot.g1{background:var(--s1)} .fd-dot.g2{background:var(--s2)} .fd-dot.g3{background:var(--s3)} .fd-dot.g4{background:var(--s4)} .fd-dot.g5{background:var(--s5)} .fd-dot.g6{background:var(--s6)}
 .fd-d{font-family:var(--mono);font-size:12px;color:var(--muted);white-space:nowrap;flex:none;width:5.6em} .fd-d.late{color:var(--crit)} .fd-ttl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap} .fd-p{color:var(--muted);font-size:12px;margin-left:8px} .fd-r select{flex:none;max-width:9em;font:inherit;font-size:12px;padding:2px 4px;border:1px solid var(--line);border-radius:4px;background:var(--surface);color:var(--fg)} .fd-fixed{flex:none;font-size:12px;color:var(--muted)}
 .fd-ex{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;padding:4px 12px 10px 42px;font-size:12.5px;color:var(--muted)} .fd-more{display:block;width:100%;text-align:left;padding:8px 12px;border:0;border-top:1px solid var(--line-soft);background:none;color:var(--accent);font:inherit;font-size:13px;cursor:pointer} .fd-cnt{font-size:12px;color:var(--muted);white-space:nowrap}
 /* v1.92 */ @media (max-width:620px){ .fd-d{width:auto} .fd-r select{max-width:7em} }
@@ -220,9 +218,7 @@ ol.steps{display:flex;flex-wrap:wrap;gap:4px 6px;list-style:none;margin:8px 12px
 @media (max-width:620px){ .td-agl{grid-template-columns:minmax(0,1fr)} .td-add label.td-ar span.td-an,.td-an small{overflow-wrap:anywhere} }
 
 /* v2.03 視覺降噪：紅＝現在要處理；青＝目前所在的天；其餘一律灰階 */
-:root{--ink-mid:#7c8894;--ink-low:#c3cbd3}
-@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){--ink-mid:#7f8b97;--ink-low:#46525e} }
-:root[data-theme="dark"]{--ink-mid:#7f8b97;--ink-low:#46525e}
+/* --ink-mid、--ink-low 的值在下面「v2.04 視覺重塑」；這裡不另寫一份，免得兩處不同調 */
 header.top .ver{color:var(--muted);border-color:var(--line)}
 #btn-rescan.btn.primary{background:var(--surface);border-color:var(--line);color:var(--fg);font-weight:400}
 .day.rest .dw{color:var(--muted)}

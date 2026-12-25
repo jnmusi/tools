@@ -1,0 +1,138 @@
+/* 頁內選單與日期選擇 */
+'use strict';
+/* ---- v3.15 頁內選單（規格 v3.54【三】第 17 條）：所有下拉選單與自訂日期改由頁面自己畫，開在頁面看得到的範圍內，不再被 Claude 外框擋住 ---- */
+(function(){
+  var POP=null, SRC=null, SIG=null, DOWN=null, EAT=0, KIND='';
+  var css=document.createElement('style');
+  css.textContent='select{pointer-events:none}'
+   +'.upk-bd{position:fixed;inset:0;z-index:1000;background:rgba(0,0,0,.28)}'
+   +'.upk{position:fixed;z-index:1001;box-sizing:border-box;display:flex;flex-direction:column;background:var(--surface,#fff);color:var(--fg,#222);border:1px solid var(--line,#ccc);border-radius:6px;box-shadow:0 6px 24px rgba(0,0,0,.18);font:inherit;font-size:14px;overflow:hidden}'
+   +'.upk.upk-sheet{left:0;right:0;bottom:0;border-radius:12px 12px 0 0;border-bottom:0;padding-bottom:calc(80px + env(safe-area-inset-bottom,0px))}' /* v3.74：最後幾個選項與月曆最後一排不壓在右下角浮動鈕底下 */
+   +'.upk-h{flex:none;display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line-soft,#eee);font-size:13px;color:var(--muted,#666)}'
+   +'.upk-h span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
+   +'.upk-x{flex:none;border:0;background:none;color:var(--muted,#666);font:inherit;font-size:18px;line-height:1;padding:4px 6px;cursor:pointer}'
+   +'.upk-l{flex:1 1 auto;overflow-y:auto;overscroll-behavior:contain;padding:3px 0;outline:none;scrollbar-width:thin}'
+   +'.upk-o{display:flex;align-items:baseline;gap:4px;width:100%;box-sizing:border-box;margin:0;padding:3px 12px 3px 6px;border:0;border-radius:0;background:none;color:inherit;font:inherit;line-height:1.45;text-align:left;white-space:nowrap;cursor:pointer}'
+   +'.upk.wrap .upk-o{white-space:normal;overflow-wrap:anywhere}'
+   +'.upk.upk-sheet .upk-o{min-height:44px;align-items:center;padding:8px 16px;font-size:15px}'
+   +'.upk-o:hover,.upk-o.upk-act{background:var(--wash,#f0eee8)}'
+   +'.upk-o .ck{flex:none;width:1.1em;text-align:center;font-size:.85em;color:var(--accent,#7a5c3e)}'
+   +'.upk-o.ov{color:var(--crit,#a8322a)}'
+   +'.upk-o:disabled{color:var(--muted,#888);opacity:.55;cursor:default;background:none}'
+   +'.upk-o.ph{color:var(--muted,#666);font-size:.92em}'
+   +'.upk-cal{padding:8px 10px 10px}'
+   +'.upk-cal-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-weight:500}'
+   +'.upk-cal-h button{border:1px solid var(--line,#ccc);background:none;color:inherit;border-radius:4px;font:inherit;padding:2px 10px;cursor:pointer}'
+   +'.upk-cal-g{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}'
+   +'.upk-cal-h button:disabled{opacity:.3;cursor:default}'
+   +'.upk-cal-g .wd{font-size:12px;color:var(--muted,#666);padding:2px 0}'
+   +'.upk-cal-g button{border:1px solid transparent;border-radius:4px;background:none;color:inherit;font:inherit;padding:6px 0;cursor:pointer;font-variant-numeric:tabular-nums}'
+   +'.upk.upk-sheet .upk-cal-g button{padding:10px 0;font-size:15px}'
+   +'.upk-cal-g button.upk-off{color:var(--muted,#888)}'
+   +'.upk-cal-g button.upk-td{border-color:var(--fg,#222)}'
+   +'.upk-cal-g button.upk-on{background:var(--fg,#222);color:var(--surface,#fff)}'
+   +'.upk-cal-g button:hover:not(:disabled){background:var(--wash,#f0eee8)}'
+   +'.upk-cal-g button.upk-on:hover{background:var(--fg,#222)}'
+   +'.upk-cal-g button:disabled{opacity:.3;cursor:default}'
+   +'.upk-cal-n{margin-top:6px;font-size:12px;color:var(--muted,#666)}'
+   +'.dp-btn{min-width:7em}.cust .dp-btn{flex:1 1 auto;text-align:left}';
+  document.head.appendChild(css);
+
+  function narrow(){ return (window.innerWidth||document.documentElement.clientWidth)<=620; }
+  function vp(){ var v=window.visualViewport; return v?{t:v.offsetTop,l:v.offsetLeft,w:v.width,h:v.height}:{t:0,l:0,w:window.innerWidth,h:window.innerHeight}; }
+  /* 用來在重畫後找回同一個選單：id、data-*、aria-label 都相同 */
+  function sigOf(el){ var a=[el.tagName]; if(el.id)a.push('#'+el.id); Array.prototype.forEach.call(el.attributes,function(x){ if(/^data-/.test(x.name)||x.name==='aria-label')a.push(x.name+'='+x.value); }); return a.join('|'); }
+  function refind(sig,tag){ var all=document.querySelectorAll(tag||'select'); for(var i=0;i<all.length;i++)if(sigOf(all[i])===sig)return all[i]; return null; }
+  /* 指到的位置上有沒有選單：選單本身不吃點擊（pointer-events:none），改看最上層元素是不是包著它 */
+  function hitSelect(x,y){ var top=document.elementFromPoint(x,y); if(!top||(POP&&POP.contains(top)))return null; var all=document.querySelectorAll('select'); for(var i=0;i<all.length;i++){ var s=all[i]; if(s.disabled||s.multiple||s.size>1)continue; var r=s.getBoundingClientRect(); if(!r.width||!r.height)continue; if(x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom&&(top===s||top.contains(s)))return s; } return null; }
+
+  function close(back){ if(!POP)return; var s=SRC; if(POP._bd)POP._bd.remove(); POP.remove(); POP=null; SRC=null; SIG=null; KIND=''; if(back&&s&&s.isConnected&&!narrow())try{ s.focus({preventScroll:true}); }catch(_){} }
+
+  function place(p,anchor){
+    if(narrow()){ p.classList.add('upk-sheet'); var bd=document.createElement('div'); bd.className='upk-bd'; document.body.appendChild(bd); p._bd=bd; document.body.appendChild(p); var v0=vp(); p.style.maxHeight=Math.round(v0.h*0.72)+'px'; return; }
+    document.body.appendChild(p);
+    var v=vp(), r=anchor.getBoundingClientRect(), m=8;
+    p.style.width='max-content'; var nat=p.offsetWidth+2, mx=v.w-2*m; var w=Math.min(Math.max(r.width,nat,p._minW||0),mx); if(nat>mx)p.classList.add('wrap'); p.style.width=w+'px'; p.style.maxWidth=mx+'px'; /* 寬度貼合選項文字，至少和欄位一樣寬，放不下才換行 */
+    var left=Math.min(Math.max(v.l+m,r.left),v.l+v.w-w-m); p.style.left=left+'px';
+    var cap=p._cap||1e9, need=Math.min(p.scrollHeight,cap), below=Math.min(v.t+v.h-r.bottom-(left+w>v.l+v.w-88?88:m),cap), above=Math.min(r.top-v.t-m,cap); /* 清單最高 _cap，多的在清單內捲動 */
+    if(need<=below||below>=above){ p.style.top=(r.bottom+2)+'px'; p.style.maxHeight=Math.max(120,below-2)+'px'; }
+    else { var h=Math.min(need,above-2); p.style.top=(r.top-2-h)+'px'; p.style.maxHeight=h+'px'; }
+  }
+  function head(title){ var h=document.createElement('div'); h.className='upk-h'; h.innerHTML='<span></span><button type="button" class="upk-x" aria-label="關閉">×</button>'; h.firstChild.textContent=title||''; h.lastChild.addEventListener('click',function(ev){ ev.stopPropagation(); close(true); }); return h; }
+
+  /* ---- 下拉選單 ---- */
+  function openSel(s){
+    close(false); SRC=s; SIG=sigOf(s); KIND='sel';
+    var p=document.createElement('div'); p.className='upk'; p.setAttribute('role','dialog');
+    var title=s.getAttribute('aria-label')||''; if(narrow())p.appendChild(head(title));
+    var l=document.createElement('div'); l.className='upk-l'; l.setAttribute('role','listbox'); l.tabIndex=-1; if(title)l.setAttribute('aria-label',title);
+    var cur=null, ops=s.options;
+    for(var i=0;i<ops.length;i++){ var o=ops[i], txt=o.text;
+      var ph=o.value===''&&/…$/.test(txt); if(ph&&s.value==='')continue; /* 提示項（改日期…）沒有選別的值時不列，選了別的值才列出來當「清除」 */ var b=document.createElement('button'); b.type='button'; b.className='upk-o'+(o.className?' '+o.className:'')+(ph?' ph':''); b.setAttribute('role','option'); b.dataset.v=o.value; b.disabled=o.disabled;
+      b.innerHTML='<span class="ck"></span><span></span>'; b.lastChild.textContent=txt;
+      if(o.selected&&!ph){ b.firstChild.textContent='✓'; b.setAttribute('aria-selected','true'); cur=b; }
+      l.appendChild(b); }
+    p.appendChild(l);
+    l.addEventListener('click',function(ev){ var b=ev.target.closest('.upk-o'); ev.stopPropagation(); if(!b||b.disabled)return; pick(b.dataset.v); });
+    l.addEventListener('mousemove',function(ev){ var b=ev.target.closest('.upk-o'); if(b&&!b.disabled)act(l,b,false); });
+    p.style.fontSize=getComputedStyle(s).fontSize; p._minW=0; p._cap=Math.round(13*parseFloat(p.style.fontSize||14)*1.45+8); place(p,s); POP=p; /* 字級跟欄位一樣；最多約 12 列高 */
+    var first=cur||l.querySelector('.upk-o:not(:disabled)'); if(first){ act(l,first,true); }
+    try{ l.focus({preventScroll:true}); }catch(_){}
+    l.addEventListener('keydown',function(ev){ var bs=Array.prototype.filter.call(l.querySelectorAll('.upk-o'),function(x){return !x.disabled}), a=l.querySelector('.upk-o.upk-act'), i=bs.indexOf(a);
+      if(ev.key==='ArrowDown'){ ev.preventDefault(); act(l,bs[Math.min(bs.length-1,i+1)]||bs[0],true); }
+      else if(ev.key==='ArrowUp'){ ev.preventDefault(); act(l,bs[Math.max(0,i-1)]||bs[0],true); }
+      else if(ev.key==='Home'){ ev.preventDefault(); act(l,bs[0],true); }
+      else if(ev.key==='End'){ ev.preventDefault(); act(l,bs[bs.length-1],true); }
+      else if(ev.key==='Enter'||ev.key===' '){ ev.preventDefault(); if(a)pick(a.dataset.v); }
+      else if(ev.key==='Escape'){ ev.preventDefault(); close(true); }
+      else if(ev.key==='Tab'){ close(true); } });
+  }
+  function act(l,b,scroll){ if(!b)return; var o=l.querySelector('.upk-o.upk-act'); if(o)o.classList.remove('upk-act'); b.classList.add('upk-act'); if(scroll)try{ b.scrollIntoView({block:'nearest'}); }catch(_){} }
+  function pick(v){ var s=SRC, sig=SIG; close(true); if(!s||!s.isConnected)s=refind(sig); if(!s){ hint('畫面剛更新，請再選一次'); return; } if(s.disabled){ hint('正在寫入或更新日曆，請稍後再選'); return; } if(s.value===v)return; s.value=v; s.dispatchEvent(new Event('input',{bubbles:true})); s.dispatchEvent(new Event('change',{bubbles:true})); }
+
+  /* ---- 自訂日期：小月曆 ---- */
+  function offMap(){ var m={}; try{ (state.holidays||[]).forEach(function(h){ if(/國定假日/.test(h.description||''))m[SM.eventDate(h).date]=h.summary||'國定假日'; }); }catch(_){} return m; }
+  function openCal(btn){
+    close(false); SRC=btn; SIG=sigOf(btn); KIND='upk-cal';
+    var inp=document.getElementById(btn.dataset.dp), today=SM.nowTaipei().slice(0,10), val=(inp&&inp.value)||'', off=offMap();
+    var mon=(val||today).slice(0,7);
+    var p=document.createElement('div'); p.className='upk'; p.setAttribute('role','dialog'); p.setAttribute('aria-label','選日期');
+    if(narrow())p.appendChild(head('自訂日期'));
+    var c=document.createElement('div'); c.className='upk-cal'; c.tabIndex=-1; p.appendChild(c);
+    function draw(){ var y=+mon.slice(0,4), mo=+mon.slice(5,7), d1=new Date(y,mo-1,1), n=new Date(y,mo,0).getDate(), h='';
+      h+='<div class="upk-cal-h"><button type="button" data-cm="-1" aria-label="上個月"'+(mon<=today.slice(0,7)?' disabled':'')+'>‹</button><span>'+y+' 年 '+mo+' 月</span><button type="button" data-cm="1" aria-label="下個月">›</button></div><div class="upk-cal-g">';
+      '日一二三四五六'.split('').forEach(function(w){ h+='<span class="wd">'+w+'</span>'; });
+      for(var k=0;k<d1.getDay();k++)h+='<span></span>';
+      for(var d=1;d<=n;d++){ var ds=mon+'-'+String(d).padStart(2,'0'), wd=new Date(y,mo-1,d).getDay(), isOff=wd===0||wd===6||!!off[ds];
+        h+='<button type="button" data-cd="'+ds+'" class="'+(isOff?'upk-off ':'')+(ds===today?'upk-td ':'')+(ds===val?'upk-on':'')+'"'+(ds<today?' disabled':'')+' title="'+esc(md(ds)+' 週'+'日一二三四五六'[wd]+(off[ds]?'｜'+off[ds]:wd===0||wd===6?'｜週末':''))+'">'+d+'</button>'; }
+      h+='</div><div class="upk-cal-n">灰字是週末或國定假日，今天加框</div>'; c.innerHTML=h; }
+    draw();
+    c.addEventListener('click',function(ev){ ev.stopPropagation(); var b=ev.target.closest('button'); if(!b||b.disabled)return;
+      if(b.dataset.cm){ var y=+mon.slice(0,4), m=+mon.slice(5,7)+(+b.dataset.cm); if(m<1){m=12;y--;} if(m>12){m=1;y++;} mon=y+'-'+String(m).padStart(2,'0'); draw(); return; }
+      if(b.dataset.cd){ var bt=SRC&&SRC.isConnected?SRC:refind(SIG,'button'), i2=bt&&document.getElementById(bt.dataset.dp); close(true); if(!bt||!i2){ hint('畫面剛更新，請再選一次'); return; } i2.value=b.dataset.cd; bt.textContent=md(b.dataset.cd)+' 週'+SM.wdName(b.dataset.cd); } });
+    c.addEventListener('keydown',function(ev){ if(ev.key==='Escape'){ ev.preventDefault(); close(true); } });
+    p._minW=280; place(p,btn); POP=p; try{ c.focus({preventScroll:true}); }catch(_){}
+  }
+
+  /* ---- 事件：一律在 window 捕捉階段先處理，原本頁面的點擊、拖曳不會看到這次點擊 ---- */
+  function eat(ev){ ev.preventDefault(); ev.stopPropagation(); if(ev.stopImmediatePropagation)ev.stopImmediatePropagation(); }
+  window.addEventListener('pointerdown',function(ev){
+    if(POP){ if(POP.contains(ev.target))return; close(false); EAT=Date.now(); eat(ev); return; }
+    if(ev.button>0)return;
+    var s=hitSelect(ev.clientX,ev.clientY); if(!s)return;
+    DOWN={s:s,x:ev.clientX,y:ev.clientY,id:ev.pointerId}; if(ev.pointerType==='mouse')eat(ev); else ev.stopPropagation();
+  },true);
+  window.addEventListener('mousedown',function(ev){ if(DOWN||(EAT&&Date.now()-EAT<800))eat(ev); },true);
+  window.addEventListener('pointerup',function(ev){ if(!DOWN||ev.pointerId!==DOWN.id)return; var d=DOWN; DOWN=null; if(Math.abs(ev.clientX-d.x)>10||Math.abs(ev.clientY-d.y)>10)return; eat(ev); EAT=Date.now(); if(!d.s.disabled)openSel(d.s); },true);
+  window.addEventListener('pointercancel',function(){ DOWN=null; },true);
+  window.addEventListener('pointerup',function(ev){ if(POP||!(writing||busy))return; var x=ev.clientX, y=ev.clientY, el=document.elementFromPoint(x,y), b=el&&el.closest&&el.closest('[data-w]'); if(!(b&&b.disabled))b=Array.prototype.filter.call(document.querySelectorAll('select:disabled'),function(s){ var r=s.getBoundingClientRect(); return r.width&&x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom; })[0]||null; /* 選單本身不吃點擊，改看位置 */ if(b&&b.disabled)hint(writing?'正在寫入日曆，這筆寫完再選':'正在讀取日曆，讀完再選'); },true); /* v3.83：寫入或讀取中點到鎖住的選單或按鈕，跳提示，不再沒反應（維修行程管理器 12/12） */
+  window.addEventListener('click',function(ev){
+    if(EAT&&Date.now()-EAT<600){ EAT=0; eat(ev); return; } /* 打開那一下的點擊（手機會在手指放開後補一次 click）不能落到剛打開的清單上 */
+    if(POP&&POP.contains(ev.target))return;
+    var b=ev.target.closest&&ev.target.closest('[data-dp]'); if(b&&!b.disabled){ eat(ev); openCal(b); }
+  },true);
+  window.addEventListener('keydown',function(ev){ var t=ev.target; if(POP||!t||t.tagName!=='SELECT'||t.disabled)return;
+    if(ev.key==='Enter'||ev.key===' '||ev.key==='ArrowDown'||ev.key==='ArrowUp'||ev.key==='F4'){ eat(ev); openSel(t); } },true);
+  window.addEventListener('scroll',function(ev){ if(POP&&!POP.classList.contains('upk-sheet')&&!(ev.target&&ev.target.nodeType===1&&POP.contains(ev.target)))close(false); },true);
+  window.addEventListener('resize',function(){ if(POP&&!POP.classList.contains('upk-sheet'))close(false); });
+})();

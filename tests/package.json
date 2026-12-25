@@ -1,0 +1,10 @@
+{
+  "name": "tools-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "rules": "node --test schedule/*.test.mjs",
+    "page": "node schedule/page.mjs"
+  },
+  "devDependencies": { "playwright-core": "1.63.0" }
+}

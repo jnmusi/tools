@@ -1,0 +1,119 @@
+/* 當天設定的內容：上班起點、請假、起床、容量列 */
+'use strict';
+var IMPK={'高':'h','中':'m','低':'l'};
+function durHtml(min){ min=Math.round(min); var h=Math.floor(min/60), m=min%60; return (h?h+'<small>時</small>':'')+(m||!h?(h?' ':'')+m+'<small>分</small>':''); }
+/* v2.33 上班起點與請假（規格【十】第 1 條、【八】第 1 條 (2)）：一個連續時段一筆，同天可追加，自動合併，合計滿 7.5 小時換成全天「請假」 */
+function lvWins(day){ var ws=SM.wsOf(day.date); return [[ws,RT.am[1]],[RT.pm[0],ws+RT.dayLen]]; }
+function lvSegs(day){ return day.events.filter(function(e){ return e.isLeave&&!e.isEarly&&!e.allday&&e.date===day.date; }).sort(function(a,b){return a.s-b.s}); }
+function lvMin(a,b,day){ return lvWins(day).reduce(function(n,w){ return n+Math.max(0,Math.min(b,w[1])-Math.max(a,w[0])); },0); }
+function lvHr(m){ var h=m/60; return (Math.round(h*100)/100).toString(); }
+function lvTimes(day){ var o=[]; lvWins(day).forEach(function(w){ for(var t=w[0];t<=w[1];t+=30)o.push(t); if(o[o.length-1]!==w[1])o.push(w[1]); }); return o; }
+function wsLvCtl(day,px){ var ws=SM.wsOf(day.date), segs=lvSegs(day), h='', pv=(PSEL&&PSEL.k==='ws'&&PSEL.date===day.date)?PSEL.v:ws; /* v2.71：選單選後要按確定；請假改「請假…」面板 */
+  h+='<label class="dt">上班 <select class="mini" data-w data-wssel="'+day.date+'" aria-label="這天上班起點">'+[RT.wsDef,RT.wsAlt].map(function(v){ return '<option value="'+v+'"'+(v===pv?' selected':'')+'>'+hm(v)+'–'+hm(v+RT.dayLen)+'</option>'; }).join('')+'</select></label>';
+  if(pv!==ws)h+='<span class="dt cfm">改成 '+hm(pv)+' 上班（'+(pv===RT.wsAlt?LBL.ctx+' 建全天「'+SM.WS_TITLE+'」':LBL.ctx+' 刪「'+SM.WS_TITLE+'」')+'，半天時段跟著變）<button type="button" class="mini primary" data-w data-psok="1">確定</button><button type="button" class="mini" data-psx="1">取消</button></span>';
+  segs.forEach(function(x){ h+='<span class="dt dtseg"><span class="dt-note">已請假 '+hm(x.s)+'–'+hm(x.e)+'（'+lvHr(lvMin(x.s,x.e,day))+' 小時）</span>'+(x.canDelete?'<button type="button" class="mini" data-w data-lvdel="'+esc(x.id)+'">取消…</button>':'')+'</span>'; });
+  h+='<button type="button" class="mini" data-w data-lvopen="1">請假…</button>';
+  return h; }
+function lvCarry(dels,m){ var out=[]; (dels||[]).forEach(function(x){ if(m&&!(x.s<m[1]&&x.e>m[0]))return; String((x.raw&&x.raw.description)||'').replace(/<br\s*\/?>/gi,'\n').replace(/<\/(?:p|div|li)>/gi,'\n').replace(/<[^>]+>/g,'').split('\n').forEach(function(l){ if(/^\s*\d{4}-\d{2}-\d{2}/.test(l)&&out.indexOf(l.trim())<0)out.push(l.trim()); }); }); return out.length?'\n'+out.join('\n'):''; } /* v3.05 M16：合併請假時，舊事件裡日期開頭的紀錄行照抄到新事件 */
+function lvOps(day,s,e){ if(!(e>s))return {err:'結束時間要晚於開始時間'}; var W=lvWins(day), add=lvMin(s,e,day); if(!add)return {err:'這段不在上班時間內（'+hm(W[0][0])+'–'+hm(W[0][1])+'、'+hm(W[1][0])+'–'+hm(W[1][1])+'）'};
+  var cur=lvSegs(day), iv=cur.map(function(x){return [x.s,x.e]}); W.forEach(function(w){ var a=Math.max(s,w[0]), b=Math.min(e,w[1]); if(b>a)iv.push([a,b]); });
+  iv.sort(function(a,b){return a[0]-b[0]}); var mg=[]; iv.forEach(function(x){ var l=mg[mg.length-1]; if(l&&x[0]<=l[1])l[1]=Math.max(l[1],x[1]); else mg.push([x[0],x[1]]); });
+  var tot=mg.reduce(function(n,m){return n+lvMin(m[0],m[1],day)},0), ops=[], dels=[], adds=[];
+  if(tot>=RT.workMin){ cur.forEach(function(x){ ops.push({type:'delete',calId:x.calId,id:x.id,ev:x}); dels.push(x); }); ops.push({type:'create',calId:CTX_ID,spec:{calId:CTX_ID,summary:'請假',description:stampNote('整天請假，這天不算工作日')+lvCarry(dels,null),allday:true,date:day.date}}); return {ops:ops,full:true,dels:dels,adds:[],add:add,tot:tot,label:'整天請假 '+md(day.date)}; }
+  cur.forEach(function(x){ if(!mg.some(function(m){return m[0]===x.s&&m[1]===x.e})){ ops.push({type:'delete',calId:x.calId,id:x.id,ev:x}); dels.push(x); } });
+  mg.forEach(function(m){ if(cur.some(function(x){return x.s===m[0]&&x.e===m[1]}))return; adds.push(m); ops.push({type:'create',calId:CTX_ID,spec:{calId:CTX_ID,summary:'請假（'+lvHr(lvMin(m[0],m[1],day))+' 小時）',description:stampNote('請假 '+hm(m[0])+'–'+hm(m[1]))+lvCarry(dels,m),allday:false,date:day.date,s:m[0],e:m[1]}}); });
+  return {ops:ops,full:false,dels:dels,adds:adds,add:add,tot:tot,mg:mg,label:'請假 '+md(day.date)+' '+mg.map(function(m){return hm(m[0])+'–'+hm(m[1])}).join('、')+'（合計 '+lvHr(tot)+' 小時）'}; }
+function lvFullOps(day){ var dels=lvSegs(day), ops=dels.map(function(x){return {type:'delete',calId:x.calId,id:x.id,ev:x}}); ops.push({type:'create',calId:CTX_ID,spec:{calId:CTX_ID,summary:'請假',description:stampNote('整天請假，這天不算工作日')+lvCarry(dels,null),allday:true,date:day.date}}); return {ops:ops,full:true,dels:dels,adds:[],add:RT.workMin,tot:RT.workMin,label:'整天請假 '+md(day.date)}; }
+function lvApply(day,s,e){ var r=lvOps(day,s,e); if(r.err){ hint(r.err); return; } commit(r.ops,r.label); }
+function lvClick(t){ var day=view.day; if(!day||!day.work){ hint('這天不是工作日'); return; } preKeep(); var W=lvWins(day), q=t.dataset.lvq; if(q==='am')return lvApply(day,W[0][0],W[0][1]); if(q==='pm')return lvApply(day,W[1][0],W[1][1]); var px=t.dataset.px||'d', a=$('lvs-'+px), b=$('lve-'+px); if(!a||!b)return; return lvApply(day,+a.value,+b.value); }
+function wsSet(date,v){ preKeep(); var ev=ALL.filter(function(e){return e.isWs&&e.date===date})[0]; if(v===RT.wsAlt&&!ev)return commit([{type:'create',calId:CTX_ID,spec:{calId:CTX_ID,summary:SM.WS_TITLE,description:stampNote('這天 '+hm(RT.wsAlt)+' 上班、'+hm(RT.wsAlt+RT.dayLen)+' 下班'),allday:true,date:date,free:true}}],SM.WS_TITLE+' '+md(date)); if(v===RT.wsDef&&ev)return commit([{type:'delete',calId:ev.calId,id:ev.id,ev:ev}],'上班改回 '+hm(RT.wsDef)+' '+md(date)); render(); }
+function preKeep(){ var nb=$('dq-note'); if(nb&&pre)pre.a.note=nb.value; }
+function tdSetRow(day,w){ if(!day.work&&day.ov!=='leave')return ''; var on=SM.wsOf(day.date)!==RT.wsDef||lvSegs(day).length||day.ov==='leave'||(PSEL&&PSEL.date===day.date);
+  var body=day.ov==='leave'?'<span class="dt-note">這天整天請假</span>'+(day.ovEv&&day.ovEv.canDelete?'<button type="button" class="mini" data-w data-lvdel="'+esc(day.ovEv.id)+'">取消整天請假…</button>':''):wsLvCtl(day,'q');
+  return '<details class="pq pq-more"'+(on?' open':'')+'><summary><h3>'+(w||'今天')+'的設定（選填）</h3></summary><div class="daytools" style="border-top:0">'+body+'</div><p class="pq-hint">按「請假…」先看會寫入什麼再確認；寫入後下面的空檔隨即更新</p></details>'; }
+function dtTodo(day){ var o=[], nr=(day.date===model.today||day.date===SM.addDays(model.today,1))?noRem(day):[]; if(nr.length)o.push('<button type="button" class="mini" data-w data-remfill="1" data-c2="改 '+nr.length+' 件提醒為開始前 5 分" title="'+esc(nr.map(function(e){return hm(e.s)+' '+e.summary}).join('、'))+'">補上提醒（'+nr.length+' 件沒有提醒，設開始前 5 分）</button>'); nuSelfChk(day).forEach(function(x){ o.push(x.h); }); return o; } /* v3.23 規格【三】第 4 條：今天的要處理移到待辦的要處理分頁（第 18 條 (4)） */
+function dayTools(day,opt){ opt=opt||{}; /* v2.71 當天設定改版：置頂「要處理」，其下上班與請假、OP 與加班、作息、家人四組，一組一行；不適用的控制項與整組不出現 */
+  var ev=day.slots.filter(function(x){return x.k==='eve'})[0], fut=day.date>model.today, al=alarmFor(day.date)[0];
+  if(PSEL&&PSEL.date!==day.date)PSEL=null;
+  var gTodo=[], gWork=[], gOp=[], gLife=[], gFam=[];
+  /* 要處理 */
+  var nr=(day.date===model.today||day.date===SM.addDays(model.today,1))?noRem(day):[]; if(nr.length)gTodo.push('<button type="button" class="mini" data-w data-remfill="1" data-c2="改 '+nr.length+' 件提醒為開始前 5 分" title="'+esc(nr.map(function(e){return hm(e.s)+' '+e.summary}).join('、'))+'">補上提醒（'+nr.length+' 件沒有提醒，設開始前 5 分）</button>');
+  var nuChk=nuSelfChk(day); nuChk.forEach(function(x){ gTodo.push(x.h); });
+  /* 上班與請假 */
+  if(day.ov==='leave'&&day.ovEv) gWork.push('<span class="dtseg"><span class="dt-note">這天整天請假</span>'+(day.ovEv.canDelete?'<button type="button" class="mini" data-w data-lvdel="'+esc(day.ovEv.id)+'">取消整天請假…</button>':'')+'</span>');
+  else if(day.ov==='makeup'&&day.ovEv) gWork.push('<span class="dtseg"><span class="dt-note">這天補班，算工作日</span>'+(day.ovEv.canDelete?'<button type="button" class="mini" data-w data-del="'+esc(day.ovEv.id)+'" data-c2="刪「補班」">取消補班</button>':'')+'</span>');
+  else if(day.work) gWork.push(wsLvCtl(day,'d'));
+  else gWork.push('<button type="button" class="mini" data-w data-makeup="1" title="先看會寫入什麼再確認">改成工作日（補班）…</button>');
+  /* OP 與加班 */
+  if(SM.weekday(day.date)===RT.op.wd&&day.work){ if(day.noOpEv)gOp.push('<span class="dt-note">這'+'週'+'日一二三四五六'[RT.op.wd]+SM.NOOP_T+'，下午 '+hm(SM.PM[0])+' 起</span>'+(day.noOpEv.canDelete&&!(day.date===model.today&&nowMin()>=RT.op.e)?'<button type="button" class="mini" data-w data-del="'+esc(day.noOpEv.id)+'" data-c2="刪「'+SM.NOOP_T+'」">取消（照常開 OP）</button>':'')); else gOp.push('<span class="dt-note">OP 到 '+hm(RT.op.e)+'，下午從 '+hm(RT.op.e)+' 算</span>'+(day.date===model.today&&nowMin()>=RT.op.e?'':'<button type="button" class="mini" data-w data-noop="1" data-c2="建「'+SM.NOOP_T+'」">這'+'週'+'日一二三四五六'[RT.op.wd]+SM.NOOP_T+'</button>')); } /* v3.27 規格【三】第 4 條：那個週一 HH:MM 以後只寫狀態 */
+  if(day.work){ var lw=SM.lunchWin(day.date), lu=lunchUsed(day), lroom=lw[1]-lw[0]-lu, bal=weekBal(day.date);
+    var tdy=day.date===model.today, nm0=nowMin(), pmEnd=SM.slotOf('pm',day.work,day.opt).w[1];
+    if(tdy&&nm0>=lw[0]+5&&lroom>=5){ var ls0=lw[0]+lu, lnow=Math.floor(nm0/5)*5, lopts=[], lm; for(lm=5;lm<=lroom;lm+=5)lopts.push(lm); var ldef=lopts.filter(function(m){return ls0+m<=lnow}).pop()||lopts[0];
+      gOp.push('<label class="dt">午休加班到 <select class="mini" id="lo-m" data-w aria-label="午休加班到幾點">'+lopts.map(function(m){return '<option value="'+m+'"'+(m===ldef?' selected':'')+'>'+hm(ls0+m)+'</option>'}).join('')+'</select><button type="button" class="mini" data-w data-loopen="1" title="先看會寫入的時段再確認">記錄…</button></label>'); } /* v3.14 規格 v3.53【三】第 2 條 (6)：有 OP 的週一也給；改選結束時刻（5 分一格），預設現在往前取整｜v3.27 規格【三】第 4 條：只給今天、午休起點後 5 分起，以前的日子用補記 */
+    if(lu&&day.date===model.today){ var lend=lunchEnd(day), lev=otEvs(day.date,'lo'), lpre=lev.filter(function(x){return x.otPre}).length, lnu=lev.filter(function(x){return x.otNu&&!x.otPre}).length, lrec=lev.length-lnu-lpre, lkd=[]; if(lrec)lkd.push('只記錄，換提前下班'); if(lnu)lkd.push('申請 NUEIP 加班'); if(lpre)lkd.push('已申請 NUEIP'); gOp.push('<span class="dt-note">午休加班已記到 '+hm(lend)+'（'+lkd.join('＋')+'）</span>'+msgBtn({to:ADMIN_TO,text:'今天工作到 '+hm(lend)})+(lrec?'<button type="button" class="mini" data-w data-otsw="nu" title="改成送 NUEIP 加班換補休，從提前下班額度扣掉">改成申請 NUEIP</button>':!lnu?'':'<button type="button" class="mini" data-w data-otsw="rec" title="改回只記錄、換提前下班；加班申請已送出時不能改">改成只記錄</button>')); } /* v3.27 規格【八】第 1 條 (6)：寫路線並給切換 */ /* v3.14：寫入後給可複製的回報訊息 */
+    if(tdy){ var es0=otS0(day.date,'eo'), eopts=otOpts(day.date,'eo'); if(nm0>=SM.wsOf(day.date)+545&&eopts.length){ var edef=eopts[eopts.length-1];
+      gOp.push('<label class="dt">晚上加班到 <select class="mini" id="eo-m" data-w aria-label="晚上加班到幾點">'+eopts.map(function(m){return '<option value="'+m+'"'+(m===edef?' selected':'')+'>'+hm(es0+m)+'</option>'}).join('')+'</select><button type="button" class="mini" data-w data-eoopen="1" title="先看會寫入的時段再確認">記錄…</button></label>'); }
+      if(otUsed(day.date,'eo')){ var eend=otEnd(day.date,'eo'), eev=otEvs(day.date,'eo'), epre=eev.filter(function(x){return x.otPre}).length; gOp.push('<span class="dt-note">晚上加班已記到 '+hm(eend)+(epre?(epre===eev.length?'（已申請 NUEIP）':'（部分已申請 NUEIP）'):'')+'</span>'+msgBtn({to:ADMIN_TO,text:'今天工作到 '+hm(eend)})); }
+      var obh=otbHtml(); if(obh)gOp.push(obh); } /* v3.27 規格【八】第 1 條 (6)：晚上加班（下班 5 分後才出現）與本週補記 */
+    if(!(tdy&&nm0>=pmEnd)&&bal.left<5)gOp.push('<span class="dt-note">提前下班：本週還沒有額度</span>'); /* v3.23 規格【三】第 4 條：額度不足不再整列隱藏 */
+    if(!(tdy&&nm0>=pmEnd)&&bal.left>=5){ var eaO=[], eaM; for(eaM=5;eaM<=bal.left;eaM+=5)eaO.push(eaM); var eaD=eaO.filter(function(m){return m<=30}).pop(); gOp.push('<label class="dt">提前下班 <select class="mini" id="ea-m" data-w aria-label="提前下班分鐘">'+eaO.map(function(m){return '<option value="'+m+'"'+(m===eaD?' selected':'')+'>'+m+' 分</option>'}).join('')+'</select><button type="button" class="mini" data-w data-eaopen="1" title="先看會寫入的時段再確認">建立…</button></label>'); } /* v3.27 規格【八】第 1 條 (7)：5 分一格，從 5 分到額度全部 */
+    if(bal.earned)gOp.push('<span class="dt-note dtn">本週 '+balTxt(bal)+'，已提前下班 '+bal.used+' 分，還可提前 '+bal.left+' 分</span>'); } else if(day.date===model.today){ var obh2=otbHtml(); if(obh2)gOp.push(obh2); } /* v3.28 規格【八】第 1 條 (6)：今天不是工作日（週末、整天請假）也給本週補記 */
+  /* 作息 */
+  if(fut){ var wv=(PSEL&&PSEL.k==='wake'&&PSEL.date===day.date)?PSEL.v:day.opt.wake;
+    gLife.push('<label class="dt">起床 <select class="mini" id="wake" data-w aria-label="這天的起床時間；早於 '+hm(RT.wake)+' 會在前一晚提醒設鬧鐘">'+wakeOpts(day.work).map(function(v){return '<option value="'+v+'"'+(v===wv?' selected':'')+'>'+hm(v)+(v<RT.wake?'（前晚提醒設鬧鐘）':'')+'</option>'}).join('')+'</select></label>');
+    if(wv!==day.opt.wake)gLife.push('<span class="dt cfm">改成 '+hm(wv)+' 起床（'+wakeWhat(day.date,wv)+'）<button type="button" class="mini primary" data-w data-psok="1">確定</button><button type="button" class="mini" data-psx="1">取消</button></span>');
+    if(al)gLife.push('<span class="dt-note dtn">已建前晚 '+hm(al.s)+' 設鬧鐘提醒</span>'); }
+  if(!(day.date===model.today&&nowMin()>=day.opt.sleep)){ var sv=(PSEL&&PSEL.k==='sleep'&&PSEL.date===day.date)?PSEL.v:day.opt.sleep, sR=day.opt.sleepRule, sops=[]; for(var sq=1290;sq<=1440;sq+=15)sops.push(sq); if(sops.indexOf(sv)<0){ sops.push(sv); sops.sort(function(a,b){return a-b}); } /* v3.27 規格【三】第 2 條 (5)：睡覺時間逐日可改，只存這台裝置；今天過了睡覺時間不出現 */
+  gLife.push('<label class="dt">睡覺 <select class="mini" id="slpsel" data-w aria-label="這天的睡覺時間；只存這台裝置">'+sops.map(function(v){return '<option value="'+v+'"'+(v===sv?' selected':'')+'>'+hm(v)+(v===sR?'（照規則）':'')+'</option>'}).join('')+'</select></label>');
+  if(sv!==day.opt.sleep)gLife.push('<span class="dt cfm">改成 '+hm(sv)+' 睡覺（'+sleepWhat(day.date,sv)+'）<button type="button" class="mini primary" data-w data-psok="1">確定</button><button type="button" class="mini" data-psx="1">取消</button></span>');
+  gLife.push('<span class="dt-sleep dtn">晚上排到 '+hm(ev.w[1])+'（'+bufTxt(day.opt.buf)+'）'+(sR!=null&&day.opt.sleep!==sR?'；照規則是 '+hm(sR)+' 睡':'')+'</span>');
+  gLife.push('<label class="dt">睡前緩衝 <select class="mini" id="bufsel" data-w aria-label="睡前緩衝：晚上時段排到睡覺時間減這段">'+BUF_OPTS.map(function(m){return '<option value="'+m+'"'+(m===day.opt.buf?' selected':'')+'>'+m+' 分</option>'}).join('')+'</select></label>'); } /* v2.58 */
+  if(!day.work)gLife.push('<label class="dt">可用上限 <select class="mini" id="nwcap" data-w aria-label="這天排到之後日期時的可用上限">'+NW_OPTS.map(function(h){return '<option value="'+h+'"'+(h===nwCap(day.date)?' selected':'')+'>'+h+' 小時</option>'}).join('')+'</select></label>'); /* v2.07 */
+  if(SM.weekday(day.date)===RT.churchWd&&!day.work){ if(day.noChurchEv)gLife.push('<span class="dt-note">這週'+SM.NOCHURCH_T+'</span>'+(day.noChurchEv.canDelete&&!(day.date===model.today&&nowMin()>=RT.church[1])?'<button type="button" class="mini" data-w data-del="'+esc(day.noChurchEv.id)+'" data-c2="刪「'+SM.NOCHURCH_T+'」">取消（照常去'+RT.churchLabel+'）</button>':'')); else if(!(day.date===model.today&&nowMin()>=RT.church[1]))gLife.push('<button type="button" class="mini" data-w data-nochurch="1" data-c2="建「'+SM.NOCHURCH_T+'」">這週'+SM.NOCHURCH_T+'</button>'); } /* v3.27 規格【三】第 4 條：那個週日 HH:MM 以後只寫狀態 */
+  /* 家人 */
+  var lvRecs=lvRecBtns(day); if(lvRecs.html)gFam.push('<span class="dtseg">'+lvRecs.html+'</span>'); /* v1.97 */
+  var grp=function(k,a,c){ return a.length?'<div class="dtg'+(c?' '+c:'')+'"><span class="dtg-k">'+k+'</span><div class="dtg-b">'+a.join('')+'</div></div>':''; };
+  if(day.date===model.today){ var nfr=function(re){ return (ALL||[]).filter(function(x){ return x.lvFork&&!x.lvSent&&!x.check&&!x.done&&re.test(frzStrip(String(x.title||''))); }).map(function(x){ var t=frzStrip(String(x.title||'')).replace(/^\s*開[：:]\s*/,''); return '<span class="dtseg"><span class="dt-note">'+esc(t)+' 還沒送出</span>'+((x.live&&!x.intr)?'<span class="na">對話進行中（'+liveSince(x)+' 起）</span>':chatBtn(x.project,wtOpener(x),x))+'</span>'; }); };
+    gOp=nfr(/^\s*開[：:]加班申請\s+NUEIP\s/).concat(gOp); gWork=nfr(/^\s*開[：:]請假\s+NUEIP\s/).concat(gWork); } /* v3.29 規格【三】第 4 條：看今天時，還沒勾已送出的「開：加班申請 人資系統」「開：請假 人資系統」各列一行放組首，附開對話（同待安排卡片） */
+  if(opt.panel){ var gp=function(k,a,c,key){ var h=a.length?'<div class="dtg'+(c?' '+c:'')+'"><span class="dtg-k">'+k+'</span><div class="dtg-b">'+a.map(function(x){ return '<div class="dtr">'+x+'</div>'; }).join('')+'</div></div>':''; (opt.cps||[]).forEach(function(q){ if(q.at===key&&q.h&&!q.done){ h+=q.h; q.done=true; } }); return h; }; /* v3.31 規格【三】第 4 條：寬 900px 以下確認面板接在按下去那一組正下方 */ /* v3.28 規格【三】第 4 條：每組只寫組名、不附說明｜v3.30：每一筆各占一行 */
+    var capG=opt.cap?'<div class="dtg"><span class="dtg-k">今天工時</span>'+opt.cap+'</div>':'';
+    return (day.date===model.today?'':gp('要處理',gTodo,'todo','todo'))+'<div class="dtcols"><div class="dtc">'+gp('加班',gOp,'','op')+gp('請假與上班',gWork,'','work')+'</div><div class="dtc">'+gp('作息',gLife,'','life')+gp('家人',gFam,'','fam')+capG+'</div></div>'; } /* v3.30 規格【三】第 4 條：寬 900px 以上左右兩欄，要處理與確認面板全寬 */
+  var b=grp('要處理',gTodo,'todo')+grp('上班與請假',gWork)+grp('OP 與加班',gOp)+grp('作息',gLife)+grp('家人',gFam);
+  var sm=[ '睡覺 '+hm(day.opt.sleep)+(day.opt.sleepRule!=null&&day.opt.sleep!==day.opt.sleepRule?'（改過）':'') ]; if(day.opt.buf!==BUF_DEF)sm.push('睡前緩衝 '+day.opt.buf+' 分'); if(!day.work&&nwCap(day.date)!==NW_DEF)sm.push('可用上限 '+nwCap(day.date)+' 時'); if(day.ov==='leave')sm.push('整天請假'); else if(day.ov==='makeup')sm.push('補班'); if(SM.wsOf(day.date)!==RT.wsDef)sm.push(hm(RT.wsAlt)+' 上班'); lvSegs(day).forEach(function(x){ sm.push('請假 '+hm(x.s)+'–'+hm(x.e)); }); if(SM.weekday(day.date)===RT.op.wd&&day.work)sm.push(day.noOpEv?SM.NOOP_T:'OP 到 '+hm(RT.op.e)); if(day.noChurchEv)sm.push(SM.NOCHURCH_T); lvRecs.sum.forEach(function(x){sm.push(x)}); if(day.work){ var wb=weekBal(day.date); if(wb.left)sm.push('可提前下班 '+wb.left+' 分'); if(day.events.some(function(e){return e.isEarly}))sm.push('提前下班'); } if(nr.length)sm.push('<b class="dt-warn">'+nr.length+' 件沒有提醒</b>'); if(nuChk.length)sm.push('<b class="dt-warn">NUEIP 請假未對上 '+esc(LBL.ctx)+'</b>');
+  return '<details class="daytools"'+(dtOpen||PSEL?' open':'')+' data-dt="1"><summary>當天設定：'+sm.join('｜')+'</summary><div class="dt-body">'+b+'</div></details>'; /* v1.35：起床、睡覺、請假、OP、補提醒收成一行 */
+}
+/* v2.71 起床選單確認：會寫什麼 */
+function wakeOps(d,v,slv){ var prev=SM.addDays(d,-1), ops=[]; alarmFor(d).forEach(function(a){ ops.push({type:'delete',calId:a.calId,id:a.id,ev:a}); }); /* v3.28：slv＝前一晚改後的睡覺時間（還沒存本機時帶入） */
+  if(v<RT.wake){ var nx=ALL.filter(function(e){return e.date===d}), sl=slv!=null?slv:sleepAt(prev,nx), st=sl-75; if(prev===model.today)st=Math.max(st,SM.ceil5(nowMin())+5); ops.push({type:'create',calId:ME_ID,spec:{calId:ME_ID,summary:'設鬧鐘 '+hm(v)+'（'+md(d)+' 早起）',description:stampNote(md(d)+' 晨間要 '+hm(v)+' 起床，睡前設好鬧鐘'),allday:false,date:prev,s:st,e:st+15,popup0:true}}); }
+  return ops; }
+function wakeWhat(d,v){ var ops=wakeOps(d,v), t=[]; ops.forEach(function(o){ if(o.type==='delete')t.push('刪個人日曆「'+((o.ev&&o.ev.summary)||'設鬧鐘')+'」'); else t.push('個人日曆建前晚 '+hm(o.spec.s)+'「'+o.spec.summary+'」'); }); return t.join('、')||'只存這台裝置'; }
+/* v2.23 規格【十四】第 3、4 條：並行件數與超過上限的時段 */
+function parTxt(day){ var c=day.cc; if(!c||!c.nOv)return ''; return '<span title="最多同時 '+c.max+' 件（'+hm(c.maxAt[0])+'–'+hm(c.maxAt[1])+'）">｜並行 '+c.nOv+' 件</span>'; }
+function violTxt(v){ return (v&&v.length)?'<b class="neg cviol">'+v.map(function(x){return hm(x.s)+'–'+hm(x.e)+' 同時 '+x.n+' 件，超過上限'}).join('；')+'</b>':''; }
+/* v2.61 規格【三】第 4 條：人資系統 同步到公司帳號日曆的請假——同事的只列一行、不扣時間；本人的不扣時間，公司日曆對不上時在當天設定提示補建 */
+function nuOn(d){ var seen={}, out=[]; NULV.filter(function(e){ return e.date<=d&&e.nuEnd>=d; }).sort(function(a,b){ return (a.nuKind==='請假')-(b.nuKind==='請假'); }).forEach(function(e){ var k=e.nuName+'|'+e.date+'|'+e.nuEnd+'|'+(e.allday?'A':e.s+'-'+e.e); if(seen[k])return; seen[k]=1; out.push(e); }); return out; } /* v2.82：人資系統 同一人同時段「[請假]」與「[假別]」各一筆時合成一筆，留假別 */
+function nuSpan(e,d){ if(e.allday)return e.span>1?md(e.date)+'–'+md(e.nuEnd):'全天'; if(e.nuEnd!==e.date)return md(e.date)+' '+hm(e.s)+'–'+md(e.nuEnd)+' '+hm(((e.s+e.dur)%1440)); return hm(e.s)+'–'+hm(e.e); }
+function nuMerge(L,d,noK){ var P=[]; L.slice().sort(function(a,b){return (a.allday?-1:a.s)-(b.allday?-1:b.s)}).forEach(function(e){ var k=e.nuKind&&e.nuKind!=='請假'?e.nuKind:'請假', sd=!e.allday&&e.nuEnd===e.date, q=P[P.length-1]; if(sd&&q&&q.sd&&e.s<=q.e&&(noK||q.k===k)){ if(e.e>q.e)q.e=e.e; return; } P.push({sd:sd,s:e.s,e:e.e,k:k,t:sd?'':nuSpan(e,d)}); }); P.forEach(function(q){ if(q.sd)q.t=hm(q.s)+'–'+hm(q.e); }); var one=P.every(function(q){return q.k===P[0].k}); return {t:P.map(function(q){return one||noK?q.t:q.t+' '+q.k}).join('、'),k:one?P[0].k:''}; } /* v3.69 規格【三】第 18 條 (2)：同一人多段合成一行，時間相接或重疊且同假別併一段；noK 時不看假別、只回時段（卡片提示用） */
+function nuLine(day){ var o=nuOn(day.date).filter(function(e){return !e.nuSelf}).sort(function(a,b){return (a.allday?-1:a.s)-(b.allday?-1:b.s)}); if(!o.length)return ''; return '<p class="nulv">同事請假：'+o.map(function(e){ return esc(e.nuName)+' '+nuSpan(e,day.date)+(e.nuKind&&e.nuKind!=='請假'?' '+esc(e.nuKind):''); }).join('、')+'</p>'; }
+function nuSelfChk(day){ var out=[]; nuOn(day.date).filter(function(e){return e.nuSelf}).forEach(function(e){
+    if(day.ov==='leave')return;
+    if(e.allday||e.nuEnd!==e.date){ if(e.allday&&e.span===1&&day.work)out.push({h:'<span class="dt"><span class="dt-note dt-warn">NUEIP 有整天請假，'+esc(LBL.ctx)+' 沒有，要補建嗎？</span><button type="button" class="mini" data-w data-fullfill="1">補建整天請假…</button></span>'}); else out.push({h:'<span class="dt"><span class="dt-note dt-warn">NUEIP 有跨日請假 '+nuSpan(e,day.date)+'，請自行核對 '+esc(LBL.ctx)+' 日曆</span></span>'}); return; }
+    if(!day.work)return;
+    var need=lvMin(e.s,e.e,day); if(!need)return;
+    var segs=lvSegs(day), cov=lvWins(day).reduce(function(n,w){ var a=Math.max(e.s,w[0]), b=Math.min(e.e,w[1]); if(b<=a)return n; return n+SM.unionIn(segs.map(function(x){return [x.s,x.e]}),a,b); },0);
+    if(cov>=need)return;
+    out.push({h:'<span class="dt"><span class="dt-note dt-warn">NUEIP 有請假 '+hm(e.s)+'–'+hm(e.e)+'，'+esc(LBL.ctx)+' '+(cov?'只記到一部分':'沒有')+'，要補建嗎？</span><button type="button" class="mini" data-w data-nufill="'+e.s+'-'+e.e+'">補建…</button></span>'}); });
+  return out; }
+function nuFill(t){ var day=view.day; if(!day||!day.work){ hint('這天不是工作日'); return; } preKeep(); var m=String(t.dataset.nufill||'').split('-'); return lvApply(day,+m[0],+m[1]); }
+function capBar(day,bare){
+  var ask=''; /* v1.9：Claude 排這一天移到頁首，和重讀日曆同一排 */
+  if(!day.work) return '<div class="cap rest"><div class="cap-head"><span class="k">'+(day.ov==='leave'?'整天請假':day.off?esc(day.off)+'，國定假日':'週末')+'</span><span class="sub">非工作日：'+day.slots.filter(function(x){return x.w[1]>x.w[0]}).map(function(x){return x.t+' '+hm(x.w[0])+'–'+hm(x.w[1])}).join('、')+'，不算工時'+parTxt(day)+'</span>'+violTxt(day.cc?day.cc.viol:[])+'</div>'+(bare?'':ask+nuLine(day)+dayTools(day))+'</div>';
+  var h=day.h, A=h.avail*60, B=h.booked*60, U=h.unsched*60, L=h.left*60, scale=Math.max(A,B+U,1);
+  var pb=Math.min(B,scale)/scale*100, pu=Math.max(0,Math.min(U,A-B))/scale*100, po=Math.max(0,B+U-A)/scale*100, pf=Math.max(0,A-B-U)/scale*100;
+  var isToday=day.date===model.today;
+  return '<div class="cap'+(L<0?' neg':'')+'">'
+    +'<div class="cap-head"><span class="k">'+(L<0?'超排':'剩餘空檔')+'</span><b class="big">'+durHtml(Math.abs(L))+'</b><span class="sub">可用 '+dur(A)+(isToday?'（從現在 '+SM.nowTaipei().slice(11)+' 起算）':'')+(h.leave?'，已扣請假 '+dur(h.leave*60):'')+(day.ov==='makeup'?'｜補班日':'')+(day.op?'｜'+'週'+'日一二三四五六'[RT.op.wd]+' OP 到 '+hm(RT.op.e):'')+'｜已排 '+dur(B)+parTxt(day)+'｜待安排 '+dur(U)+(h.guess?'<em class="gs">（含 '+h.guess+' 筆暫估）</em>':'')+'</span>'+violTxt(day.cc?day.cc.viol:[])+'</div>'
+    +'<div class="meter" role="img" aria-label="已排時段 '+dur(B)+'，待安排 '+dur(U)+'，'+(L<0?'超排 ':'空檔 ')+dur(Math.abs(L))+'">'
+      +'<span class="seg booked" style="width:'+pb+'%"></span><span class="seg plan" style="width:'+pu+'%"></span>'+(po?'<span class="seg over" style="width:'+po+'%"></span>':'')+(pf?'<span class="seg free" style="width:'+pf+'%"></span>':'')+'</div>'
+    +(bare?'':ask+nuLine(day)+dayTools(day))+'</div>';
+}
