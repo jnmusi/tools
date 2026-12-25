@@ -12,6 +12,8 @@ const src = process.env.FORBIDDEN_WORDS || (fs.existsSync(file) ? fs.readFileSyn
 const words = [...new Set(src.split(/[\r\n,、]+/).map(w => w.trim().toLowerCase()).filter(w => w.length >= 2))];
 if (!words.length) { console.log('✗ 禁用字：沒有清單可以比對，先停下（GitHub 上要有 FORBIDDEN_WORDS 這個 secret）'); process.exit(2); }
 
+// 只報清單有幾個字，方便確認沒有漏貼；在 GitHub 上用 notice 才看得到
+console.log((process.env.GITHUB_ACTIONS ? '::notice::' : '') + '禁用字清單共 ' + words.length + ' 個字');
 const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 1 << 29 }), hit = s => { const t = s.toLowerCase(); return words.some(w => t.includes(w)); };
 const name = f => hit(f) ? '（檔名本身含禁用字）' : f, out = new Set();
 const [from, to = 'HEAD'] = process.argv.slice(2);
