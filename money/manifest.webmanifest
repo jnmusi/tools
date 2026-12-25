@@ -1,7 +1,7 @@
 {
   "id": "/tools/money/",
-  "name": "四個存錢筒",
-  "short_name": "存錢筒",
+  "name": "小小理財家",
+  "short_name": "小小理財家",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

@@ -1,4 +1,4 @@
-// 投資模擬的資料：設定表（rules、moves、meta）與兩張資料表。小孩頁與星星管理室「錢」分頁共用。
+// 投資模擬的資料：設定表（rules、moves、meta）與兩張資料表。小孩頁與星星管理室「理財儲蓄」分頁共用。
 // v1.4.0：改存在兩張 Google 試算表，用「可寫試算表」的權限（同會議頁），只要那張表有分享給這個帳號就能用，不必在檔案選擇器選檔。
 //   大人的表（meta live_sheet）只有大人寫：data 分頁＝{v, run:{id,seed,startYmd,need,home,give,invest,want}, weeks:{'週六日期':{c:{50,10,5,1}}|{skip:true}}, adjusts:[{id,bucket,to,at,by}], music:{off,quiet,n,rev,where}}；m1～m4 分頁＝背景音樂，一頁一首
 //   孩子的表（meta kid_sheet）只有小孩頁寫：data 分頁＝{v, state:<engine.js 的狀態>}
@@ -8,7 +8,7 @@ import { MONEY_SETTINGS_SHEET_ID } from '../shared/config.js';
 import { loadSettings, SettingsError, SHEETS_RW } from '../shared/settings.js';
 import { getToken, getState } from '../shared/auth.js';
 
-export const VERSION = '1.4.1';
+export const VERSION = '1.4.2';
 export const RULEBOOK = '0.7'; // 這版程式照規則書的哪一版做；設定表 meta rulebook_version 不同時管理室會提醒
 export const SCOPE = SHEETS_RW;
 const API = 'https://sheets.googleapis.com/v4/spreadsheets', enc = encodeURIComponent;

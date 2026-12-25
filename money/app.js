@@ -410,7 +410,7 @@ function bookSheet() {
   else body = (N[t] > 1 ? '<div class="pager">' + btn('page', '‹', 'rd', { d: -1 }, i <= 1) + '<span>' + i + ' / ' + N[t] + '</span>' + btn('page', '›', 'rd', { d: 1 }, i >= N[t]) + '</div>' : '') + (t === 'week' ? weekPage(E.weekReport(S, i)) : t === 'month' ? spanPage(E.monthReport(S, i), '第 ' + i + ' 個月的月報', '個月') : quarterPage(E.quarterReport(S, i)));
   sheet('<div class="tabs">' + [['week', '週報'], ['month', '月報'], ['quarter', '季報'], ['log', '記帳']].map(function (x) { return '<button type="button" class="tab' + (t === x[0] ? ' on' : '') + '" data-act="booktab" data-t="' + x[0] + '">' + Z(x[1]) + '</button>'; }).join('') + btn('close', Z('合起來'), 'sm ghost') + '</div><div class="page">' + body + '</div>', 'book');
 }
-function welcome() { var b = E.curBag(S), a = b ? E.sumCoins(b.all) : R.allowance, t = sayOf('alloc'); if (a !== R.allowance) t = t.replace('每個星期六你有 ' + R.allowance + ' 元。', '這個星期六你有 ' + a + ' 元。'); sheet('<h3>' + Z('四個存錢筒') + '</h3><div class="lead">' + Z(t) + '</div><div class="tray mid">' + btn('welcomeok', Z('開始'), 'gold') + '</div>'); }
+function welcome() { var b = E.curBag(S), a = b ? E.sumCoins(b.all) : R.allowance, t = sayOf('alloc'); if (a !== R.allowance) t = t.replace('每個星期六你有 ' + R.allowance + ' 元。', '這個星期六你有 ' + a + ' 元。'); sheet('<h3>' + Z('小小理財家') + '</h3><div class="lead">' + Z(t) + '</div><div class="tray mid">' + btn('welcomeok', Z('開始'), 'gold') + '</div>'); }
 
 /* ---------- 動作 ---------- */
 var ACT = {

@@ -24,7 +24,7 @@ import { makeLibrary, DRIVE_FILE_SCOPE } from '../star/library.js';
 import { makeMusicFile } from '../star/music-file.js';
 import * as NEWS from '../star/news.js';
 
-export const VERSION = '13.11.1';
+export const VERSION = '13.11.2';
 const SCOPES = [CAL_SCOPE, SHEETS_SCOPE, APPDATA_SCOPE, DRIVE_FILE_SCOPE];
 const ONLY = { includeGrantedScopes: false };
 // v13.11.0「錢」分頁要寫試算表：這個帳號在「錢」分頁按過同意（MONEY_KEY 記帳號）之後，用記住的帳號繼續時一起要，就不用每次再按。沒按過的人不會多看到這項權限
@@ -154,7 +154,7 @@ async function start(how) {
     await loadScript('../star/zhuyin.js' + V); // v13.5.0 等候新聞預覽的注音
     await loadScript('./news.js' + V); // v13.5.0 等候新聞
     appLoaded = true;
-    loadScript('./money.js' + V).catch(e => console.error('錢分頁沒載到', e)); // v13.9.1 不擋啟動
+    loadScript('./money.js' + V).catch(e => console.error('理財儲蓄分頁沒載到', e)); // v13.9.1 不擋啟動
     gateStep(3);
     if (em) { rememberAccount(em); setLoginHint(em); } /* 整個啟動成功（含 allowed_admins）才記，只記 email；v13.7.1 也當之後續期的 login hint */
     $('gate').hidden = true;
