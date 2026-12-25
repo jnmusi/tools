@@ -110,6 +110,7 @@ async function start(how, auto) {
     document.body.classList.add('tablet-mode');
     $('tablet').hidden = false;
     await loadScript('../star/engine.js?v=' + VERSION);
+    await loadScript('./stories.js?v=' + VERSION); await loadScript('./scene.js?v=' + VERSION); /* v12.23.0 場景要在 tablet.js 之前 */
     await loadScript('../star/tablet.js?v=' + VERSION);
     tapAny(false);
   } catch (e) {

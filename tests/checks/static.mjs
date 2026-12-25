@@ -38,5 +38,13 @@ check('語法', js.map(f => [f, spawnSync(process.execPath, ['--check', ...(/\.m
   for (const f of files.filter(f => !/\.(png|jpg|jpeg|webp|gif|ico|woff2?|mp3|mp4)$/i.test(f))) read(f).split('\n').forEach((l, i) => { if (K.some(k => k.test(l))) out.push(`${f}:${i + 1}`); });
   check('沒有金鑰', out);
 }
+// 6. 駕駛艙的介面不用藍色（設計規範）：只查 cockpit/kid.css；背景圖的夜空不在此限
+{
+  const out = [], hue = (r, g, b) => { const x = Math.max(r, g, b), d = x - Math.min(r, g, b); if (d < 14 || d / x < .12) return -1; return 60 * (x === r ? ((g - b) / d + 6) % 6 : x === g ? (b - r) / d + 2 : (r - g) / d + 4); };
+  const f = 'cockpit/kid.css'; if (files.includes(f)) read(f).split('\n').forEach((l, i) => { l = l.replace(/\/\*.*?\*\//g, '');
+    for (const m of l.matchAll(/#([0-9a-f]{6}|[0-9a-f]{3})\b(?!\w)|rgba?\(([^)]+)\)/gi)) { const h = m[1] && (m[1].length === 3 ? [...m[1]].map(c => c + c).join('') : m[1]), c = h ? [0, 2, 4].map(k => parseInt(h.slice(k, k + 2), 16)) : m[2].split(/[,\s/]+/).slice(0, 3).map(Number), q = hue(...c); if (q > 165 && q < 265) out.push(`${f}:${i + 1} ${m[0]}`); }
+    if (/\b(blue|navy|cyan|aqua|teal|skyblue|royalblue|dodgerblue|steelblue|slateblue)\b/i.test(l)) out.push(`${f}:${i + 1} 藍色的顏色名稱`); });
+  check('駕駛艙介面沒有藍色', out);
+}
 ok.forEach(n => console.log('✓ ' + n)); bad.forEach(([n, l]) => console.log('✗ ' + n + '\n    ' + l.slice(0, 20).join('\n    ')));
 process.exit(bad.length ? 1 : 0);

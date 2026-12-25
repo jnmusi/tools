@@ -91,7 +91,7 @@
             ④ live.json 的 running 所在那一格，在它開始之後已經送出（lastSlotDone.at 比 running 開始晚）：不顯示那個 running（舊版管理室送出時沒清掉等候步驟）。 */
 (function(){
 'use strict';
-var ST=window.STAR, SY=window.SYNC, KF=window.KIDFILE, AUTH=window.STAR_AUTH, fillT=window.STAR_TEXT, E=window.STAR_ENGINE, ZY=window.ZY, MU=window.KIDMUSIC||null;
+var ST=window.STAR, SY=window.SYNC, KF=window.KIDFILE, AUTH=window.STAR_AUTH, fillT=window.STAR_TEXT, E=window.STAR_ENGINE, ZY=window.ZY, MU=window.KIDMUSIC||null, SC=window.KIDSCENE||null; /* v12.23.0 場景（../cockpit/scene.js）：沒載入時畫面與行為照舊 */
 var KP=ST.kidPause||{maxMin:0,perStep:0,reasons:[]}, KP_ON=KP.maxMin>0&&KP.perStep>0&&KP.reasons.length>0, CAP=KP.maxMin*60000, MUSIC_MAX=10*60000, MUTE_KEY='star12-music-mute';
 var $=function(id){return document.getElementById(id)};
 var POLL=Math.max(1,+ST.tabletPollSec||2)*1000, DONE_MS=10000;
@@ -548,17 +548,20 @@ function sumHtml(x){ var m=x.sum, sl=x.slot==='M'?'早上':'晚上', stars=+m.st
   if(m.pick!=null){ var ps0=Math.round(+m.pick/1000); R+='<div class="sm-line sm-pick">🧭 '+ZY.join(['選任務',' '+Math.floor(ps0/60)+' ','分',' '+(ps0%60)+' ','秒'])+'</div>'; } /* v12.10.0 */
   if(m.goal&&m.goal.price>0){ var gl=Math.max(0,m.goal.price-(+m.goal.n||0)), av=!!m.goal.avail; R+='<div class="sm-line sm-goal'+(gl<=0?' ok':'')+'">'+(gl<=0?'🎉 '+ZY.join(['恭喜','！',av?'目標達成了':'本週目標達成了']):'🎯 '+ZY.join([av?'已存':'本週已有',' '+(+m.goal.n||0)+' ','顆','，','離目標還差',' '+gl+' ','顆']))+'</div>'; } /* v12.10.0 本週目標放右欄（長條下面）；v12.18.0 管理室 v13.4.0 起 goal.avail＝1：進度看可用星數 */
   if((m.over||[]).length)R+='<div class="sm-line sm-over">🚀 '+ZY.join(['下次可以再快一點','：'].concat(m.over.reduce(function(a,k,i){ if(i)a.push('、'); a.push(stepSeg(k,defOf(x.slot,k))); return a; },[])))+'</div>';
+  if(SCON()){ var wd='<div class="sm-words"><div class="sw-t">'+ZY.join(['今天',sl,'，','完成了'])+'</div><div class="sw-n"><b>'+stars+'</b><span>／'+(+m.full||0)+' '+ZY.join(['顆','星'])+'</span></div>'+(x.prev&&stars>x.prev.stars?'<div class="sw-c">'+ZY.join(['比上次多',' '+(stars-x.prev.stars)+' ','顆','星'])+'</div>':'')+'</div>';
+    var ne=function(h){ return h.replace(/\s?[⭐🧭🎯🚀🎉🔥]\uFE0F?\s?/gu,''); }; L=ne(L); R=ne(R); return wd+'<div class="sm-grid'+(R?'':' one')+'"><div class="sm-left">'+L+'</div>'+(R?'<div class="sm-right">'+R+'</div>':'')+'</div>'; } /* v12.23.0 */
   return (x.conf||'')+'<div class="sm-grid'+(R?'':' one')+'"><div class="sm-left">'+L+'</div>'+(R?'<div class="sm-right">'+R+'</div>':'')+'</div>'; }
 /* v12.10.0 本週目標那一句（sum.goal 有才講；平板自己跳的總結沒有目標資料，不講） */
 function goalVoice(sm){ var g=sm&&sm.goal; if(!g||!(g.price>0))return ''; var n=+g.n||0, m=Math.max(0,g.price-n); return ' '+(m<=0?TV('voice_goal_met'):TV('voice_goal_left',{n:n,m:m})); }
 /* 顯示總結頁：quiet＝平板自己跳的總結還在畫面上、大人接著送出，只換成正式的數字，不再講一次 */
 function showSum(x,quiet){ var now=Date.now();
   x.prev=x['try']?null:sumPrev(x.date,x.slot); if(!x['try'])sumRecord(x.date,x.slot,x.sum.stars,x.sum.full);
-  x.conf=quiet&&S.slotSum&&S.slotSum.conf?S.slotSum.conf:confHtml(); S.slotSum=x; S.sumUntil=now+60000; S.doneUntil=0; S.pendSum=null;
+  x.conf=quiet&&S.slotSum&&S.slotSum.conf?S.slotSum.conf:confHtml(); S.slotSum=x; S.sumUntil=now+(SCON()?75000:60000); S.doneUntil=0; S.pendSum=null;
   if(x.auto)autoSumSet(sumKey(x),true); /* v12.21.0 記下這一格已經自己跳過總結 */
-  if(quiet)return; /* v12.21.0 同一格自己跳過總結、正式送出時只換成正式數字：不講話、不放煙火（v12.10.0 原本會補講本週目標那一句） */
-  var sm=x.sum; fwStart(5);
-  speak(T('voice_slot_done',{slotname:x.slot==='M'?'早上':'晚上'})+' '+T('voice_slot_sum',{stars:sm.stars})+(sm.met&&sm.streak>=2?' '+T('voice_streak',{days:sm.streak}):'')+(sm.met?'':' '+T('voice_try_more'))+goalVoice(sm),function(){ if(MU)MU.celebrate(); }); }
+  if(quiet){ if(SCON())SC.finale({slot:x.slot,key:sumKey(x),sum:x.sum},null,true); return; } /* v12.21.0 同一格自己跳過總結、正式送出時只換成正式數字：不講話、不放煙火（v12.10.0 原本會補講本週目標那一句） */
+  var sm=x.sum, line=T('voice_slot_done',{slotname:x.slot==='M'?'早上':'晚上'})+' '+T('voice_slot_sum',{stars:sm.stars})+(sm.met&&sm.streak>=2?' '+T('voice_streak',{days:sm.streak}):'')+(sm.met?'':' '+T('voice_try_more'))+goalVoice(sm);
+  if(SCON()){ SC.finale({slot:x.slot,key:sumKey(x),sum:sm},function(){ if(S.slotSum===x)speak(line); }); return; } /* v12.23.0 數字浮出來時才講，不蓋過音效；慶祝由場景演 */
+  fwStart(5); speak(line,function(){ if(MU)MU.celebrate(); }); }
 /* v12.21.0 平板自己跳過總結的格，記在這台的 localStorage（AUTO_SUM_KEY：{'[try|]日期|時段': 跳的毫秒}，只留今天的；試跑那格的草稿不見了就刪）：
    同一格的正式送出（lastSlotDone）來了，不管自己跳的總結頁還開著或已經收起來，都只安靜地換成正式數字，不再講話、不放煙火；平板中途重開也一樣 */
 var AUTO_SUM_KEY='star12-autosum';
@@ -577,10 +580,10 @@ function autoCheck(){ var c=S.cell; if(!HAS_MINOR||!c)return; var lf=leftOf(c), 
 function pendTick(now){ var p=S.pendSum; if(!p)return; if(now-p.at>15*60000){ S.pendSum=null; return; } if(S.doneUntil>now||S.running||S.authLost)return;
   S.pendSum=null; var d=S.live&&S.live.drafts?S.live.drafts[p.key]:null; if(!d||d.submitted)return; var c=cellOf(S.live,p.key); if(leftOf(c).major>0)return;
   showSum({date:c.date,slot:c.slot,'try':c['try'],sum:localSum(c.slot,c.date,d),bars:barsOf(c.slot,c.date,d,false),auto:true}); }
-$('tb-sum').addEventListener('click',function(){ S.sumUntil=0; S.slotSum=null; S.sumSig=''; tick(); });
+$('tb-sum').addEventListener('click',function(){ if(SCON()&&SC.tap())return; S.sumUntil=0; S.slotSum=null; S.sumSig=''; tick(); });
 /* ---------- v12.6.0 等待畫面的流星 ---------- */
 var MET_NEXT=0;
-function meteorTick(now){ if((S.view!=='wait'&&S.view!=='tiles')||now<MET_NEXT)return; MET_NEXT=now+700+Math.random()*1600; var box=$(S.view==='tiles'?'tb-meteors2':'tb-meteors'); if(!box)return; /* v12.6.1 圖卡畫面也有流星 */
+function meteorTick(now){ if(SCON()||(S.view!=='wait'&&S.view!=='tiles')||now<MET_NEXT)return; MET_NEXT=now+700+Math.random()*1600; var box=$(S.view==='tiles'?'tb-meteors2':'tb-meteors'); if(!box)return; /* v12.6.1 圖卡畫面也有流星 */
   if(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
   var m=document.createElement('i'), hue=[48,190,28,300,130,0][Math.floor(Math.random()*6)];
   m.className='met'; m.style.cssText='left:'+(35+Math.random()*70)+'%;top:'+(-8+Math.random()*40)+'%;--h:'+hue+';--d:'+(1.1+Math.random()*1.2).toFixed(2)+'s;--len:'+(90+Math.random()*160|0)+'px';
@@ -595,7 +598,19 @@ function fitAll(){ var st=$('tb-step'), h=$('tb-hint'), list=[[st.querySelector(
   if(S.fitSig===sig&&!fresh)return; S.fitSig=sig;
   list.forEach(function(p){ if(p[0]&&p[1].offsetParent){ fitOne(p[0],p[1]); p[0].dataset.fit='1'; } }); }
 window.addEventListener('resize',function(){ S.fitSig=''; S.fitWant=true; });
-function tick(){ var now=Date.now(); if(S.rawRun&&S.rawRun.mv)S.running=effRun(S.rawRun,now); kpTick(now); voiceTick(now); pendTick(now); render(); fitAll(); if(S.fitWant){ S.fitWant=false; fitData($('tablet')); } musicTick(now); leaveTick(now); fwTick(now); meteorTick(now); }
+/* ---------- v12.23.0 場景：每次畫完把現在的狀態報給 ../cockpit/scene.js（做好幾步、還有幾步、哪幾步「沒做」） ---------- */
+function SCON(){ return !!(SC&&SC.on); }
+var DAYW={};
+function sceneTick(now){ if(!SCON())return; var c=S.cell, r=S.running, today=todayTP(), slot=c?c.slot:r?r.slot:(S.waitSlot||(+tpParts().hour<12?'M':'N')), o={view:S.view==='main'&&S.doneUntil>now?'done':S.view,slot:slot,date:today,key:'',done:[],left:0};
+  if(!c&&(r||S.doneUntil>now)){ var src=r||S.lastDone, k0=(src&&src['try']?'try|':'')+today+'|'+(src?src.slot:slot), d0=S.live&&S.live.drafts?S.live.drafts[k0]:null; if(src)o.slot=src.slot; if(d0)c=cellOf(S.live,k0); }
+  if(c&&c.date===today){ var t=E.kidTiles(ST,c.slot,c.date,c.d,hmTP()); o.key=c.key; o.slot=c.slot; o.done=t.done.map(function(x){ return {id:x.def.k,ok:x.r.state!=='skip'&&x.step.st!=='skip'}; }); o.left=t.pick.length+t.locked.length+(t.running?1:0); if(!c['try'])SC.used(today,c.slot); }
+  SC.sync(o);
+  if(S.view==='wait'){ var sl=S.waitSlot||slot, s=SC.story(today,sl), sg=today+'|'+sl+'|'+s.first+'|'+s.t; if(S.storySig!==sg){ S.storySig=sg; $('tb-story').innerHTML=ZY.html(s.t,s.z); Array.prototype.forEach.call($('tb-story').querySelectorAll('.zp'),function(z){ var b=z.previousElementSibling; if(!b||!/^[，。、！？]/.test(z.textContent))return; var n=document.createElement('span'); n.className='k-nb'; b.parentNode.insertBefore(n,b); n.appendChild(b); n.appendChild(z); if(z.textContent==='，'){ var br=document.createElement('i'); br.className='k-br'; n.parentNode.insertBefore(br,n.nextSibling); } }); /* 標點跟著前一個字，不落在行首；逗號後換行 */ }
+    /* 這一週第一次：到了放音樂的時刻、聽得到聲音時自己講一次（一天一個時段一次）；點故事可以再聽 */
+    var dk=today+'|'+sl; if(s.first&&S.waitN>0&&S.unlocked&&!S.authLost&&afterOpen(sl)&&!DAYW[dk]&&!storySaid(dk)&&now-(S.lastSpeakAt||0)>4000){ DAYW[dk]=1; storySaid(dk,true); speak(s.t); } } }
+function storySaid(k,on){ var K='star12-story-said'; try{ if(on)localStorage.setItem(K,k); return localStorage.getItem(K)===k; }catch(e){ return !!DAYW[k]; } }
+if(SC){ var stEl=document.createElement('button'); stEl.type='button'; stEl.className='tb-story'; stEl.id='tb-story'; $('tb-wl').appendChild(stEl); stEl.addEventListener('click',function(){ if(window.speechSynthesis&&window.speechSynthesis.speaking)return; speak(SC.story(todayTP(),S.waitSlot||'M').t); }); }
+function tick(){ var now=Date.now(); if(S.rawRun&&S.rawRun.mv)S.running=effRun(S.rawRun,now); kpTick(now); voiceTick(now); pendTick(now); render(); fitAll(); if(S.fitWant){ S.fitWant=false; fitData($('tablet')); } musicTick(now); leaveTick(now); fwTick(now); meteorTick(now); sceneTick(now); }
 setInterval(tick,250);
 /* 他點圖卡：選下一步（大人按開始前都可以換）；只寫 kid.json */
 /* 他自己暫停：暫停 → 選原因（或不用了）→ 繼續；時間到自動繼續 */
@@ -765,9 +780,9 @@ async function poll(){ clearTimeout(S.timer); if(S.authLost)return;
     if(!S.cell||S.cell.key!==S.pickCell){ S.pick=null; S.pickCell=S.cell?S.cell.key:null; }
     autoCheck();
     var ld=f&&f.lastDone?f.lastDone:null, lk=ld?JSON.stringify(ld):null;
-    if(!S.first&&lk&&lk!==S.lastDoneKey){ S.lastDone=ld; S.doneTry=!!ld['try']; S.doneUntil=Date.now()+DONE_MS; fwStart(ld.stars);
-      var cel=function(){ if(MU&&S.doneUntil>Date.now())MU.celebrate(); }, dtx=doneLine(ld); /* v12.21.0 steps done_text：完成語音之後接著唸（排在後面、不打斷），唸完才歡呼 */
-      if(ld.stars!=null)speak(T('voice_done',{step:ld.k,stars:ld.stars}),dtx?function(){ speak(dtx,cel); }:cel); else if(dtx)speak(dtx,function(){ if(MU)MU.celebrate(); }); else if(MU)MU.celebrate(); }
+    if(!S.first&&lk&&lk!==S.lastDoneKey){ S.lastDone=ld; S.doneTry=!!ld['try']; S.doneUntil=Date.now()+DONE_MS; if(!SCON())fwStart(ld.stars);
+      var cel=function(){ if(MU&&!SCON()&&S.doneUntil>Date.now())MU.celebrate(); }, dtx=doneLine(ld); /* v12.21.0 steps done_text：完成語音之後接著唸（排在後面、不打斷），唸完才歡呼 */
+      if(ld.stars!=null)speak(T('voice_done',{step:ld.k,stars:ld.stars}),dtx?function(){ speak(dtx,cel); }:cel); else if(dtx)speak(dtx,function(){ if(MU&&!SCON())MU.celebrate(); }); else if(MU&&!SCON())MU.celebrate(); }
     if(S.running&&S.lastDone&&S.doneUntil>Date.now()&&((S.lastDone.rs&&S.running.s===S.lastDone.rs)||(S.running.date===S.lastDone.date&&S.running.slot===S.lastDone.slot&&stepName(S.running)===S.lastDone.k&&!S.running.wait))){ S.doneUntil=0; S.fw=null; S.mainSig=''; } /* 手機撤銷完成或補做（v12.10.0）：回到計時 */
     if(!ld&&S.doneTry){ S.doneUntil=0; S.doneTry=false; } /* 結束試跑清掉了，也不再顯示試跑的完成 */
     S.lastDoneKey=lk;

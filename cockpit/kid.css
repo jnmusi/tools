@@ -1,0 +1,137 @@
+/* 星星駕駛艙 v12.23.0：照「駕駛艙設計規範」的字體、顏色、間距與動效。在 ../star/style.css 之後載入，只有駕駛艙用，大人頁不受影響。
+   早上是淺色紙卡（body[data-slot=M]），晚上是深色紙卡（data-slot=N）。介面不用藍色，只有背景圖的夜空可以藍；tests/checks/static.mjs 會檢查這支檔。 */
+body.kid{
+  --serif:"LXGW WenKai TC","Noto Sans TC","Noto Sans CJK TC",serif;
+  --paper:#f7efdf;--paper2:#ece0c9;--pink:#3b2a2c;--psub:#6c5749;--pline:#dccdb2;--gold:#c8862a;--clay:#a64c31;--sand:#e8b45c;
+  --sky:#f6ecd6;--skysub:#e3d5bd;--num:#ffe3a3;--amber:#f0b04c;
+  --r1:12px;--r2:20px;--r3:28px;--sh:0 14px 34px rgba(20,10,14,.34);--e1:cubic-bezier(.22,.8,.3,1);
+  /* 舊樣式的變數一起換掉，沒另外寫的地方也不會是藍的 */
+  --sp1:#1e1220;--sp2:#3a2433;--sp3:#2b1a26;--nc:var(--sand);--nm:#e58a5e;--ny:#f0b04c;--ink:var(--sky);--dim:var(--skysub);--port:#fbf5e8;--kf:var(--serif);
+  background:#1e1220}
+body.kid[data-slot=N]{--paper:#2f2229;--paper2:#3d2d35;--pink:#f6ecd6;--psub:#c9b39c;--pline:#4f3c45;--gold:#f0bd66;--clay:#ea9a76;--sand:#d9a253}
+body.kid.tablet-mode{background:#1e1220}
+body.kid::before{background:none;opacity:0}
+#tablet.k-ready .sky,#tablet.k-ready .tb-meteors{display:none}
+body.kid #gate{background:#2f2229;border-color:#4f3c45;box-shadow:var(--sh)} body.kid #gate h1{text-shadow:none} body.kid #gate button{color:#3b2a2c;box-shadow:none} body.kid #gate button.glnk{background:none;color:var(--skysub)}
+
+/* ---------- 場景與蓋在上面的一層 ---------- */
+.k-scene{position:fixed;inset:0;width:100%;height:100%;z-index:-2;opacity:0;transition:opacity .9s ease}
+.k-ready .k-scene{opacity:1}
+#tablet::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:0;transition:opacity .7s ease;background:rgba(26,15,22,.8)}
+#tablet[data-view=main]::after{opacity:1;background:rgba(26,15,22,.86)} #tablet[data-view=settle]::after{opacity:1}
+#tablet:has(#tb-sum[data-phase=det]:not([hidden]))::after{opacity:.72}
+/* 離家時間近了：只在四邊透出暖色，不蓋住整片星空 */
+body.kid .tb-red{background:radial-gradient(ellipse 78% 78% at 50% 46%,transparent 52%,rgba(196,74,36,.62) 100%)}
+
+/* ---------- 字：文楷最粗只到 700，本身偏瘦，再描一圈邊；注音放大到國字的 0.55 倍（剛學注音的孩子要看得清楚） ---------- */
+body.kid #tablet :is(.zch,.zp){-webkit-text-stroke:.022em currentColor;font-weight:700}
+body.kid #tablet .zy{-webkit-text-stroke:.034em currentColor;font-weight:700;margin-left:.06em}
+body.kid #tablet .zt .zy,body.kid #tablet .zname .zy{font-size:.55em} body.kid #tablet .zyb{line-height:.98}
+body.kid #tablet :is(.tb-wclock,.sw-n b,.sm-n){-webkit-text-stroke:.012em currentColor;font-weight:700}
+
+/* ---------- 等待 ---------- */
+body.kid .tb-wait::before{display:none}
+body.kid #tablet .tb-wait:not(.sat2){display:block;padding:0} body.kid #tablet .tb-wait[hidden]{display:none}
+body.kid .tb-wait:not(.sat2) .tb-wl{position:absolute;left:5vw;top:6vh;width:58vw;display:flex;flex-flow:row wrap;align-items:center;gap:1.4vh 2.4vw;text-align:left;text-shadow:0 1px 18px rgba(12,8,20,.55)}
+body.kid .tb-wait .tb-wtitle{order:1;font:400 min(2.5vw,4.4vh)/1.2 var(--serif);letter-spacing:.06em;color:var(--sky);text-shadow:inherit}
+#tablet.k-ready .tb-wait:not(.sat2) .tb-wtitle{display:none} /* 有故事就不再寫「準備中」 */
+body.kid .tb-wait .tb-wclock{order:2;font:700 min(8.2vw,14.4vh)/1 var(--serif);color:var(--num);text-shadow:inherit;letter-spacing:.01em}
+body.kid .tb-wait .tb-wsub{order:3;font:700 min(3vw,5.6vh)/1.2 var(--serif);color:var(--sky)}
+body.kid .tb-story{order:4;flex:0 0 100%;font:700 min(3.7vw,7vh)/1.5 var(--serif);color:var(--sky);background:none;border:0;padding:0;margin:1.8vh 0 0;text-align:inherit;cursor:pointer;opacity:.96;max-width:100%;text-shadow:inherit}
+body.kid .tb-story .k-br{flex:0 0 100%;height:0}
+body.kid .tb-story .k-nb{display:inline-flex;align-items:center} body.kid .tb-story .zt{display:flex;flex-wrap:wrap;white-space:normal;gap:.2em .06em} body.kid .tb-wl .zt{max-width:100%}
+body.kid .tb-wait:not(.sat2) :is(.tb-wtitle,.tb-wsub,.tb-story) .zt{justify-content:flex-start}
+#tablet[data-place=a] .tb-wait:not(.sat2) .tb-wl{left:35vw;width:62.5vw}
+#tablet[data-place=b] .tb-wait:not(.sat2) .tb-wl{left:15vw;width:70vw;justify-content:center;text-align:center;top:5.5vh} #tablet[data-place=b] .tb-wait:not(.sat2) :is(.tb-wtitle,.tb-wsub,.tb-story) .zt{justify-content:center}
+#tablet[data-place=b] .tb-wait .tb-wclock{font-size:min(6.6vw,11.8vh)} #tablet[data-place=b] .tb-wait:not(.sat2) .tb-wsub{font-size:min(2.7vw,5vh)}
+body.kid .st-chip{background:rgba(47,34,41,.62);border:1px solid rgba(246,236,214,.22);color:var(--sky);font-weight:700;font-family:var(--serif)} body.kid .st-chip .st-mini i{background:var(--amber)}
+#tablet[data-place=a] .st-chip{right:auto;left:2vw}
+body.kid .tb-wait .st-card{background:var(--paper);color:var(--pink);border:0;border-radius:var(--r3);box-shadow:var(--sh);animation:none} body.kid .st-card .st-ct{color:var(--gold);text-shadow:none} body.kid .st-card :is(.st-cg,.st-cs){color:var(--pink)!important} body.kid .st-card .st-go{color:var(--clay)!important}
+body.kid .tb-wait.sat2 .tb-story{display:none} body.kid .tb-wait.sat2 .tb-wl{text-shadow:0 1px 18px rgba(12,8,20,.6)}
+
+/* ---------- 選下一步：紙卡排在下半部，上半部看得到走到哪裡 ---------- */
+#tablet.k-ready .tb-tiles{justify-content:flex-end;padding:0 3vw calc(48px + 1.4vh)}
+body.kid .tb-hint{font:700 min(3.4vw,5.8vh)/1.2 var(--serif);color:var(--sky);text-shadow:0 1px 18px rgba(12,8,20,.7)}
+#tablet.k-ready .tb-hint{position:absolute!important;left:5vw;top:5vh;margin:0;width:max-content;max-width:60vw;text-align:left} #tablet.k-ready[data-place=a] .tb-hint{left:auto;right:5vw} #tablet.k-ready[data-place=b] .tb-hint{left:50%;translate:-50% 0}
+#tablet.k-ready #tb-tilebox{flex:none;width:100%}
+#tablet.k-ready .tgrid{height:auto;grid-template-columns:repeat(var(--c,4),minmax(0,1fr));grid-template-rows:none;grid-auto-rows:min(23.5vh,25vw);gap:1.8vh 1.4vw}
+#tablet.k-ready .tgrid:has(.tile:nth-child(5)):not(:has(.tile:nth-child(7))){--c:3} #tablet.k-ready .tgrid:has(.tile:nth-child(9)){--c:4;grid-auto-rows:min(17.5vh,22vw)} #tablet.k-ready .tgrid:has(.tile:nth-child(13)){--c:5} #tablet.k-ready .tgrid:has(.tile:nth-child(9)) .port{height:40%} body.kid #tablet.k-ready .tgrid:has(.tile:nth-child(9)) .tile .art.emo{font-size:min(3.4vw,5.4vh)} #tablet.k-ready .tgrid:has(.tile:nth-child(9)) .zname{font-size:min(2.8vw,4.9vh)} /* 九張以上排四欄三列：欄位寬，步驟名稱不用縮 */
+body.kid .tile{background:var(--paper);color:var(--pink);border:0;border-radius:var(--r2);box-shadow:var(--sh);gap:.6vh;transition:transform .28s var(--e1),box-shadow .28s var(--e1)}
+body.kid .tile .port{background:var(--paper2);box-shadow:none;height:50%} body.kid .tile .art.emo{font-size:min(5.6vw,9vh)}
+body.kid .tile .zname,body.kid .tgrid.many .tile .zname{font:700 min(3vw,5.3vh)/1.1 var(--serif)} #tablet.k-ready.hasleave .tile .zname{font-size:min(2.7vw,4.7vh)}
+body.kid .tile .tl,body.kid .tile.locked .tl,body.kid .tile.held .tl{top:1.1vh;transform:translate(-50%,0);background:var(--psub);color:var(--paper);border:0;box-shadow:none;border-radius:var(--r1);font:700 min(2.1vw,3.7vh)/1.2 var(--serif)} body.kid .tile .tl.multi{font-size:min(1.9vw,3.2vh);transform:translate(-50%,0)} body.kid .tile.held .tl{background:var(--gold)}
+body.kid .tile.picked{transform:translateY(-1.2vh) scale(1.03);border:0;box-shadow:0 0 0 5px var(--amber),var(--sh)}
+body.kid .tile.locked{opacity:1;filter:none;background:var(--paper2);box-shadow:none;color:var(--psub)} body.kid .tile.locked>.port{opacity:.3;filter:saturate(.35)} body.kid .tile.locked>.zname{opacity:.85;color:var(--psub);filter:none}
+body.kid[data-slot=N] .tile{box-shadow:0 0 0 1px rgba(246,236,214,.1),var(--sh)} body.kid[data-slot=N] .tile.picked{box-shadow:0 0 0 5px var(--amber),var(--sh)}
+body.kid .tile:active:not(.locked){transform:scale(.97)}
+body.kid #tb-tilebox.settle .tile{animation:k-up .5s var(--e1) both;animation-delay:calc(var(--i)*45ms)} body.kid .tile{animation:none}
+@keyframes k-up{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
+#tablet.k-ready .tdone{position:absolute;right:0;top:-1vh;translate:0 -100%;padding:0;gap:8px;flex-wrap:nowrap} body.kid .tdone .dn{background:rgba(47,34,41,.62);border:1px solid rgba(246,236,214,.2)} body.kid .tdone .ds{color:var(--num);font-family:var(--serif);font-size:min(1.9vw,3vh)} body.kid .tdone .port.sm{width:min(4.4vh,3.4vw)} body.kid .tdone .art.emo{font-size:min(2.6vh,2vw)}
+
+#tablet.k-ready.hasleave .tb-tiles{bottom:calc(min(9vh,64px) + 14px);padding-bottom:calc(30px + .8vh)} #tablet.k-ready.hasleave .tgrid{height:auto;grid-auto-rows:min(20vh,25vw)}
+
+/* ---------- 計時：位置與大小不動，只換顏色與字 ---------- */
+body.kid :is(.tb-step,.tb-ref,.tb-clock,.tb-done,.tb-kp,.tb-news){font-family:var(--serif)}
+body.kid .tb-step{color:var(--sky)} body.kid .tb-clock{color:var(--num);text-shadow:none;font-weight:700} body.kid .tb-clock.over{color:#eda07c;text-shadow:none}
+body.kid .tb-icon .art{background:var(--port);box-shadow:0 0 0 8px rgba(240,176,76,.16)}
+body.kid .port{background:var(--port);box-shadow:none}
+body.kid .tb-ring .rbg{stroke:rgba(246,236,214,.14)} body.kid .tb-ring .rfg{stroke:var(--amber);filter:none} body.kid .tb-ring.over .rfg{stroke:#e58a5e;filter:none}
+body.kid .kpbtn{background:var(--paper2);color:var(--pink);box-shadow:none;font-weight:700} body.kid .kpbtn.go,body.kid .tb-main.ismv .mvgo{background:var(--amber);color:#3b2a2c;box-shadow:0 6px 22px rgba(240,176,76,.28)} body.kid .kpbtn.no{border-color:rgba(246,236,214,.3);color:var(--skysub);background:none} body.kid .kpbtn.sec{border-color:var(--amber);color:var(--num);background:none}
+body.kid .tb-news .nw-art{background:var(--port);box-shadow:none;border-radius:var(--r3)} body.kid .tb-news .nw-txt{text-shadow:none} body.kid .tb-news .nw-next{background:var(--amber);color:#3b2a2c;box-shadow:none}
+
+/* ---------- 完成一步：場景往前走一段，字放在天空那一側 ---------- */
+#tablet.k-ready[data-view=done] .tb-main{position:absolute;left:5vw;top:9vh;display:flex;flex-direction:column;align-items:flex-start;gap:2vh;text-align:left;animation:k-in .7s var(--e1) both}
+#tablet.k-ready[data-view=done] :is(.tb-icon,.tb-ring,.tb-ref,.tb-kp){display:none}
+#tablet.k-ready[data-view=done] .tb-step{font:700 min(5.8vw,9.8vh)/1.1 var(--serif);text-shadow:0 1px 20px rgba(12,8,20,.6)}
+body.kid .tb-done{color:var(--sky);text-shadow:none} #tablet.k-ready[data-view=done] .tb-done{display:flex;align-items:center;gap:1.6vw;font:700 min(3.7vw,6.4vh)/1 var(--serif);text-shadow:0 1px 20px rgba(12,8,20,.6)}
+body.kid .tb-done .dstars{color:var(--amber);text-shadow:none} #tablet.k-ready[data-view=done] .dstars{font-size:1.25em;letter-spacing:.12em}
+#tablet.k-ready[data-view=done][data-place=a] .tb-main{left:auto;right:5vw;align-items:flex-end} #tablet.k-ready[data-view=done][data-place=b] .tb-main{left:0;right:0;align-items:center} #tablet.k-ready[data-view=done][data-place=b] .tb-step{text-align:center} #tablet.k-ready[data-view=done][data-place=a] .tb-step{text-align:right}
+@keyframes k-in{from{opacity:0;translate:0 14px}to{opacity:1;translate:0 0}}
+
+/* ---------- 整格總結：先看完收尾，數字浮出來，再出現兩張紙卡 ---------- */
+#tablet .tb-sum{background:none}
+.sm-words{position:absolute;color:var(--sky);font-family:var(--serif);text-shadow:0 1px 26px rgba(12,8,20,.75);opacity:0;translate:0 12px;transition:opacity .9s ease,translate .9s var(--e1)}
+:is(.sm-words,#tablet .tb-wl,#tablet[data-view=done] .tb-main)::before{content:"";position:absolute;inset:-9vh -7vw;z-index:-1;pointer-events:none;background:radial-gradient(closest-side,rgba(28,18,30,.5),rgba(28,18,30,.28) 55%,transparent)} #tablet .tb-wait.sat2 .tb-wl::before{display:none}
+.sw-t{font-size:min(3vw,5.5vh);line-height:1.2} .sw-n{display:flex;align-items:baseline;gap:.5vw;margin:1.6vh 0 1.2vh;font-size:min(3.2vw,5.9vh)} .sw-n b{font:700 min(9vw,16.4vh)/1 var(--serif);color:var(--num)} .sw-c{font-size:min(2.7vw,5vh)}
+#tablet[data-place=c] .sm-words{left:6.2vw;top:9vh} #tablet[data-place=a] .sm-words{left:56vw;top:8vh} #tablet[data-place=b] .sm-words{left:0;right:0;top:7vh;text-align:center} #tablet[data-place=b] .sw-n{justify-content:center}
+#tb-sum[data-phase=words] .sm-words{opacity:1;translate:0 0}
+#tablet .sm-grid{opacity:0;pointer-events:none;transition:opacity .6s ease;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);align-items:stretch;gap:1.6vw;padding:3.4vh 3.4vw calc(46px + 1.4vh)}
+#tb-sum[data-phase=det] .sm-grid{opacity:1;transition-delay:.5s} #tb-sum[data-phase=det] .sm-words{transition-duration:.5s} /* 大字先退，紙卡再進，不疊在一起 */
+#tablet :is(.sm-left,.sm-right){background:var(--paper);color:var(--pink);border-radius:var(--r3);box-shadow:var(--sh);padding:2.2vh 2vw;font-family:var(--serif);translate:0 22px;transition:translate .7s var(--e1);max-height:none;box-sizing:border-box}
+#tb-sum[data-phase=det] :is(.sm-left,.sm-right){translate:0 0} #tb-sum[data-phase=det] .sm-right{transition-delay:.12s}
+#tablet .sm-left{gap:1.5vh} #tablet .sm-right{justify-content:center;gap:.9vh}
+#tablet .sm-rays{display:none}
+#tablet .tb-sum .sm-title{font:700 min(3.7vw,6.6vh)/1.1 var(--serif);color:var(--pink);text-shadow:none;animation:none;letter-spacing:.04em;-webkit-text-stroke:0} #tablet .tb-sum .sm-sub{font:700 min(2.3vw,4.2vh)/1.2 var(--serif);color:var(--psub);text-shadow:none}
+#tablet .tb-sum .sm-stars{font:700 min(2.8vw,5vh)/1 var(--serif);color:var(--pink);text-shadow:none} #tablet .tb-sum .sm-n{font:700 2.7em/1 var(--serif);color:var(--gold)} #tablet .tb-sum .sm-f{color:var(--psub)}
+#tablet .tb-sum .sm-cheer{font:700 min(3vw,5.3vh)/1.1 var(--serif);color:var(--clay);text-shadow:none;animation:none} #tablet .tb-sum .sm-streak{font:700 min(2.4vw,4.3vh)/1.2 var(--serif);color:var(--pink);text-shadow:none}
+#tablet .sm-cmp{background:none;box-shadow:none;border-top:1px solid var(--pline);border-radius:0;width:100%;padding:1.8vh 0 0} #tablet :is(.cmp-row,.cmp-d){color:var(--pink);font:700 min(2.1vw,3.8vh)/1.2 var(--serif);text-shadow:none} #tablet .cmp-d.up{color:var(--clay)}
+#tablet :is(.cmp-t,.sb-t){background:var(--paper2);box-shadow:none;height:.72em} #tablet .cmp-f.prev{background:var(--pline)} #tablet .cmp-f.now{background:var(--sand);box-shadow:none} body.kid[data-slot=N] .cmp-f.prev{background:#7b6470}
+#tablet .sm-chart{background:none;box-shadow:none;padding:0;border-radius:0;gap:0;flex:0 1 auto;grid-auto-rows:minmax(0,1fr)}
+#tablet .sb-row,#tablet .sm-chart.many .sb-row{font:700 min(2.3vw,4.15vh)/1.2 var(--serif);grid-template-columns:minmax(0,36%) minmax(0,1fr) 3em;animation:none} #tablet .sm-chart.many .sb-row{font-size:min(2vw,3.4vh)}
+#tablet .sb-name{color:var(--pink);text-shadow:none;font-weight:700} #tablet .sb-v{color:var(--pink);text-shadow:none;font-weight:700} #tablet .sb-v b{color:var(--gold)}
+#tablet .sb-f{animation:none;transform:scaleX(0);transition:transform .8s var(--e1);transition-delay:0s;box-shadow:none} #tb-sum[data-phase=det] .sb-f{transform:none;transition-delay:calc(.35s + var(--i,0)*70ms)}
+#tablet .sb-row .sb-f{transition-delay:calc(.35s + var(--i)*70ms)} #tablet .sb-f.s3{background:var(--sand)} #tablet .sb-f.s2{background:#cf8f63} #tablet .sb-f.s1{background:#b06a63}
+#tablet .tb-sum .sm-line,#tablet .tb-sum .sm-line.sm-goal,#tablet .tb-sum .sm-over{font:700 min(2.2vw,4vh)/1.2 var(--serif);color:var(--pink);text-shadow:none} #tablet .tb-sum .sm-chart+.sm-line{border-top:1px solid var(--pline);padding-top:1.1vh} #tablet .tb-sum .sm-line.sm-goal.ok{color:var(--clay);font-weight:700}
+
+/* ---------- 其他畫面的藍一起換掉 ---------- */
+body.kid :is(.st-title,.st-ok,.st-ct){text-shadow:none!important} body.kid .st-title,body.kid .st-name,body.kid .st-ask{font-family:var(--serif)}
+body.kid .st-main .port.big{box-shadow:0 0 0 8px rgba(240,176,76,.16)} body.kid .st-track i{background:var(--amber);box-shadow:none} body.kid .st-it{background:var(--paper)!important;color:var(--pink)!important;border-color:transparent!important;box-shadow:var(--sh)!important} body.kid .st-it.on{box-shadow:0 0 0 5px var(--amber),var(--sh)!important}
+body.kid .st-pick .st-it .st-ir{color:var(--psub)!important;opacity:1} body.kid .st-pick .st-it .st-il{color:var(--psub)} body.kid .st-pick .st-it .st-il.ok{color:var(--clay)} body.kid .st-badge{background:var(--amber)!important;color:#3b2a2c!important} #tablet.k-ready.hasleave .tile .art.emo{font-size:min(4.6vw,7vh)}
+body.kid .tb-leave{background:rgba(47,34,41,.8);box-shadow:inset 0 0 0 1px rgba(246,236,214,.16)} body.kid .tb-lfill{background:var(--amber)} body.kid .tb-leave.warn .tb-lfill{background:#df6f42} body.kid .tb-leave.late{background:rgba(160,58,30,.88)} body.kid .tb-ltxt{font-family:var(--serif);color:var(--sky)}
+body.kid .tb-foot{color:var(--skysub);font:700 min(22px,4vh)/1.2 var(--serif);opacity:.85} body.kid .kid-ver{color:var(--skysub);opacity:.5} body.kid .kid-out{color:var(--skysub);border-color:rgba(246,236,214,.25);opacity:.7} body.kid .tb-try{background:var(--amber);color:#3b2a2c} body.kid .tb-cover{background:rgba(26,15,22,.94);box-shadow:none}
+body.kid .kid-mute{border-color:rgba(246,236,214,.25);background:rgba(47,34,41,.7)}
+
+/* ---------- 手機直的 ---------- */
+@media (orientation:portrait){
+  #tablet .tb-wait:not(.sat2) .tb-wl,#tablet[data-place] .tb-wait:not(.sat2) .tb-wl{left:7vw;right:7vw;width:auto;top:auto;bottom:9vh;justify-content:center;text-align:center;gap:1vh 5vw} #tablet .tb-wait:not(.sat2) :is(.tb-wtitle,.tb-wsub,.tb-story) .zt{justify-content:center!important}
+  body.kid .tb-wait .tb-wtitle{font-size:min(5.4vw,3vh)} #tablet[data-place] .tb-wait .tb-wclock{font-size:min(17vw,8.6vh)} body.kid .tb-wait .tb-wsub,#tablet[data-place=b] .tb-wait:not(.sat2) .tb-wsub{font-size:min(6vw,3.2vh)} body.kid .tb-story{font-size:min(6.4vw,3.4vh)}
+  #tablet.k-ready .tgrid,#tablet.k-ready .tgrid:has(.tile:nth-child(5)):not(:has(.tile:nth-child(7))){--c:2;grid-auto-rows:min(15vh,44vw);gap:1.4vh 3.4vw} #tablet.k-ready .tgrid:has(.tile:nth-child(7)){--c:2;grid-auto-rows:min(12.4vh,40vw)} #tablet.k-ready .tgrid:has(.tile:nth-child(9)){--c:3} body.kid .tile .zname,body.kid .tgrid.many .tile .zname{font-size:min(5.6vw,3vh)} body.kid .tile .tl{font-size:min(3.8vw,2.1vh)} body.kid .tile .art.emo{font-size:min(9vw,5vh)}
+  #tablet.k-ready .tb-hint{left:50%!important;right:auto!important;translate:-50% 0;max-width:92vw;font-size:min(7vw,3.6vh)} #tablet.k-ready .tdone{display:none}
+  #tablet.k-ready[data-view=done] .tb-main{left:0!important;right:0!important;top:62vh;align-items:center!important} #tablet.k-ready[data-view=done][data-place] .tb-step{text-align:center} #tablet.k-ready[data-view=done] .tb-step{font-size:min(11vw,6vh)} #tablet.k-ready[data-view=done] .tb-done{font-size:min(7vw,3.8vh);gap:4vw}
+  #tablet[data-place] .sm-words{left:0;right:0;top:60vh;text-align:center} .sw-n{justify-content:center} .sw-t{font-size:min(5.6vw,3vh)} .sw-n{font-size:min(6vw,3.4vh)} .sw-n b{font-size:min(20vw,11vh)} .sw-c{font-size:min(5vw,2.7vh)}
+  #tablet .sm-grid{grid-template-columns:minmax(0,1fr);align-content:center;gap:1.6vh;padding:2vh 5vw calc(40px + 1vh)} #tablet :is(.sm-left,.sm-right){padding:1.8vh 5vw} #tablet .sm-left{gap:.8vh} #tablet .sm-right{gap:.6vh} body.kid #tablet .tb-main .tb-ref{font-size:min(5.6vw,3vh)} body.kid .tb-foot{font-size:3.5vw;flex-wrap:wrap;max-width:66vw;margin-inline:auto;line-height:1.5}
+  #tablet .tb-sum .sm-title{font-size:min(7vw,3.6vh)} #tablet .tb-sum .sm-sub,#tablet .tb-sum .sm-streak{font-size:min(4.5vw,2.3vh)} #tablet .tb-sum .sm-stars{font-size:min(5vw,2.5vh)} #tablet .tb-sum .sm-cheer{font-size:min(5.4vw,2.7vh)} #tablet :is(.cmp-row,.cmp-d){font-size:min(4.2vw,2.15vh)} #tablet .sm-cmp{width:100%;padding-top:1vh}
+  #tablet .sb-row,#tablet .sm-chart.many .sb-row{font-size:min(4.8vw,2.45vh)} #tablet .tb-sum .sm-line,#tablet .tb-sum .sm-line.sm-goal,#tablet .tb-sum .sm-over{font-size:min(3.9vw,2vh)} #tablet .tb-sum .sm-chart+.sm-line{padding-top:1vh}
+}
+@media (prefers-reduced-motion:reduce){ .k-scene,#tablet::after,.sm-words,#tablet .sm-grid,#tablet :is(.sm-left,.sm-right),#tablet .sb-f{transition:none!important} #tablet.k-ready[data-view=done] .tb-main,body.kid #tb-tilebox.settle .tile{animation:none!important} }
+@media (max-height:460px) and (orientation:landscape){ body.kid .st-chip{zoom:.62} body.kid .tb-foot{font-size:12px} body.kid .kid-out{font-size:12px} #tablet .tb-sum .sm-grid,#tablet .sm-grid{padding-bottom:calc(26px + 2vh)} #tablet.k-ready .tb-tiles{padding-bottom:calc(28px + 1vh)} }
