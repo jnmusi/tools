@@ -7,6 +7,8 @@ NV.ic=function(k){ return '<svg viewBox="0 0 24 24" aria-hidden="true" focusable
 NV.cc=function(e){ return 'c-'+({ctx:'g',company:'g',ndess:'n',personal:'p',family:'h',kid:'h'}[e.crole]||'g'); };
 /* 給人看的長度：1 時 30 分 */
 NV.du=function(m){ m=Math.round(m); if(m<=0)return '0 分'; var h=Math.floor(m/60), x=m%60; return [h?h+' 時':'',x?x+' 分':''].filter(Boolean).join(' '); };
+/* 電腦：待排、找攤開成幾欄，詳情開在右邊 */
+NV.wide=function(){ return window.innerWidth>=1180; };
 NV.phone=function(){ return window.innerWidth<=600; };
 NV.day=function(j){ return model.days[j]; };
 NV.dname=function(j){ return j===0?'今天':j===1?'明天':'週'+SM.wdName(model.days[j].date); };

@@ -1,6 +1,8 @@
 /* 找（整頁）、這天的設定、家人請假、維修。搜尋、設定與寫入都用 schedule/ 那一份 */
 'use strict';
-NV.findPg=function(){ return '<main class="inb"><div><div class="ph"><h1>找</h1><button type="button" class="ic mm" data-nv="pop" data-x="more" aria-label="更多">'+NV.ic('more')+'</button></div><div id="nv-find"></div></div></main>'; };
+NV.findPg=function(){ var w=NV.wide(); return '<main class="'+(w?'fpg'+(NV.sid?' on':''):'inb')+'"><div><div class="ph"><h1>找</h1><button type="button" class="ic mm" data-nv="pop" data-x="more" aria-label="更多">'+NV.ic('more')+'</button></div><div id="nv-find"></div></div>'+(w&&NV.sid?'<aside class="br"><div class="dd">'+NV.det()+'</div></aside>':'')+'</main>'; };
+/* 每一週（或每個任務）包成一塊，電腦上才能並排；電腦放得下，一次多列一些 */
+(function(){ var f0=findBody; findBody=function(){ if(NV.wide()&&FIND.lim===10)FIND.lim=80; f0(); var box=$('find-res'); if(!box||FIND.by==='p'&&!FIND.q.trim())return; var sec=null; [].slice.call(box.children).forEach(function(x){ if(x.matches('.fd-wk')){ sec=document.createElement('section'); sec.className='fd-sec'; x.before(sec); } if(sec&&x.matches('.fd-wk,.fd-r,.fd-ex'))sec.appendChild(x); }); }; })();
 /* 搜尋框要留在畫面上不重畫，打字才不會斷；整頁重畫時把它搬進搬出 */
 NV.findIn=function(){ var f=$('find'), h=$('nv-find'), a=NV.findA; if(!h){ if(FIND.open){ FIND.open=false; f.hidden=true; } return; } FIND.open=true; h.appendChild(f); renderFind(); if(a){ var q=$('find-q'); if(q)q.focus({preventScroll:true}); } if(!FIND.far&&!FIND.loading&&!FIND.err)loadFar(); };
 NV.findOut=function(){ var f=$('find'); NV.findA=document.activeElement&&document.activeElement.id==='find-q'; if(f&&f.closest('#app'))$('nv-park').appendChild(f); };

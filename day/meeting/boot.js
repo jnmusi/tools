@@ -44,6 +44,9 @@ function side() {
 function openMeeting(id) { const b = document.createElement('button'); b.hidden = true; if (id) b.dataset.mtg = id; const h = $('homeBtn'); if (!id) { h.click(); return; } b.type = 'button'; $('list').appendChild(b); b.click(); b.remove(); }
 document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-side]'); if (b) openMeeting(b.dataset.side); setTimeout(side, 60); });
 
+// 一場會的總覽：設定類的收成一塊，電腦放右邊、手機照原本在上面
+(() => { const lv = $('lv'), set = document.createElement('div'), main = document.createElement('div'); set.id = 'lvset'; main.id = 'lvmain'; ['prepLink', 'txLink', 'mtgLink', 'mtgNote', 'nxLink'].forEach(i => set.appendChild($(i))); [lv.querySelector('.meter'), ...['list', 'cvBox', 'doneBox', 'talkBox', 'logBox'].map($)].forEach(e => main.appendChild(e)); lv.append(set, main); })();
+
 (async () => {
   // 檔案版本跟著 meeting/ 那一頁走，那邊發新版這裡就拿到新的
   const page = await (await fetch('../../meeting/index.html', { cache: 'no-cache' })).text(), v = (page.match(/src="app\.js\?v=([\w.-]+)"/) || [])[1] || '';

@@ -7,7 +7,7 @@ function render(){ RRC=null; PENDR=false; SSEL=null; var A=$('app'), Y=NV.lay(fa
   sel=NV.ov==='plan'?NV.P.j:NV.ov==='shut'?0:NV.pop==='day'?NV.d:NV.sid?NV.sj:NV.v!=='today'?0:NV.d;
   if(NV.ov==='plan'&&NV.P.s==='see'&&plan&&Object.keys(plan.noteEd||{}).length&&!writing){ view=NV.mkView(sel); sendR2(null); return; } /* 改了排程備註：立刻重排 */
   view=NV.mkView(sel); NV.vj=sel; view.uzP=uzDayP(); try{ view.early=earlyCands(view.day); }catch(_){}
-  var stale=state.today!==SM.nowTaipei().slice(0,10), key=NV.v+NV.d+HUB_TAB, sc0=NV.sk===key&&!NV.ov?[].map.call(A.querySelectorAll('.side,.mid,.det,.inb,.today'),function(x){return [x.className.split(' ')[0],x.scrollTop]}):null;
+  var stale=state.today!==SM.nowTaipei().slice(0,10), key=NV.v+NV.d+HUB_TAB, sc0=NV.sk===key&&!NV.ov?[].map.call(A.querySelectorAll('.side,.mid,.det,.inb,.today,.bl,.bm,.br'),function(x){return [x.className.split(' ')[0],x.scrollTop]}):null;
   A.innerHTML=(stale?'<div class="warn">這是 '+md(state.today)+' 的資料，不是今天的。<button type="button" class="lk" data-nv="scan">重新讀取</button></div>':'')+NV.nav()+(NV.v==='inbox'?NV.inbox():NV.v==='find'?NV.findPg():NV.v==='meet'?'<main></main>':NV.today()); A.classList.toggle('stale',stale);
   if(sc0)sc0.forEach(function(x){ var el=A.querySelector('.'+x[0]); if(el)el.scrollTop=x[1]; }); else NV.toNow(); NV.sk=key;
   NV.lay(true,Y); NV.findIn(); NV.meet(); chipify(); $('undo').hidden=!undo;
@@ -19,8 +19,8 @@ NV.lay=function(draw,y){ var L=$('lay'), p=L.querySelector('.pal,.sheet,.ov sect
   var ak=NV.ask();
   if(ak)h='<div class="scr" data-nv="askx"></div><div class="pal" role="dialog" aria-modal="true" aria-label="確認">'+ak+'</div>'; else if(NV.ov)h=NV[NV.ov]();
   else if(NV.pop){ t={add:'新增',more:'更多',fix:'這頁有問題',day:NV.dname(NV.d)+' '+md(model.days[NV.d].date),usage:''}[NV.pop]; var b={add:NV.addPop,more:NV.morePop,fix:NV.fixPop,day:NV.dayPop,usage:NV.uPop}[NV.pop](); h='<div class="scr" data-nv="close"></div><div class="pal pal-'+NV.pop+'" role="dialog" aria-modal="true" aria-label="'+(t||'Claude 用量')+'">'+(t?'<div class="dh2"><h2>'+t+'</h2><button type="button" class="ic" data-nv="close" aria-label="關閉">'+NV.ic('x')+'</button></div>':'')+b+'</div>'; }
-  else if(NV.sid&&(NV.v!=='today'||NV.phone()))h='<div class="scr" data-nv="shut"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="詳情">'+NV.det()+'</div>';
-  var k=(ak?'ask':'')+NV.ov+(NV.ov==='plan'?NV.P.s+NV.planNextLate():'')+NV.pop+'|'+(NV.v!=='today'||NV.phone()?NV.sid:''); L.innerHTML=h; document.body.classList.toggle('has-lay',!!h); var q=L.querySelector('.pal,.sheet,.ov section'); if(q){ if(NV.lk===k)q.scrollTop=y||0; else q.classList.add('pop'); if(NV.lk!==k&&NV.pop==='add'){ var i=$('nv-new'); if(i)i.focus(); } } NV.lk=k; };
+  else if(NV.sid&&(NV.phone()||(NV.v!=='today'&&!NV.wide())))h='<div class="scr" data-nv="shut"></div><div class="sheet" role="dialog" aria-modal="true" aria-label="詳情">'+NV.det()+'</div>';
+  var k=(ak?'ask':'')+NV.ov+(NV.ov==='plan'?NV.P.s+NV.planNextLate():'')+NV.pop+'|'+(NV.phone()||(NV.v!=='today'&&!NV.wide())?NV.sid:''); L.innerHTML=h; document.body.classList.toggle('has-lay',!!h); var q=L.querySelector('.pal,.sheet,.ov section'); if(q){ if(NV.lk===k)q.scrollTop=y||0; else q.classList.add('pop'); if(NV.lk!==k&&NV.pop==='add'){ var i=$('nv-new'); if(i)i.focus(); } } NV.lk=k; };
 NV.morePop=function(){ var st=state.stampTime?(state.stampTime.slice(0,10)===model.today?state.stampTime.slice(11):state.stampTime):'—', a=function(u,t){ return /^https:\/\//.test(u||'')?'<a target="_blank" rel="noopener" href="'+esc(u)+'">'+t+' ↗</a>':''; };
   return '<div class="ml"><button type="button" data-w data-nv="scan">重新讀取<span class="m">'+esc(st)+' 讀的，切回來會自動讀</span></button><button type="button" data-w data-nv="undo"'+(undo?'':' disabled data-off="1"')+'>回到上一步<span class="m">'+(undo?undo.length+' 筆':'還沒有可以復原的')+'</span></button>'
     +a(S.urls.dashboard,'任務儀表板')+a(S.urls.star,'星星管理室')+a(S.urls.specDoc?'https://docs.google.com/document/d/'+encodeURIComponent(S.urls.specDoc)+'/edit':'','說明與規則')+'<button type="button" data-nv="pop" data-x="fix">這頁有問題</button>'
@@ -30,7 +30,7 @@ NV.morePop=function(){ var st=state.stampTime?(state.stampTime.slice(0,10)===mod
 /* ---- 按鈕 ---- */
 NV.cur=function(){ return EVX[NV.sid]; };
 NV.A={
-  v:function(x){ NV.v=x; if(x==='meet'){ NV.meetLoad(); NV.meetGo(); } NV.sid=''; NV.pop=''; if(x==='inbox')HUB_TAB=''; WTHL=''; }, d:function(x){ NV.ncOpen=false; NV.d=+x; NV.sid=''; }, sel:function(x){ NV.pop=''; if(NV.sid===x&&NV.v==='today'&&!NV.phone())NV.sid=''; else { NV.sid=x; } NV.ed=''; NV.cust=false; NV.fixArm=''; HOLDF=null; },
+  v:function(x){ NV.v=x; if(x==='meet'){ NV.meetLoad(); NV.meetGo(); } NV.sid=''; NV.pop=''; if(x==='inbox')HUB_TAB=''; WTHL=''; }, d:function(x){ NV.ncOpen=false; NV.d=+x; NV.sid=''; }, sel:function(x){ NV.pop=''; if(NV.sid===x&&(NV.v==='today'?!NV.phone():NV.wide()))NV.sid=''; else { NV.sid=x; } NV.ed=''; NV.cust=false; NV.fixArm=''; HOLDF=null; },
   shut:function(){ NV.sid=''; HOLDF=null; }, close:function(){ if(NV.pop==='day'){ PSEL=null; NV.askX(); } if(NV.pop==='fix')fixClose(); NV.pop=''; }, askx:function(){ NV.askX(); }, pop:function(x){ NV.pop=x; }, main:function(x){ NV.main=x; }, ed:function(x){ NV.ed=NV.ed===x?'':x; NV.cust=false; HOLDF=null; },
   pick:function(){ NV.v='inbox'; HUB_TAB='st'; NV.sid=''; }, dn:function(){ NV.v='inbox'; HUB_TAB='dn'; NV.sid=''; },
   nc:function(){ NV.ncOpen=true; },
@@ -47,6 +47,7 @@ NV.A={
   fix:function(x){ if(NV.fixArm!==x){ NV.fixArm=x; return; } NV.fixArm=''; var e=EVX[x]; commit([{type:'fixdate',calId:e.calId,id:e.id,ev:e}],'固定日期：'+e.summary); return 1; }, unfix:function(x){ var e=EVX[x]; commit([{type:'unfixdate',calId:e.calId,id:e.id,ev:e}],'取消固定：'+e.summary); return 1; },
   addcal:function(x){ NV.addPick=x; }, cal:function(x){ NV.toCal(NV.sid,x); return 1; }, calback:function(x){ var i=x.lastIndexOf('|'); $('toast').hidden=true; NV.toCal(x.slice(0,i),x.slice(i+1),true); return 1; }, addgo:function(){ NV.addGo(); return 1; }, addundo:function(){ $('toast').hidden=true; NV.addUndo(); return 1; }, toastx:function(){ $('toast').hidden=true; return 1; } };
 Object.assign(NV.A,NV.PA);
+window.addEventListener('click',function(ev){ if(ev.target.closest&&ev.target.closest('[data-wtaopen]')){ NV.v='inbox'; NV.sid=''; } },true);
 window.addEventListener('click',function(ev){ var r=ev.target.closest&&ev.target.closest('[data-resume]'); if(!r||r.disabled)return; ev.preventDefault(); ev.stopImmediatePropagation(); NV.planResume(); render(); },true);
 document.addEventListener('click',function(ev){ var b=ev.target.closest&&ev.target.closest('[data-nv]'); if(!b||b.disabled)return; var f=NV.A[b.dataset.nv]; if(f&&!f(b.dataset.x))render(); });
 document.addEventListener('change',function(ev){ var t=ev.target; if(t.id!=='nv-tm'||!t.value)return; var e=EVX[t.dataset.x]; if(e)NV.put(e,sel,SM.toMin(t.value),needMin(e),e.allday?SM.REM_DEFAULT:undefined); });
