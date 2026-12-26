@@ -33,6 +33,12 @@ eq(R.minEach, 10, '每個筒每次至少 10 元');
     while ((w = E.whyNot(s)) && k++ < 300) { var b = w === 'share' || w === 'order2' ? 'home' : 'need', o = [50, 10, 5, 1].sort(function () { return rnd(2) - .5; }); if (!o.some(function (v) { return E.drop(s, b, v).ok; })) break; }
     if (!E.submit(s).ok) bad.push([JSON.stringify(c), w, JSON.stringify(s.buckets)]); } });
   eq(bad.slice(0, 5), [], '先買滿再放：' + n + ' 局，卡住 ' + bad.length);
+  /* 好幾週一起分、小的硬幣先放：分享筒不會三種硬幣都不收 */
+  var stuck = [], n2 = 0; for (var g2 = 0; g2 < 2400; g2++) { var weeksN = 1 + rnd(3), big = rnd(4) ? null : E.coinsFit(60 + rnd(440)), s2 = E.newState({ seed: 'w' + g2, startYmd: '2026-12-26', need: rnd(130), home: rnd(130), invest: rnd(2) * rnd(80) }), day = E.weekStart(s2, weeksN), W2 = {}, k2 = 0, w2, ord = rnd(3); if (big) W2[day] = { c: big };
+    E.applyLive(s2, { weeks: W2, adjusts: [] }, day); E.markSeen(s2, weeksN); var q2 = ['dep', 'fund', 'stock'][rnd(3)]; E.setCart(s2, q2, E.maxCart(s2, q2)); n2++;
+    while ((w2 = E.whyNot(s2)) && k2++ < 900) { var b2 = w2 === 'share' || w2 === 'order2' ? 'home' : 'need', o2 = ord === 0 ? [1, 5, 10, 50] : ord === 1 ? [50, 10, 5, 1] : [1, 5, 10, 50].sort(function () { return rnd(2) - .5; }); if (!o2.some(function (v) { return E.drop(s2, b2, v).ok; })) break; }
+    if (!E.submit(s2).ok) stuck.push([weeksN, big, w2, JSON.stringify(s2.buckets)]); }
+  eq(stuck.slice(0, 3), [], '好幾週一起、小的先放：' + n2 + ' 局，卡住 ' + stuck.length);
   var t = E.newState({ seed: 'adj', startYmd: '2026-12-26', need: 99, home: 100 }); E.applyLive(t, { weeks: {}, adjusts: [] }, '2026-12-26'); E.adjust(t, 'need', 100); eq(E.pocket(t).min, 5, '對帳補到 100：算滿'); E.drop(t, 'need', 5); E.drop(t, 'home', 5); E.setCart(t, 'dep', 4); okk(E.spend(t, 'need', 1, 'x').ok); eq([E.whyNot(t), E.submit(t).ok], ['', true], '之後花 1 元，還是送得出去');
 })();
 R.minEach = 5;   // 下面的情境是照 5 元寫的：規則表改成別的數字，引擎也要對

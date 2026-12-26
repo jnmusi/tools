@@ -327,6 +327,8 @@ function draftOk(s) {
 }
 /** 改一下草稿；湊不起來就改回去 */
 function tryDraft(s, code, fn) { if (!open(s)) return fail('closed'); var old = JSON.stringify(s.draft); fn(s.draft); if (draftOk(s)) return ok(); s.draft = JSON.parse(old); return fail(code); }
+/** 試放一顆零用錢看草稿湊不湊得起來，試完就拿回來 */
+function couldPut(s, bucket, v) { s.draft.put.push({ b: bucket, v: v }); var y = draftOk(s); s.draft.put.pop(); return y; }
 /** 丟一顆到需要筒或分享筒的一格（先用零用錢的，再用投資筒裡沒拿去買的） */
 function drop(s, bucket, v) {
   v = +v; if (['need', 'home', 'give'].indexOf(bucket) < 0) return fail('bucket'); if (!open(s)) return fail('closed');
@@ -336,7 +338,7 @@ function drop(s, bucket, v) {
   var small = KINDS.reduce(function (a, k) { return a + (k < v ? k * Math.max(0, o.bag[k]) : 0); }, 0);
   if (bucket !== 'need' && o.toNeed) {   // 先把需要筒放到 100 元，分享筒這次先放 minEach 元就好
     if (o.sharePut >= o.min) return fail('order');
-    if (o.sharePut + v > o.min && small >= o.min - o.sharePut) return fail('small');   // 還有小一點的硬幣可以放滿 minEach 元，就不用大的
+    if (o.sharePut + v > o.min && small >= o.min - o.sharePut && KINDS.some(function (k) { return k < v && o.bag[k] > 0 && couldPut(s, bucket, k); })) return fail('small');   // 小一點的硬幣夠放滿、而且現在真的放得進去，才不用大的
   }
   return tryDraft(s, 'min', function (d) { d.put.push(idle ? { b: bucket, v: v, i: 1 } : { b: bucket, v: v }); });
 }
