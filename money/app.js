@@ -46,6 +46,8 @@ function amtOf(j) { return j.bk.reduce(function (a, b) { return a + E.jarTotal(S
 function freeOf(j) { return j.bk.reduce(function (a, b) { return a + S.buckets[b]; }, 0); }       /* 真的在筒裡、可以拿出來用的 */
 /* 畫面上的數字：還沒送出以前，他這次分的、買的、賣的都馬上算進來（engine.js shown） */
 function showOf(j) { return openNow() ? E.shown(S)[j.k] : amtOf(j); }
+/* 想要筒：送出以後才真的放進去的（圓夢、賺的） */
+function wantMore() { return showOf(jarOf('want')) - S.buckets.want; }
 function openNow() { return !satNow() && E.open(S); }
 function subNow() { return S.week >= 1 ? E.subOf(S, S.week) : null; }
 function shopOf(k) { return SHOPS.filter(function (x) { return x.k === k; })[0]; }
@@ -122,7 +124,7 @@ function settle(j) { var L = layout(j.coins); [].forEach.call($('#pile').childre
 /* ---------- 走進筒裡看到的牌子 ---------- */
 function btn(act, label, cls, data, dis) { var d = '', k; for (k in data || {}) d += ' data-' + k + '="' + esc(data[k]) + '"'; return '<button type="button" class="cbtn ' + (cls || '') + '" data-act="' + act + '"' + d + (dis ? ' disabled' : '') + '>' + label + '</button>'; }
 function panelHtml() {
-  var j = cur, op = openNow(), o = E.pocket(S), c = E.tray(S), p = E.shown(S), idle = KINDS.some(function (v) { return c[v] > Math.max(0, o.bag[v]); }) ? p.idle : 0, n = showOf(j), line = '', h = '<h2>' + Z(j.name) + '</h2><div class="card amount">' + Z('裡面有') + '<b id="amt">' + n + '</b>' + Z('元') + '</div>';
+  var j = cur, op = openNow(), o = E.pocket(S), c = E.tray(S), p = E.shown(S), idle = p.tight || KINDS.some(function (v) { return c[v] > Math.max(0, o.bag[v]); }) ? p.idle : 0, n = showOf(j), line = '', h = '<h2>' + Z(j.name) + '</h2><div class="card amount">' + Z('裡面有') + '<b id="amt">' + n + '</b>' + Z('元') + '</div>';
   if (j.k === 'want') return h + goalsHtml();
   line = n >= R.needLine ? '滿 ' + R.needLine + ' 元了。' : '放到 ' + R.needLine + ' 元，還差 ' + (R.needLine - n) + ' 元。';
   if (j.k === 'share') h += '<div class="slots">' + [['home', '家裡用的'], ['give', '給別人的']].map(function (x) { return '<button type="button" class="slot' + (slot === x[0] ? ' on' : '') + '" data-act="slot" data-s="' + x[0] + '">' + Z(x[1]) + '<span class="n"><b>' + (S.buckets[x[0]] + E.putSum(S, [x[0]])) + '</b>' + Z('元') + '</span></button>'; }).join('') + '</div>';
@@ -131,10 +133,10 @@ function panelHtml() {
   return h + '<div class="tray low">' + btn('spend', Z('拿錢出來用'), 'ghost', null, !freeOf(j)) + '</div>';
 }
 function goalsHtml() {
-  var gp = E.goalProgress(S, showOf(cur) - S.buckets.want), h = (gp.length ? '' : '<div class="card say">' + Z('你想存錢買什麼？') + '</div>') + '<div class="goals">';
+  var gp = E.goalProgress(S, wantMore()), h = (gp.length ? '' : '<div class="card say">' + Z('你想存錢買什麼？') + '</div>') + '<div class="goals">';
   gp.forEach(function (g, i) {
     h += '<div class="card goal"><div class="gh"><span class="em">' + esc(g.icon) + '</span>' + Z((i ? '第二：' : '第一：') + g.name) + '</div><div class="bar"><i style="width:' + Math.round(g.have / g.price * 100) + '%"></i></div>' +
-      '<div class="gl">' + Z(g.done ? '存到 ' + g.price + ' 元了！' : '有 ' + g.have + ' 元，還差 ' + g.lack + ' 元') + '</div><div class="gb">' + (g.done && S.buckets.want >= g.price ? btn('goalbuy', Z('買到了'), 'sm gold', { id: g.id }) : '') + btn('goaldel', Z('不要了'), 'sm ghost', { id: g.id }) + '</div></div>';
+      '<div class="gl">' + Z(g.done ? '存到 ' + g.price + ' 元了' + (S.buckets.want >= g.price ? '！' : '，送出以後就可以買。') : '有 ' + g.have + ' 元，還差 ' + g.lack + ' 元') + '</div><div class="gb">' + (g.done && S.buckets.want >= g.price ? btn('goalbuy', Z('買到了'), 'sm gold', { id: g.id }) : '') + btn('goaldel', Z('不要了'), 'sm ghost', { id: g.id }) + '</div></div>';
   });
   return h + '</div><div class="tray low">' + (gp.length < R.maxGoals ? btn('goalnew', Z('加一個目標'), 'gold') : '') + (gp.length > 1 ? btn('goalswap', Z('換順序'), 'ghost') : '') + btn('spend', Z('拿錢出來用'), 'ghost', null, !amtOf(cur)) + (openNow() && gp.length && E.treeValue(S) ? btn('dream', Z('用投資筒的錢'), 'ghost') : '') + '</div>';
 }
@@ -462,7 +464,7 @@ var ACT = {
   sellok: function () { var k = draft.k, n = draft.n, r = E.setSell(S, k, n); closeSheet(); if (!r.ok) return; save(); snd.chime(); hopShop(); shopPanel(); if (E.sellInfo(S, k, n).win) { after = ''; earnSheet(); } },
   unsell: function () { if (!E.setSell(S, shop.k, 0).ok) { toast('賣掉的錢拿去買東西了。先去店裡少買一點。'); return; } save(); snd.tick(500, .05); shopPanel(); },
   talk: function () { var k = shop.k, ser = {}; if (k !== 'dep') ser[k] = E.priceLine(S, k, Math.max(1, S.week - 12), Math.max(1, S.week)); sheet('<div class="lead zl2">' + Z(sayOf(k), 'zl') + '</div>' + (k !== 'dep' && ser[k].length > 1 ? chart(ser, true) : '') + (k === 'dep' ? '' : '<div class="cap">' + Z(SAY.loss, 'zl') + '</div>') + '<div class="tray mid">' + btn('close', Z('知道了'), 'gold') + '</div>', 'talks'); },
-  dream: function () { draft = { n: S.draft.dream || Math.min(E.maxDream(S), Math.max(0, E.goalProgress(S).reduce(function (a, g) { return a || g.lack; }, 0))) }; dreamSheet(); },
+  dream: function () { draft = { n: S.draft.dream || Math.min(E.maxDream(S), Math.max(0, E.goalProgress(S, wantMore()).reduce(function (a, g) { return a || g.lack; }, 0))) }; dreamSheet(); },
   dreamn: function (d) { draft.n += +d.d; snd.tick(700, .04); dreamSheet(); }, dreamok: function () { var r = E.setDream(S, draft.n); closeSheet(); if (!r.ok) return; save(); snd.chime(); panelSoft(); bump(); },
   go: function () { if (cur || busy) return; var w = E.whyNot(S); if (w) { hud(); return; } if (E.winNow(S) && asked !== winKey()) { after = 'go'; earnSheet(); return; } snd.chime(); listSheet(E.preview(S)); },
   earnagain: function () { after = 'go'; earnSheet(); },
