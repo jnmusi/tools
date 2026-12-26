@@ -5,7 +5,8 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src https://fonts.gstatic.com; frame-src https://accounts.google.com; connect-src https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com https://sheets.googleapis.com; img-src 'self' data:; media-src blob:">
 <title>星星駕駛艙</title>
-<!-- v12.23.0：等待、選下一步、完成一步與整格總結換成星空場景——走上山、山上的天文台、平穩航行，每週換一個，早上出發、晚上回家；每做好一步往前一段，整格做完才慶祝；完成一步改放短音，總結的語音等數字浮出來才講；等待畫面有故事（那週第一次用的那天完整版，其他天一句）；介面不用藍色，字體與顏色照駕駛艙設計規範（scene.js、kid.css、stories.js、a/）。計時、星數、同步不變；場景圖載不到時退回原本的畫面 -->
+<!-- v12.23.1：長名稱改折兩行、不再縮到看不清楚（注音在平板上不小於 14 px）；還不能選的紙卡圖示換成鎖，不寫要等哪一步；整格總結十一步也一頁看完，想再快一點的步驟在長條前標點；選到的紙卡維持紙的底色；手機直的有倒數時不蓋到狀態列、暫停鈕放大。計時、星數、同步不變 -->
+<!-- v12.23.0：等待、選下一步、完成一步與整格總結換成星空場景——走上山、山上的天文台、平穩航行，每週換一個，早上出發、晚上回家；每做好一步往前一段，整格做完才慶祝；完成一步改放短音，總結的語音等數字浮出來才講；等待畫面有故事（早晚各一句，每天同一句）；介面不用藍色，字體與顏色照駕駛艙設計規範（scene.js、kid.css、stories.js、a/）。計時、星數、同步不變；場景圖載不到時退回原本的畫面 -->
 <!-- v12.22.3：補做、撤銷完成或平板重開後接回計時，已經過 15 秒就不再說「開始」，語音引導從當下那段接著唸（工單 SK-009） -->
 <!-- 星星駕駛艙 v12.22.2（v12.22.2：記住帳號提早到確認帳號對了就記〔不等全部載完〕、只有 Google 說帳號登不進去才忘掉；有記住的帳號時打開先自己試著繼續，瀏覽器擋了就停在「歡迎回來」、點畫面任何地方繼續，不顯示錯誤代碼） -->
 <!-- 星星駕駛艙 v12.22.1（v12.22.1：版本字樣跟著管理室；等候新聞相關的註解改用中性名稱，平板畫面與行為不變） -->
@@ -23,8 +24,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="星星駕駛艙">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="../star/style.css?v=12.23.0">
-<link rel="stylesheet" href="./kid.css?v=12.23.0">
+<link rel="stylesheet" href="../star/style.css?v=12.23.1">
+<link rel="stylesheet" href="./kid.css?v=12.23.1">
 </head><body class="kid">
 <section id="gate" data-st="first" aria-live="polite">
 <div class="gstar" aria-hidden="true">★</div><h1 data-zy="星星駕駛艙">星星駕駛艙</h1>
@@ -46,12 +47,12 @@
   <div class="tb-settle" id="tb-settle" hidden aria-live="polite"></div>
   <div class="tb-try" id="tb-try" hidden data-zy="試跑">試跑</div>
   <div class="tb-foot" id="tb-foot"></div>
-  <div class="kid-ver" id="kid-ver">v12.23.0</div>
+  <div class="kid-ver" id="kid-ver">v12.23.1</div>
   <button type="button" class="kid-mute" id="kid-mute" hidden aria-label="音樂開關">🔊</button>
   <button type="button" class="kid-out" id="btn-signout" aria-label="登出" data-zy="登出">登出</button>
   <button type="button" class="tb-cover" id="tb-cover" hidden aria-label="點一下繼續" data-zy="點一下繼續">點一下繼續</button>
 </section>
-<script src="../star/zhuyin.js?v=12.23.0"></script>
-<script src="../star/music.js?v=12.23.0"></script>
-<script type="module" src="./boot.js?v=12.23.0"></script>
+<script src="../star/zhuyin.js?v=12.23.1"></script>
+<script src="../star/music.js?v=12.23.1"></script>
+<script type="module" src="./boot.js?v=12.23.1"></script>
 </body></html>

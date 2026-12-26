@@ -352,13 +352,11 @@ function reportErr(code,msg){ var now=Date.now(), same=S.kerr&&S.kerr.code===cod
 function show(view){ if(S.view===view)return; var from=S.view; S.view=view; ['wait','tiles','main','sum','settle'].forEach(function(v){ var el=$('tb-'+v); if(el)el.hidden=v!==view; });
   if(view==='tiles'&&from==='wait'){ var g=$('tb-tilebox'); g.classList.remove('settle'); void g.offsetWidth; g.classList.add('settle'); } /* 從飄著的星球落進圖卡 */ }
 function tilesHtml(c){ var t=E.kidTiles(ST,c.slot,c.date,c.d,hmTP()), i=0, n=t.pick.length+t.locked.length;
-  var tile=function(df,cls,extra){ return '<button type="button" class="tile'+cls+'" data-k="'+esc(df.k)+'" style="--i:'+(i++)+'"'+(cls.indexOf('locked')>=0?' disabled aria-disabled="true"':'')+'><span class="port">'+artHtml(df)+'</span>'+nameHtml(df.k,df,1)+(extra||'')+'</button>'; };
-  var h='<div class="tgrid'+(n>6?' many':'')+'" id="tb-grid">'+t.pick.map(function(df){ var hd=t.held.indexOf(df.k)>=0; return tile(df,(S.pick===df.k?' picked':'')+(hd?' held':''),hd?'<span class="tl">'+ZY.fixed('繼續')+'</span>':''); }).join('')+t.locked.map(function(x){ var ks=x.afters||[x.after]; return tile(x.def,' locked','<span class="tl'+(ks.length>1?' multi':'')+'">🔒 '+lockHtml(c.slot,ks)+'</span>'); }).join('')+'</div>';
+  var tile=function(df,cls,extra){ return '<button type="button" class="tile'+cls+(n>8?' row':'')+'" data-k="'+esc(df.k)+'" style="--i:'+(i++)+'"'+(cls.indexOf('locked')>=0?' disabled aria-disabled="true"':'')+'><span class="port">'+(cls.indexOf('locked')>=0?'<span class="art emo" aria-hidden="true">🔒</span>':artHtml(df))+'</span>'+nameHtml(df.k,df,1)+(extra||'')+'</button>'; };
+  var h='<div class="tgrid'+(n>6?' many':'')+'" id="tb-grid">'+t.pick.map(function(df){ var hd=t.held.indexOf(df.k)>=0; return tile(df,(S.pick===df.k?' picked':'')+(hd?' held':''),hd?'<span class="tl">'+ZY.fixed('繼續')+'</span>':''); }).join('')+t.locked.map(function(x){ return tile(x.def,' locked'); }).join('')+'</div>';
   h+='<div class="tdone" id="tb-strip">'+t.done.map(function(x){ return '<span class="dn" data-k="'+esc(x.def.k)+'"><span class="port sm">'+artHtml(x.def)+'</span><span class="ds">'+(x.r.stars!=null?'★'+x.r.stars:'✓')+'</span></span>'; }).join('')+'</div>';
   return {html:h,pick:t.pick}; }
-/* v12.12.0 after 填兩個以上：小標列出還沒好的前兩步（「、」隔開，一步一行），三步以上在後面加「等」 */
-function lockHtml(slot,ks){ if(ks.length<2)return ZY.join([stepSeg(ks[0],defOf(slot,ks[0])),'之後']);
-  var two=ks.slice(0,2); return '<span class="tlw">'+two.map(function(k,i){ var p=[stepSeg(k,defOf(slot,k))]; if(!i)p.push('、'); else { if(ks.length>2)p.push('等'); p.push('之後'); } return '<span class="tli">'+ZY.join(p)+'</span>'; }).join('')+'</span>'; }
+/* v12.23.1 還不能選的圖示換成鎖，不寫要等哪一步（2026-12-26：畫面太凌亂） */
 function floatsHtml(list){ return list.map(function(df,i){ return '<span class="fl" style="--i:'+i+';--x:'+((i*37+11)%84+4)+'%;--y:'+((i*53+23)%68+12)+'%;--d:'+(16+(i*7)%11)+'s" data-k="'+esc(df.k)+'"><span class="port">'+artHtml(df)+'</span></span>'; }).join(''); }
 /* ---------- v12.16.0 等候步驟的新聞（steps news=1、STAR.news 至少一則）：在 #tb-main 裡換掉圖、名稱與「等候中」，不蓋住最上層的東西、不唸 ---------- */
 var NEWS_EL=(function(){ var d=document.createElement('div'); d.className='tb-news'; d.id='tb-news'; d.hidden=true; $('tb-main').appendChild(d); return d; })();
@@ -543,11 +541,15 @@ function sumHtml(x){ var m=x.sum, sl=x.slot==='M'?'早上':'晚上', stars=+m.st
   /* 和上次比：比上次多或一樣才顯示；比上次少整個不顯示（版面同沒有上一次） */
   if(x.prev&&stars>=x.prev.stars){ var pv=x.prev.stars, mx=Math.max(1,pv,stars), dd=stars-pv, row=function(lb,cls,v){ return '<div class="cmp-row"><span class="cmp-l">'+ZY.fixed(lb)+'</span><span class="cmp-t"><span class="cmp-f '+cls+'" style="--p:'+(v/mx*100).toFixed(1)+'%"></span></span><span class="cmp-v">'+v+'</span></div>'; };
     L+='<div class="sm-cmp">'+row('上次','prev',pv)+row('這次','now',stars)+'<div class="cmp-d'+(dd>0?' up':'')+'">'+(dd>0?ZY.join(['比上次多',' '+dd+' ','顆','星'])+' 🎉':ZY.fixed('跟上次一樣'))+'</div></div>'; }
-  if(x.bars)R+='<div class="sm-chart'+(x.bars.length>7?' many':'')+'">'+x.bars.map(function(b,i){ return '<div class="sb-row" style="--i:'+i+'"><span class="sb-name">'+nameHtml(b.k,defOf(x.slot,b.k),1)+'</span><span class="sb-t"><span class="sb-f '+barCls(b)+'" style="--p:'+(b.stars/b.max*100).toFixed(1)+'%"></span></span><span class="sb-v">'+b.stars+'<b>★</b></span></div>'; }).join('')+'</div>';
+  var ovl=SCON()&&x.bars?(m.over||[]):[], isOv=function(k){ return ovl.indexOf(k)>=0; }; /* v12.23.1 想再快一點的步驟標在長條前面，不另外列名字（十一步也放得下） */
+  if(x.bars)R+='<div class="sm-chart'+(x.bars.length>7?' many':'')+'">'+x.bars.map(function(b,i){ return '<div class="sb-row'+(isOv(b.k)?' slow':'')+'" style="--i:'+i+'"><span class="sb-name">'+(isOv(b.k)?'<i class="sm-dot"></i>':'')+nameHtml(b.k,defOf(x.slot,b.k),1)+'</span><span class="sb-t"><span class="sb-f '+barCls(b)+'" style="--p:'+(b.stars/b.max*100).toFixed(1)+'%"></span></span><span class="sb-v">'+b.stars+'<b>★</b></span></div>'; }).join('')+'</div>';
+  if(SCON()&&m.ontime&&m.pick!=null)R+='<div class="sm-two">';
   if(m.ontime)R+='<div class="sm-line">⭐ '+ZY.join(['準時完成',' '+m.ontime+' ','步'])+'</div>';
   if(m.pick!=null){ var ps0=Math.round(+m.pick/1000); R+='<div class="sm-line sm-pick">🧭 '+ZY.join(['選任務',' '+Math.floor(ps0/60)+' ','分',' '+(ps0%60)+' ','秒'])+'</div>'; } /* v12.10.0 */
+  if(SCON()&&m.ontime&&m.pick!=null)R+='</div>'; /* v12.23.1 準時幾步與選任務排同一行 */
   if(m.goal&&m.goal.price>0){ var gl=Math.max(0,m.goal.price-(+m.goal.n||0)), av=!!m.goal.avail; R+='<div class="sm-line sm-goal'+(gl<=0?' ok':'')+'">'+(gl<=0?'🎉 '+ZY.join(['恭喜','！',av?'目標達成了':'本週目標達成了']):'🎯 '+ZY.join([av?'已存':'本週已有',' '+(+m.goal.n||0)+' ','顆','，','離目標還差',' '+gl+' ','顆']))+'</div>'; } /* v12.10.0 本週目標放右欄（長條下面）；v12.18.0 管理室 v13.4.0 起 goal.avail＝1：進度看可用星數 */
-  if((m.over||[]).length)R+='<div class="sm-line sm-over">🚀 '+ZY.join(['下次可以再快一點','：'].concat(m.over.reduce(function(a,k,i){ if(i)a.push('、'); a.push(stepSeg(k,defOf(x.slot,k))); return a; },[])))+'</div>';
+  if(ovl.length)R+='<div class="sm-line sm-over"><i class="sm-dot"></i>'+ZY.fixed('下次可以再快一點')+'</div>';
+  else if((m.over||[]).length)R+='<div class="sm-line sm-over">🚀 '+ZY.join(['下次可以再快一點','：'].concat(m.over.reduce(function(a,k,i){ if(i)a.push('、'); a.push(stepSeg(k,defOf(x.slot,k))); return a; },[])))+'</div>';
   if(SCON()){ var wd='<div class="sm-words"><div class="sw-t">'+ZY.join(['今天',sl,'，','完成了'])+'</div><div class="sw-n"><b>'+stars+'</b><span>／'+(+m.full||0)+' '+ZY.join(['顆','星'])+'</span></div>'+(x.prev&&stars>x.prev.stars?'<div class="sw-c">'+ZY.join(['比上次多',' '+(stars-x.prev.stars)+' ','顆','星'])+'</div>':'')+'</div>';
     var ne=function(h){ return h.replace(/\s?[⭐🧭🎯🚀🎉🔥]\uFE0F?\s?/gu,''); }; L=ne(L); R=ne(R); return wd+'<div class="sm-grid'+(R?'':' one')+'"><div class="sm-left">'+L+'</div>'+(R?'<div class="sm-right">'+R+'</div>':'')+'</div>'; } /* v12.23.0 */
   return (x.conf||'')+'<div class="sm-grid'+(R?'':' one')+'"><div class="sm-left">'+L+'</div>'+(R?'<div class="sm-right">'+R+'</div>':'')+'</div>'; }
@@ -588,15 +590,35 @@ function meteorTick(now){ if(SCON()||(S.view!=='wait'&&S.view!=='tiles')||now<ME
   var m=document.createElement('i'), hue=[48,190,28,300,130,0][Math.floor(Math.random()*6)];
   m.className='met'; m.style.cssText='left:'+(35+Math.random()*70)+'%;top:'+(-8+Math.random()*40)+'%;--h:'+hue+';--d:'+(1.1+Math.random()*1.2).toFixed(2)+'s;--len:'+(90+Math.random()*160|0)+'px';
   m.addEventListener('animationend',function(){ m.remove(); }); box.appendChild(m); }
-/* ---------- v12.5.0 名稱排一行放不下就縮字（圖卡、提示、計時與完成畫面的步驟名稱） ---------- */
-function fitOne(el,box){ if(!el||!box)return; el.style.fontSize=''; var cs=getComputedStyle(box), avail=box.clientWidth-parseFloat(cs.paddingLeft||0)-parseFloat(cs.paddingRight||0), w=el.scrollWidth;
-  if(avail>0&&w>avail){ var fs=parseFloat(getComputedStyle(el).fontSize); el.style.fontSize=Math.max(10,fs*avail/w*0.95).toFixed(1)+'px'; } }
-function fitAll(){ var st=$('tb-step'), h=$('tb-hint'), list=[[st.querySelector('.zname'),st],[h.querySelector('.zt'),h]];
-  Array.prototype.forEach.call(document.querySelectorAll('#tb-tilebox .tile'),function(t){ list.push([t.querySelector('.zname'),t]); });
+/* ---------- v12.5.0 名稱排一行放不下就縮字（圖卡、提示、計時與完成畫面的步驟名稱） ----------
+   v12.23.1 縮到 min 還放不下就折成兩行（注音才不會小到看不清楚）：有標點斷在標點後；有「和、與、或、的」斷在那裡；都沒有就對半 */
+function kids(el){ return Array.prototype.slice.call(el.children); }
+function unfold(el){ if(!el.classList.contains('two'))return; kids(el).forEach(function(l){ while(l.firstChild)el.insertBefore(l.firstChild,l); l.remove(); }); el.classList.remove('two'); }
+function foldAt(ch){ var n=ch.length, i, k; for(i=0;i<n-1;i++)if(/[？，。！）]\s*$/.test(ch[i])&&n-i-1>=2)return i+1;
+  for(i=1;i<n;i++)if(/^[和與跟及或的]$/.test(ch[i])){ k=i+1; if(k>=2&&n-k>=2)return k; if(i>=2&&n-i>=2)return i; }
+  return Math.ceil(n/2); }
+function fold(el){ unfold(el); var c=kids(el); if(c.length<3)return false; var at=foldAt(c.map(function(e){ var z=e.querySelector('.zch'); return z?z.textContent:e.textContent; }));
+  [c.slice(0,at),c.slice(at)].forEach(function(p){ var l=document.createElement('span'); l.className='zl'; p.forEach(function(e){ l.appendChild(e); }); el.appendChild(l); }); el.classList.add('two'); return true; }
+function innerWOf(box){ var cs=getComputedStyle(box), w=box.clientWidth-parseFloat(cs.paddingLeft||0)-parseFloat(cs.paddingRight||0); return w; }
+/* 內容真正的寬度：置中的字超出時兩邊都會跑出去，scrollWidth 只算得到右邊那一半 */
+function textW(el){ var c=kids(el); if(!c.length)return el.scrollWidth; if(el.classList.contains('two'))return Math.max.apply(null,c.map(function(l){ return l.offsetWidth; })); var a=c[0], b=c[c.length-1]; return Math.max(el.scrollWidth,b.offsetLeft+b.offsetWidth-a.offsetLeft); }
+/* min：一行縮到比這個小就折兩行（0＝只縮不折）；回傳有沒有折 */
+function fitOne(el,box,min,avail){ if(!el||!box)return false; unfold(el); el.style.fontSize=''; if(avail==null)avail=innerWOf(box); if(!(avail>0))return false;
+  var w=textW(el), fs=parseFloat(getComputedStyle(el).fontSize), two=false, to=function(){ el.style.fontSize=Math.max(10,fs*avail/w*0.97).toFixed(1)+'px'; };
+  if(w<=avail)return false;
+  if(min&&fs*avail/w*0.97<min&&fold(el)){ two=true; fs=parseFloat(getComputedStyle(el).fontSize); w=textW(el); }
+  if(w>avail)to(); return two; }
+/* 一張紙卡：八張以內圖示在上、名稱在下；九張以上（row）圖示在左、名稱在右。同一個畫面的排法都一樣 */
+function fitTile(t,min){ var nm=t.querySelector('.zname'), pt=t.querySelector('.port'); fitOne(nm,t,min.name,t.classList.contains('row')?innerWOf(t)-pt.offsetWidth-(parseFloat(getComputedStyle(t).columnGap)||0):null); }
+function fitAll(){ var st=$('tb-step'), h=$('tb-hint'), rf=$('tb-ref'), tall=window.innerHeight>window.innerWidth, u=tall?Math.min(window.innerWidth/390,window.innerHeight/844):Math.min(window.innerWidth/1316,window.innerHeight/689);
+  var min=tall?{name:15.5*u,hint:24*u,ref:20*u}:{name:25.6*u,hint:34*u,ref:30*u}; /* 平板 25.6 px 的字，注音是 14 px */
+  var list=[[st.querySelector('.zname'),st],[h.querySelector('.zt'),h,min.hint],[rf.querySelector('.zt'),rf,min.ref]], tiles=Array.prototype.slice.call(document.querySelectorAll('#tb-tilebox .tile'));
   Array.prototype.forEach.call(document.querySelectorAll('#tb-sum .sb-name'),function(b){ list.push([b.querySelector('.zname'),b]); }); /* v12.8.2 總結頁長條的步驟名稱 */
-  var sig=[S.view,window.innerWidth,window.innerHeight].join('|'), fresh=list.some(function(p){ return p[0]&&!p[0].dataset.fit&&p[1].offsetParent; }); /* 內容重畫過（插圖換色等）就重算 */
+  var sig=[S.view,window.innerWidth,window.innerHeight,$('tablet').className].join('|'), fresh=list.concat(tiles.map(function(t){ return [t.querySelector('.zname'),t]; })).some(function(p){ return p[0]&&!p[0].dataset.fitted&&p[1].offsetParent; }); /* 內容重畫過（插圖換色等）就重算 */
   if(S.fitSig===sig&&!fresh)return; S.fitSig=sig;
-  list.forEach(function(p){ if(p[0]&&p[1].offsetParent){ fitOne(p[0],p[1]); p[0].dataset.fit='1'; } }); }
+  list.forEach(function(p){ if(p[0]&&p[1].offsetParent){ var dot=p[1].querySelector('.sm-dot'); fitOne(p[0],p[1],p[2]||0,dot?innerWOf(p[1])-dot.offsetWidth-(parseFloat(getComputedStyle(p[1]).columnGap)||0):null); p[0].dataset.fitted='1'; } });
+  tiles.forEach(function(t){ if(t.offsetParent){ fitTile(t,min); t.querySelector('.zname').dataset.fitted='1'; } }); }
+if(document.fonts&&document.fonts.addEventListener)document.fonts.addEventListener('loadingdone',function(){ S.fitSig=''; S.fitWant=true; }); /* 字體晚到，寬度會變，重算 */
 window.addEventListener('resize',function(){ S.fitSig=''; S.fitWant=true; });
 /* ---------- v12.23.0 場景：每次畫完把現在的狀態報給 ../cockpit/scene.js（做好幾步、還有幾步、哪幾步「沒做」） ---------- */
 function SCON(){ return !!(SC&&SC.on); }
