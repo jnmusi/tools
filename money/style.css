@@ -377,3 +377,5 @@ body.solid :is(#view, #view *, #hud, #hud *, #room, #room *, #demo), body.away :
 #shopnpc .bub { position: absolute; left: 62%; bottom: 97%; z-index: 2; background: #fffaf0; border: calc(5px * var(--u)) solid var(--line); border-radius: 1.1em; padding: .4em .75em .36em; font-size: .92em; white-space: nowrap; box-shadow: 0 .16em .4em rgba(20, 10, 0, .35); } #shopnpc .bub .zt { flex-wrap: nowrap; }
 #shopnpc .bub::after { content: ''; position: absolute; left: .55em; bottom: -.42em; width: .62em; height: .62em; background: #fffaf0; border: solid var(--line); border-width: 0 calc(5px * var(--u)) calc(5px * var(--u)) 0; transform: rotate(68deg) skewX(20deg); }
 #shopnpc .bub:active { transform: translateY(.08em); }
+/* 比較方的螢幕（4:3）：筒裡右邊那一欄縮小一點，最下面的按鈕才不會被切掉 */
+@media (max-aspect-ratio: 7/5) { #panel { font-size: .86em; } .board .face { padding: 0 .3em; } .satbox .board { font-size: .94em; } }

@@ -18,6 +18,11 @@ eq(R.minEach, 10, '每個筒每次至少 10 元');
   E.advanceTo(s, 7); sy(7); eq(E.pocket(s).must, 20, '滿了以後，需要和分享每次還是各 10 元');
   eq([E.coinsProblem({ 10: 3 }), E.coinsProblem({ 5: 5 }), E.coinsProblem({ 10: 2, 5: 1, 1: 5 }), E.coinsProblem({ 50: 1 })], ['', 'small', '', 'split'], '最少要給 30 元'); eq([E.coinsFit(29), E.sumCoins(E.coinsFit(30)), E.sumCoins(E.coinsFit(47))], [null, 30, 47]); for (var a = 30; a < 400; a++) if (E.coinsProblem(E.coinsFit(a), a)) okk(false, '配不出 ' + a);
 })();
+/* 一個筒滿了、另一個還沒：先去店裡買滿，再照提示放錢，一定送得出去 */
+(function () { var n = 0, bad = []; [5, 10].forEach(function (m) { R.minEach = m; for (var a = 0; a <= 130; a += 5) for (var b = 0; b <= 130; b += 5) for (var i = 0; i < 3; i++) for (var p = 0; p < 3; p++) {
+  var s = E.newState({ seed: 'must', startYmd: '2026-12-26', need: a, home: b, invest: i * 25 }), q = ['dep', 'fund', 'stock'][p], g = 0, w; E.applyLive(s, { weeks: {}, adjusts: [] }, '2026-12-26'); E.setCart(s, q, E.maxCart(s, q)); n++;
+  while ((w = E.whyNot(s)) && g++ < 200) { var k = w === 'share' || w === 'order2' ? 'home' : 'need'; if (![10, 5, 1].some(function (v) { return E.drop(s, k, v).ok; })) break; } if (!E.submit(s).ok) bad.push([m, a, b, q, w]); } });
+  eq(bad.slice(0, 3), [], '買滿再分錢都送得出去（' + n + ' 種，卡住 ' + bad.length + '）'); R.minEach = 10; })();
 R.minEach = 5;   // 下面的情境是照 5 元寫的：規則表改成別的數字，引擎也要對
 
 /* 日期與週次 */

@@ -290,7 +290,8 @@ function calc(s) {
   var base = s.week && s.weeks[s.week].base || [0, 0];
   o.toNeed = Math.max(0, RULES.needLine - Math.max(s.buckets.need, base[0]) - o.needPut); o.toShare = Math.max(0, RULES.needLine - Math.max(s.buckets.home + s.buckets.give, base[1]) - o.sharePut);   // 離 100 元還差多少
   /* 順序：需要筒、分享筒還沒到 100 元時，這次的零用錢除了留 minEach 元投資，都要先放那兩個筒 */
-  o.must = Math.max(o.lackNeed + o.lackShare, Math.min(o.toNeed + o.toShare, Math.max(0, o.bagSum - RULES.minEach)));
+  /* 已經滿的那個筒還是要放 minEach 元，所以兩個筒各自取比較大的再相加；不然「可以投資」會多算，買滿就送不出去 */
+  o.must = Math.max(o.lackNeed + o.lackShare, Math.min(Math.max(o.toNeed, o.lackNeed) + Math.max(o.toShare, o.lackShare), Math.max(0, o.bagSum - RULES.minEach)));
   o.spare = Math.max(0, o.left - o.must);
   o.hold = (s.dep.length + d.cart.dep) * RULES.dep.price + (s.fund.units - d.sell.fund + d.cart.fund) * priceNow(s, 'fund') + (s.stock.units - d.sell.stock + d.cart.stock) * priceNow(s, 'stock');   // 送出後手上的份值多少
   o.room = Math.max(0, RULES.treeMax - o.hold); o.buy = Math.min(o.spare, o.room);   // 投資筒最多值 treeMax：買到滿為止，買不了的那些送出時放進想要筒
