@@ -136,7 +136,7 @@ function goalsHtml() {
   var gp = E.goalProgress(S, wantMore()), h = (gp.length ? '' : '<div class="card say">' + Z('你想存錢買什麼？') + '</div>') + '<div class="goals">';
   gp.forEach(function (g, i) {
     h += '<div class="card goal"><div class="gh"><span class="em">' + esc(g.icon) + '</span>' + Z((i ? '第二：' : '第一：') + g.name) + '</div><div class="bar"><i style="width:' + Math.round(g.have / g.price * 100) + '%"></i></div>' +
-      '<div class="gl">' + Z(g.done ? '存到 ' + g.price + ' 元了' + (S.buckets.want >= g.price ? '！' : '，送出以後就可以買。') : '有 ' + g.have + ' 元，還差 ' + g.lack + ' 元') + '</div><div class="gb">' + (g.done && S.buckets.want >= g.price ? btn('goalbuy', Z('買到了'), 'sm gold', { id: g.id }) : '') + btn('goaldel', Z('不要了'), 'sm ghost', { id: g.id }) + '</div></div>';
+      '<div class="gl">' + Z(g.done ? S.buckets.want >= g.price ? '存到 ' + g.price + ' 元了！' : '錢夠了，先送出。' : '有 ' + g.have + ' 元，還差 ' + g.lack + ' 元') + '</div><div class="gb">' + (g.done && S.buckets.want >= g.price ? btn('goalbuy', Z('買到了'), 'sm gold', { id: g.id }) : '') + btn('goaldel', Z('不要了'), 'sm ghost', { id: g.id }) + '</div></div>';
   });
   return h + '</div><div class="tray low">' + (gp.length < R.maxGoals ? btn('goalnew', Z('加一個目標'), 'gold') : '') + (gp.length > 1 ? btn('goalswap', Z('換順序'), 'ghost') : '') + btn('spend', Z('拿錢出來用'), 'ghost', null, !amtOf(cur)) + (openNow() && gp.length && E.treeValue(S) ? btn('dream', Z('用投資筒的錢'), 'ghost') : '') + '</div>';
 }

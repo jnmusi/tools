@@ -255,6 +255,8 @@ E.RULES.minEach = 5;
   eq(v(), [50, 0, 0, 0, 0], '一開始都在口袋'); E.setCart(s, 'stock', 1); eq(v(), [40, 0, 0, 10, 0], '買股票：投資筒馬上多 10 元，口袋少 10 元');
   E.drop(s, 'need', 10); E.drop(s, 'home', 10); eq(v(), [20, 10, 10, 10, 0], '再放需要筒、分享筒'); E.setCart(s, 'stock', 0); eq(v(), [30, 10, 10, 0, 0], '不買了：回到口袋'); E.setCart(s, 'stock', 1);
   while (E.whyNot(s) === 'order') if (![10, 5, 1].some(function (c) { return E.drop(s, 'need', c).ok; })) break; eq(v(), [0, 30, 10, 10, 0], '分完：口袋 0 元'); E.submit(s); eq([s.buckets.need, s.buckets.home, E.jarTotal(s, 'invest')], [30, 10, 10], '送出後跟畫面上的一樣');
+  s = E.newState({ seed: 'show2', startYmd: '2027-01-02', need: 110, home: 105, invest: 30 }); E.applyLive(s, L, '2027-01-02'); eq(E.shown(s).tight, false, '還沒買：不提投資筒的錢'); E.setCart(s, 'stock', 4); E.drop(s, 'need', 5); E.drop(s, 'home', 5);
+  eq([E.shown(s).bag, E.shown(s).idle, E.shown(s).tight], [0, 30, true], '口袋用完：投資筒還可以拿 30 元'); E.drop(s, 'need', 10); eq([E.shown(s).idle, E.shown(s).need, E.shown(s).invest], [20, 125, 60], '再丟 10 元：從投資筒拿');
 })();
 
 console.log(pass + ' 項通過，' + failN + ' 項失敗'); process.exit(failN ? 1 : 0);
