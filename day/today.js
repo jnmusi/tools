@@ -11,6 +11,10 @@ NV.top=function(){ var j=NV.d, day=model.days[j], ov=NV.over(j), pn=NV.peers(day
     +'<div class="r">'+'<button type="button" class="b" data-nv="shutday">收尾</button><button type="button" class="b p" data-nv="plan">規劃</button><button type="button" class="ic mm" data-nv="pop" data-x="more" aria-label="更多">'+NV.ic('more')+'</button></div></div>'; };
 
 /* ---- 現在這件：同時在跑的對話一件當主角，其他縮成小條；有狀況的變紅並寫原因 ---- */
+/* 做很久不等於停掉：開始滿 8 小時（或預計的兩倍，取長的）沒按結束才提醒；同任務另一條已結束的照舊馬上提醒 */
+NV.LONG=480;
+(function(){ var b0=build; build=function(){ var m=b0.apply(this,arguments), end=ALL.filter(function(x){ return x.liveEv&&x.finished&&x.liveEnd&&x.liveEnd.at; }), nm=function(t){ return String(t||'').split(/[｜|]/)[0].trim(); };
+  ALL.forEach(function(e){ if(e.live&&e.intr&&!e.intrBy&&e.liveAge<Math.max(NV.LONG,(e.liveN||60)*2)&&!end.some(function(x){ return x.liveEnd.at>e.liveAt&&nm(x.owner)&&nm(x.owner)===nm(e.owner||e.body); }))e.intr=false; }); return m; }; })();
 NV.lives=function(){ var L=ALL.filter(function(e){return e.live&&!e.finished}).sort(function(a,b){return a.liveAt<b.liveAt?-1:a.liveAt>b.liveAt?1:0});
   var m=L.filter(function(e){return e.id===NV.main})[0]||L.filter(function(e){return !NV.bad(e)})[0]||L.filter(function(e){return !e.intr})[0]||L[0]; return m?[m].concat(L.filter(function(e){return e!==m})):[]; };
 NV.bad=function(e){ var o=(e.liveAge||0)-(e.liveN||60); if(e.intr)return '可能已中斷'+(e.intrBy?'，同任務的「'+e.intrBy.name+'」已結束':'')+'，已 '+NV.du(e.liveAge); return o>0?'超過預計 '+NV.du(o):''; };

@@ -68,7 +68,7 @@ same('固定這天', async u => { await u.old('mine'); await u.twice('[data-fixd
 same('跟另一件同時做', async u => { await u.old('c5'); await u.set('[data-stack="c5"]', 'c7'); }, async u => { await u.pick('c5'); await u.ed('m'); await u.set('[data-stack="c5"]', 'c7'); });
 same('一次補上提醒', async u => { await u.old('c5'); await u.click('[data-hub="ib"]'); await u.twice('[data-remfill]'); }, async u => { await u.inbox('ib'); await u.twice('[data-remfill]'); });
 same('結束進行中的對話', async u => { await u.old('c1'); await u.click('[data-endp="c1"]'); }, async u => { await u.click('.now [data-endp="c1"]'); });
-same('忘了按結束的一次全部結束', async u => { for (const x of ['L3', 'L4']) { await u.old(x); await u.click(`[data-endp="${x}"]`); } }, async u => { await u.nv('lost'); await u.nv('endall'); }, { seed: d => d[CAL.ctx].push(live('L3', '斷掉的', '07:00', 60), live('L4', '斷掉的二', '07:10', 60)) });
+same('忘了按結束的一次全部結束', async u => { for (const x of ['L3', 'L4']) { await u.old(x); await u.click(`[data-endp="${x}"]`); } }, async u => { await u.nv('lost'); await u.nv('endall'); }, { seed: d => d[CAL.ctx].push(live('L3', '斷掉的', '01:00', 60), live('L4', '斷掉的二', '01:10', 60)) });
 same('開對話：寫開始行', async u => { await u.old('p1'); await u.click('.chatbtn[data-ev$="|p1"]'); await u.click('[data-dkpick="web"]'); }, async u => { await u.pick('p1'); await u.click('.chatbtn[data-ev$="|p1"]'); await u.click('[data-dkpick="web"]'); });
 same('記錄用量', async u => { await u.old('c5'); await u.set('[data-uzlf="u"]', '35'); await u.click('[data-uzl="rec"]'); }, async u => { await u.set('[data-uzlf="u"]', '35'); await u.click('[data-uzl="rec"]'); });
 same('明天那一欄的事改重要度', async u => { await u.click('.days [data-day="1"]'); await u.old('c8'); await u.set('[data-impset="c8"]', '高'); }, async u => { await u.nv('d', '1'); await u.pick('c8'); await u.ed('i'); await u.nv('imp', '高'); });
@@ -78,9 +78,10 @@ same('改完復原', async u => { await u.old('c2'); await u.click('[data-tick="
 only('今天', '頁首：空多少、七天、版號', async u => { assert.equal(await u.count('.wk button'), 7); assert.match(await u.text('.dt'), /今天[\s\S]*還空 \d+ 小時/); await u.nv('pop', 'more'); assert.match(await u.lay(), /每日行程 v\d+\.\d+\.\d+/); });
 only('今天', '現在這件：倒數、超過預計、中斷、同時跑的縮成小條，點了換主角', async u => {
 assert.match(await u.text('.now'), /進行中[\s\S]*還有 25 分[\s\S]*甲案[\s\S]*做完了/); const s = await u.text('.sts'); assert.match(s, /文案初稿[\s\S]*還有 \d+ 分/); assert.match(s, /多了 5 分/); assert.doesNotMatch(s, /斷掉的/);
-  assert.match(await u.text('.lost'), /1 條對話可能忘了按結束/); await u.nv('lost'); assert.match(await u.text('.lost'), /斷掉的[\s\S]*3 小時前開始[\s\S]*結束/);
+  assert.match(await u.text('.lost'), /1 條對話可能忘了按結束/); await u.nv('lost'); assert.match(await u.text('.lost'), /斷掉的[\s\S]*9 小時前開始[\s\S]*結束/);
   await u.nv('main', 'L1'); assert.match(await u.text('.now'), /文案初稿/); assert.match(await u.text('.sts'), /甲案/);
-}, { seed: d => d[CAL.ctx].push(live('L1', '文案初稿', '09:45', 60), live('L2', '超時的', '09:30', 30), live('L3', '斷掉的', '07:00', 60)) });
+}, { seed: d => d[CAL.ctx].push(live('L1', '文案初稿', '09:45', 60), live('L2', '超時的', '09:30', 30), live('L3', '斷掉的', '01:00', 60)) });
+only('今天', '做了 3 小時的還是進行中，不列成忘了結束；滿 8 小時才列', async u => { assert.match(await u.text('.now') + await u.text('.sts'), /做很久的/); assert.match(await u.text('.lost'), /^1 條對話/); }, { seed: d => d[CAL.ctx].push(live('L5', '做很久的', '07:00', 60), live('L6', '真的忘了', '02:00', 60)) });
 only('今天', '現在這段排的事放最上面，直接開對話；清單不重複列', async u => {
   assert.match(await u.text('.now'), /現在這段[\s\S]*09:30 到 10:30[\s\S]*現在該做[\s\S]*第 2 步 執行，寫草稿[\s\S]*開對話/); assert.doesNotMatch(await u.page.evaluate(() => document.querySelector('.ag').textContent), /現在該做/);
 }, { seed: d => { d[CAL.ctx] = d[CAL.ctx].filter(e => e.id !== 'c1'); d[CAL.personal].push(timed('nw', 0, '09:30', '10:30', '現在該做｜2 執行｜寫草稿', '① 測試專案｜現在該做\n② 歸屬：現在該做\n③ 開場 Prompt：建議模型：Opus/中')); } });
