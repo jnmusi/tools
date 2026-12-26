@@ -25,6 +25,16 @@ eq(R.minEach, 10, '每個筒每次至少 10 元');
   var s = E.newState({ seed: 'must', startYmd: '2026-12-26', need: a, home: b, invest: i * 25 }), q = ['dep', 'fund', 'stock'][p], g = 0, w; E.applyLive(s, { weeks: {}, adjusts: [] }, '2026-12-26'); E.setCart(s, q, E.maxCart(s, q)); n++;
   while ((w = E.whyNot(s)) && g++ < 200) { var k = w === 'share' || w === 'order2' ? 'home' : 'need'; if (![10, 5, 1].some(function (v) { return E.drop(s, k, v).ok; })) break; } if (!E.submit(s).ok) bad.push([m, a, b, q, w]); } });
   eq(bad.slice(0, 3), [], '買滿再分錢都送得出去（' + n + ' 種，卡住 ' + bad.length + '）'); R.minEach = 10; })();
+/* 任何一組硬幣：先買滿，再用任何順序照提示放錢，每一步都至少有一顆放得進去，最後送得出去 */
+(function () { var bad = [], n = 0, q = 1, rnd = function (k) { q = (q * 1103515245 + 12345) & 0x7fffffff; return Math.floor(q / 0x7fffffff * k); };
+  [{ 10: 5 }, { 10: 3 }, { 10: 4 }, { 10: 3, 5: 1 }, { 10: 4, 5: 1, 1: 5 }, { 10: 4, 5: 2 }, { 10: 2, 5: 4, 1: 10 }, { 50: 1, 10: 5 }, { 50: 3 }].forEach(function (c) { if (E.coinsProblem(c)) bad.push(['不能存', c]); for (var g = 0; g < 400; g++) {
+    var s = E.newState({ seed: 'c' + g, startYmd: '2026-12-26', need: [100, 101, 130, 99, 60, 0][rnd(6)], home: rnd(120), give: rnd(120), invest: rnd(3) ? 0 : rnd(60) }), W = { '2026-12-26': { c: c } }, k = 0, w; E.applyLive(s, { weeks: W, adjusts: [] }, '2026-12-26'); s.prices.fund[1] = 5 + rnd(14); s.prices.stock[1] = 3 + rnd(16);
+    ['dep', 'fund', 'stock'].sort(function () { return rnd(2) - .5; }).forEach(function (p) { if (rnd(3)) E.setCart(s, p, E.maxCart(s, p)); }); n++;
+    while ((w = E.whyNot(s)) && k++ < 300) { var b = w === 'share' || w === 'order2' ? 'home' : 'need', o = [50, 10, 5, 1].sort(function () { return rnd(2) - .5; }); if (!o.some(function (v) { return E.drop(s, b, v).ok; })) break; }
+    if (!E.submit(s).ok) bad.push([JSON.stringify(c), w, JSON.stringify(s.buckets)]); } });
+  eq(bad.slice(0, 5), [], '先買滿再放：' + n + ' 局，卡住 ' + bad.length);
+  var t = E.newState({ seed: 'adj', startYmd: '2026-12-26', need: 99, home: 100 }); E.applyLive(t, { weeks: {}, adjusts: [] }, '2026-12-26'); E.adjust(t, 'need', 100); eq(E.pocket(t).min, 5, '對帳補到 100：算滿'); E.drop(t, 'need', 5); E.drop(t, 'home', 5); E.setCart(t, 'dep', 4); okk(E.spend(t, 'need', 1, 'x').ok); eq([E.whyNot(t), E.submit(t).ok], ['', true], '之後花 1 元，還是送得出去');
+})();
 R.minEach = 5;   // 下面的情境是照 5 元寫的：規則表改成別的數字，引擎也要對
 
 /* 日期與週次 */

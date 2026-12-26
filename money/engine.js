@@ -87,6 +87,10 @@ function splitOk(c, needs) {
   }
   return go(cloneCoins(c), 0, 0);
 }
+/** 分不分得出剛好 a 元和剛好 b 元兩堆。硬幣大的都是小的的倍數，所以從大的開始用滿就好，哪一堆拿哪一顆不影響 */
+function twoPiles(c, a, b) { var used = 0; for (var i = 0; i < KINDS.length; i++) { var k = KINDS[i], room = Math.floor(a / k) + Math.floor(b / k) - used / k; used += k * Math.min(c[k], room); } return used === a + b; }
+/** 分兩堆各至少 a 元、b 元，最少要用掉幾元（只有 10 元硬幣時，放 5 元也要用掉 10 元）；湊不出來回 -1 */
+function cover(c, a, b) { a = Math.max(0, a); b = Math.max(0, b); var all = sumCoins(c), t, i; for (t = 0; t < 99 && a + b + t <= all; t++) for (i = 0; i <= t; i++) if (i < 50 && t - i < 50 && twoPiles(c, a + i, b + t - i)) return a + b + t; return -1; }
 function put(s, b, amt, coins) { coins = coins || change(amt); KINDS.forEach(function (k) { s.coins[b][k] += coins[k] || 0; }); s.buckets[b] += amt; }
 /** 拿走 amt 元；硬幣湊不剛好時當作跟爸媽換零錢。回傳硬幣的變化（可能有正有負），復原時倒著加回去 */
 function take(s, b, amt) { var d = takeCoins(s, b, amt); s.buckets[b] -= amt; return d; }
@@ -292,9 +296,11 @@ function calc(s) {
   o.min = full ? RULES.minFull : RULES.minEach;   // 每個筒這次至少幾元：兩個筒都滿 100 元以後比較少，多的拿去投資（照這個星期開始時算，中途花錢不會變）
   o.lackNeed = o.has ? Math.max(0, o.min - o.needPut) : 0; o.lackShare = o.has ? Math.max(0, o.min - o.sharePut) : 0;
   o.toNeed = Math.max(0, RULES.needLine - Math.max(s.buckets.need, base[0]) - o.needPut); o.toShare = Math.max(0, RULES.needLine - Math.max(s.buckets.home + s.buckets.give, base[1]) - o.sharePut);   // 離 100 元還差多少
-  /* 順序：需要筒、分享筒還沒到 100 元時，這次的零用錢除了留 min 元投資，都要先放那兩個筒 */
-  /* 已經滿的那個筒還是要放 min 元，所以兩個筒各自取比較大的再相加；不然「可以投資」會多算，買滿就送不出去 */
-  o.must = Math.max(o.lackNeed + o.lackShare, Math.min(Math.max(o.toNeed, o.lackNeed) + Math.max(o.toShare, o.lackShare), Math.max(0, o.bagSum - o.min)));
+  /* 這次一定要放進需要筒和分享筒的錢：先補到 100 元，已經滿的也要放 min 元，但零用錢要留 min 元投資。
+     照手上真的有的硬幣算（差 14 元、只有 10 元硬幣時要放 20 元），不然「可以投資」會多算，買滿就放不進去、送不出去 */
+  o.must = 0;
+  if (o.bagSum) { o.must = cover(o.bag, Math.max(o.toNeed, o.lackNeed), Math.max(o.toShare, o.lackShare)); if (o.must < 0 || o.bagSum - o.must < o.min) o.must = o.bagSum >= o.min ? o.bagSum - cover(o.bag, o.min, 0) : 0; }
+  if (o.lackNeed + o.lackShare) { var cv = cover(o.bag, o.lackNeed, o.lackShare); if (cv < 0) cv = cover(addCoins(cloneCoins(o.bag), idleCoins(s, o.free)), o.lackNeed, o.lackShare); o.must = Math.max(o.must, cv, o.lackNeed + o.lackShare); }
   o.spare = Math.max(0, o.left - o.must);
   o.hold = (s.dep.length + d.cart.dep) * RULES.dep.price + (s.fund.units - d.sell.fund + d.cart.fund) * priceNow(s, 'fund') + (s.stock.units - d.sell.stock + d.cart.stock) * priceNow(s, 'stock');   // 送出後手上的份值多少
   o.room = Math.max(0, RULES.treeMax - o.hold); o.buy = Math.min(o.spare, o.room);   // 投資筒最多值 treeMax：買到滿為止，買不了的那些送出時放進想要筒
@@ -559,7 +565,8 @@ function adjust(s, bucket, to, note, raw) {
   to = Math.floor(+to); if (!(to >= 0) || to > MAX_MONEY) return fail('amount');
   if (bucket === 'invest' && !raw) to = Math.max(to, custody(s));   // 投資中的錢一定在筒裡，不能對成比它少
   var from = jarTotal(s, bucket); if (from === to) return ok();
-  setAmt(s, bucket, to);
+  setAmt(s, bucket, to); var rec = s.weeks[s.week], bi = bucket === 'need' ? 0 : bucket === 'home' || bucket === 'give' ? 1 : -1;
+  if (rec && rec.base && bi >= 0) rec.base[bi] = Math.max(rec.base[bi], bi ? s.buckets.home + s.buckets.give : s.buckets.need);   // 對帳補滿的也算滿，之後花掉不會打亂這次分好的
   return ok({ entry: log(s, { type: 'adjust', bucket: bucket, from: from, to: to, what: String(note || '').slice(0, 30) }) });
 }
 /** 買了東西的錢（買的時候用掉的）。硬幣都還在投資筒裡 */
