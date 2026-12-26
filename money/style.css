@@ -19,14 +19,15 @@ img { display: block; }
 .zp.zn { margin: 0 .14em; font-size: 1.15em; color: #b2471f; }
 
 /* ---------- 舞台 ---------- */
+#back { display: none; } body.tall #back { display: block; }   /* 橫著拿時整張畫會蓋滿，不用再墊一層 */
 #back { position: fixed; inset: -4%; background: url('a/plate_blur.jpg') center / cover; filter: brightness(.55) saturate(1.1); }
 #view { position: fixed; inset: 0; overflow: hidden; }
 #stage { position: absolute; left: 50%; top: 50%; width: 2720px; height: 1530px; margin: -765px 0 0 -1360px; transform: translate(var(--ox, 0px), var(--oy, 0px)) scale(var(--s)); transform-origin: 50% 50%; will-change: transform; }
 /* 點了一個筒：其他的暗下去，被點的那個亮起來 */
 #stage.fly { transition: transform var(--fd, 3.4s) cubic-bezier(.45, .05, .3, 1); }
 /* 鏡頭在動的時候，先把會讓平板重畫的東西收起來（光束、灰塵、筒裡的閃光），避免閃爍 */
-.beam, #dust, .warm { transition: opacity .7s ease; }
-body.quiet .beam, body.quiet #dust, body.quiet .warm { opacity: 0 !important; animation-play-state: paused; }
+.beam, #dust { transition: opacity .7s ease; }
+body.quiet .beam, body.quiet #dust { opacity: 0 !important; animation-play-state: paused; }
 .jar .lights { position: absolute; inset: 0; transition: opacity .6s ease; } body.flying .jar .lights { opacity: 0; }
 body.quiet .bg, body.quiet .sky, body.quiet .boy, body.quiet .tag, body.quiet .birds i { animation-play-state: paused; }
 #jars .jar { transition: opacity .8s ease; }
@@ -35,7 +36,7 @@ body.quiet .bg, body.quiet .sky, body.quiet .boy, body.quiet .tag, body.quiet .b
 #jars.pick .jar.sel .tag, #jars.pick .jar .tag { opacity: 0; transition: opacity .3s; }
 .bg { position: absolute; inset: 0; animation: drift 26s ease-in-out infinite alternate; transform-origin: 50% 40%; }
 @keyframes drift { from { transform: scale(1.012) translate(-6px, 2px); } to { transform: scale(1.03) translate(8px, -4px); } }
-.plate { position: absolute; inset: 0; width: 2720px; height: 1530px; }
+.plate { position: absolute; inset: 0; width: 2720px; height: 1530px; background: radial-gradient(120% 90% at 55% 20%, rgba(255, 220, 150, .12), rgba(60, 30, 10, .22)), url('a/plate.webp') 0 0 / 100% 100% no-repeat; }   /* 暖色的光直接畫在窗框這一張上，不另外疊一層 */
 /* 窗外的天空是獨立一層：雲真的往右飄（每 80 秒走完一張 1620px 的長條，接得起來） */
 .skybox { position: absolute; left: 620px; top: 0; width: 1600px; height: 360px; overflow: hidden; }
 .sky { position: absolute; left: 0; top: -150px; width: 4860px; height: 612px; background: url('a/sky.jpg') 0 0 / 1620px 612px repeat-x; animation: skymove 80s linear infinite; will-change: transform; }
@@ -56,7 +57,6 @@ body.quiet .bg, body.quiet .sky, body.quiet .boy, body.quiet .tag, body.quiet .b
 .b3 { left: 1500px; width: 460px; transform: rotate(30deg); animation: bm 11s ease-in-out -7s infinite alternate; opacity: .55; }
 @keyframes bm { from { opacity: .45; } to { opacity: 1; } }
 #dust { position: absolute; inset: 0; width: 2720px; height: 1530px; pointer-events: none; }
-.warm { position: absolute; inset: 0; background: radial-gradient(120% 90% at 55% 20%, rgba(255, 220, 150, .12), rgba(60, 30, 10, .22)); pointer-events: none; }
 
 /* ---------- 四個筒 ---------- */
 .jar { position: absolute; width: 330px; height: 491px; cursor: pointer; }
@@ -98,9 +98,9 @@ body.quiet .bg, body.quiet .sky, body.quiet .boy, body.quiet .tag, body.quiet .b
 
 /* ---------- 浮在畫面上的字 ---------- */
 /* 首頁下方的提示和小袋子：各自固定成一張獨立的圖層，回家時只有透明度在變，平板不用重畫它們（重畫就會一閃一閃） */
-#hud { position: fixed; inset: 0; pointer-events: none; font-size: calc(56px * var(--u)); transition: opacity 1s ease; will-change: opacity; }
+#hud { position: fixed; inset: 0; pointer-events: none; font-size: calc(56px * var(--u)); transition: opacity 1s ease; }
 body.inroom #hud { opacity: 0; transition-duration: .4s; }
-.note, .pouch { will-change: transform; backface-visibility: hidden; }
+.note, .pouch, #bookbtn { will-change: transform; backface-visibility: hidden; }
 .note { position: absolute; left: 42%; bottom: 5%; transform: translateX(-50%) rotate(-1deg); background: var(--paper); border: calc(5px * var(--u)) solid var(--line); border-radius: 1em; padding: .45em 1em; box-shadow: 0 .18em 0 rgba(60, 35, 10, .35), 0 .5em 1em rgba(40, 20, 0, .3); white-space: nowrap; animation: floaty 5s ease-in-out infinite; }
 @keyframes floaty { 0%, 100% { transform: translateX(-50%) rotate(-1deg) translateY(0); } 50% { transform: translateX(-50%) rotate(-1deg) translateY(-.18em); } }
 .pouch { position: absolute; right: 2.2%; bottom: 4%; background: linear-gradient(#f4dcae, #e2bf85); border: calc(5px * var(--u)) solid #7a5628; border-radius: .7em; padding: .4em .7em; display: flex; flex-direction: column; align-items: center; gap: .25em; box-shadow: 0 .18em 0 rgba(60, 35, 10, .35), 0 .5em 1em rgba(40, 20, 0, .3); font-size: .86em; }
@@ -170,7 +170,7 @@ body.inroom #hud { opacity: 0; transition-duration: .4s; }
 .home { position: absolute; left: 2.4%; top: 4%; font-size: .9em; z-index: 20; }
 .left2 { font-size: .8em; color: #fff8e6; background: rgba(40, 22, 6, .55); border-radius: 999px; padding: .25em .8em; display: flex; align-items: center; } .left2 b { font-weight: 400; font-size: 1.3em; margin: 0 .12em; color: #ffd76a; }
 
-#fx { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+#fx:empty { display: none; } #fx { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
 .spark { position: absolute; width: 10px; height: 10px; border-radius: 50%; background: #fff3b0; box-shadow: 0 0 12px 5px rgba(255, 220, 120, .9); animation: spark .7s ease-out forwards; }
 @keyframes spark { to { transform: translate(var(--dx), var(--dy)) scale(.2); opacity: 0; } }
 body.inroom #swap { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); font: 13px/1.4 system-ui, sans-serif; color: #fff; background: rgba(0, 0, 0, .5); border-radius: 999px; padding: 4px 12px; display: none; white-space: nowrap; }
@@ -180,7 +180,7 @@ body.tall .room-in { grid-template-columns: 1fr; grid-template-rows: 52% 48%; } 
 /* ---------- 星期六早上：投資筒裡的市集，三家店各掛一塊木牌 ---------- */
 /* 首頁：星期六那天，投資筒後面有一圈很慢的暖光在呼吸（不閃） */
 .jar .halo { position: absolute; left: -26%; right: -26%; top: -13%; bottom: -9%; border-radius: 46%; background: rgba(255, 251, 230, .82); box-shadow: 0 0 46px 34px rgba(255, 252, 232, .82), 0 0 120px 84px rgba(255, 226, 130, .7); opacity: 0; pointer-events: none; transition: opacity 1.2s ease; }
-.jar.call .halo { opacity: 1; animation: halo 4.2s ease-in-out infinite; }
+.jar:not(.call) .halo { display: none; } .jar.call .halo { opacity: 1; animation: halo 4.2s ease-in-out infinite; }
 @keyframes halo { 0%, 100% { transform: scale(.97); opacity: .62; } 50% { transform: scale(1.03); opacity: 1; } }
 .jar.call .lift { animation: callbob 4.2s ease-in-out infinite; }
 @keyframes callbob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-9px); } }
@@ -273,13 +273,13 @@ body.flying .jar .halo { display: none; }
 .purse { flex-basis: 100%; } .purse, .tip { font-size: .78em; color: #fff8e6; } .purse .zt, .tip .zt { background: rgba(40, 22, 6, .6); border-radius: 999px; padding: .25em .8em; } .purse .zp.zn, .tip .zp.zn { color: #ffd76a; }
 .acts { display: flex; flex-wrap: wrap; gap: .4em; } .act { display: flex; align-items: center; gap: .5em; background: rgba(255, 248, 230, .92); border-radius: .7em; padding: .2em .5em .2em .8em; font-size: .78em; }
 /* 紙牌（目標、拿錢、確認、小帳本） */
-#sheet { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: rgba(30, 16, 4, .5); opacity: 0; visibility: hidden; transition: opacity .5s ease, visibility 0s .5s; font-size: calc(50px * var(--u)); } #sheet.on { opacity: 1; visibility: visible; transition: opacity .5s ease; }
-.paper { background: linear-gradient(#fffaf0, #fbefd5); border: calc(6px * var(--u)) solid var(--line); border-radius: .9em; padding: .8em 1.1em; max-width: 90vw; max-height: 94vh; overflow: auto; box-shadow: 0 .5em 1.4em rgba(20, 10, 0, .5); display: flex; flex-direction: column; gap: .45em; transform: translateY(1.5vh); transition: transform .6s cubic-bezier(.2, .8, .3, 1); } #sheet.on .paper { transform: none; }
+#sheet { position: fixed; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; background: linear-gradient(rgba(30, 16, 4, .42), rgba(30, 16, 4, .42)), var(--sb, none) center / cover #2b1d12; opacity: 0; visibility: hidden; transition: opacity .28s ease .1s, visibility 0s .4s; font-size: calc(50px * var(--u)); } #sheet.on { opacity: 1; visibility: visible; transition: opacity .28s ease; }
+.paper { background: linear-gradient(#fffaf0, #fbefd5); border: calc(6px * var(--u)) solid var(--line); border-radius: .9em; padding: .8em 1.1em; max-width: 90vw; max-height: 94vh; overflow: auto; box-shadow: 0 .5em 1.4em rgba(20, 10, 0, .5); display: flex; flex-direction: column; gap: .45em; } #sheet.on .paper { }
 .paper.small { max-width: min(17em, 90vw); } .paper h3 { margin: 0; font-weight: 400; font-size: 1.25em; text-align: center; } .paper .lead { text-align: center; font-size: 1.05em; max-width: 19em; margin: 0 auto; } .cap { font-size: .8em; opacity: .85; }
 .picks { display: flex; flex-wrap: wrap; gap: .35em; max-width: 21em; } .pick { display: flex; align-items: center; gap: .25em; font-size: .78em; background: #fff; border: 2px solid #d8c295; border-radius: .7em; padding: .35em .6em; } .pick.on { border-color: #d9822b; background: #ffe9bf; }
 .field input { font: inherit; font-size: max(16px, .85em); width: 100%; border: 2px solid #d8c295; border-radius: .5em; padding: .3em .6em; background: #fff; color: var(--ink); -webkit-user-select: text; user-select: text; } .prev { min-height: 1.1em; font-size: .85em; text-align: center; }
 .pricepad { display: flex; align-items: center; justify-content: center; gap: .35em; flex-wrap: wrap; } .pricepad b { font-weight: 400; font-size: 1.7em; color: #b2471f; min-width: 1.6em; text-align: center; line-height: 1; }
-.paper.book { width: min(27em, 94vw); height: 92vh; padding: .6em .9em; } .tabs { display: flex; gap: .3em; align-items: center; border-bottom: 2px solid #d8c295; padding-bottom: .35em; } .tab { font-size: .9em; padding: .3em .7em; border-radius: .6em; } .tab.on { background: #f3c453; } .tabs .cbtn { margin-left: auto; }
+.paper.book { width: min(27em, 94vw); height: 92vh; padding: .6em .9em; overflow: hidden; } .tabs { display: flex; gap: .3em; align-items: center; border-bottom: 2px solid #d8c295; padding-bottom: .35em; } .tab { font-size: .9em; padding: .3em .7em; border-radius: .6em; } .tab.on { background: #f3c453; } .tabs .cbtn { margin-left: auto; }
 .page { overflow: auto; flex: 1; display: flex; flex-direction: column; gap: .45em; touch-action: pan-y; } .dt { text-align: center; font-size: .72em; opacity: .8; } .cols { display: grid; grid-template-columns: 1fr 1fr; gap: .5em; } .cols > div:not(.sec) { display: flex; flex-direction: column; gap: .5em; }
 .sec { background: rgba(255, 255, 255, .65); border: 2px solid #e4d2a8; border-radius: .7em; padding: .4em .7em .5em; } .st { font-size: .74em; color: #8a5a16; } .sb { font-size: 1.1em; margin: .15em 0; } .sl { display: flex; flex-direction: column; gap: .3em; align-items: flex-start; font-size: .78em; }
 .four { display: grid; grid-template-columns: 1fr 1fr; gap: .4em; font-size: .78em; margin-top: .3em; } .four > div { display: flex; flex-direction: column; align-items: center; gap: .15em; } .four img { height: 3.4em; } .four .amt { display: flex; align-items: center; } .four b { font-weight: 400; font-size: 1.4em; color: #b2471f; margin-right: .1em; line-height: 1; }
@@ -369,3 +369,11 @@ body.tall .ln { grid-template-columns: 2.4em 6.2em 3.8em 1fr 1.7em; } body.tall 
 #hint .zt { flex-wrap: nowrap; } .note { left: 48%; }
 @media (prefers-reduced-motion: reduce) { #go { animation: none; } }
 @media (max-aspect-ratio: 3/2) { .note { bottom: 13.5%; } body.ready .note { bottom: 22%; } }
+
+/* v2.1.0 平板的顯示卡一次裝不下太多層畫面：裝不下時會先丟掉最上面那層，看起來就是「變暗了，紙卻出不來」。
+   所以看不到的那一層就整層收掉：紙牌打開後收掉後面（紙牌自己墊一張模糊的底圖）、人在筒裡時收掉首頁、人在店裡時收掉市集 */
+body.solid :is(#view, #view *, #hud, #hud *, #room, #room *, #demo), body.away :is(#view, #view *), #room.deep :is(#roombg, #roombg *, #sat, #sat *) { visibility: hidden !important; }
+/* 店裡：店員旁邊的小泡泡，點它或點店員都會說明 */
+#shopnpc .bub { position: absolute; left: 62%; bottom: 97%; z-index: 2; background: #fffaf0; border: calc(5px * var(--u)) solid var(--line); border-radius: 1.1em; padding: .4em .75em .36em; font-size: .92em; white-space: nowrap; box-shadow: 0 .16em .4em rgba(20, 10, 0, .35); } #shopnpc .bub .zt { flex-wrap: nowrap; }
+#shopnpc .bub::after { content: ''; position: absolute; left: .55em; bottom: -.42em; width: .62em; height: .62em; background: #fffaf0; border: solid var(--line); border-width: 0 calc(5px * var(--u)) calc(5px * var(--u)) 0; transform: rotate(68deg) skewX(20deg); }
+#shopnpc .bub:active { transform: translateY(.08em); }

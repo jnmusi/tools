@@ -253,7 +253,7 @@ function shelf(k) {
   return '<div class="shelf"><div class="toys">' + o + (n + c > max ? '<b>×' + (n + c) + '</b>' : '') + '</div><i></i></div>';
 }
 function shopHtml() {
-  var k = shop.k, op = openNow(), c = S.draft.cart[k], sl = S.draft.sell[k] || 0, max = E.maxCart(S, k), h = '<div class="top"><div class="card tagp">' + Z(shop.prod) + '<b>' + E.priceNow(S, k) + '</b>' + Z('元') + '</div>' + btn('talk', '？', 'rd') + '</div>' + shelf(k), full = k === 'stock' && (E.held(S, k) + 1) * E.priceNow(S, k) > R.stock.most;
+  var k = shop.k, op = openNow(), c = S.draft.cart[k], sl = S.draft.sell[k] || 0, max = E.maxCart(S, k), h = '<div class="top"><div class="card tagp">' + Z(shop.prod) + '<b>' + E.priceNow(S, k) + '</b>' + Z('元') + '</div></div>' + shelf(k), full = k === 'stock' && (E.held(S, k) + 1) * E.priceNow(S, k) > R.stock.most;
   if (!op) return h + '<div class="card say">' + Z('下個星期六再來買賣。') + '</div>';
   if (sl) h += '<div class="card say row2">' + Z('這次賣 ' + sl + ' 份') + btn('unsell', Z('不賣了'), 'sm ghost') + '</div>';
   else h += '<div class="buy">' + btn('qty', '−', 'pm', { d: -1 }, !c) + '<div class="card num"><b>' + c + '</b>' + Z('份') + '</div>' + btn('qty', '＋', 'pm', { d: 1 }, c >= max) + '</div>';
@@ -266,20 +266,22 @@ function openShop(k) {
 function goShop(k) {
   shop = shopOf(k); emit('shop', k); snd.whoosh(true, 2);
   var room = $('#room'), sh = $('#shop'), ox = shop.x + '% 62%';
-  setPic($('#shopbg'), 'a/shop_' + k + '.jpg'); $('#shoptable').hidden = k !== 'fund'; $('#shopnpc').innerHTML = '<img src="a/npc_' + shop.npc + '.webp" alt="" draggable="false">';
+  setPic($('#shopbg'), 'a/shop_' + k + '.jpg'); $('#shoptable').hidden = k !== 'fund'; $('#shopnpc').innerHTML = '<img src="a/npc_' + shop.npc + '.webp" alt="" draggable="false"><button type="button" class="bub" data-act="talk">' + Z('聽我說') + '</button>';
   sh.style.setProperty('--rc', shop.rc); var p = $('#shoppanel'); p.classList.remove('still'); p.innerHTML = shopHtml(); sh.dataset.k = k;
   [$('#roombg'), $('#satbox')].forEach(function (el) { el.style.transformOrigin = ox; anims.push(el.animate([{ transform: el.id === 'satbox' ? 'translate(-50%,-50%) scale(1)' : 'scale(1)', opacity: 1 }, { transform: el.id === 'satbox' ? 'translate(-50%,-50%) scale(1.9)' : 'scale(1.9)', opacity: el.id === 'satbox' ? 0 : 1 }], { duration: 1900, easing: 'cubic-bezier(.45,.05,.4,1)', fill: 'both' })); });
   $('#satnote').classList.add('swap');
   setTimeout(function () { sh.classList.add('on'); room.classList.add('inshop'); homeLabel(); Amb.start(shop.amb); }, 1250);
   setTimeout(function () { sh.classList.add('arrived'); room.classList.add('shoparr'); snd.chime(); busy = false; }, 2300);
+  setTimeout(function () { if (shop && !busy) room.classList.add('deep'); }, 2500);
 }
 function closeShop() {
-  if (busy) return; busy = true; emit('market'); var sh = $('#shop'), room = $('#room'); sh.classList.remove('arrived'); room.classList.remove('shoparr'); snd.whoosh(false, 1.6);
+  if (busy) return; busy = true; emit('market'); var sh = $('#shop'), room = $('#room'); sh.classList.remove('arrived'); room.classList.remove('shoparr', 'deep'); snd.whoosh(false, 1.6);
   setTimeout(function () { stopAnims(); shop = null; mode = 'market'; buildMarket(); $('#satnote').classList.remove('swap'); homeLabel(); sh.classList.remove('on'); room.classList.remove('inshop'); Amb.start('dust'); }, 900);
   setTimeout(function () { busy = false; }, 1700);
 }
 
 /* ---------- 進筒、回家的鏡頭（每次都走完整版） ---------- */
+var HOME_PICS = ['a/plate.webp', 'a/boy.webp', 'a/sky.jpg', 'a/jar1_c.webp', 'a/jar2_c.webp', 'a/jar3_c.webp', 'a/jar4_c.webp'];
 var anims = [], rested = true, restT = 0, pose = null;
 function stopAnims() { anims.forEach(function (a) { try { a.cancel(); } catch (e) {} }); anims = []; }
 /* 人在筒裡的時候先把房間擺回「離那個筒近一點」的樣子，回家時只要從 1.6 倍慢慢退回原位，平板不用從 8 倍大的畫面一路重畫 */
@@ -310,22 +312,21 @@ function enter(j, el) {
     anims.push(bg.animate([{ opacity: 0, transform: 'scale(1.2)' }, { opacity: 1, transform: 'scale(1.09)', offset: .5 }, { opacity: 1, transform: 'scale(1)' }], { duration: 3400, delay: 2500, easing: 'cubic-bezier(.3,.5,.3,1)', fill: 'both' }));
     setTimeout(function () { Amb.start(sat ? 'dust' : j.amb); room.classList.add('arrived'); snd.chime(); emit('arrive', j.k); }, 3900);
     setTimeout(function () { room.classList.add('settle'); }, 6000);
-    setTimeout(function () { if (!sat) { room.classList.add('open'); snd.pop(); } bg.style.opacity = 1; busy = false; }, 4700);
-    restT = setTimeout(rest, 9200);
+    setTimeout(function () { if (!sat) { room.classList.add('open'); snd.pop(); } bg.style.opacity = 1; document.body.classList.add('away'); rest(); busy = false; }, 4700);
   });
 }
 function leave() {
   if (busy || !cur) return; busy = true; emit('leave', cur.k);
   var room = $('#room'), st = document.documentElement.style, bg = $('#roombg');
-  room.classList.remove('open', 'arrived'); snd.whoosh(false, 2.4); rest();
-  setTimeout(function () {
+  room.classList.remove('open', 'arrived'); snd.whoosh(false, 2.4); rest(); document.body.classList.remove('away');
+  Promise.all([readyPics(HOME_PICS, 1500), new Promise(function (r) { setTimeout(r, 700); })]).then(function () {
     room.classList.remove('settle'); hud(); stopAnims(); bg.style.opacity = '';
     anims.push(bg.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(1.14)' }], { duration: 1700, easing: 'ease-in-out', fill: 'both' }));
     st.setProperty('--fd', '2.4s'); $('#stage').classList.add('fly');
     st.setProperty('--s', base.toFixed(4)); st.setProperty('--ox', (tall ? (W / 2 - FOCUS) * base : 0).toFixed(1) + 'px'); st.setProperty('--oy', '0px');
     setTimeout(function () { document.body.classList.remove('inroom'); }, 1700);
     setTimeout(function () { room.classList.remove('on', 'satmode'); room.setAttribute('aria-hidden', 'true'); Amb.stop(); stopAnims(); $('#stage').classList.remove('fly'); document.body.classList.remove('quiet'); cur = null; mode = 'jar'; busy = false; hud(); emit('home'); if (resized) { resized = false; fit(); } if (later) { later = false; refresh(); } }, 2550);
-  }, 600);
+  });
 }
 function sparks(el) {
   var r = el.getBoundingClientRect(), fx = $('#fx'), i, s;
@@ -337,8 +338,12 @@ var draft = null, book = { t: 'week', i: 0 };
 /* 按了會換畫面的鍵以後，0.6 秒內不接別的：連點兩下時，第二下不會按到剛換上來的東西。丟硬幣、加減、打勾、翻頁這種本來就會連按的，連按同一種才算 */
 var holdT = 0, lastAct = '', AGAIN = { drop: 1, back: 1, qty: 1, slot: 1, keep: 1, selln: 1, dreamn: 1, tick: 1, sprice: 1, gprice: 1, gicon: 1, sicon: 1, page: 1, booktab: 1 };
 function hold(ms) { holdT = performance.now() + (ms || 600); }
-function sheet(html, cls) { var s = $('#sheet'); if (!AGAIN[lastAct]) hold(); s.innerHTML = '<div class="paper ' + (cls || '') + '">' + html + '</div>'; s.classList.add('on'); document.body.classList.add('hold'); }
-function closeSheet() { $('#sheet').classList.remove('on'); document.body.classList.remove('hold'); try { document.dispatchEvent(new CustomEvent('money:wake')); } catch (e) {} draft = null; }
+/* 紙牌打開後，後面整個收掉，紙牌自己墊一張同一個地方的模糊底圖：平板要畫的層數少很多，紙一定出得來 */
+var solidT = 0;
+function blurOf() { return 'a/' + (shop ? 'shop_' + shop.k : !cur ? 'plate' : mode === 'jar' ? 'scene' + cur.n : 'sat') + '_blur.jpg'; }
+function solid(on) { clearTimeout(solidT); if (on) solidT = setTimeout(function () { document.body.classList.add('solid'); }, 320); else document.body.classList.remove('solid'); }
+function sheet(html, cls) { var s = $('#sheet'); if (!AGAIN[lastAct]) hold(); if (!s.classList.contains('on')) { s.style.setProperty('--sb', 'url(' + blurOf() + ')'); solid(true); } s.innerHTML = '<div class="paper ' + (cls || '') + '">' + html + '</div>'; s.classList.add('on'); document.body.classList.add('hold'); }
+function closeSheet() { solid(false); $('#sheet').classList.remove('on'); document.body.classList.remove('hold'); try { document.dispatchEvent(new CustomEvent('money:wake')); } catch (e) {} draft = null; }
 function confirmSheet(text, yes, act, data) { sheet('<div class="lead">' + Z(text) + '</div><div class="tray mid">' + btn('close', Z('先不要'), 'ghost') + btn(act, Z(yes), 'gold', data) + '</div>', 'small'); }
 function toast(t) { var e = $('#toast'); e.innerHTML = Z(t); e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(function () { e.classList.remove('on'); }, 5200); }
 function picks(list, act) { return '<div class="picks">' + list.map(function (g, i) { return '<button type="button" class="pick' + (draft.icon === i ? ' on' : '') + '" data-act="' + act + '" data-i="' + i + '"><span class="em">' + g[0] + '</span>' + Z(g[1]) + '</button>'; }).join('') + '</div>'; }
@@ -589,11 +594,11 @@ function start() {
   addEventListener('resize', function () { if (!cur) fit(); else resized = true; });
   $('#demo').hidden = !M.demo; if (M.demo) $('#demo').textContent = '示範：跳到下一個星期六';
   /* 其他畫面的大圖：等首頁安靜下來，一張一張先下載（不先解開，免得一開頁就卡） */
-  var q = ['a/glass.webp', 'a/cork.webp', 'a/glass_mask.webp', 'a/scene1.jpg', 'a/scene2.jpg', 'a/scene3.jpg', 'a/scene4.jpg', 'a/sat.jpg', 'a/npc_owl.webp', 'a/npc_fox.webp', 'a/npc_rabbit.webp', 'a/shop_dep.jpg', 'a/shop_stock.jpg', 'a/shop_fund.jpg', 'a/scene1_blur.jpg', 'a/scene2_blur.jpg', 'a/scene3_blur.jpg', 'a/scene4_blur.jpg', 'a/table.webp'];
+  var q = ['a/glass.webp', 'a/cork.webp', 'a/glass_mask.webp', 'a/scene1.jpg', 'a/scene2.jpg', 'a/scene3.jpg', 'a/scene4.jpg', 'a/sat.jpg', 'a/npc_owl.webp', 'a/npc_fox.webp', 'a/npc_rabbit.webp', 'a/shop_dep.jpg', 'a/shop_stock.jpg', 'a/shop_fund.jpg', 'a/scene1_blur.jpg', 'a/scene2_blur.jpg', 'a/scene3_blur.jpg', 'a/scene4_blur.jpg', 'a/table.webp', 'a/sat_blur.jpg', 'a/shop_dep_blur.jpg', 'a/shop_stock_blur.jpg', 'a/shop_fund_blur.jpg'];
   function next() { var u = q.shift(); if (!u) return; if (busy) { q.unshift(u); setTimeout(next, 500); return; } var im = pic(u); if (im.complete) { setTimeout(next, 0); return; } im.addEventListener('load', next); im.addEventListener('error', next); }
   setTimeout(next, 1200);
   refresh();
-  return readyPics(['a/plate.webp', 'a/boy.webp', 'a/sky.jpg', 'a/jar1_c.webp', 'a/jar2_c.webp', 'a/jar3_c.webp', 'a/jar4_c.webp'], 6000);   /* 首頁的圖都好了才打開門 */
+  return readyPics(HOME_PICS.concat('a/plate_blur.jpg'), 6000);   /* 首頁的圖都好了才打開門 */
 }
 window.MONEY_APP = { start: start, refresh: refresh, swapped: swapped, toast: toast, busy: function () { return !!(cur || busy); }, _: { act: ACT, enter: function (k) { enter(jarOf(k), $('#jar-' + k)); }, tap: function (k) { if (mode === 'sat') satTap(k); else openShop(k); }, mode: function () { return { mode: mode, shop: shop && shop.k, busy: busy, cur: cur && cur.k }; } } };
 })();

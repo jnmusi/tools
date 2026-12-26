@@ -6,6 +6,20 @@ function eq(a, b, msg) { var A = JSON.stringify(a), B = JSON.stringify(b); if (A
 function okk(c, msg) { eq(!!c, true, msg); }
 function mk(o) { o = o || {}; o.seed = o.seed || 'seed-test'; o.startYmd = o.startYmd || '2026-12-26'; return E.newState(o); }
 
+/* 每個筒至少 10 元（規則書 v0.9）：第一個星期就能買一份 */
+eq(R.minEach, 10, '每個筒每次至少 10 元');
+(function () {
+  var s = E.newState({ seed: 'min10', startYmd: '2026-12-26' }), sy = function (x) { E.applyLive(s, { weeks: {}, adjusts: [] }, E.weekStart(s, x)); }, dr = function (b, L) { L.forEach(function (v) { okk(E.drop(s, b, v).ok, '丟 ' + b + ' ' + v); }); }, jr = function () { return E.BUCKETS.map(function (b) { return E.jarTotal(s, b); }); };
+  E.advanceTo(s, 1); sy(1); eq([E.pocket(s).spare, E.maxCart(s, 'dep'), E.maxCart(s, 'fund'), E.maxCart(s, 'stock')], [10, 1, 1, 1], '第一個星期，三家店都買得起一份'); okk(E.setCart(s, 'stock', 1).ok, '還沒分就先選一份也可以'); eq(E.setCart(s, 'dep', 1).err, 'cash', '只夠一份');
+  dr('home', [5, 5]); eq(E.drop(s, 'home', 1).err, 'order', '分享筒這次 10 元就好'); eq(E.takeBack(s, ['home']).ok, true); eq(E.drop(s, 'home', 10).err, 'small', '有小的硬幣就不用大的'); dr('home', [5]); eq(E.whyNot(s), 'need');
+  dr('need', [10, 5]); dr('need', [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]); eq([E.pocket(s).left, E.whyNot(s)], [5, 'order'], '還差 5 元'); dr('need', [5]); eq([E.whyNot(s), E.submit(s).ok, jr()], ['', true, [30, 10, 0, 10, 0]], '第一個星期 30、10、10'); eq([s.stock.units, s.buckets.invest], [1, 0], '買到一份');
+  var need = []; for (var w = 2; w <= 6; w++) { E.advanceTo(s, w); sy(w); var g = 0, y; while ((y = E.whyNot(s)) && g++ < 99) { var b = y === 'share' || y === 'order2' ? 'home' : 'need'; if (![10, 5, 1].some(function (v) { return E.drop(s, b, v).ok; })) break; } okk(E.submit(s).ok, '第 ' + w + ' 週送出'); need.push(jr().slice(0, 2)); }
+  okk(jr()[0] >= 100 && jr()[1] >= 100, '第六週兩個筒都滿 100：' + jr()); okk(E.checkState(s), '存檔檢查');
+  E.advanceTo(s, 7); sy(7); eq(E.pocket(s).must, 20, '滿了以後，需要和分享每次還是各 10 元');
+  eq([E.coinsProblem({ 10: 3 }), E.coinsProblem({ 5: 5 }), E.coinsProblem({ 10: 2, 5: 1, 1: 5 }), E.coinsProblem({ 50: 1 })], ['', 'small', '', 'split'], '最少要給 30 元'); eq([E.coinsFit(29), E.sumCoins(E.coinsFit(30)), E.sumCoins(E.coinsFit(47))], [null, 30, 47]); for (var a = 30; a < 400; a++) if (E.coinsProblem(E.coinsFit(a), a)) okk(false, '配不出 ' + a);
+})();
+R.minEach = 5;   // 下面的情境是照 5 元寫的：規則表改成別的數字，引擎也要對
+
 /* 日期與週次 */
 okk(E.isSaturday('2026-12-26'), '12/26 是週六');
 eq(E.nextSaturday('2026-12-24'), '2026-12-26', '週四的下一個週六');
@@ -122,13 +136,15 @@ D(t, 'need', [5]); E.applyLive(t, LV({ skip: true }), DAY); eq([t.bags.length, t
 /* 不給零用錢也可以賣 */
 t = own('stock', 2, 20, 12); E.applyLive(t, LV({ skip: true }), DAY); eq(E.pocket(t).left, 0); okk(E.setSell(t, 'stock', 1).ok); eq(E.whyNot(t), ''); rs = E.submit(t); eq([jars(t)[4], t.stock.units, rs.sub.allow], [2, 1, 0], '賣一份賺 2 元');
 
+R.minEach = 10;
 /* 設定表 */
-var KV = { allowance: '50', min_each: '5', need_line: '100', max_goals: '2', tree_max: '2000', stock_most: '500', solo_limit: '100', split_at: '20', dep_price: '10', dep_back: '11', dep_weeks: '4', fund_start: '10', fund_min: '5', stock_start: '10', stock_min: '3', month_weeks: '4', quarter_weeks: '13', budget_month: '200', coins_default: '10x2 5x4 1x10', dep_cap: '20', fund_max: '20' };
+var KV = { allowance: '50', min_each: '10', need_line: '100', max_goals: '2', tree_max: '2000', stock_most: '500', solo_limit: '100', split_at: '20', dep_price: '10', dep_back: '11', dep_weeks: '4', fund_start: '10', fund_min: '5', stock_start: '10', stock_min: '3', month_weeks: '4', quarter_weeks: '13', budget_month: '200', coins_default: '10x2 5x4 1x10', dep_cap: '20', fund_max: '20' };
 var MV = [['fund', 1, 55], ['fund', 0, 25], ['fund', -1, 20], ['stock', 4, 10], ['stock', 2, 25], ['stock', 1, 20], ['stock', 0, 10], ['stock', -1, 10], ['stock', -2, 15], ['stock', -3, 10]].map(function (x) { return { prod: x[0], move: String(x[1]), pct: String(x[2]) }; });
 var before = JSON.stringify(R); E.setRules(KV, MV); eq(JSON.stringify(R), before, '設定表的數字＝規則書的數字');
 function bad(o, mv, msg) { var kv = Object.assign({}, KV, o), er = ''; try { E.setRules(kv, mv || MV); } catch (e) { er = e.name; } eq(er, 'RulesError', msg); eq(JSON.stringify(R), before, msg + '：規則不變'); }
 bad({ allowance: '' }, null, '漏填'); bad({ tree_max: '2.5' }, null, '不是整數'); bad({ split_at: '9' }, null, '變兩份的價錢太低'); bad({ coins_default: '50x1' }, null, '預設硬幣分不出三筒'); bad({}, MV.slice(1), '百分比不是 100');
 
+E.RULES.minEach = 5;   // 以下照 5 元寫的情境；亂按的兩段 5 元、10 元各跑一半
 /* 記帳、目標、對帳 */
 t = mk({ need: 30, want: 25 }); E.advanceTo(t, 1); eq(E.spend(t, 'need', 31, '文具').err, 'cash'); eq(E.spend(t, 'invest', 1, 'x').err, 'bucket', '投資筒不能直接花'); okk(E.spend(t, 'need', 12, '文具', 'p').ok); eq(t.buckets.need, 18);
 okk(E.addGoal(t, { name: '玩具', price: 20 }).ok && E.addGoal(t, { name: '書', price: 30 }).ok); eq(E.addGoal(t, { name: '三', price: 5 }).err, 'full', '最多 2 個'); var gp = E.goalProgress(t); eq([gp[0].have, gp[1].have], [20, 5]); E.swapGoals(t); gp = E.goalProgress(t); eq([gp[0].name, gp[0].have, gp[1].have], ['書', 25, 0]);
@@ -145,7 +161,7 @@ eq([E.monthsReady(t), E.quartersReady(t)], [3, 1]); var m1 = E.monthReport(t, 1)
 (function () {
   var good = true, subs = 0, total = 0, run, splits = 0, harv = 0;
   for (run = 0; run < 400 && good; run++) {
-    var st = mk({ seed: 'inv' + run, need: run % 120, home: run % 90, invest: run % 5 ? run % 13 : 1500 + run }), money = jars(st).reduce(function (a, b) { return a + b; }), rnd = function (n) { return Math.floor(E.rand01('ops' + run, 'r', total++) * n); }, wkN, i;
+    E.RULES.minEach = run % 2 ? 10 : 5; var st = mk({ seed: 'inv' + run, need: run % 120, home: run % 90, invest: run % 5 ? run % 13 : 1500 + run }), money = jars(st).reduce(function (a, b) { return a + b; }), rnd = function (n) { return Math.floor(E.rand01('ops' + run, 'r', total++) * n); }, wkN, i;
     for (wkN = 1; wkN <= 60 && good; wkN++) {
       E.advanceTo(st, wkN); if (st.split.fund[wkN] || st.split.stock[wkN]) splits++;
       var set = [{ 10: 5 }, { 10: 2, 5: 4, 1: 10 }, { 5: 10 }, { 10: 1, 5: 1, 1: 35 }, { 10: 4, 5: 2 }, { 50: 1, 10: 3, 5: 2, 1: 10 }][rnd(6)], lw = {}; lw[E.weekStart(st, wkN)] = rnd(12) ? { c: set } : { skip: true }; E.applyLive(st, { weeks: lw, adjusts: [] }, E.weekStart(st, wkN));
@@ -173,6 +189,7 @@ eq([E.monthsReady(t), E.quartersReady(t)], [3, 1]); var m1 = E.monthReport(t, 1)
   okk(good && splits > 100 && harv > 5, '400 局各 60 週：送出 ' + subs + ' 次、變兩份 ' + splits + ' 次、長滿 ' + harv + ' 次，帳都對');
 })();
 
+E.RULES.minEach = 5;
 /* ---------- 斷線、兩台、對帳 ---------- */
 (function () {
   var cp = function (o) { return JSON.parse(JSON.stringify(o)); }, RUN = { id: 'r', seed: 'A', startYmd: '2027-01-02', need: 0, home: 0, give: 0, invest: 10, want: 0 }, now = 0, T0 = Date.parse('2027-01-02T09:00:00+08:00');
@@ -202,7 +219,7 @@ eq([E.monthsReady(t), E.quartersReady(t)], [3, 1]); var m1 = E.monthReport(t, 1)
   // 星期六 0 點：停在頁面上過夜，大人早上先數
   A = dev(cp(base), 'A'); now = 1; A.go('setCart', 'dep', 1); finish(A); now = 7 * 1440 + 30; LA = live({ adjusts: [{ id: 'z', bucket: 'need', to: 45, at: new Date(T0 + (7 * 1440 + 5) * 60000).toISOString(), day: '2027-01-09' }] }); E.applyLive(A.s, LA, '2027-01-09'); eq([A.s.buckets.need, E.checkState(A.s)], [45, true]);
   // 隨機：兩台亂按、斷線、重開
-  var bad = 0, i, k; for (i = 0; i < 400; i++) { var ds = [dev(cp(base), 'A' + i), dev(cp(base), 'B' + i)], cl = cp(base), day = '2027-01-02', Lx = live(), c = 0, rr = function (n) { return Math.floor(E.rand01('mg' + i, 'q', c++) * n); };
+  var bad = 0, i, k; for (i = 0; i < 400; i++) { E.RULES.minEach = i % 2 ? 10 : 5; var ds = [dev(cp(base), 'A' + i), dev(cp(base), 'B' + i)], cl = cp(base), day = '2027-01-02', Lx = live(), c = 0, rr = function (n) { return Math.floor(E.rand01('mg' + i, 'q', c++) * n); };
     for (k = 0; k < 120; k++) { var d = ds[rr(8) ? 0 : 1], z = rr(20); now += 7; if (z < 7) d.go('drop', ['need', 'home', 'give'][rr(3)], [1, 5, 10][rr(3)]); else if (z < 9) d.go('setCart', ['dep', 'fund', 'stock'][rr(3)], rr(3)); else if (z < 10) d.go('setSell', ['fund', 'stock'][rr(2)], rr(3)); else if (z < 11) d.go('spend', 'need', 1 + rr(5), 't'); else if (z < 13) finish(d);
       else if (z < 18) { var m = E.replay(cp(cl), d.ops, Lx, day); d.s = m.state; cl = cp(m.state); if (!E.checkState(m.state)) bad++; } else if (z < 19 && k % 5 === 0) { day = E.addDays(day, 7); } else { E.applyLive(d.s, Lx, day); if (!E.checkState(d.s)) bad++; } }
     var sum = 10, st = cl; for (k = 1; k <= st.week; k++) { sum += st.weeks[k].paid ? st.weeks[k].given : 0; sum += st.weeks[k].extra; } sum -= st.earn; st.ledger.forEach(function (e) { if (e.type === 'spend' && !e.undone) sum -= e.amount; }); if (sum !== jars(st).reduce(function (a, b) { return a + b; })) { bad++; if (bad < 3) console.log('合併後', i, sum, jars(st), st.earn); } }
