@@ -57,11 +57,12 @@ eq(E.weekStart(s, 14), '2027-03-27', '第 14 週開始日（第一次季報）')
 
 /* 機率表加起來 100、照表抽 */
 ['fund', 'stock'].forEach(function (p) { eq(R[p].moves.reduce(function (a, m) { return a + m[1]; }, 0), 100, p + ' 機率合計'); });
-eq(E.drawMove(R.stock.moves, 0), 4, '股票 r=0'); eq(E.drawMove(R.stock.moves, 0.0999), 4, '股票 r<0.10');
-eq(E.drawMove(R.stock.moves, 0.10), 2, '股票 r=0.10'); eq(E.drawMove(R.stock.moves, 0.3499), 2, 'r<0.35');
-eq(E.drawMove(R.stock.moves, 0.35), 1, 'r=0.35'); eq(E.drawMove(R.stock.moves, 0.55), 0, 'r=0.55');
-eq(E.drawMove(R.stock.moves, 0.65), -1, 'r=0.65'); eq(E.drawMove(R.stock.moves, 0.75), -2, 'r=0.75');
-eq(E.drawMove(R.stock.moves, 0.90), -3, 'r=0.90'); eq(E.drawMove(R.stock.moves, 0.99999), -3, 'r→1');
+eq(E.drawMove(R.stock.moves, 0), 4, '股票 r=0'); eq(E.drawMove(R.stock.moves, 0.1499), 4, '股票 r<0.15');
+eq(E.drawMove(R.stock.moves, 0.15), 2, '股票 r=0.15'); eq(E.drawMove(R.stock.moves, 0.2999), 2, 'r<0.30');
+eq(E.drawMove(R.stock.moves, 0.30), 1, 'r=0.30'); eq(E.drawMove(R.stock.moves, 0.45), 0, 'r=0.45');
+eq(E.drawMove(R.stock.moves, 0.55), -1, 'r=0.55'); eq(E.drawMove(R.stock.moves, 0.65), -2, 'r=0.65');
+eq(E.drawMove(R.stock.moves, 0.80), -4, 'r=0.80'); eq(E.drawMove(R.stock.moves, 0.99999), -4, 'r→1');
+eq([Math.max.apply(0, R.stock.moves.map(function (m) { return m[0]; })), Math.min.apply(0, R.stock.moves.map(function (m) { return m[0]; }))], [4, -4], '股票漲跌一樣大');
 eq(E.drawMove(R.fund.moves, 0.5499), 1, '基金 r<0.55'); eq(E.drawMove(R.fund.moves, 0.55), 0, '基金 r=0.55'); eq(E.drawMove(R.fund.moves, 0.8), -1, '基金 r=0.8');
 
 /* 亂數夠均勻、同種子可重現 */
@@ -162,7 +163,7 @@ t = own('stock', 2, 20, 12); E.applyLive(t, LV({ skip: true }), DAY); eq(E.pocke
 R.minEach = 10;
 /* 設定表 */
 var KV = { allowance: '50', min_each: '10', min_full: '5', need_line: '100', max_goals: '2', tree_max: '2000', stock_most: '500', solo_limit: '100', split_at: '20', dep_price: '10', dep_back: '11', dep_weeks: '4', fund_start: '10', fund_min: '5', stock_start: '10', stock_min: '3', month_weeks: '4', quarter_weeks: '13', budget_month: '200', coins_default: '10x2 5x4 1x10', dep_cap: '20', fund_max: '20' };
-var MV = [['fund', 1, 55], ['fund', 0, 25], ['fund', -1, 20], ['stock', 4, 10], ['stock', 2, 25], ['stock', 1, 20], ['stock', 0, 10], ['stock', -1, 10], ['stock', -2, 15], ['stock', -3, 10]].map(function (x) { return { prod: x[0], move: String(x[1]), pct: String(x[2]) }; });
+var MV = [['fund', 1, 55], ['fund', 0, 25], ['fund', -1, 20], ['stock', 4, 15], ['stock', 2, 15], ['stock', 1, 15], ['stock', 0, 10], ['stock', -1, 10], ['stock', -2, 15], ['stock', -4, 20]].map(function (x) { return { prod: x[0], move: String(x[1]), pct: String(x[2]) }; });
 var before = JSON.stringify(R); E.setRules(KV, MV); eq(JSON.stringify(R), before, '設定表的數字＝規則書的數字');
 function bad(o, mv, msg) { var kv = Object.assign({}, KV, o), er = ''; try { E.setRules(kv, mv || MV); } catch (e) { er = e.name; } eq(er, 'RulesError', msg); eq(JSON.stringify(R), before, msg + '：規則不變'); }
 bad({ allowance: '' }, null, '漏填'); bad({ min_full: '' }, null, '漏填 min_full'); bad({ min_full: '11' }, null, 'min_full 比 min_each 大'); bad({ tree_max: '2.5' }, null, '不是整數'); bad({ split_at: '9' }, null, '變兩份的價錢太低'); bad({ coins_default: '50x1' }, null, '預設硬幣分不出三筒'); bad({}, MV.slice(1), '百分比不是 100');
