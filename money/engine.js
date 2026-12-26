@@ -306,6 +306,13 @@ function calc(s) {
   o.room = Math.max(0, RULES.treeMax - o.hold); o.buy = Math.min(o.spare, o.room);   // 投資筒最多值 treeMax：買到滿為止，買不了的那些送出時放進想要筒
   return o;
 }
+/** 送出以前畫面上的數字：按了什麼就馬上看得到。口袋 bag 只算零用錢還沒分的；買東西先用零用錢（要留給需要筒、分享筒的不動），不夠才用投資筒裡沒拿去買的 idle。
+    口袋加上各個筒，永遠等於原來有的加上賺的、減掉賠的；送出以後，投資筒就是 invest＋bag */
+function shown(s) {
+  var o = calc(s), d = s.draft, used = Math.min(o.cost, Math.max(0, o.bagSum - o.must)), lose = sellInfo(s, 'fund', d.sell.fund).lose + sellInfo(s, 'stock', d.sell.stock).lose;
+  return { bag: o.bagSum - used, idle: o.free - (o.cost - used), need: s.buckets.need + o.needPut, share: s.buckets.home + s.buckets.give + o.sharePut,
+    invest: jarTotal(s, 'invest') + used + d.keep - d.dream - lose - d.put.reduce(function (a, p) { return a + (p.i ? p.v : 0); }, 0), want: s.buckets.want + d.dream + winNow(s) - d.keep };
+}
 /** 投資筒裡沒拿去買的那些錢是哪幾顆；硬幣湊不剛好時當作跟爸媽換零錢 */
 function idleCoins(s, free) {
   if (free <= 0) return noCoins(); var c = addCoins(cloneCoins(s.coins.invest), change(s.draft.keep));
@@ -629,7 +636,7 @@ return {
   newState: newState, advanceTo: advanceTo, advanceToDate: advanceToDate,
   setRules: setRules, KINDS: KINDS, DEF_COINS: DEF_COINS, noCoins: noCoins, cloneCoins: cloneCoins, sumCoins: sumCoins, countCoins: countCoins, change: change, pickExact: pickExact, splitOk: splitOk, parseCoins: parseCoins,
   coinsFor: coinsFor, coinsProblem: coinsProblem, coinsFit: coinsFit, syncBags: syncBags, applyAdjusts: applyAdjusts, applyLive: applyLive, markSeen: markSeen, OPS: Object.keys(OPS), doOp: doOp, replay: replay, setClock: function (f) { CLOCK = f; }, fromRun: fromRun, bagOf: bagOf,
-  open: open, pocket: pocket, tray: tray, putSum: putSum, drop: drop, canTakeBack: canTakeBack, takeBack: takeBack, maxCart: maxCart, setCart: setCart, sellInfo: sellInfo, setSell: setSell, winNow: winNow, setKeep: setKeep, maxDream: maxDream, setDream: setDream,
+  open: open, pocket: pocket, shown: shown, tray: tray, putSum: putSum, drop: drop, canTakeBack: canTakeBack, takeBack: takeBack, maxCart: maxCart, setCart: setCart, sellInfo: sellInfo, setSell: setSell, winNow: winNow, setKeep: setKeep, maxDream: maxDream, setDream: setDream,
   whyNot: whyNot, preview: preview, submit: submit, putAgain: putAgain, subOf: subOf, treeValue: treeValue, treeNext: treeNext, priceLine: priceLine,
   priceNow: priceNow, held: held, spend: spend,
   addGoal: addGoal, removeGoal: removeGoal, swapGoals: swapGoals, goalProgress: goalProgress, buyGoal: buyGoal,

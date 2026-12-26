@@ -249,4 +249,12 @@ E.RULES.minEach = 5;
   eq(bad, 0, '400 局兩台亂按、斷線、換週，雲端的帳都對'); E.setClock(null);
 })();
 
+/* 送出以前畫面上的數字（shown） */
+(function () {
+  var s = E.newState({ seed: 'show', startYmd: '2027-01-02' }), L = { weeks: {}, adjusts: [] }, v = function () { var h = E.shown(s); return [h.bag, h.need, h.share, h.invest, h.want]; }; E.applyLive(s, L, '2027-01-02');
+  eq(v(), [50, 0, 0, 0, 0], '一開始都在口袋'); E.setCart(s, 'stock', 1); eq(v(), [40, 0, 0, 10, 0], '買股票：投資筒馬上多 10 元，口袋少 10 元');
+  E.drop(s, 'need', 10); E.drop(s, 'home', 10); eq(v(), [20, 10, 10, 10, 0], '再放需要筒、分享筒'); E.setCart(s, 'stock', 0); eq(v(), [30, 10, 10, 0, 0], '不買了：回到口袋'); E.setCart(s, 'stock', 1);
+  while (E.whyNot(s) === 'order') if (![10, 5, 1].some(function (c) { return E.drop(s, 'need', c).ok; })) break; eq(v(), [0, 30, 10, 10, 0], '分完：口袋 0 元'); E.submit(s); eq([s.buckets.need, s.buckets.home, E.jarTotal(s, 'invest')], [30, 10, 10], '送出後跟畫面上的一樣');
+})();
+
 console.log(pass + ' 項通過，' + failN + ' 項失敗'); process.exit(failN ? 1 : 0);
