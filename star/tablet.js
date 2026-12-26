@@ -98,37 +98,37 @@ var POLL=Math.max(1,+ST.tabletPollSec||2)*1000, DONE_MS=10000;
 var S={goalPick:null,req:null,kidBaseRead:false,kidPend:false,stView:null,stSel:null,stAt:0,result:null,stSig:'',cardSig:'',chipSig:'',stSpoke:{},animUntil:0,fitWant:false,running:null,cell:null,live:null,pick:null,pickCell:null,lastDoneKey:null,slotDoneKey:null,lastDone:null,first:true,spoken:{},doneUntil:0,doneTry:false,authLost:false,unlocked:false,lastRead:'',err:'',timer:null,tilesSig:'',floatSig:'',mainSig:'',doneSig:'',view:'',refSig:'',hintSig:'',waitSig:'',footSig:'',ringSig:'',kpick:null,kerr:null,kerrSent:0,kp:null,kpUsed:{},kpPicking:null,kpSig:'',mute:false,mus:{at:0,capped:false},waitN:0,waitSlot:'',seen:{},majorLeft:{},autoDone:{},pendSum:null,rawRun:null,mvGo:{},mvSpoken:{},kmv:null};
 S.mute=false; /* v12.6.0 由管理室控制（live.json musicOff） */
 E.setOffDays(function(d){ var o=S.live&&S.live.off; return Array.isArray(o)&&o.indexOf(d)>=0; }); /* v12.13.0 放假日（手機寫進 live.json） */
-var T_DEFAULT={voice_picked:'{step}',voice_leave:'還有 {min} 分鐘就要出門了。',voice_leave_now:'出門時間到了！',voice_story_leave:'還有 {min} 分鐘就要聽故事了。',voice_story_now:'聽故事時間到了！',voice_kid_pause:'要暫停嗎？一次只能暫停一下喔。',voice_slot_sum:'你拿到 {stars} 顆星！',voice_streak:'連續 {days} 天達標，太厲害了！',voice_try_more:'明天再加油！'};
-T_DEFAULT.voice_dl_warn='快要收尾了，準備收拾喔。'; T_DEFAULT.voice_dl_stop='時間到，收起來囉。'; /* v12.10.0 截止型步驟的兩句（texts 可自訂） */
+var T_DEFAULT={voice_picked:'{step}',voice_leave:'還有 {min} 分鐘就要出門了。',voice_leave_now:'出門時間到了！',voice_story_leave:'還有 {min} 分鐘就要聽故事了。',voice_story_now:'聽故事時間到了！',voice_kid_pause:'要暫停嗎？一次只能暫停一下。',voice_slot_sum:'你拿到 {stars} 顆星！',voice_streak:'連續 {days} 天達標，太厲害了！',voice_try_more:'明天再加油！'};
+T_DEFAULT.voice_dl_warn='快要收尾了，準備收拾。'; T_DEFAULT.voice_dl_stop='時間到，收起來。'; /* v12.10.0 截止型步驟的兩句（texts 可自訂） */
 /* v12.11.0 搬平板再開始的幾句（texts 可自訂） */
-T_DEFAULT.voice_move='請大人幫忙把平板搬過去，好了就按開始。'; T_DEFAULT.voice_move_warn='再不按就要自動開始囉。'; T_DEFAULT.voice_move_go='{step}，準備開始。'; T_DEFAULT.voice_countdown='5、4、3、2、1，開始';
+T_DEFAULT.voice_move='請大人幫忙把平板搬過去，好了就按開始。'; T_DEFAULT.voice_move_warn='再不按就要自動開始了。'; T_DEFAULT.voice_move_go='{step}，準備開始。'; T_DEFAULT.voice_countdown='5、4、3、2、1，開始';
 function T(key,vars){ return fillT(ST.texts[key]||T_DEFAULT[key]||'',Object.assign({kid:ST.kidName},vars||{})); }
 /* v12.8.0 提醒語音的多種說法：設定試算表 texts 的那一列可用「|」分隔幾種說法；不到三種時補下面內建的（湊到四種），輪用時隨機但不連續重複同一句 */
 var VAR={
-  voice_start:['開始{step}囉，參考時間 {min} 分鐘。','{step}開始！參考 {min} 分鐘，加油。','準備好了嗎？{step}開始，參考 {min} 分鐘。'],
-  voice_start_untimed:['開始{step}囉。','{step}開始！','現在開始{step}。'],
-  voice_half:['{step}過一半了，繼續加油。','已經過一半囉，保持速度。','一半的時間過去了，你做得很好。'],
-  voice_ref:['參考時間到了，{step}快完成了嗎？','{step}的參考時間到囉。','時間到了喔，看看{step}還差多少。'],
-  voice_pre1:['{step}還剩一分鐘喔。','再一分鐘就到參考時間了。','最後一分鐘，加快一點點。','剩下一分鐘，加油！'],
-  voice_pre10:['還剩十秒！','最後十秒，衝啊！','十秒倒數，快完成囉！','只剩十秒了喔！'],
+  voice_start:['開始{step}，參考時間 {min} 分鐘。','{step}開始！參考 {min} 分鐘，加油。','準備好了嗎？{step}開始，參考 {min} 分鐘。'],
+  voice_start_untimed:['開始{step}。','{step}開始！','現在開始{step}。'],
+  voice_half:['{step}過一半了，繼續加油。','已經過一半了，保持速度。','一半的時間過去了，你做得很好。'],
+  voice_ref:['參考時間到了，{step}快完成了嗎？','{step}的參考時間到了。','時間到了，看看{step}還差多少。'],
+  voice_pre1:['{step}還剩一分鐘。','再一分鐘就到參考時間了。','最後一分鐘，加快一點點。','剩下一分鐘，加油！'],
+  voice_pre10:['還剩十秒！','最後十秒，衝啊！','十秒倒數，快完成了！','只剩十秒了！'],
   voice_over:['還可以繼續努力，加油一下！','再加把勁，快完成了！','加油加油，你可以的！','動作再快一點點，加油！'],
   voice_over_low:['不要放棄，做完還是很棒！','加油，把它完成吧！','再努力一下，快好了！','繼續加油，馬上就完成了！'],
   voice_guide_first:['現在{seg}{time}。','先{seg}{time}。','第一個，{seg}{time}。'],
   voice_guide_next:['換{seg}{time}。','接下來{seg}{time}。','現在換{seg}{time}。','下一個，{seg}{time}。'],
-  voice_steps_left:['還有 {n} 步，加油！','剩下 {n} 步，加油喔！','再 {n} 步就完成了，加油！'],
-  voice_leave:['還有 {min} 分鐘就要出門了。','再 {min} 分鐘出門喔。','距離出門還有 {min} 分鐘。'],
-  voice_leave_now:['出門時間到了！','要出門囉！','時間到，出門了！'],
-  voice_story_leave:['還有 {min} 分鐘就要聽故事了。','再 {min} 分鐘就可以聽故事囉。','距離聽故事還有 {min} 分鐘。'],
-  voice_story_now:['聽故事時間到了！','可以聽故事囉！','時間到，來聽故事吧！'],
+  voice_steps_left:['還有 {n} 步，加油！','剩下 {n} 步，加油！','再 {n} 步就完成了，加油！'],
+  voice_leave:['還有 {min} 分鐘就要出門了。','再 {min} 分鐘出門。','距離出門還有 {min} 分鐘。'],
+  voice_leave_now:['出門時間到了！','要出門了！','時間到，出門了！'],
+  voice_story_leave:['還有 {min} 分鐘就要聽故事了。','再 {min} 分鐘就可以聽故事了。','距離聽故事還有 {min} 分鐘。'],
+  voice_story_now:['聽故事時間到了！','可以聽故事了！','時間到，來聽故事吧！'],
   /* v12.9.0 開始後幾分鐘問一句（steps nudge）：確認他已經動起來 */
-  voice_nudge:['{step}開始了嗎？','{step}做到哪裡了？加油！','動起來囉，{step}進行中嗎？','先專心{step}，等一下再玩喔。'],
+  voice_nudge:['{step}開始了嗎？','{step}做到哪裡了？加油！','動起來，{step}進行中嗎？','先專心{step}，等一下再玩。'],
   /* v12.9.0 過了離家／故事時間，還有沒好的步驟時每分鐘一句 */
-  voice_leave_late:['出門時間過了，還有 {n} 步，加油！','已經過了出門時間，剩下 {n} 步，快一點喔！','趕快完成最後 {n} 步，我們要出門了！'],
+  voice_leave_late:['出門時間過了，還有 {n} 步，加油！','已經過了出門時間，剩下 {n} 步，快一點！','趕快完成最後 {n} 步，我們要出門了！'],
   /* v12.10.0 總結頁的本週目標（有選目標才講）：{n} 這週已有幾顆、{m} 還差幾顆 */
   voice_goal_left:['已經存了 {n} 顆星，離目標還差 {m} 顆。','目標還差 {m} 顆，現在有 {n} 顆星，加油！','存了 {n} 顆星了，再 {m} 顆就達到目標。'], /* v12.18.0 進度看可用星數（跨週） */
   voice_goal_met:['恭喜！目標達成了！','太棒了，目標的星星存夠了！','星星夠了，目標達成，恭喜你！'],
-  voice_story_late:['聽故事時間過了，還有 {n} 步，加油！','剩下 {n} 步，做完就可以準備睡覺囉！','再 {n} 步就好了，加油！'] };
-VAR.voice_repeat=['{step}，專心做喔。','記得專心{step}喔。','{step}，繼續加油。']; /* v12.11.0 定時重複提醒（steps repeat_sec） */
+  voice_story_late:['聽故事時間過了，還有 {n} 步，加油！','剩下 {n} 步，做完就可以準備睡覺了！','再 {n} 步就好了，加油！'] };
+VAR.voice_repeat=['{step}，專心做。','記得專心{step}。','{step}，繼續加油。']; /* v12.11.0 定時重複提醒（steps repeat_sec） */
 /* v12.11.0 texts 有寫就只用寫的那幾種說法、不補內建的（分段引導可以整句照唸） */
 var NO_PAD={voice_guide_first:1,voice_guide_next:1};
 var LASTV={};
@@ -658,7 +658,7 @@ var SDEF={settle_title:['週六結算','ㄓㄡ ㄌㄧㄡˋ ㄐㄧㄝˊ ㄙㄨㄢ
   settle_noshelf_sub:['等爸爸媽媽準備好','ㄉㄥˇ ㄅㄚˋ ˙ㄅㄚ ㄇㄚ ˙ㄇㄚ ㄓㄨㄣˇ ㄅㄟˋ ㄏㄠˇ'],settle_pick_title:['想存哪一個？','ㄒㄧㄤˇ ㄘㄨㄣˊ ㄋㄚˇ ㄧ ˙ㄍㄜ'],settle_pick_ok:['就選這個','ㄐㄧㄡˋ ㄒㄩㄢˇ ㄓㄜˋ ˙ㄍㄜ'],
   settle_back:['回去','ㄏㄨㄟˊ ㄑㄩˋ'],settle_cur_goal:['現在的目標','ㄒㄧㄢˋ ㄗㄞˋ ˙ㄉㄜ ㄇㄨˋ ㄅㄧㄠ'],settle_tier_empty:['這一層還沒上架','ㄓㄜˋ ㄧ ㄘㄥˊ ㄏㄞˊ ㄇㄟˊ ㄕㄤˋ ㄐㄧㄚˋ'],
   settle_this_week:['這週','ㄓㄜˋ ㄓㄡ'],settle_last_week:['上週','ㄕㄤˋ ㄓㄡ'],settle_cx:['含週六加 {n}','ㄏㄢˊ ㄓㄡ ㄌㄧㄡˋ ㄐㄧㄚ']};
-Object.assign(T_DEFAULT,{settle_voice_wait:'今天是週六結算日，可以看看你的目標喔。',settle_voice_wait_late:'上週的週六結算還沒做，可以看看你的目標喔。',settle_voice_week:'{wk}拿了 {n} 顆。',
+Object.assign(T_DEFAULT,{settle_voice_wait:'今天是週六結算日，可以看看你的目標。',settle_voice_wait_late:'上週的週六結算還沒做，可以看看你的目標。',settle_voice_week:'{wk}拿了 {n} 顆。',
   settle_voice_met:'目標達成了，要現在換嗎？',settle_voice_left:'已經存了 {have} 顆，還差 {left} 顆。',settle_voice_nogoal:'還沒有目標，選一個想存的吧。',settle_voice_noshelf:'還沒有可以選的目標，等爸爸媽媽準備好。',
   settle_voice_sent:'送出了，等爸媽確認。',settle_voice_saved:'這週先存著。',settle_voice_done:'換好了！',settle_voice_pick:'想存哪一個？選好按就選這個。',settle_voice_picked:'{item}'});
 /* 畫面上的一句：texts 有填用 texts（zhuyin 欄），沒填用內建的字與注音 */

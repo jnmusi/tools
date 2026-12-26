@@ -1,4 +1,4 @@
-/* 星星駕駛艙 v12.24.0：照「駕駛艙設計規範」的字體、顏色、間距與動效。在 ../star/style.css 之後載入，只有駕駛艙用，大人頁不受影響。
+/* 星星駕駛艙 v12.24.1：照「駕駛艙設計規範」的字體、顏色、間距與動效。在 ../star/style.css 之後載入，只有駕駛艙用，大人頁不受影響。
    早上是淺色紙卡（body[data-slot=M]），晚上是深色紙卡（data-slot=N）。介面不用藍色，只有背景圖的夜空可以藍；tests/checks/static.mjs 會檢查這支檔。 */
 body.kid{
   --serif:"LXGW WenKai TC","Noto Sans TC","Noto Sans CJK TC",serif;
