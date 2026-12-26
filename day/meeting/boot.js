@@ -6,7 +6,7 @@ if (window.top === window) location.replace('../#meet' + (location.hash ? '=' + 
 
 const $ = id => document.getElementById(id);
 const get = k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
-const theme = () => { const t = get('tools-day-theme-v1'); if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; };
+const theme = () => { const t = get('tools-day-theme-v1') || (/SamsungBrowser/.test(navigator.userAgent) ? 'dark' : ''); if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; };
 theme(); window.addEventListener('storage', e => { if (e.key === 'tools-day-theme-v1') theme(); });
 
 // 記得帳號就直接用那個帳號要權限，不跳選帳號
@@ -38,11 +38,16 @@ function side() {
   const btn = m => { const n = A.filter(a => a['會議 id'] === m['會議 id']).length, st = m['狀態'], live = st === '進行中', late = (st === '準備中' || !st) && m['日期'] < today, d = m['日期'] === today ? '今天' : m['日期'].slice(5).replace('-', '/') + ' 週' + wd(m['日期']);
     return `<button type="button" data-side="${esc(m['會議 id'])}" aria-current="${now === m['會議 id'].replace(/[^A-Za-z0-9-]/g, '')}"><b>${esc(name(m['對象代號']))}</b><small class="${live ? 'live' : late ? 'late' : ''}">${live ? '進行中，' : late ? '過了還沒開，' : ''}${d}${m['開始時刻'] ? ' ' + esc(m['開始時刻'].slice(0, 5)) : ''}${n ? `・${n} 件` : ''}</small></button>`; };
   const L = M.filter(m => /^\d{4}-\d\d-\d\d$/.test(m['日期']) && m['狀態'] !== '取消' && !self(m)), open = L.filter(m => ['準備中', '進行中', ''].includes(m['狀態'])).sort((a, b) => (b['狀態'] === '進行中') - (a['狀態'] === '進行中') || (key(a) < key(b) ? -1 : 1)), done = L.filter(m => !open.includes(m)).sort((a, b) => key(a) < key(b) ? 1 : -1).slice(0, 12);
-  box.innerHTML = `<h1>會議</h1><button type="button" class="nw" data-side="">新會議、記事</button>${open.length ? '<h2>接下來</h2>' + open.map(btn).join('') : ''}${done.length ? '<h2>開過的</h2>' + done.map(btn).join('') : ''}`; box.scrollTop = y;
+  box.innerHTML = `<h1>會議</h1><div class="nws"><button type="button" class="nw" data-side="">新會議</button>${S.some(s => s['模式'] === '自己寫') ? '<button type="button" class="nw2" data-sself>個人記事</button>' : ''}</div>${open.length + done.length ? '' : '<p class="ld">還沒有會議。</p>'}${open.length ? '<h2>接下來</h2>' + open.map(btn).join('') : ''}${done.length ? '<h2>開過的</h2>' + done.map(btn).join('') : ''}`; box.scrollTop = y;
 }
 // 開某一場：借會議程式自己的「點清單」動作
 function openMeeting(id) { const b = document.createElement('button'); b.hidden = true; if (id) b.dataset.mtg = id; const h = $('homeBtn'); if (!id) { h.click(); return; } b.type = 'button'; $('list').appendChild(b); b.click(); b.remove(); }
-document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-side]'); if (b) openMeeting(b.dataset.side); setTimeout(side, 60); });
+// 手機：會議首頁先看清單，按「新會議」才換成填寫那頁（body.nwm）；電腦清單一直在左邊，不受影響
+const form = on => document.body.classList.toggle('nwm', on);
+document.addEventListener('click', e => { const t = e.target.closest ? e.target : null, b = t && t.closest('[data-side],[data-sself],[data-sback]');
+  if (b) { if (b.dataset.sback != null) form(false); else if (b.dataset.sself != null) { openMeeting(''); const s = document.querySelector('#hlb [data-self]'); if (s) s.click(); } else { form(!b.dataset.side); openMeeting(b.dataset.side); } scrollTo(0, 0); }
+  setTimeout(side, 60); });
+new MutationObserver(() => { const c = document.body.classList; if (!c.contains('hm') && c.contains('nwm')) c.remove('nwm'); }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
 
 // 一場會的總覽：設定類的收成一塊，電腦放右邊、手機照原本在上面
 (() => { const lv = $('lv'), set = document.createElement('div'), main = document.createElement('div'); set.id = 'lvset'; main.id = 'lvmain'; ['prepLink', 'txLink', 'mtgLink', 'mtgNote', 'nxLink'].forEach(i => set.appendChild($(i))); [lv.querySelector('.meter'), ...['list', 'cvBox', 'doneBox', 'talkBox', 'logBox'].map($)].forEach(e => main.appendChild(e)); lv.append(set, main); })();
@@ -57,6 +62,6 @@ document.addEventListener('click', e => { const b = e.target.closest && e.target
   await load('../../meeting/boot.js?v=' + v, 'module');
   try { await load('https://accounts.google.com/gsi/client'); quiet(); } catch { /* 按登入時會再載一次 */ }
   window.mtgEnter = () => { quiet(); const g = $('gh-gate'), b = $('gh-signin'); if (g && !g.hidden && !b.disabled && !getState().signedIn) b.click(); };
-  window.mtgOpen = id => { if (real) openMeeting(id); else { location.hash = id; window.mtgEnter(); } };
+  window.mtgOpen = id => { form(id === 'self-pend'); if (real) openMeeting(id); else { location.hash = id; window.mtgEnter(); } };
   if (window.parent !== window && window.parent.dayMeetReady) window.parent.dayMeetReady();
 })();

@@ -5,8 +5,8 @@ NV.I={today:'<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/>',inbox:'<path d="M4 
 NV.ic=function(k){ return '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">'+NV.I[k]+'</svg>'; };
 /* 事情的顏色照日曆分：公司、品牌、個人、家庭 */
 NV.cc=function(e){ return 'c-'+({ctx:'g',company:'g',ndess:'n',personal:'p',family:'h',kid:'h'}[e.crole]||'g'); };
-/* 給人看的長度：1 時 30 分 */
-NV.du=function(m){ m=Math.round(m); if(m<=0)return '0 分'; var h=Math.floor(m/60), x=m%60; return [h?h+' 時':'',x?x+' 分':''].filter(Boolean).join(' '); };
+/* 給人看的長度：1 小時 30 分 */
+NV.du=function(m){ m=Math.round(m); if(m<=0)return '0 分'; var h=Math.floor(m/60), x=m%60; return [h?h+' 小時':'',x?x+' 分':''].filter(Boolean).join(' '); };
 /* 電腦：待排、找攤開成幾欄，詳情開在右邊 */
 NV.wide=function(){ return window.innerWidth>=1180; };
 NV.phone=function(){ return window.innerWidth<=600; };
@@ -38,10 +38,14 @@ NV.over=function(j){ var d=model.days[j]; return d.work&&d.left<0?Math.round(-d.
 /* 這件現在的狀況：過期、逾時、排不下、可開（字照舊版） */
 NV.late=function(e){ var s=view&&view.sim&&view.sim[e.id]; if(e.finished)return ''; if(e.openNow)return '<span class="good">可以開了</span>'; if(e.overdue){ var n=dayDiff(e.date,model.today); return '<span class="crit">過期'+(n>0?' '+n+' 天':'')+'</span>'; } if(e.stale)return '<span class="crit">過了 '+e.endTime+' 還沒做</span>'; if(s&&s.over)return '<span class="crit">今天排不下</span>'; if(e.wkFrom)return '原排 '+md(e.wkFrom); return ''; };
 NV.len=function(e){ return e.allday?Math.round((e.est!=null?e.est:SM.EST_GUESS)*60):e.dur; };
+/* 兩行的名稱：任務名一行，第幾步、做什麼一行 */
+NV.nb=function(t){ var m=NV.nm(t); return '<b>'+esc(m.a)+'</b>'+(m.b?'<span class="m stp">'+esc(m.b)+'</span>':''); };
+/* 整理共用程式產生的小卡：直線改成一般標點 */
+NV.tpl=function(h,f){ var t=document.createElement('template'); t.innerHTML=h; f(t.content); return t.innerHTML; };
 NV.row=function(e,o){ o=o||{}; var bits=[NV.late(e),NV.du(NV.len(e))+(e.allday&&e.est==null?'（暫估）':''),esc(e.cal)]; var ps=peerSt(e,view&&view.day?view.day.date:null); if(ps)bits.push('<span class="'+(ps[1]?'crit':'')+'">'+esc(ps[0])+'</span>');
   if(e.rule&&e.rule.imp==='高')bits.push('重要');
   var add=e.movable&&!e.finished;
-  return '<div class="it"'+(add?' draggable="true" data-dr="'+esc(e.id)+'"':'')+' data-row="'+esc(e.id)+'"><span class="dot '+NV.cc(e)+'"></span><button type="button" class="x" data-nv="sel" data-x="'+esc(e.id)+'"><b>'+esc(dsum(e))+'</b><span class="m">'+bits.filter(Boolean).map(function(b){ return '<span class="nw">'+b+'</span>'; }).join('・<wbr>')+'</span></button>'
+  return '<div class="it"'+(add?' draggable="true" data-dr="'+esc(e.id)+'"':'')+' data-row="'+esc(e.id)+'"><span class="dot '+NV.cc(e)+'"></span><button type="button" class="x" data-nv="sel" data-x="'+esc(e.id)+'">'+NV.nb(dsum(e))+'<span class="m">'+bits.filter(Boolean).map(function(b){ return '<span class="nw">'+b+'</span>'; }).join('・<wbr>')+'</span></button>'
     +(add?'<button type="button" class="ic" data-w data-nv="fit" data-x="'+esc(e.id)+'" aria-label="把'+esc(e.title)+'排進下一個空檔" title="排進下一個空檔">'+NV.ic('plus')+'</button>':'')+'</div>'; };
 /* 開對話：第一次問桌面版或瀏覽器，之後記在這台 */
 NV.OPEN_KEY='tools-day-open-v1';
@@ -49,4 +53,4 @@ NV.openPref=function(v){ try{ if(v!==undefined){ if(v)localStorage.setItem(NV.OP
 NV.THEME_KEY='tools-day-theme-v1';
 NV.dark=function(){ var t=document.documentElement.dataset.theme; return t?t==='dark':!!(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches); };
 NV.theme=function(t){ if(t)document.documentElement.dataset.theme=t; else delete document.documentElement.dataset.theme; document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){ if(!m.dataset.o)m.dataset.o=m.content; m.content=t?(t==='dark'?'#111512':'#F3F6F1'):m.dataset.o; }); };
-try{ (function(t){ if(t==='dark'||t==='light')NV.theme(t); })(localStorage.getItem(NV.THEME_KEY)); }catch(_){}
+try{ (function(t){ if(t==='dark'||t==='light')NV.theme(t); else if(/SamsungBrowser/.test(navigator.userAgent))NV.theme('dark'); /* 三星瀏覽器會把淺色頁硬轉成深色、顏色全跑掉，所以直接給深色版；更多裡可以換回淺色 */ })(localStorage.getItem(NV.THEME_KEY)); }catch(_){}

@@ -31,6 +31,7 @@ NV.morePop=function(){ var st=state.stampTime?(state.stampTime.slice(0,10)===mod
 NV.cur=function(){ return EVX[NV.sid]; };
 NV.A={
   v:function(x){ NV.v=x; if(x==='meet'){ NV.meetLoad(); NV.meetGo(); } NV.sid=''; NV.pop=''; if(x==='inbox')HUB_TAB=''; WTHL=''; }, d:function(x){ NV.ncOpen=false; NV.d=+x; NV.sid=''; }, sel:function(x){ NV.pop=''; if(NV.sid===x&&(NV.v==='today'?!NV.phone():NV.wide()))NV.sid=''; else { NV.sid=x; } NV.ed=''; NV.cust=false; NV.fixArm=''; HOLDF=null; },
+  lost:function(){ NV.lostOn=!NV.lostOn; }, endall:function(){ var L=NV.lostAll(); if(!L.length)return; return commit(L.map(function(e){ return {type:'endpatch',calId:e.calId,id:e.id,ev:e}; }),'結束 '+L.length+' 條對話'); },
   shut:function(){ NV.sid=''; HOLDF=null; }, close:function(){ if(NV.pop==='day'){ PSEL=null; NV.askX(); } if(NV.pop==='fix')fixClose(); NV.pop=''; }, askx:function(){ NV.askX(); }, pop:function(x){ NV.pop=x; }, main:function(x){ NV.main=x; }, ed:function(x){ NV.ed=NV.ed===x?'':x; NV.cust=false; HOLDF=null; },
   pick:function(){ NV.v='inbox'; HUB_TAB='st'; NV.sid=''; }, dn:function(){ NV.v='inbox'; HUB_TAB='dn'; NV.sid=''; },
   nc:function(){ NV.ncOpen=true; },
@@ -72,7 +73,7 @@ document.addEventListener('drop',function(ev){ var z=ev.target.closest&&ev.targe
 (function(){ var x0=null, y0=0; document.addEventListener('touchstart',function(ev){ x0=NV.v==='today'&&!NV.pop&&!NV.sid&&NV.phone()?ev.touches[0].clientX:null; y0=ev.touches[0].clientY; },{passive:true}); document.addEventListener('touchend',function(ev){ if(x0==null)return; var x=ev.changedTouches[0].clientX-x0, y=ev.changedTouches[0].clientY-y0; x0=null; if(Math.abs(x)>70&&Math.abs(y)<50){ var n=NV.d+(x<0?1:-1); if(n>=0&&n<=6){ NV.d=n; render(); } } },{passive:true}); })();
 
 /* ---- 提示條：寫好之後附「復原」；沒寫成的留著，按叉叉才收 ---- */
-(function(){ var note0=note; note=function(html){ note0(html); var t=$('toast'); if(!t)return; if(/class="err"/.test(html)){ clearTimeout(toastT); t.insertAdjacentHTML('beforeend','<button type="button" class="ic" data-nv="toastx" aria-label="關閉">'+NV.ic('x')+'</button>'); return; }
+(function(){ var note0=note; note=function(html){ html=String(html).replace(/｜\d{4}-\d\d-\d\d \d\d:\d\d/g,'').replace(/的待安排/g,'的待排'); note0(html); var t=$('toast'); if(!t)return; if(/class="err"/.test(html)){ clearTimeout(toastT); t.insertAdjacentHTML('beforeend','<button type="button" class="ic" data-nv="toastx" aria-label="關閉">'+NV.ic('x')+'</button>'); return; }
     if(/^<span class="ok">已寫入/.test(html))Promise.resolve().then(function(){ if(undo&&!$('tundo')){ t.insertAdjacentHTML('beforeend','<button type="button" class="btn tundo" id="tundo">復原</button>'); clearTimeout(toastT); toastT=setTimeout(function(){t.hidden=true},8000); } }); }; })();
 
 /* ---- 每半分鐘更新現在的位置與倒數；正在輸入、選東西、拖曳時不動 ---- */

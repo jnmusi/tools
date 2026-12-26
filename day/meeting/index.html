@@ -2,6 +2,7 @@
 <html lang="zh-Hant"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src https://fonts.gstatic.com; img-src 'self' data:; frame-src https://accounts.google.com; connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com https://sheets.googleapis.com; object-src 'none'; base-uri 'self'">
 <title>會議</title>
@@ -9,9 +10,9 @@
 <script src="../version.js?css=0" data-page="meeting"></script>
 </head><body>
 <div id="gh-gate" class="gh-gate"><div class="gh-card"><h1>會議</h1><p>第一次進來要再登入一次，讓這裡讀寫你的會議試算表。之後切來切去都不用再登入。</p><button type="button" class="btn save" id="gh-signin">用 Google 登入</button><p class="gh-msg" id="gh-msg"></p><p class="gh-ver" id="gh-ver"></p></div></div>
-<aside id="side" aria-label="會議清單"></aside>
+<aside id="side" aria-label="會議清單"><h1>會議</h1><p class="ld">讀取中…</p></aside>
 <div class="wrap">
-<header class="hdr" id="hdr"><div class="h1r"><span class="hl"><button type="button" class="hb rl" id="btn-reload" title="重讀試算表四頁" aria-label="重新讀取">重新讀取</button><button type="button" class="hb hidden" id="homeBtn" title="回首頁" aria-label="回首頁">‹<span class="hl2"> 首頁</span><span class="hs"> 首頁</span></button><span class="rlt" id="relAt"></span><span class="hb sy" id="sync2"></span></span><span class="hr"><span class="hlb" id="hlb"></span><button class="hb hidden" type="button" id="backBtn">‹ 返回清單</button><details class="more" id="more"><summary class="hb" title="其他頁面、維修" aria-label="其他">⋯</summary><div class="more-m"><button type="button" class="rlm" id="btn-reload2" title="重讀試算表四頁">重新讀取</button><hr class="rlm"><hr><button type="button" id="gh-relogin" title="Google 登入過期時按這裡">重新登入</button><button type="button" id="gh-out" title="登出 Google">登出</button><hr><button type="button" id="btn-fix" title="開一條維修對話，開場白會帶入目前畫面與最近一筆寫入錯誤">維修</button></div></details></span></div></header><div id="fixbox" hidden></div><div id="calbox" hidden></div>
+<header class="hdr" id="hdr"><div class="h1r"><span class="hl"><button type="button" class="hb" id="nwBack" data-sback>‹ 會議</button><button type="button" class="hb rl" id="btn-reload" title="重讀試算表四頁" aria-label="重新讀取">重新讀取</button><button type="button" class="hb hidden" id="homeBtn" title="回首頁" aria-label="回首頁">‹<span class="hl2"> 首頁</span><span class="hs"> 首頁</span></button><span class="rlt" id="relAt"></span><span class="hb sy" id="sync2"></span></span><span class="hr"><span class="hlb" id="hlb"></span><button class="hb hidden" type="button" id="backBtn">‹ 返回清單</button><details class="more" id="more"><summary class="hb" title="其他頁面、維修" aria-label="其他">⋯</summary><div class="more-m"><button type="button" class="rlm" id="btn-reload2" title="重讀試算表四頁">重新讀取</button><hr class="rlm"><hr><button type="button" id="gh-relogin" title="Google 登入過期時按這裡">重新登入</button><button type="button" id="gh-out" title="登出 Google">登出</button><hr><button type="button" id="btn-fix" title="開一條維修對話，開場白會帶入目前畫面與最近一筆寫入錯誤">維修</button></div></details></span></div></header><div id="fixbox" hidden></div><div id="calbox" hidden></div>
 <div id="notice"></div>
 <div id="conf"></div>
 <div id="lv"><div class="ovt" id="ovt"><b id="sub"></b><span class="stg" id="stg"></span></div><div class="statebar"><p id="meta">正在讀取試算表…</p><div id="logAct"></div></div><div id="stateNote"></div>

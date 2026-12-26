@@ -60,6 +60,20 @@ function arrange() {
   if (on) return; if (fromSum && !det.querySelector('.txf')) { fromSum = false; setTimeout(() => $('nxLink').click(), 0); return; } // 逐字稿存好或取消，回到散會那頁
   on = true; try { const v = det.dataset.v; if (v === 'topic') topic(); else if (v === 'sum' || v === 'done' || v === 'stop') sum(v === 'sum'); dots(); } finally { on = false; } }
 new MutationObserver(arrange).observe(det, { childList: true });
+// 總覽的小字：還沒開始就不報進度，0 件的不寫，時間不留半截橫線
+const say = (el, f) => { const go = () => { const a = el.textContent, b = f(a); if (b !== a) el.textContent = b; }; new MutationObserver(go).observe(el, { childList: true, characterData: true, subtree: true }); go(); };
+const calm = () => document.body.classList.toggle('calm', !live() && /^(?:已處理|談完) 0／/.test($('count').textContent));
+say($('count'), t => { const p = t.split('・'); return [p[0].replace('已處理', '談完'), ...p.slice(1).filter(x => !/ 0$/.test(x))].join('・'); });
+say($('meta'), t => t.replace(/(\d\d:\d\d)–(?=・)/, '$1').replace(/，已處理 0$/, ''));
+// 會中回到總覽：最大的一顆是接著談下一件，不是停下來
+$('logAct').insertAdjacentHTML('beforebegin', '<button type="button" id="goon">接著談</button>');
+const todo = () => [...document.querySelectorAll('#list .item[data-id]')].find(x => !x.classList.contains('done'));
+const run = () => { const n = live() && !self() && todo(); document.body.classList.toggle('run', !!n); if (n) { const h = n.querySelector('h3').cloneNode(true), k = h.querySelector('.num'); if (k) k.remove(); const t = '接著談：' + h.textContent.trim(); if ($('goon').textContent !== t) $('goon').textContent = t; } };
+$('goon').addEventListener('click', () => { const n = todo(); if (n) n.click(); });
+new MutationObserver(run).observe($('list'), { childList: true, subtree: true }); new MutationObserver(run).observe($('stg'), { childList: true, characterData: true, attributes: true, subtree: true }); run();
+new MutationObserver(calm).observe($('lv'), { childList: true, characterData: true, subtree: true }); calm();
+// 抽屜補一顆看得到的關閉
+new MutationObserver(() => { const h = $('drw').querySelector('.dh'); if (h && !h.querySelector('.dx')) h.insertAdjacentHTML('beforeend', '<button type="button" class="dx" data-dclose aria-label="關閉">✕</button>'); }).observe($('drw'), { childList: true, subtree: true });
 det.addEventListener('input', label);
 document.addEventListener('click', e => {
   const t = e.target.closest && e.target.closest('[data-st],[data-nx],[data-ag],[data-txo],[data-nq]'); if (!t) return; e.stopPropagation(); const id = det.dataset.id;
