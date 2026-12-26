@@ -148,9 +148,9 @@ function muSlots(){ var m=D.live.music||{}, w=m.where||{}, sl=m.slot||{}, left=M
   function take(k,ok){ if(o[k])return; for(var i=0;i<left.length;i++)if(ok(left[i])){ o[k]=left.splice(i,1)[0]; return; } }
   function place(t){ return w[t.id]||'all'; } function bg(t){ return ['dep','stock','fund'].indexOf(place(t))<0; }
   ['bg1','bg2'].forEach(function(k){ take(k,function(t){ return bg(t)&&sl[t.id]===k; }); }); ['bg1','bg2'].forEach(function(k){ take(k,bg); });
-  ['dep','stock','fund'].forEach(function(k){ take(k,function(t){ return place(t)===k; }); }); o.rest=left; return o; }
+  ['dep','stock','fund'].forEach(function(k){ take(k,function(t){ return place(t)===k&&sl[t.id]===k; }); take(k,function(t){ return place(t)===k; }); }); o.rest=left; return o; }
 function muSize(t){ return (t.size/1048576).toFixed(1)+' MB'; }
-function muUp(k,p,old,label){ return '<label class="opt mini filebtn muup'+(MU.busy||D.saving?' dis':'')+'">'+label+'<input type="file" class="mufile" accept="audio/*,.mp3,.m4a,.ogg,.wav" hidden'+dA({k:k,p:p,old:old||''})+(MU.busy||D.saving?' disabled':'')+'></label>'; }
+function muUp(k,p,old,label){ return btn('mupick',label,'mini'+(MU.busy?' dis':''),dA({k:k,p:p,old:old||''})); }
 function muDel(t){ return MU.ask===t.id?btn('mudel','刪掉','mini on',dA({v:t.id}))+btn('muask','不要','mini',dA({v:''})):btn('muask','刪除','mini',dA({v:t.id})); }
 function muRow(x,t){ var k=x[0], up=MU.slot===k, w=((D.live.music||{}).where||{})[t?t.id:'']||'', only=t&&ONLYAT[w];
   return '<div class="librow murow"><div class="grow"><div class="munm">'+x[2]+'</div><div class="hsub">'+(up?'<span id="mu-pct">上傳中… '+MU.pct+'%</span>':t?esc(t.orig||'音樂檔')+' · '+muSize(t):'還沒有歌')+'</div>'+(only&&!up?'<div class="hsub">'+only+' '+(MU.busy?'':btn('muall','改成到處都放','mini',dA({v:t.id})))+'</div>':'')+'</div>'+(up?'':MU.ask&&t&&MU.ask===t.id?muDel(t):muUp(k,x[1],t&&t.id,t?'換一首':'上傳')+(t&&!MU.busy?muDel(t):''))+'</div>'; }
@@ -175,11 +175,15 @@ A.muask=function(el){ MU.ask=el.dataset.v||null; APP.render(); };
 A.mudel=function(el){ if(MU.busy||D.saving)return; MU.busy=true; MU.ask=null; APP.render(); var id=el.dataset.v; MU.f.removeTrack(id).then(function(t){ MU.tracks=t; MU.busy=false; muNote('刪掉了',function(m,w){ delete w[id]; delete m.slot[id]; rev(m); }); },function(e){ MU.busy=false; MU.err='沒有刪掉：'+MG.errText(e); draw(true); }); };
 A.muall=function(el){ var id=el.dataset.v; muNote('改好了',function(m,w){ w[id]='all'; }); };
 A.muset=function(el){ var k=el.dataset.k, on=el.dataset.n==='1'; muNote(k==='off'?(on?'音樂關掉了':'音樂打開了'):(on?'調小聲了':'調回一般'),function(m){ if(on)m[k]=true; else delete m[k]; }); };
-document.addEventListener('change',function(e){ var t=e.target, f, k, p, old, had; if(!t||!t.classList||!t.classList.contains('mufile'))return; f=(t.files||[])[0]; if(!f||MU.busy)return; if(APP.lockOn()){ toast('只看中，先按「解鎖」才能操作'); t.value=''; return; } if(D.saving){ toast('上一筆還在存，等一下再選'); t.value=''; return; }
-  k=t.dataset.k; p=t.dataset.p; old=t.dataset.old; had=MU.tracks.map(function(x){ return x.id; }); MU.busy=true; MU.err=''; MU.ask=null; MU.pct=0; MU.slot=k; APP.render();
+/** 選檔的欄位放在畫面外、固定同一個：選檔時畫面在背景重畫，也不會把選好的歌弄丟 */
+A.mupick=function(el){ if(MU.busy)return; if(APP.lockOn()){ toast('只看中，先按「解鎖」才能操作'); return; } var t=document.getElementById('mu-file'), d=el.dataset;
+  if(!t){ t=document.createElement('input'); t.type='file'; t.id='mu-file'; t.accept='audio/*,.mp3,.m4a,.ogg,.wav'; t.style.display='none'; document.body.appendChild(t); }
+  t.value=''; t.onchange=function(){ var f=(t.files||[])[0]; if(f)muSend(f,d.k,d.p,d.old); }; t.click(); };
+function muSend(f,k,p,old){ if(MU.busy||D.saving){ setTimeout(function(){ muSend(f,k,p,old); },300); return; }   // 上一筆還在存：等它存完再傳
+  var had=MU.tracks.map(function(x){ return x.id; }), stay=false; if(old&&had.indexOf(old)<0)old=''; MU.busy=true; MU.err=''; MU.ask=null; MU.pct=0; MU.slot=k; APP.render();
   MU.f.addTrack(f,function(n){ MU.pct=n; var x=document.getElementById('mu-pct'); if(x)x.textContent='上傳中… '+n+'%'; }).then(function(l){ var id=(l.filter(function(x){ return had.indexOf(x.id)<0; })[0]||{}).id; MU.tracks=l;
-    return (old?MU.f.removeTrack(old).then(function(q){ MU.tracks=q; },function(x){ MU.err='新的傳好了，可是舊的沒有刪掉：'+MG.errText(x); }):Promise.resolve()).then(function(){ MU.busy=false; MU.slot=''; return muNote(old?'換好了':'傳好了',function(m,w){ if(old){ delete w[old]; delete m.slot[old]; } if(id){ w[id]=p; if(p==='all')m.slot[id]=k; } rev(m); }); });
-  },function(x){ MU.busy=false; MU.slot=''; MU.err='「'+(f.name||'')+'」沒有上傳：'+MG.errText(x); draw(true); }); });
+    return (old?MU.f.removeTrack(old).then(function(q){ MU.tracks=q; },function(x){ stay=true; MU.err='新的傳好了，可是舊的沒有刪掉：'+MG.errText(x); }):Promise.resolve()).then(function(){ MU.busy=false; MU.slot=''; return muNote(old?'換好了':'傳好了',function(m,w){ if(old){ if(!stay)delete w[old]; delete m.slot[old]; } if(id){ w[id]=p; m.slot[id]=k; } rev(m); }); });
+  },function(x){ MU.busy=false; MU.slot=''; MU.err='「'+(f.name||'')+'」沒有上傳：'+MG.errText(x); draw(true); }); }
 
 /* ---------- 抽屜 ---------- */
 function resetSheet(){ return APP.H3('全部重來')+'<div class="warnline">四個筒、買賣、目標、記帳全部清掉，不能復原。音樂不會動。</div><label class="hsub">要重來就輸入「重來」<input type="text" id="mo-word" autocomplete="off"></label>'+btn('moreset','清掉全部紀錄','opt danger wide mt'); }
@@ -212,7 +216,7 @@ A.mocheck=function(){ var s=state(), L=[], bad=false, at=new Date().toISOString(
   if(bad){ toast('金額要填 0 到 99999 的整數',null,'bad'); return; } if(!L.length)return; if(num('mo-j-invest')!=null&&num('mo-j-invest')<E.custody(s)){ toast('他買東西用掉 '+E.custody(s)+' 元，這些硬幣都在投資筒裡，至少要有這麼多',null,'bad'); return; }
   edit(function(o){ o.adjusts=o.adjusts.filter(function(x){ return String(x.id).indexOf(id)!==0; }).concat(L.map(function(x){ return {id:id+x.b,bucket:x.b,to:x.to,day:today(),by:ENV.email||'',at:at}; })); },'改好了，孩子頁下次更新就會跟著改').then(function(ok){ if(ok){ F={}; draw(true); } }); };
 A.moreset=function(){ var w=document.getElementById('mo-word'); if(!w||w.value.trim()!=='重來'){ toast('要輸入「重來」才會清掉',null,'bad'); return; } F={}; APP.closeSheet(); SET=null; ED=null; EDS={}; D.force=true; PICK=''; edit(function(L){ L.run=null; L.weeks={}; L.adjusts=[]; L.passes={}; },'已經清掉，可以重新設定',null,true); };
-['mopass','muask','mudel','muwhere','muset','mocoin','moamt','mofit','mosave','mosame','musync','moskip','mocheck','moreset','mobegin','mostart'].forEach(function(a){ APP.LOCKED[a]=1; });
+['mopass','muask','mudel','muall','muset','mocoin','moamt','mofit','mosave','mosame','musync','moskip','mocheck','moreset','mobegin','mostart'].forEach(function(a){ APP.LOCKED[a]=1; });
 window.MG_MONEY={html:html, _:{D:D,state:function(){ return state(); }}};
 if(V.tab==='money')APP.render();
 })();
