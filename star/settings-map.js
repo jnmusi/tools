@@ -2,7 +2,7 @@
 // 純函式、不碰畫面與網路，可在 node 測試。缺鍵或格式錯一律丟出 SettingsMapError，列出全部問題，不默默用預設值。
 // 程式碼不含任何家庭資料：名字、日曆、步驟、價目、提醒文字與家規時刻全部來自擁有者私人的設定試算表。
 
-export const VERSION = '12.23.2';
+export const VERSION = '12.24.0';
 export const SPEC_VERSION = '1.27';
 export const TABS = ['steps', 'prices', 'library', 'old_prices', 'situations', 'texts'];
 export const TIERS = ['home', 'half', 'day'];
@@ -349,12 +349,13 @@ export function buildStar(raw) {
  * 6-4（選填）帳號與同步檔的 meta 鍵。全部留白＝照舊（同步檔在各帳號的應用程式資料區、兌換庫照檔名找、不檢查登入帳號）。
  *   sync_live_id、sync_kid_id：兩台同步檔（live.json、kid.json）的雲端硬碟檔案 id，兩個要一起填
  *   music_ids、music2_ids：等待音樂、第二首兩組歌單的格子檔 id（「,」或「、」分隔，每組最多 MUSIC_SLOTS_MAX 個）
+ *   sfx_ids：駕駛艙十個音效的格子檔 id，順序固定（../star/music-file.js 的 SFX；v12.24.0）
  *   library_id：兌換庫試算表 id；ticket_sheet_id：工單表 id（管理端回報問題用）
  *   allowed_admins：可以登入管理端的帳號（email，「,」分隔）；kid_account：駕駛艙要登入的帳號（一個 email）
  *   picker_api_key、picker_app_id：檔案選擇器（Google Picker）用的 API 金鑰與 Cloud 專案編號
- * 回傳 {files:{live,kid,music[],music2[],library,ticket}, accounts:{admins[],kid}, picker:{apiKey,appId}}；格式錯的寫進 P。
+ * 回傳 {files:{live,kid,music[],music2[],sfx[],library,ticket}, accounts:{admins[],kid}, picker:{apiKey,appId}}；格式錯的寫進 P。
  */
-export const ACCESS_KEYS = ['sync_live_id', 'sync_kid_id', 'music_ids', 'music2_ids', 'library_id', 'ticket_sheet_id', 'allowed_admins', 'kid_account', 'picker_api_key', 'picker_app_id'];
+export const ACCESS_KEYS = ['sync_live_id', 'sync_kid_id', 'music_ids', 'music2_ids', 'sfx_ids', 'library_id', 'ticket_sheet_id', 'allowed_admins', 'kid_account', 'picker_api_key', 'picker_app_id'];
 export const MUSIC_SLOTS_MAX = 10;
 const FILE_ID_RE = /^[A-Za-z0-9_-]{10,}$/;
 const EMAIL_RE = /^[^@\s,，、]+@[^@\s,，、]+\.[^@\s,，、]+$/;
@@ -365,9 +366,9 @@ export function parseAccess(meta, P) {
   const ids = k => { const L = split(g(k)); L.forEach(v => { if (!FILE_ID_RE.test(v)) P.push(`meta 分頁 ${k} 的「${v}」不像雲端硬碟檔案 id`); });
     if (L.length > MUSIC_SLOTS_MAX) P.push(`meta 分頁 ${k} 最多 ${MUSIC_SLOTS_MAX} 個 id（現在 ${L.length} 個）`);
     return L.filter(v => FILE_ID_RE.test(v)).slice(0, MUSIC_SLOTS_MAX); };
-  const files = { live: id('sync_live_id'), kid: id('sync_kid_id'), music: ids('music_ids'), music2: ids('music2_ids'), library: id('library_id'), ticket: id('ticket_sheet_id') };
+  const files = { live: id('sync_live_id'), kid: id('sync_kid_id'), music: ids('music_ids'), music2: ids('music2_ids'), sfx: ids('sfx_ids'), library: id('library_id'), ticket: id('ticket_sheet_id') };
   if (!!files.live !== !!files.kid) P.push('meta 分頁 sync_live_id 與 sync_kid_id 要一起填（或都留白）');
-  const all = [files.live, files.kid, files.library, files.ticket, ...files.music, ...files.music2].filter(Boolean);
+  const all = [files.live, files.kid, files.library, files.ticket, ...files.music, ...files.music2, ...files.sfx].filter(Boolean);
   const dup = all.filter((v, i) => all.indexOf(v) !== i);
   if (dup.length) P.push(`meta 分頁同一個檔案 id 填在兩個地方：${[...new Set(dup)].join('、')}`);
   const admins = split(g('allowed_admins'));

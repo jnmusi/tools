@@ -9,7 +9,7 @@ import { signIn, signOut, googleFetch, getToken } from '../shared/auth.js';
 import { loadSettings, SHEETS_READONLY } from '../shared/settings.js';
 import { parseAccess, MUSIC_SLOTS_MAX } from '../star/settings-map.js';
 import { APPDATA_SCOPE, FILE_SCOPE, LIVE_NAME, KID_NAME, emptyLive, accountEmail, accountAllowed, probeFiles } from '../star/sync.js';
-import { MUSIC_NAME, MUSIC2_NAME, SLOT_MIME } from '../star/music-file.js';
+import { MUSIC_NAME, MUSIC2_NAME, SLOT_MIME, SFX } from '../star/music-file.js';
 import { LIB_TITLE } from '../star/library.js';
 import { pickFiles } from '../shared/picker.js';
 
@@ -167,16 +167,16 @@ async function ownerRun() {
 /* ---------------- 二、每個帳號選檔 ---------------- */
 
 let pickState = null;
-const ROLE_NAME = { live: 'live.json', kid: 'kid.json', music: '音樂第 1 組', music2: '音樂第 2 組', library: '兌換庫', ticket: '工單表' };
+const ROLE_NAME = { live: 'live.json', kid: 'kid.json', music: '音樂第 1 組', music2: '音樂第 2 組', sfx: '駕駛艙音效', library: '兌換庫', ticket: '工單表' };
 function roleLabel(r) { const [k, i] = r.split('.'); return (ROLE_NAME[k] || k) + (i ? ' 第 ' + i + ' 格' : ''); }
 
 async function check() {
   const { acc } = pickState;
-  const ids = { live: acc.files.live, kid: acc.files.kid, music: acc.files.music, music2: acc.files.music2 };
+  const ids = { live: acc.files.live, kid: acc.files.kid, music: acc.files.music, music2: acc.files.music2, sfx: acc.files.sfx };
   if (pickState.role !== 'kid') { ids.library = acc.files.library; ids.ticket = acc.files.ticket; }
   const pr = await probeFiles(googleFetch, ids);
   // 要寫的檔：大人 live、音樂、兌換庫、工單表；孩子 kid
-  const needEdit = pickState.role === 'kid' ? ['kid'] : ['live', 'library', 'ticket'].concat(Object.keys(pr.files).filter(r => /^music2?\./.test(r)));
+  const needEdit = pickState.role === 'kid' ? ['kid'] : ['live', 'library', 'ticket'].concat(Object.keys(pr.files).filter(r => /^(music2?|sfx)\./.test(r)));
   const ro = needEdit.filter(r => pr.files[r] && !pr.files[r].canEdit);
   const allIds = [].concat(...Object.values(ids).map(v => (Array.isArray(v) ? v : [v]))).filter(Boolean);
   pickState.pr = pr; pickState.ro = ro; pickState.ids = allIds;
@@ -231,6 +231,29 @@ async function pickOpen() {
 
 if (!isConfigured()) say($('a-msg'), '尚未設定 CLIENT_ID（shared/config.js）。', 'err');
 $('a-go').addEventListener('click', ownerRun);
+/* v12.24.0 駕駛艙音效的十個格子：同步檔已經建好的人另外按這顆，不動其他檔；重按會沿用已建立的 */
+async function sfxRun() {
+  const btn = $('s-go'), m = $('s-msg'); btn.disabled = true; $('s-out').hidden = true;
+  try {
+    say(m, '登入中…');
+    await signIn([SHEETS_READONLY, FILE_SCOPE], ONLY);
+    const { acc } = await readMeta(), em = await accountEmail(googleFetch, FILE_SCOPE);
+    if (acc.accounts.admins.length && !accountAllowed(em, acc.accounts.admins)) { await signOut(); say(m, '這個帳號不在設定表 allowed_admins 裡，已登出；請用建立者帳號再試。', 'err'); return; }
+    if (acc.files.sfx.length) { say(m, '設定試算表已經填了 sfx_ids，不用再建。', 'ok'); return; }
+    const folder = await findFolder();
+    if (!folder) { say(m, '這個帳號沒有「' + FOLDER_NAME + '」資料夾，請改用當初建立同步檔的帳號。', 'err'); return; }
+    const have = await children(folder.id), ids = [];
+    for (let i = 0; i < SFX.length; i++) {
+      say(m, `建立音效格子 ${i + 1}／${SFX.length}…`); const role = `s-${i + 1}`;
+      const f = have[role] || await multipartCreate({ name: `sfx-${String(i + 1).padStart(2, '0')}`, parents: [folder.id], mimeType: SLOT_MIME, appProperties: { starRole: role } }, SLOT_MIME, '');
+      ids.push(f.id);
+    }
+    $('s-tsv').value = 'sfx_ids\t' + ids.join(','); $('s-out').hidden = false;
+    say(m, '完成。把下面這一行貼進設定試算表 meta 分頁，再到第二段選檔。', 'ok');
+  } catch (e) { console.error(e); say(m, '沒有完成：' + errText(e) + '。可以直接再按一次，已經建好的會沿用。', 'err'); }
+  finally { btn.disabled = false; }
+}
+$('s-go').addEventListener('click', sfxRun);
 $('a-copy').addEventListener('click', () => { const t = $('a-tsv'); t.select(); (navigator.clipboard ? navigator.clipboard.writeText(t.value) : Promise.reject()).then(() => say($('a-msg'), '已複製，貼進設定試算表 meta 分頁。', 'ok'), () => document.execCommand && document.execCommand('copy')); });
 $('b-go').addEventListener('click', pickStart);
 $('b-pick').addEventListener('click', pickOpen);

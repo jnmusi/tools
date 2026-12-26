@@ -63,6 +63,7 @@ const hill = {
   },
   at(st) { return st.slot === 'M' ? st.u * this.s0 : this.tot - st.u * (this.tot - this.s1); },
   focus(st) { return st.t != null ? (st.slot === 'M' ? [1500, 420] : [L(330, 1080, S(P(st.t, 4.6, 8))), 620]) : [...this.pos(this.at(st)), .92]; },
+  hot(st) { const [x, y] = this.pos(this.at(st)); return [x, y - (st.slot === 'M' ? 120 : 96)]; },
   lampU(i, slot) { return slot === 'M' ? this.fs[i] / this.s0 : (this.tot - this.fs[i]) / (this.tot - this.s1); },
   draw(st) {
     const { slot, u, t, tw, segs, n } = st, I = this.I, M = slot === 'M', fin = t != null, x = wipe(this.m), all = fin ? S(P(t, .3, 1.7)) : 0; let kx, ky, h, face, ph, sw, al = 1, lit, s;
@@ -134,6 +135,8 @@ const dome = {
   xy: (o, w) => [PX + o.r * Math.cos(o.a + w), PY - o.r * Math.sin(o.a + w)],
   cons(st) { const m = +st.date.slice(5, 7); return st.slot === 'N' && (m < 3 || m > 8) ? this.cas : this.dip; },
   focus() { return [760, 330, .62]; },
+  /* 今天連到哪裡：線畫到的那一點 */
+  hot(st) { const D = this.cons(st).D, f1 = st.segs.length ? st.segs[0].to : 1, u = st.u, p = u <= f1 ? 1 : 1 + (u - f1) / Math.max(1e-6, 1 - f1) * (D.length - 1), k = Math.min(D.length - 1, Math.ceil(p - 1e-6) - 1), a = this.xy(D[Math.max(0, k - 1)], 0), b = this.xy(D[k], 0), e = k ? C(p - k) : 1; return [L(a[0], b[0], e), L(a[1], b[1], e)]; },
   /* 第一步一定找到第一顆，最後一步找到最後一顆；中間照比例 */
   starU(i, n, sg) { const f1 = sg.length ? sg[0].to : 1; return i === 0 ? f1 : f1 + (1 - f1) * i / (n - 1); },
   draw(st) {
@@ -159,6 +162,8 @@ const dome = {
     /* 連線 */
     x.lineCap = 'round'; const lf = fin ? 1 - .62 * S(P(t, 4.3, 6.4)) : 1;
     Ln.forEach(([i, j], q) => { const v = fin ? 1 : C(p - 1 - q); if (q === N - 1 ? !(fin || p >= N - .001) : v <= 0) return; const e = q === N - 1 ? 1 : v, a = okA[Math.max(i, j)] * lf, [x0, y0] = xy(D[i], w0), [x1, y1] = xy(D[j], w0); for (const [w, al] of [[7, .10], [1.8, .72]]) { x.strokeStyle = `rgba(255,226,168,${al * a})`; x.lineWidth = w; x.beginPath(); x.moveTo(x0, y0); x.lineTo(L(x0, x1, e), L(y0, y1, e)); x.stroke(); } });
+    /* 做完一步：光點沿著線往前畫，到了那顆星亮一大下 */
+    if (!fin && (st.mv > 0 || st.c != null)) { const [X, Y] = this.hot(st), v = st.c != null ? Math.pow(1 - C(st.c / 2.4), 2) : 0, m = st.mv > 0 ? Math.min(1, st.mv * 1.6) : 0; sp(G, X, Y, 46 * m + 190 * v, .95 * Math.max(m, v), x); sp(K, X, Y, 10 * m + 24 * v, Math.max(m, v), x); if (v > 0) star(X, Y, 1 + 2.6 * v, v, 1); }
     /* 指到北極星 */
     const f = fin ? S(P(t, 3.15, 3.95)) : 0, ff = fin ? 1 - S(P(t, 4.5, 5.6)) : 0;
     if (f > 0 && ff > 0) { const [x0, y0] = xy(D[cs.tip], w0), X = L(x0, PX, f), Y = L(y0, PY, f), z = x.createLinearGradient(x0, y0, X, Y); z.addColorStop(0, `rgba(255,226,168,${.14 * ff})`); z.addColorStop(1, `rgba(255,240,206,${.95 * ff})`); x.strokeStyle = z; x.lineWidth = 1.8; x.setLineDash([2, 9]); x.beginPath(); x.moveTo(x0, y0); x.lineTo(X, Y); x.stroke(); x.setLineDash([]); if (f < 1) sp(G, X, Y, 40, .9, x); }
@@ -175,7 +180,7 @@ const dome = {
 
 /* ======================================================= 平穩航行 */
 const ship = {
-  files: ['b1', 'b2', 'bn', 'bw', 'win', 'seat', 'seatn', 'earth'], base: { M: '#3a3128', N: '#1a1916' }, words: { M: 8.0, N: 6.8 }, end: { M: 10.4, N: 8.8 }, far: { x: 958.7, r: 513.4, top: 569.8 }, big: { x: 952, r: 1126.9, top: 514.4 }, KP: .62,
+  files: ['b1', 'b2', 'bn', 'bw', 'win', 'seat', 'seatn', 'earth'], base: { M: '#3a3128', N: '#1a1916' }, words: { M: 8.0, N: 6.8 }, end: { M: 10.4, N: 8.8 }, far: { x: 958.7, r: 513.4, top: 569.8 }, big: { x: 952, r: 1126.9, top: 514.4 }, KP: .8,
   init(I) {
     this.I = I; this.p = layer(); this.r = layer(); const b = this.big;
     const ends = [[214,330],[292,190],[356,452],[428,272],[500,508],[556,372],[606,214],[688,456],[800,428],[1014,440],[1118,456],[1236,408],[1318,232],[1392,480],[1462,322],[1556,180],[1628,414],[1712,292]];
@@ -184,9 +189,15 @@ const ship = {
     const ord = [9,4,13,1,11,6,16,8,3,15,10,0,12,5,17,2,14,7]; for (let i = 18; i < ends.length; i++) ord.push(i); this.ord = ord;
   },
   focus() { return [1010, 640, .84]; },
+  hot(st) { const q = this.geo(this.KP * st.u); return [q.x, q.top + 24]; },
+  /* 往前飛的時候窗外的星拉成線；從地球上緣往四周散開 */
+  rush(c, st) { if (!(st.mv > 0)) return; if (!this.rs) { this.rs = []; for (let i = 0; i < 90; i++) this.rs.push([RR(-Math.PI * 1.02, Math.PI * .02), RR(0, 1), RR(.5, 1.3)]); } c.lineCap = 'round'; this.rs.forEach(([a, f, w]) => { const q = (f + st.q * 1.5 * w) % 1, d = 130 + 1050 * q * q, ln = (20 + 230 * q) * st.mv, X = Math.cos(a), Y = Math.sin(a); c.strokeStyle = `rgba(255,236,206,${.62 * st.mv * S(q * 4) * (1 - S((q - .8) / .2))})`; c.lineWidth = .8 + 2.4 * q * w; c.beginPath(); c.moveTo(952 + X * d, 560 + Y * d * .62); c.lineTo(952 + X * (d + ln), 560 + Y * (d + ln) * .62); c.stroke(); }); },
+  /* 儀表板：一步一顆燈，做好一步多亮一顆（「沒做」的那顆只亮一點點） */
+  lamps(st) { const sg = st.segs, m = Math.max(sg.length, sg.length + (st.left || 0)); if (!m) return; const gap = Math.min(40, 420 / m), x0 = 960 - gap * (m - 1) / 2, last = sg.length - 1; g.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < m; i++) { const X = x0 + i * gap, Y = 921, on = i <= last && !(i === last && st.mv > 0) ? (sg[i].ok ? 1 : .3) : 0, v = i === last && st.c != null ? Math.pow(1 - C(st.c / 1.8), 2) : 0; sp(K, X, Y, 6, .16); if (on) { sp(G, X, Y, 26 + 70 * v, (.75 + .25 * v) * on); sp(K, X, Y, 7 + 5 * v, on); } } g.globalCompositeOperation = 'source-over'; },
   geo(k) { const a = this.far, b = this.big, r = Math.exp(L(Math.log(a.r), Math.log(b.r), k)), top = L(a.top, b.top, k); return { r, x: L(a.x, b.x, k), top, y: top + r }; },
   draw(st) {
-    const { slot, u, t, tw, segs, n } = st, I = this.I, M = slot === 'M', fin = t != null, b = this.big, kp = this.KP * u, k = fin ? kp + (1 - kp) * S(P(t, .2, 3.1)) : kp, { r, x, top, y } = this.geo(k), px = wipe(this.p);
+    const { slot, u, t, tw, segs, n } = st, I = this.I, M = slot === 'M', fin = t != null, b = this.big, kp = this.KP * u, k = fin ? kp + (1 - kp) * S(P(t, .2, 3.1)) : kp, { r, x, top, y } = this.geo(k), px = wipe(this.p); if (!fin) this.rush(px, st);
     const ok = okShare(segs, u), rim = L(L(.32, 1, ok), 1, fin ? S(P(t, .2, 2)) : 0);
     put(M ? I.b1 : I.bw);
     /* 星球：暗面＋一圈薄薄的大氣光；「沒做」的那幾步金邊先不變亮 */
@@ -199,6 +210,7 @@ const ship = {
       /* 船艙慢慢暗下來，窗外留著 */
       const d = S(P(t, 4.7, 7.2)); if (d > 0) { px.globalCompositeOperation = 'source-over'; px.clearRect(0, 0, W, H); px.fillStyle = '#060504'; px.fillRect(0, 0, W, H); px.globalCompositeOperation = 'destination-out'; px.drawImage(I.win, 0, 0, W, H); g.globalAlpha = .56 * d; g.drawImage(this.p.c, 0, 0, W, H); g.globalAlpha = 1; }
       const gap = Math.min(.11, 1.7 / Math.max(1, n)); g.globalCompositeOperation = 'lighter'; this.ord.slice(0, n).forEach((o, i) => { const q = P(t, 4.9 + i * gap, 5.8 + i * gap), m = this.mt[o]; if (q > 0) star(m.x, m.y, (.5 + .3 * m.z) * (1 + .7 * Math.sin(q * Math.PI)) * O(q) * (1 + .06 * Math.sin(tw * 1.6 + m.tw)), .95, .35); }); g.globalCompositeOperation = 'source-over'; }
+    this.lamps(st);
     /* 坐在窗前的孩子與腳邊的書包 */
     const dk = !M && fin ? S(P(t, 4.7, 7.2)) : 0; g.globalAlpha = .42; g.save(); g.translate(1444, 1036); g.scale(1, .1); const q = g.createRadialGradient(0, 0, 10, 0, 0, 190); q.addColorStop(0, '#000'); q.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = q; g.fillRect(-190, -190, 380, 380); g.restore(); g.globalAlpha = 1;
     if (dk) g.filter = `brightness(${1 - .4 * dk})`; g.drawImage(M ? I.seat : I.seatn, 1290, 612 + Math.sin(tw * .9) * .6, 287, 430); g.filter = 'none';
@@ -223,22 +235,42 @@ const ship = {
   }
 };
 const PLACE = { c: hill, a: dome, b: ship };
+/* 每做完一步的小慶祝（v12.24.0）：到定點後，這一步拿幾顆星就迸出幾顆金星；比整格做完的收尾小很多 */
+const MOVE = { wait: 150, d: 1900, bright: 2050, say: 2950 }, CEL = 5.2; /* 毫秒：動畫開始、走多久、亮音、語音；CEL＝金星停留幾秒 */
+function spark([x, y], c, n) {
+  x = C(x, 260, W - 260); y = C(y, 225, H - 200); const out = 1 - S(P(c, CEL - .8, CEL)); g.globalCompositeOperation = 'lighter';
+  sp(Sft, x, y, 430, Math.pow(1 - C(c / 2), 2)); for (const [d, R1] of [[0, 200], [.28, 300]]) { const rg = P(c, d, d + 1.1); if (rg > 0 && rg < 1) { g.strokeStyle = `rgba(255,226,170,${.6 * (1 - rg) ** 2})`; g.lineWidth = 3; g.beginPath(); g.arc(x, y, 20 + R1 * O(rg), 0, TAU); g.stroke(); } }
+  for (let i = 0; i < 48; i++) { const a = i * 2.399, q = C(c / (1 + (i % 5) * .2)); if (q >= 1) continue; const d = (120 + (i * 53) % 210) * O(q), X = x + Math.cos(a) * d, Y = y + Math.sin(a) * d + 90 * q * q; sp(G, X, Y, 20 * (1 - q), (1 - q) * .5); sp(K, X, Y, 6.5 * (1 - q) + 1, (1 - q) * .95); }
+  /* 小金星：往外飛、停住閃一會兒，跟大金星（這一步拿到的）大小差很多，不會數錯 */
+  for (let i = 0; i < 12; i++) { const q = P(c, .1 + i * .05, 1 + i * .05); if (q <= 0) continue; const a = -Math.PI * (.04 + .92 * i / 11), d = (190 + (i * 71) % 95) * O(q); star(x + Math.cos(a) * d * 1.15, y + Math.sin(a) * d * .8 + 12, (.5 + .25 * (i % 3) / 2) * O(q), out * (.55 + .4 * Math.sin(c * 4.2 + i * 1.7)), .5); }
+  for (let i = 0; i < n; i++) { const q = P(c, i * .13, i * .13 + .6), sl = Math.min(132, 520 / Math.max(1, n)); if (q <= 0) continue; const X = x + (i - (n - 1) / 2) * sl * O(q), Y = y - (92 - 9 * Math.pow(i - (n - 1) / 2, 2)) * O(q) - 34 * Math.sin(q * Math.PI); star(X, Y, (2.3 + 1.5 * Math.sin(q * Math.PI)) * O(q) * (1 + .05 * Math.sin(c * 5 + i)), out, 1); }
+  g.globalCompositeOperation = 'source-over'; }
 
-/* ---------- 短音（程式合成，先墊著；大人選的音效檔到了就換） ---------- */
+/* ---------- 短音：大人上傳的十個音效檔（window.KIDSFX，../star/music-file.js 的 makeSfx）；哪個沒有就播下面程式合成的 ---------- */
+const buf = {}; let sfxAsked = false, endSrc = null;
+async function loadSfx() { const F = root.KIDSFX; if (sfxAsked || !F) return; sfxAsked = true; for (const k of F.keys) { try { const b = await F.load(k), x = audio(); if (b && x) buf[k] = await x.decodeAudioData(b); } catch (e) { console.error('音效檔讀不到，改用合成音：' + k, e); } } }
+function play(k, rate = 1, v = 1) { const x = audio(); if (!x || x.state !== 'running' || !buf[k]) return null; const s = x.createBufferSource(), o = x.createGain(); s.buffer = buf[k]; s.playbackRate.value = rate; o.gain.value = v; s.connect(o); o.connect(x.destination); s.start(); return { s, o }; }
+/* 整格收尾的音效：開始講話時轉小聲墊著，跳過或收起時淡出 */
+function endFade(to, sec) { if (!endSrc) return; const x = audio(), p = endSrc.o.gain, t = x.currentTime; p.cancelScheduledValues(t); p.setValueAtTime(p.value, t); p.linearRampToValueAtTime(to, t + sec); if (!to) { endSrc.s.stop(t + sec + .05); endSrc = null; } }
 let ac = null; const audio = () => { try { ac = ac || new (root.AudioContext || root.webkitAudioContext)(); if (ac.state === 'suspended') ac.resume(); return ac; } catch (e) { return null; } };
 document.addEventListener('pointerdown', audio, true);
 const mf = m => 440 * Math.pow(2, (m - 69) / 12);
 const NOTE = { a: [[1, 1, 1.5], [3.0, .16, .5], [5.4, .05, .2]], b: [[1, 1, 1.3], [2, .22, .9]], c: [[1, 1, .42], [3.93, .22, .13], [9.2, .05, .05]] }; /* 倍頻、音量、尾長：音樂盒、低而柔、木琴 */
 function tone(p, m, at = 0, v = .2) { const x = audio(); if (!x || x.state !== 'running') return; const t = x.currentTime + .02 + at, out = x.createGain(); out.gain.value = v; out.connect(x.destination); NOTE[p].forEach(([k, a, d]) => { const o = x.createOscillator(), q = x.createGain(); o.type = 'sine'; o.frequency.value = mf(m) * k; q.gain.setValueAtTime(.0001, t); q.gain.exponentialRampToValueAtTime(a, t + (p === 'b' ? .09 : .005)); q.gain.exponentialRampToValueAtTime(.0001, t + d); o.connect(q); q.connect(out); o.start(t); o.stop(t + d + .05); }); }
 const PENTA = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
-const stepTone = (p, i) => tone(p, (p === 'a' ? 79 : p === 'b' ? 55 : 72) + PENTA[i % 6], 0, p === 'b' ? .26 : .2);
-function endTones(p, slot, n) { const M = slot === 'M', v = M ? .13 : .075, b = M ? 0 : -5;
+const stepTone = (p, i) => play('step-' + p, Math.pow(2, PENTA[i % 6] / 12)) || tone(p, (p === 'a' ? 79 : p === 'b' ? 55 : 72) + PENTA[i % 6], 0, p === 'b' ? .26 : .2);
+const brightTone = (p, M) => play('bright', 1, M ? 1 : .6) || [0, 4, 7].forEach((k, i) => tone('a', (p === 'c' ? 84 : p === 'a' ? 88 : 79) + k, i * .06, M ? .11 : .07));
+function endTones(p, slot, n) { endFade(0, .2); endSrc = play('end-' + p + slot); if (endSrc) return; const M = slot === 'M', v = M ? .13 : .075, b = M ? 0 : -5;
   if (p === 'c') { if (M) { for (let i = 0; i < 9; i++) tone('c', 60 + PENTA[i], .9 + i * .72, v); [72, 76, 79].forEach((m, i) => tone('a', m, 7.7 + i * .09, v)); } else { [67, 64, 62, 60].forEach((m, i) => tone('c', m + b, .6 + i * .8, v)); [60, 64, 67, 72].forEach((m, i) => tone('b', m + b, 4.9 + i * .9, v * 1.2)); } }
   if (p === 'a') { const q = M ? [.5,.86,1.22,1.58,1.94,2.3,2.66] : [.5,.9,1.3,1.7,2.1]; q.forEach((t, i) => tone('a', 72 + PENTA[i] + b, t, v)); [84, 88, 91].forEach((m, i) => tone('a', m + b, 3.95 + i * .1, v)); if (!M) tone('b', 48, 4.3, v * 1.4); }
   if (p === 'b') { [43, 50, 55].forEach((m, i) => tone('b', m, .4 + i * .9, v * 1.5)); if (M) { [60, 64, 67, 71].forEach((m, i) => tone('b', m, 3.7 + i * .1, v)); for (let i = 0; i < Math.min(n, 18); i++) tone('a', 79 + PENTA[i % 7], 5.4 + i * .14, .04); } else [55, 60, 64].forEach((m, i) => tone('b', m, 4.4 + i * .16, v)); } }
 
 /* ---------- 狀態與播放 ---------- */
-const st = { view: '', slot: 'M', date: '', u: 0, t: null, tw: 0, mv: 0, segs: [], n: 0 }, api = {}; let tab = null, now = null, P0 = null, anim = null, fin = null, phase = '', cam = null, camA = null, raf = 0, last = 0, slow = 0, seen = 0, need = true, key = '', failed = false;
+const st = { view: '', slot: 'M', date: '', u: 0, t: null, tw: 0, mv: 0, q: 0, c: null, cn: 0, left: 0, segs: [], n: 0 }, api = {}; let cel = null;
+/* 完成語音等亮音之後才講；動畫沒有演（減少動態、撤銷後重報等）就 0.7 秒後直接講 */
+function celStop() { if (cel) cel.tm.forEach(clearTimeout); cel = null; st.c = null; }
+function celSay() { if (cel && cel.say) { const f = cel.say; cel.say = null; f(); } }
+let tab = null, now = null, P0 = null, anim = null, fin = null, phase = '', cam = null, camA = null, raf = 0, last = 0, slow = 0, seen = 0, need = true, key = '', failed = false;
 const weekNo = d => Math.floor((Date.parse(d + 'T00:00:00Z') - Date.parse(BASE + 'T00:00:00Z')) / DAY / 7), monday = d => { const t = Date.parse(d + 'T00:00:00Z'), w = (new Date(t).getUTCDay() + 6) % 7; return new Date(t - w * DAY).toISOString().slice(0, 10); };
 const placeOf = d => (root.KIDSCENE_PLACE || ORDER[((weekNo(d) % 3) + 3) % 3]);
 const LS = { get(k) { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch (e) { return {}; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* 存不了就只記在這一頁 */ } } };
@@ -259,14 +291,15 @@ function frame() { /* 鏡頭：平常整張鋪滿；選下一步時往上移，�
 function size() { const q = Math.min(root.devicePixelRatio || 1, 2), w = Math.min(1920, Math.round(innerWidth * q)), k = w / innerWidth * (slow > 1 ? .7 : 1); cv.width = Math.round(innerWidth * k); cv.height = Math.round(innerHeight * k); cv._k = k; need = true; cam = null; }
 function paint() {
   const k = cv._k, c = cam; g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.filter = 'none'; const base = now.base[st.slot]; g.fillStyle = base; g.fillRect(0, 0, cv.width, cv.height);
-  g.setTransform(k * c.sc, 0, 0, k * c.sc, k * c.x, k * c.y); g.save(); g.beginPath(); g.rect(0, 0, W, H); g.clip(); now.draw(st); g.restore();
+  g.setTransform(k * c.sc, 0, 0, k * c.sc, k * c.x, k * c.y); g.save(); g.beginPath(); g.rect(0, 0, W, H); g.clip(); now.draw(st); if (st.c != null && st.t == null) spark(now.hot(st), st.c, st.cn); g.restore();
   if (c.y + H * c.sc < innerHeight - 1) { const h = c.tall ? 330 : 150, q = g.createLinearGradient(0, H - h, 0, H + 1); q.addColorStop(0, base + '00'); q.addColorStop(1, base); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.fillStyle = q; g.fillRect(-10, H - h, W + 20, h + 4); } }
 function loop(ms) {
   raf = 0; if (!now || !st.view || document.hidden) return; ms = clock(); /* 不用 requestAnimationFrame 給的時刻，跟起點同一個時鐘 */
-  const busy = anim || camA || (fin && st.t < now.end[st.slot]), gap = busy ? 0 : st.view === 'main' || st.view === 'settle' ? 1e9 : calm() ? 1e9 : 80;
+  const busy = anim || camA || (cel && cel.t0 != null) || (fin && st.t < now.end[st.slot]), gap = busy ? 0 : st.view === 'main' || st.view === 'settle' ? 1e9 : calm() ? 1e9 : 80;
   if (!need && ms - last < gap) { raf = gap > 1e8 ? 0 : requestAnimationFrame(loop); return; }
   const dt = Math.min(200, ms - last); last = ms; need = false; st.tw = calm() ? 0 : ms / 1000 % 3600; const p0 = performance.now();
-  if (anim) { const q = C((ms - anim.t0) / anim.d), e = q * q * (3 - 2 * q); st.u = L(anim.a, anim.b, e); st.mv = Math.sin(Math.min(1, q * 1.02) * Math.PI) > .02 ? S(P(q, 0, .12)) * (1 - S(P(q, .86, 1))) : 0; if (q >= 1) { st.u = anim.b; st.mv = 0; anim = null; need = true; } }
+  if (anim) { const q = C((ms - anim.t0) / anim.d), e = q * q * (3 - 2 * q); st.u = L(anim.a, anim.b, e); st.q = q; st.mv = Math.sin(Math.min(1, q * 1.02) * Math.PI) > .02 ? S(P(q, 0, .12)) * (1 - S(P(q, .86, 1))) : 0; if (q >= 1) { st.u = anim.b; st.mv = 0; anim = null; need = true; } }
+  if (cel && cel.t0 != null) { const c = (ms - cel.t0) / 1000; st.c = c >= 0 ? c : null; if (c > CEL) { celSay(); celStop(); need = true; } }
   if (fin) { st.t = calm() ? 99 : (ms - fin.t0) / 1000; const w = now.words[st.slot]; if (phase === 'run' && st.t >= w) setPhase('words'); if (phase === 'words' && st.t >= w + 5.5) setPhase('det'); }
   const f = frame(); if (!cam || calm()) { cam = f; camA = null; } else if (camA) { const q = S((ms - camA.t0) / 900); cam = { sc: L(camA.a.sc, f.sc, q), x: L(camA.a.x, f.x, q), y: L(camA.a.y, f.y, q), tall: f.tall }; if (q >= 1) { camA = null; need = true; } } else cam = f;
   paint(); if (tab) tab.classList.add('k-ready');
@@ -275,28 +308,32 @@ function loop(ms) {
   raf = requestAnimationFrame(loop); }
 function kick() { need = true; if (!raf && now) raf = requestAnimationFrame(loop); }
 const clock = () => root.__sceneClock ? root.__sceneClock() : performance.now();
-function setPhase(p) { if (phase === p) return; phase = p; const el = document.getElementById('tb-sum'); if (el) el.dataset.phase = p; if (cam && cam.tall) camA = { a: cam, t0: clock() }; if (p === 'words' && fin && fin.say) { const f = fin.say; fin.say = null; f(); } kick(); }
+function setPhase(p) { if (phase === p) return; phase = p; const el = document.getElementById('tb-sum'); if (el) el.dataset.phase = p; if (cam && cam.tall) camA = { a: cam, t0: clock() }; if (p === 'words') endFade(.28, .35); if (p === 'words' && fin && fin.say) { const f = fin.say; fin.say = null; f(); } kick(); }
 Object.assign(api, {
   _lag: 0, perf: { n: 0, ms: 0, lv: 0 }, state: st, place: placeOf,
   /** tablet.js 每次畫完報一次：{view, slot, date, key, done:[{id,ok}], left} */
   sync(o) {
-    if (failed) return; const p = placeOf(o.date);
+    if (failed) return; loadSfx(); const p = placeOf(o.date);
     if (!tab) { tab = document.getElementById('tablet'); tab.insertBefore(cv, tab.firstChild); size(); addEventListener('resize', () => { size(); kick(); }); document.addEventListener('visibilitychange', () => { if (!document.hidden) kick(); }); }
     if (P0 !== p) { P0 = p; now = null; want(p).then(q => { if (P0 === p) { now = q; cam = null; kick(); } }, e => { console.error(e); failed = true; tab.classList.remove('k-ready'); tab.classList.add('k-off'); }); }
     const slot = fin ? fin.slot : o.slot; const v = o.view; if (tab.dataset.place !== p) tab.dataset.place = p; if (tab.dataset.slot !== slot) tab.dataset.slot = slot; if (tab.dataset.view !== v) tab.dataset.view = v; document.body.dataset.slot = slot;
-    const ch = st.view !== v || st.slot !== slot; if (fin && v !== 'sum') { fin = null; st.t = null; phase = ''; st.u = 0; }
-    st.date = o.date; st.slot = slot;
+    const ch = st.view !== v || st.slot !== slot; if (fin && v !== 'sum') { endFade(0, .6); fin = null; st.t = null; phase = ''; st.u = 0; }
+    st.date = o.date; st.slot = slot; st.left = o.left || 0; if (cel && cel.t0 != null && v !== 'done') { celSay(); celStop(); }
     if (v !== 'sum') { const k = o.key || ''; if (!k) { st.segs = []; if (st.u || key) { st.u = 0; anim = null; } key = ''; }
       else { const sg = progress(k, o.done, o.left, o.date), to = sg.length ? sg[sg.length - 1].to : 0, had = key === k, from = had ? (anim ? anim.b : st.u) : to; st.segs = sg; key = k;
-        if (Math.abs(to - from) > 1e-4) { if (had && to > from && !calm() && v !== 'main' && v !== 'settle') { anim = { a: st.u, b: to, t0: clock() + 350, d: 2600 }; if (sg[sg.length - 1].ok) stepTone(p, sg.length - 1); } else { anim = null; st.u = to; } need = true; } else if (!had) { st.u = to; need = true; } } }
+        if (Math.abs(to - from) > 1e-4) { if (had && to > from && !calm() && v !== 'main' && v !== 'settle') { anim = { a: st.u, b: to, t0: clock() + MOVE.wait, d: MOVE.d }; const ok = sg[sg.length - 1].ok; if (ok) stepTone(p, sg.length - 1);
+            if (cel) { cel.tm.forEach(clearTimeout); if (ok && cel.n > 0) { cel.t0 = clock() + MOVE.bright; st.cn = cel.n; cel.tm = [setTimeout(() => brightTone(p, slot === 'M'), MOVE.bright), setTimeout(celSay, MOVE.say)]; } else cel.tm = [setTimeout(() => { celSay(); celStop(); }, 1000)]; } } else { if (to < from) celStop(); anim = null; st.u = to; } need = true; } else if (!had) { st.u = to; need = true; } } }
     if (ch) { if (st.view && cam) camA = { a: cam, t0: clock() }; st.view = v; kick(); } else if (need || !raf) kick(); },
+  /** 一步做完（在 sync 之前呼叫）：n＝這一步拿幾顆星；say＝要唸的，等短音、動畫、亮音演完才叫它 */
+  step(n, say) { celStop(); cel = { n: Math.min(5, Math.max(0, +n || 0)), say, t0: null, tm: [] }; cel.tm = [setTimeout(() => { celSay(); celStop(); }, 700)]; },
   /** 整格做完：x＝{slot, sum:{stars}}；say＝數字浮出來時要唸的（語音不蓋過音效）；quiet＝不演、直接到明細 */
   finale(x, say, quiet) {
+    celStop();
     st.n = Math.max(0, +x.sum.stars || 0); if (fin && quiet) { kick(); return; } if (failed) { if (say && !quiet) say(); setPhase('det'); return; }
     if (!st.segs.length || key !== x.key) st.segs = PR[x.key] || []; anim = null; st.u = 1; if (st.segs.length) st.segs = st.segs.map((q, i, a) => i === a.length - 1 ? { id: q.id, ok: q.ok, to: 1 } : q);
     st.slot = x.slot; phase = ''; fin = { slot: x.slot, t0: clock() - (quiet || calm() ? 99e3 : 0), say: quiet ? null : say }; st.t = quiet ? 99 : 0; setPhase('run'); if (quiet) setPhase('det'); else if (!calm()) endTones(P0, x.slot, st.n); kick(); },
   /** 點總結頁：還在演→跳到數字；數字→明細；明細→回 false，讓 tablet.js 收起 */
-  tap() { if (failed || !fin || phase === 'det') return false; const w = now ? now.words[st.slot] : 0; if (phase === 'run') { fin.t0 = clock() - w * 1000; } else setPhase('det'); kick(); return true; },
+  tap() { if (failed || !fin || phase === 'det') return false; const w = now ? now.words[st.slot] : 0; if (phase === 'run') { endFade(0, .4); fin.t0 = clock() - w * 1000; } else setPhase('det'); kick(); return true; },
   /** 故事：每個地方早晚各一句，回 {t, z, first}。first＝這一週這個時段還沒用過（或第一次用就是今天），平板會自己唸一次 */
   story(date, slot) { const a = root.KIDSTORY[placeOf(date)][slot], f = LS.get(SK)[monday(date) + '|' + slot]; return { t: a[0], z: a[1], first: !f || f === date }; },
   used(date, slot) { const a = LS.get(SK), k = monday(date) + '|' + slot; if (a[k]) return; const b = {}; b[k] = date; Object.keys(a).forEach(q => { if (q.slice(0, 10) >= monday(date)) b[q] = a[q]; }); LS.set(SK, b); },

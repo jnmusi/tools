@@ -705,14 +705,26 @@ function remindSheet(){ var M=MG.M, st=MG.remindStats(), rm=RUN.remind||{}, h=H3
 var MUS={1:{loaded:false,tracks:[],busy:false,err:'',ask:null},2:{loaded:false,tracks:[],busy:false,err:'',ask:null}};
 function musApi(n){ var F=window.MUSICFILE; return !F?null:n===2?(F.song2||null):F; }
 function musLoad(){ [1,2].forEach(function(n){ var F=musApi(n), g=MUS[n]; if(!F||!F.tracks)return; F.tracks().then(function(t){ g.tracks=t; g.loaded=true; g.err=''; render(); },function(e){ g.loaded=true; g.err='讀取失敗：'+MG.errText(e); render(); }); }); }
-function songsSheet(){ if(!V.musLoaded){ V.musLoaded=true; musLoad(); } var h=H3('背景音樂歌單');
+/* v13.12.0 駕駛艙音效：十個固定格子，檔名開頭的號碼（01–10）對到第幾格，可以一次全選 */
+var SX={loaded:false,list:[],busy:'',err:''};
+function sfxLoad(){ var F=window.SFXFILE; if(!F)return; F.list().then(function(l){ SX.list=l; SX.loaded=true; SX.err=''; render(); },function(e){ SX.loaded=true; SX.err='讀取失敗：'+MG.errText(e); render(); }); }
+function sfxHtml(){ var F=window.SFXFILE; if(!F)return ''; var h='<div class="grp">駕駛艙音效 · '+SX.list.filter(Boolean).length+'／'+F.keys.length+'</div>';
+  if(!SX.loaded)return h+'<div class="meta">讀取中…</div>';
+  h+=F.names.map(function(n,i){ var f=SX.list[i]; return '<div class="librow"><div class="grow">'+(i+1)+'　'+esc(n)+'<div class="hsub">'+(f?esc(f.orig||'已放檔'):'用合成音')+'</div></div></div>'; }).join('');
+  if(SX.err)h+='<div class="warnline">'+esc(SX.err)+'</div>';
+  return h+'<label class="opt wide filebtn'+(SX.busy?' dis':'')+'">'+(SX.busy?esc(SX.busy):'上傳音效檔（可一次全選）')+'<input type="file" class="sfxfile" accept="audio/*,.mp3,.m4a,.ogg,.wav" multiple hidden'+(SX.busy?' disabled':'')+'></label><div class="hint">檔名開頭要有號碼 01–10，會放進那一格，原本的會換掉。</div>'; }
+function sfxPut(fs){ var F=window.SFXFILE, n=0, bad=[], all=fs.length; if(!F||SX.busy||!all)return; SX.err='';
+  (function next(){ var f=fs.shift(); if(!f){ SX.busy=''; if(bad.length)SX.err='沒有放進去：'+bad.join('、'); if(n)toast('已放好 '+n+' 個音效，平板下次登入開始用'); sfxLoad(); render(); return; }
+    var i=F.slotOf(f.name); if(i<0){ bad.push(f.name+'（檔名開頭沒有 01–10）'); next(); return; } SX.busy='上傳中 '+(all-fs.length)+'／'+all; render();
+    F.put(i,f).then(function(){ n++; next(); },function(x){ bad.push(f.name+'（'+MG.errText(x)+'）'); next(); }); })(); }
+function songsSheet(){ if(!V.musLoaded){ V.musLoaded=true; musLoad(); sfxLoad(); } var h=H3('背景音樂歌單');
   [1,2].forEach(function(n){ var F=musApi(n), g=MUS[n]; if(!F)return; var mx=F.maxTracks||10, full=g.tracks.length>=mx;
     h+='<div class="grp">'+(n===1?'等待音樂':'計時音樂（第二組）')+' · '+g.tracks.length+'／'+mx+' 首</div>';
     if(!g.loaded)h+='<div class="meta">讀取中…</div>'; else if(!g.tracks.length)h+='<div class="meta">目前播合成版（沒有上傳自己的檔）</div>';
     else h+=g.tracks.map(function(t){ var ask=g.ask===t.id; return '<div class="librow"><div class="grow">'+esc(t.orig||'自己的音樂檔')+'<div class="hsub">'+(t.size/1048576).toFixed(1)+' MB'+(t.legacy?'｜舊版上傳的':'')+'</div></div>'+(g.busy?'':ask?btn('mus','刪掉','mini on',dA({op:'go',n:n,i:t.id}))+btn('mus','不要','mini',dA({op:'x',n:n})):btn('mus','刪除','mini',dA({op:'ask',n:n,i:t.id})))+'</div>'; }).join('');
     if(g.err)h+='<div class="warnline">'+esc(g.err)+'</div>';
     h+='<label class="opt wide filebtn'+(g.busy||full?' dis':'')+'">'+(g.busy?'上傳中…':full?'已滿 '+mx+' 首':'新增音樂檔')+'<input type="file" class="mlfile" data-n="'+n+'" accept="audio/*,.mp3,.m4a,.ogg,.wav" multiple hidden'+(g.busy||full?' disabled':'')+'></label>'; });
-  return h+'<div class="hint">平板下次登入才會讀到新的歌單；每首最多 30 MB。</div>'; }
+  return h+'<div class="hint">平板下次登入才會讀到新的歌單；每首最多 30 MB。</div>'+sfxHtml(); }
 function reportSheet(){ var pend=TK.pending()||{}, f=V.rep||(V.rep={part:pend.part||'',text:pend.text||'',fix:!!pend.fix}), ps=TK.parts();
   var h=H3('回報問題');
   if(pend.at)h+='<div class="warnline">上次 '+esc(pend.at)+' 沒有寫成，內容還在，可以重送。</div>';
@@ -899,7 +911,8 @@ function scene(){ var a=[], lk=MG.liveKey(), kp=MG.fkParts(lk||''), d=lk?MG.fdGe
 var LOCKED={act:1,quick:1,done:1,donego:1,heard:1,pointnow:1,finrun:1,anyway:1,settime:1,setboth:1,setwake:1,busyat:1,early:1,clear:1,send:1,openslot:1,reopen:1,oact:1,otime:1,osubmit:1,exsave:1,writeset:1,goal:1,remind:1,music:1,mvol:1,trygo:1,tryend:1,satok:1,satundo:1,satundook:1,trypromote:1,tryresume:1};
 function lockBlock(a){ if(!lockOn()||!LOCKED[a])return false; toast('只看中，先按「解鎖」才能操作'); return true; }
 document.addEventListener('click',function(e){ var t=e.target.closest&&e.target.closest('[data-a]'); if(!t||t.disabled)return; var f=A[t.dataset.a]; if(!f)return; e.preventDefault(); if(lockBlock(t.dataset.a))return; try{ f(t); }catch(err){ console.error(err); toast('出錯了：'+(err&&err.message||err),null,'bad'); } });
-document.addEventListener('change',function(e){ var t=e.target; if(t&&t.classList&&t.classList.contains('mlfile')){ var n=+t.dataset.n, F=musApi(n), g=MUS[n], fs=Array.prototype.slice.call(t.files||[]); if(!F||!fs.length||g.busy)return;
+document.addEventListener('change',function(e){ var t=e.target; if(t&&t.classList&&t.classList.contains('sfxfile')){ sfxPut(Array.prototype.slice.call(t.files||[])); return; }
+  if(t&&t.classList&&t.classList.contains('mlfile')){ var n=+t.dataset.n, F=musApi(n), g=MUS[n], fs=Array.prototype.slice.call(t.files||[]); if(!F||!fs.length||g.busy)return;
   g.busy=true; g.err=''; render(); var ok=0; (function next(){ if(!fs.length){ g.busy=false; render(); if(ok)toast('已新增 '+ok+' 首，平板下次登入開始放'); return; } var f=fs.shift(); F.addTrack(f).then(function(tr){ g.tracks=tr; ok++; next(); },function(x){ g.err='「'+(f.name||'')+'」上傳失敗：'+MG.errText(x); fs=[]; next(); }); })(); }
   if(t&&t.dataset&&t.dataset['in']==='omin'&&lockBlock('oact'))return;
   if(t&&t.dataset&&t.dataset['in']==='omin'){ var v=String(t.value).trim(); if(v===''||(/^\d{1,3}$/.test(v)&&+v<=240))MG.oldAct(t.dataset.key,'min',t.dataset.k,v); else toast('分鐘請填 0–240 的整數'); } });

@@ -127,6 +127,13 @@ function makeSlots(deps, name) {
     if (!/^audio\//.test(file.type || '') && !/\.(mp3|m4a|aac|ogg|oga|wav)$/i.test(file.name || '')) throw new Error('只能上傳音樂檔（mp3、m4a、ogg、wav）');
     if (file.size > MUSIC_MAX_BYTES) throw new Error('檔案超過 30 MB');
   }
+  /** v12.24.0 音效用：原始內容（場景自己解碼；不走 blob: 網址） */
+  async function trackBytes(id) {
+    const token = await deps.getToken(S);
+    const r = await fetch(`${DRIVE}/${enc(id)}?alt=media`, { headers: { Authorization: `Bearer ${token}` } });
+    if (!r.ok) throw new Error(`下載音效失敗（${r.status}）`);
+    return r.arrayBuffer();
+  }
   /** 把音樂蓋進一格（可續傳上傳；內容與 appProperties 一起換） */
   async function put(id, file) {
     const token = await deps.getToken(S), type = file.type || 'audio/mpeg';
@@ -169,10 +176,27 @@ function makeSlots(deps, name) {
   async function upload(file) { check(file); await remove(); await put(IDS[0], file); return info(); }
   async function remove() { for (const x of await slots()) if (full(x.file)) await clear(x.id); }
   async function loadUrl() { const f = await info(); return f ? trackUrl(f.id) : null; }
-  const api = { name: NAME, listName: NAME, info, upload, remove, loadUrl, tracks, addTrack, removeTrack, trackUrl, maxTracks: IDS.length, mode: 'file', ids: IDS.slice() };
+  const api = { name: NAME, listName: NAME, info, upload, remove, loadUrl, tracks, addTrack, removeTrack, trackUrl, trackBytes, maxTracks: IDS.length, mode: 'file', ids: IDS.slice() };
   if (NAME === MUSIC_NAME) {
     const d2 = Object.assign({}, deps, { ids: deps.ids2 || [] });
     api.song2 = makeMusicFile(d2, MUSIC2_NAME);
   }
   return api;
+}
+
+/** v12.24.0 駕駛艙音效：meta sfx_ids 的十個格子，順序固定（第 1 格就是第 1 個音）。沒放檔的格子，駕駛艙播程式合成的音。 */
+export const SFX = Object.freeze([['step-c', '走上山 做完一步'], ['step-a', '天文台 做完一步'], ['step-b', '平穩航行 做完一步'], ['end-cM', '走上山 早上做完'], ['end-cN', '走上山 晚上做完'],
+  ['end-aM', '天文台 早上做完'], ['end-aN', '天文台 晚上做完'], ['end-bM', '平穩航行 早上做完'], ['end-bN', '平穩航行 晚上做完'], ['bright', '每一步的亮音']]);
+export function makeSfx(deps) {
+  const ids = (deps.ids || []).slice(0, SFX.length); if (!ids.length) return null;
+  const one = ids.map(id => makeSlots(Object.assign({}, deps, { ids: [id], ids2: undefined }), 'sfx.audio')), at = k => one[SFX.findIndex(x => x[0] === k)];
+  return {
+    keys: SFX.slice(0, ids.length).map(x => x[0]), names: SFX.slice(0, ids.length).map(x => x[1]),
+    /** 每一格現在的檔（沒放＝null） */
+    list: () => Promise.all(one.map(o => o.info())),
+    put: (i, file) => one[i].upload(file), clear: i => one[i].remove(),
+    /** 檔名開頭的號碼 1–10 對到哪一格；認不出來回 -1 */
+    slotOf: name => { const m = /^\s*0?(\d{1,2})(?!\d)/.exec(String(name || '')), i = m ? +m[1] - 1 : -1; return i >= 0 && i < ids.length ? i : -1; },
+    async load(k) { const o = at(k), f = o ? await o.info() : null; return f ? o.trackBytes(f.id) : null; },
+  };
 }

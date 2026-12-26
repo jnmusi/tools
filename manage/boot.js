@@ -21,10 +21,10 @@ import { makeGapi, CAL_SCOPE, SHEETS_SCOPE } from '../schedule/gapi.js';
 import * as SM from '../star/sync.js';
 const { makeSync, APPDATA_SCOPE, KID_NAME } = SM;
 import { makeLibrary, DRIVE_FILE_SCOPE } from '../star/library.js';
-import { makeMusicFile } from '../star/music-file.js';
+import { makeMusicFile, makeSfx } from '../star/music-file.js';
 import * as NEWS from '../star/news.js';
 
-export const VERSION = '13.11.7';
+export const VERSION = '13.12.0';
 const SCOPES = [CAL_SCOPE, SHEETS_SCOPE, APPDATA_SCOPE, DRIVE_FILE_SCOPE];
 const ONLY = { includeGrantedScopes: false };
 // v13.11.0「錢」分頁要寫試算表：這個帳號在「錢」分頁按過同意（MONEY_KEY 記帳號）之後，用記住的帳號繼續時一起要，就不用每次再按。沒按過的人不會多看到這項權限
@@ -145,6 +145,7 @@ async function start(how) {
     window.KIDFILE = makeSync({ googleFetch, name: KID_NAME, fileId: F.kid || undefined });
     window.LIBRARY = makeLibrary({ googleFetch, seed: S.library, owner: S.libraryOwner, fileId: F.library || undefined });
     window.MUSICFILE = makeMusicFile({ googleFetch, getToken, ids: F.music, ids2: F.music2 });
+    window.SFXFILE = makeSfx({ googleFetch, getToken, ids: F.sfx }); // v13.12.0 駕駛艙音效
     window.STAR_AUTH = Object.freeze({ relogin: () => signIn(SCOPES, ONLY), isAuthLost, getState, onChange });
     $('app').classList.remove('pre-auth');
     await loadScript('../star/engine.js' + V);

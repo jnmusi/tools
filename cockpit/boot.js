@@ -17,7 +17,7 @@ import { signIn, signOut, getState, onChange, googleFetch, getToken, AuthError, 
 import { loadSettings, SettingsError, SHEETS_READONLY } from '../shared/settings.js';
 import { buildStar, deepFreeze, fillText, TABS, SettingsMapError, VERSION } from '../star/settings-map.js';
 import { makeSync, APPDATA_SCOPE, FILE_SCOPE, KID_NAME, accountEmail, accountAllowed, probeFiles } from '../star/sync.js';
-import { makeMusicFile } from '../star/music-file.js';
+import { makeMusicFile, makeSfx } from '../star/music-file.js';
 import * as NEWS from '../star/news.js';
 
 // 6-4：加 drive.file（meta 有 sync_live_id 時讀寫固定 id 的同步檔與音樂格子）；drive.appdata 留到大家都換成固定 id 為止
@@ -103,6 +103,7 @@ async function start(how, auto) {
     window.SYNC = makeSync({ googleFetch, fileId: F.live || undefined }); // live.json：只讀
     window.KIDFILE = makeSync({ googleFetch, name: KID_NAME, fileId: F.kid || undefined }); // kid.json：駕駛艙只寫這個
     window.KIDMUSICFILE = makeMusicFile({ googleFetch, getToken, ids: F.music, ids2: F.music2 }); // v12.4.1：大人頁上傳的等待音樂（只讀；6-4 起 meta music_ids 有填就用固定格子）
+    window.KIDSFX = makeSfx({ googleFetch, getToken, ids: F.sfx }); // v12.24.0 音效檔（只讀；沒填 sfx_ids＝null，播合成音）
     // v12.19.0 等候新聞：設定表 news 分頁（只讀，沒有這個分頁＝照舊放 texts news_1–news_3）與 live.json news 決定等候步驟放哪三則（../star/news.js）
     window.STAR_NEWS = Object.freeze(Object.assign({}, NEWS, { conf: NEWS.cfg(S.meta), read: () => NEWS.readAll(googleFetch, STAR_SETTINGS_SHEET_ID, SHEETS_READONLY) }));
     window.STAR_AUTH = Object.freeze({ relogin: () => signIn(SCOPES, ONLY), isAuthLost, getState, onChange });

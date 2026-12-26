@@ -804,7 +804,8 @@ async function poll(){ clearTimeout(S.timer); if(S.authLost)return;
     var ld=f&&f.lastDone?f.lastDone:null, lk=ld?JSON.stringify(ld):null;
     if(!S.first&&lk&&lk!==S.lastDoneKey){ S.lastDone=ld; S.doneTry=!!ld['try']; S.doneUntil=Date.now()+DONE_MS; if(!SCON())fwStart(ld.stars);
       var cel=function(){ if(MU&&!SCON()&&S.doneUntil>Date.now())MU.celebrate(); }, dtx=doneLine(ld); /* v12.21.0 steps done_text：完成語音之後接著唸（排在後面、不打斷），唸完才歡呼 */
-      if(ld.stars!=null)speak(T('voice_done',{step:ld.k,stars:ld.stars}),dtx?function(){ speak(dtx,cel); }:cel); else if(dtx)speak(dtx,function(){ if(MU&&!SCON())MU.celebrate(); }); else if(MU&&!SCON())MU.celebrate(); }
+      if(SCON()&&ld.stars!=null)SC.step(ld.stars,function(){ if(S.lastDoneKey===lk&&S.doneUntil>Date.now())speak(T('voice_done',{step:ld.k,stars:ld.stars}),dtx?function(){ speak(dtx); }:null); }); /* v12.24.0 短音、動畫、亮音之後才講 */
+      else if(ld.stars!=null)speak(T('voice_done',{step:ld.k,stars:ld.stars}),dtx?function(){ speak(dtx,cel); }:cel); else if(dtx)speak(dtx,function(){ if(MU&&!SCON())MU.celebrate(); }); else if(MU&&!SCON())MU.celebrate(); }
     if(S.running&&S.lastDone&&S.doneUntil>Date.now()&&((S.lastDone.rs&&S.running.s===S.lastDone.rs)||(S.running.date===S.lastDone.date&&S.running.slot===S.lastDone.slot&&stepName(S.running)===S.lastDone.k&&!S.running.wait))){ S.doneUntil=0; S.fw=null; S.mainSig=''; } /* 手機撤銷完成或補做（v12.10.0）：回到計時 */
     if(!ld&&S.doneTry){ S.doneUntil=0; S.doneTry=false; } /* 結束試跑清掉了，也不再顯示試跑的完成 */
     S.lastDoneKey=lk;
