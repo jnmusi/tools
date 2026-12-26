@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src https://fonts.gstatic.com; frame-src https://accounts.google.com; connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com https://sheets.googleapis.com; img-src 'self' data:">
+<title>行程</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@300;400;500;600&family=Noto+Sans+TC:wght@400;500;600&display=swap">
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#F4E6DA">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#1A151D">
+<link rel="icon" href="../schedule/icons/icon-192.png">
+<link rel="apple-touch-icon" href="../schedule/icons/apple-180.png">
+<meta name="mobile-web-app-capable" content="yes">
+<script src="./version.js"></script>
+</head><body>
+<section id="gate" data-st="first" aria-live="polite">
+<h1>行程</h1>
+<div class="gst" data-s="first"><p>用 Google 帳號登入，讀取你的設定與日曆。這台會記住帳號，下次不用再選。</p></div>
+<div class="gst" data-s="back"><p>歡迎回來</p><p class="gwho" id="gate-email"></p></div>
+<p class="gmsg" id="gate-msg"></p>
+<div class="gst" data-s="first"><button type="button" class="b p" id="gate-signin">用 Google 登入</button></div>
+<div class="gst" data-s="back"><button type="button" class="b p" id="gate-cont">繼續</button><button type="button" class="b t" id="gate-switch">換一個帳號</button></div>
+</section>
+<div class="pre-auth" id="wrap">
+<!-- 頁首下方那條：讀取中、讀取失敗、續期；讀好就收起 -->
+<div id="pin"><div class="stline quiet"><div class="scan" id="scan" role="status"></div><div id="ask-note" role="status"></div></div></div>
+<div id="app"></div>
+<div id="lay"></div>
+<div id="toast" role="status" hidden></div>
+<!-- 共用程式會找的按鈕；看得到的入口在「更多」裡 -->
+<div hidden><button id="btn-rescan" type="button"></button><button id="stamp" type="button"></button><button id="undo" type="button"></button><div id="fixbox"></div><div id="find"></div></div>
+</div>
+<div id="relogin" hidden><span id="relogin-msg">登入已過期</span><button type="button" class="b p" id="relogin-btn">重新登入</button></div>
+</body></html>

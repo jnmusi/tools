@@ -1,0 +1,16 @@
+{
+  "name": "行程（新版）",
+  "short_name": "行程新版",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "background_color": "#F4E6DA",
+  "theme_color": "#F4E6DA",
+  "lang": "zh-Hant",
+  "icons": [
+    {"src": "../schedule/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "../schedule/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "../schedule/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

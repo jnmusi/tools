@@ -42,6 +42,8 @@ jobs:
       - run: npm run page
         working-directory: tests
         env: { REPORT: /tmp/report.md }
+      - run: npm run day
+        working-directory: tests
       - if: always()
         run: '[ -f /tmp/report.md ] && cat /tmp/report.md >> "$GITHUB_STEP_SUMMARY" || true'
   live:
@@ -52,10 +54,13 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: |
-          want=$(grep -oP "SCHEDULE_VERSION = '\K[0-9.]+" schedule/version.js)
-          for i in $(seq 1 40); do
-            got=$(curl -fsS "https://jnmusi.github.io/tools/schedule/version.js?t=$(date +%s)" | grep -oP "SCHEDULE_VERSION = '\K[0-9.]+" || true)
-            [ "$got" = "$want" ] && { echo "線上已是 v$want"; exit 0; }
-            sleep 15
-          done
-          echo "等了 10 分鐘，線上是 v${got:-讀不到}，這次是 v$want"; exit 1
+          check() {
+            want=$(grep -oP "$2 = '\K[0-9.]+" "$1/version.js")
+            for i in $(seq 1 40); do
+              got=$(curl -fsS "https://jnmusi.github.io/tools/$1/version.js?t=$(date +%s)" | grep -oP "$2 = '\K[0-9.]+" || true)
+              [ "$got" = "$want" ] && { echo "$1 線上已是 v$want"; return 0; }
+              sleep 15
+            done
+            echo "等了 10 分鐘，$1 線上是 v${got:-讀不到}，這次是 v$want"; return 1
+          }
+          check schedule SCHEDULE_VERSION && check day DAY_VERSION

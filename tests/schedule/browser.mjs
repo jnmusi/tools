@@ -18,8 +18,8 @@ function siteFile(u) {
 }
 export const launch = () => chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' });
 
-export async function openPage(browser, { mobile = false, fake = makeFake(), init } = {}) {
-  const ctx = await browser.newContext({ timezoneId: 'Asia/Taipei', locale: 'zh-TW', serviceWorkers: 'block', viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 900 }, isMobile: mobile, hasTouch: mobile });
+export async function openPage(browser, { mobile = false, fake = makeFake(), init, at = '/schedule/', size } = {}) {
+  const ctx = await browser.newContext({ timezoneId: 'Asia/Taipei', locale: 'zh-TW', serviceWorkers: 'block', viewport: size || (mobile ? { width: 390, height: 844 } : { width: 1280, height: 900 }), isMobile: mobile, hasTouch: mobile });
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', e => errors.push('pageerror ' + (e.stack || e.message)));
   page.on('console', m => { if (m.type() === 'error' && !/favicon/.test(m.text())) errors.push('console ' + m.text()); });
@@ -38,6 +38,6 @@ export async function openPage(browser, { mobile = false, fake = makeFake(), ini
   const idle = async (quiet = 120) => { const t0 = Date.now(); last = t0; while (Date.now() - last < quiet && Date.now() - t0 < 15000) await nap(10); await page.evaluate(() => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); })); };
   const tick = async ms => { await page.clock.runFor(ms); await idle(70); };
   const until = async (fn, what, ms = 15000) => { const t0 = Date.now(); while (!(await page.evaluate(fn))) { if (Date.now() - t0 > ms) throw new Error('等不到：' + what); await nap(20); } };
-  const signIn = async () => { await page.goto(BASE + '/schedule/'); await page.evaluate(() => document.getElementById('gate-signin').click()); await until(() => !document.getElementById('wrap').classList.contains('pre-auth'), '登入後的畫面'); await until(() => /已更新|讀取失敗/.test(document.getElementById('scan').textContent), '讀完日曆'); await tick(200); };
+  const signIn = async () => { await page.goto(BASE + at); await page.evaluate(() => document.getElementById('gate-signin').click()); await until(() => !document.getElementById('wrap').classList.contains('pre-auth'), '登入後的畫面'); await until(() => /已更新|讀取失敗/.test(document.getElementById('scan').textContent), '讀完日曆'); await tick(200); };
   return { ctx, page, errors, fake, tick, idle, until, signIn };
 }

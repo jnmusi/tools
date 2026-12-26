@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { blues, MUST_CATCH, MUST_PASS } from './blue.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '../..'), bad = [], ok = [];
 const files = execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8' }).split('\0').filter(f => f && fs.existsSync(path.join(ROOT, f)));
@@ -45,6 +46,21 @@ check('語法', js.map(f => [f, spawnSync(process.execPath, ['--check', ...(/\.m
     for (const m of l.matchAll(/#([0-9a-f]{6}|[0-9a-f]{3})\b(?!\w)|rgba?\(([^)]+)\)/gi)) { const h = m[1] && (m[1].length === 3 ? [...m[1]].map(c => c + c).join('') : m[1]), c = h ? [0, 2, 4].map(k => parseInt(h.slice(k, k + 2), 16)) : m[2].split(/[,\s/]+/).slice(0, 3).map(Number), q = hue(...c); if (q > 165 && q < 265) out.push(`${f}:${i + 1} ${m[0]}`); }
     if (/\b(blue|navy|cyan|aqua|teal|skyblue|royalblue|dodgerblue|steelblue|slateblue)\b/i.test(l)) out.push(`${f}:${i + 1} 藍色的顏色名稱`); });
   check('駕駛艙介面沒有藍色', out);
+}
+// 6-2. 新版行程頁（day/）：版本號只有一處、檔案都有載入、介面不用藍色（含藏在圖檔網址裡、用 %23 寫的顏色）
+if (files.includes('day/version.js')) {
+  const v = (read('day/version.js').match(/DAY_VERSION = '(\d+\.\d+\.\d+)'/) || [])[1], top = (read('day/CHANGELOG.md').match(/^## v(\d+\.\d+\.\d+)/m) || [])[1];
+  check('新版行程頁的版本號和改版紀錄相同', v && v === top ? [] : [`改版紀錄最上面是 v${top}，version.js 是 v${v}`]);
+  const list = k => [...(read('day/boot.js').match(new RegExp('const ' + k + ' = \\[([^\\]]*)\\]')) || ['', ''])[1].matchAll(/'([^']+)'/g)].map(x => x[1]), out = [];
+  const own = files.filter(f => /^day\/[^/]+\.js$/.test(f)).map(f => f.slice(4)).filter(f => !['boot.js', 'version.js', 'sw.js'].includes(f)), mine = list('FILES'), both = list('SHARED');
+  own.filter(f => !mine.includes(f)).forEach(f => out.push(`day/${f} 沒有列進載入清單`)); mine.filter(f => !own.includes(f)).forEach(f => out.push(`day/${f} 列了但檔案不存在`));
+  // 舊版的程式除了畫舊畫面的那兩個，都要照同樣的順序載入，寫進日曆的內容才會一樣
+  const old = [...read('schedule/boot.js').match(/const FILES = \[([^\]]*)\]/)[1].matchAll(/'([^']+)'/g)].map(x => x[1]).filter(f => !['ui-shell.js', 'main.js'].includes(f));
+  if (old.join() !== both.join()) out.push('共用程式的清單和舊版不同：' + [...old.filter(f => !both.includes(f)), ...both.filter(f => !old.includes(f))].join('、'));
+  check('新版行程頁每個程式檔都有載入', out);
+  const miss = MUST_CATCH.filter(c => !blues(c).length), wrong = MUST_PASS.filter(c => blues(c).length);
+  check('藍色檢查抓得到藍色、不會誤擋暗紫', [...miss.map(c => '沒抓到 ' + c), ...wrong.map(c => '誤擋 ' + c)]);
+  check('新版行程頁沒有藍色', files.filter(f => /^day\/.*\.(css|js|html|webmanifest)$/.test(f)).flatMap(f => read(f).split('\n').flatMap((l, i) => blues(l).map(c => `${f}:${i + 1} ${c}`))));
 }
 // 7. 孩子的理財頁：畫面上每顆按鈕都接得到動作（v1.5.1 拿掉離開鈕時，把小帳本換頁的動作一起拿掉了，沒有人發現）
 {

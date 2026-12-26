@@ -1,0 +1,37 @@
+/* 用量卡：剩餘、今天還能用、照理、預估、這週走勢。數字全部來自 schedule/ui-usage.js，這裡不另算規則 */
+'use strict';
+NV.uz=function(){ var o=uzlState(), L=o.L, E=o.E, r=function(n){ return Math.max(0,Math.min(100,n)); };
+  if(!L||L.u==null)return {none:true,o:o,left:UZ_FULL};
+  var u=uzState(E?E.u:L.u).u; if(u==null)u=Math.round(L.u); u=r(u);
+  var nt=SM.nowTaipei(), lk=uzLock(model.today,u), ex=uzExp(nt), pj=u>=UZ_FULL?uzProj(u,nt):uzProj(L.u,L.dt+' '+L.at);
+  var w={u:u}, rv0=uzReview(w,uzClock()), dn=rv0?uzDone(uzCycle(nt)):null, rv=(rv0&&dn&&u<dn.u+UZ_REDO)?null:rv0;
+  var age=o.age, at=(L.dt===model.today?'':md(L.dt)+' ')+L.at;
+  return {o:o,L:L,E:E,u:u,est:!!(E&&E.n>0),left:Math.max(0,UZ_FULL-u),ex:ex==null?null:r(ex),st:lk&&lk.n!=null?r(lk.n):null,lk:lk,td:lk&&lk.n!=null?lk.n-u:null,df:ex==null?null:u-ex,pj:pj,rv:rv,rv0:rv0,dn:dn,at:at,age:age,need:o.need||(age>=UZL_STALE&&o.c.n>=1),w:w}; };
+NV.uGauge=function(z){ var p=[]; if(z.st!=null&&z.u<z.st)p.push('<i class="d" style="left:'+z.u+'%;width:'+(z.st-z.u)+'%"></i>');
+  p.push('<i class="u" style="width:'+(z.st!=null?Math.min(z.u,z.st):z.u)+'%"></i>'); if(z.st!=null&&z.u>z.st)p.push('<i class="o" style="left:'+z.st+'%;width:'+(z.u-z.st)+'%"></i>');
+  return '<div class="ga" role="img" aria-label="已用 '+z.u+'%'+(z.ex!=null?'，照理 '+z.ex+'%':'')+(z.st!=null?'，今天停在 '+z.st+'%':'')+'，滿額 95%"><div class="q">'+p.join('')+'<i class="z"></i></div>'+(z.ex!=null?'<u style="left:'+z.ex+'%"></u><em style="left:'+Math.max(9,Math.min(91,z.ex))+'%">照理 '+z.ex+'</em>':'')+'</div>'; };
+NV.uFacts=function(z){ var rows=[], row=function(k,v,hot,sw){ rows.push('<div><span>'+(sw?'<i class="sw"></i>':'')+k+'</span><b'+(hot?' class="hot"':'')+'>'+v+'</b></div>'); };
+  if(z.td!=null){ row('今天還能用',z.td<0?'已超過 '+(-z.td)+' 點':z.td+' 點，約 '+Math.floor(z.td/UZ_BAR+1e-9)+' 條對話',z.td<0,true); row('今天停在',z.st+'%'); }
+  else if(z.lk)row('今天還能用','沒有剩下的額度',true,true);
+  if(z.df!=null)row('跟平均進度比',z.df>0?'快了 '+z.df+' 點':z.df<0?'慢了 '+(-z.df)+' 點':'剛好',z.df>=UZ_AHEAD);
+  if(z.pj)row(z.u>=UZ_FULL?'到 100% 為止':'照目前速度',esc(z.pj.outS),z.pj.hot);
+  return '<div class="uf">'+rows.join('')+'</div>'; };
+/* 說明行：該降模型、今天還沒記、本週已檢討過 */
+NV.uNotes=function(z){ var h=uzDgLine().replace(/class="[^"]*"/g,'class="uw"'); if(z.u>=UZ_FULL&&z.pj)h+='<p class="uw">'+esc(z.pj.out)+'</p>'; if(z.rv0&&!z.rv&&z.dn)h+='<p class="m un">本週已檢討：'+esc(z.dn.name)+'（'+(z.dn.done?'已結案':'進行中')+'）</p>'; return h; };
+NV.uReview=function(z){ if(!z.rv&&!(z.pj&&z.pj.hit!=null&&!z.dn))return ''; var rv=z.rv||(function(c){ return {u:z.u,days:Math.floor(c.left/1440),left:c.left}; })(uzClock());
+  return '<div class="urv">'+chatBtn0(PJ.usage_review,uzReviewText(rv,z.w,z.L,z.E,z.o,z.at)).replace('>開對話<','>開用量檢討對話<')+'</div>'; };
+NV.uForm=function(z){ var lk=z.L?z.L.dt+' '+z.L.at:''; if(!uzlF||(!uzlF.edit&&uzlF.k!==lk)){ uzlF=uzlPre(z.o); uzlF.k=lk; } var off=writing||uzlBusy;
+  return '<input type="number" class="inp" data-uzlf="u" min="0" max="100" step="1" inputmode="numeric" aria-label="現在用了幾 %" placeholder="%" value="'+esc(uzlF.u||'')+'"'+(off?' disabled':'')+'><button type="button" class="b" data-uzl="rec"'+(off?' disabled':'')+'>記錄</button>'; };
+NV.uHead=function(z,x){ return '<div class="uh"><h2>Claude 用量</h2>'+NV.uForm(z)+(x||'')+'</div>'+(z.none?'<p class="uw">這週還沒有用量紀錄，先記一筆。</p>'
+  :'<div class="ub"><span>還剩</span><b class="'+(z.left<10?'hot':'')+'">'+z.left+'</b><span>點</span><span class="m">已用 '+z.u+'%'+(z.est?'（推估）':'')+'<br>'+(z.need?'<b class="crit">該更新了</b>，':'')+esc(z.at)+' 記錄</span></div>'+NV.uGauge(z)+NV.uFacts(z)+NV.uNotes(z)+NV.uReview(z)); };
+NV.uCard=function(){ var z=NV.uz(); return '<div class="uc" data-uc="1">'+NV.uHead(z)+(z.none?'':'<button type="button" class="b um" data-nv="pop" data-x="usage">看這週走勢</button>')+'</div>'; };
+NV.uRow=function(){ var z=NV.uz(); return '<button type="button" class="ur" data-nv="pop" data-x="usage">'+(z.none?'<span>用量還沒記</span><span></span><span class="crit">記一筆</span>':'<span>用量剩 <b>'+z.left+'</b> 點</span>'+NV.uGauge(z)+'<span class="'+(z.td!=null&&z.td<0?'hot':'')+'">'+(z.need?'<b class="crit">該更新了</b>':z.td==null?'':z.td<0?'超過 '+(-z.td):'今天 <b>'+z.td+'</b>')+'</span>')+'</button>'; };
+/* 這週走勢：粗線是每次記錄，虛線是照目前速度，細點線是平均用到週五剛好 95% */
+NV.uChart=function(z){ var cy=uzCycle(), a=uzlTs(cy+' 21:00'), b=a+10080, nt=SM.nowTaipei(), now=uzlTs(nt), X=function(t){ return 30+(t-a)/10080*300; }, Y=function(v){ return 150-v*1.3; }, S=function(m){ return new Date(m*60000).toISOString().slice(0,16).replace('T',' '); };
+  var line=function(p){ return p.map(function(q){ return X(q[0]).toFixed(1)+','+Y(q[1]).toFixed(1); }).join(' '); }, pts=uzPts(cy).map(function(p){ return [p.m,p.u]; }), E=[], t; if(now>pts[pts.length-1][0])pts.push([now,z.u]);
+  for(t=a+360;t<b;t+=360){ var x=uzExp(S(t)); if(x!=null)E.push([t,x]); } E.unshift([a,0]); E.push([b,UZ_FULL]);
+  var P=[[now,z.u]]; if(z.pj){ if(z.pj.hit!=null&&z.u<UZ_FULL)P.push([z.pj.hit,UZ_FULL]); P.push([b,Math.min(108,Math.max(z.u,z.pj.n))]); }
+  return '<svg class="ch" viewBox="0 0 348 178" role="img" aria-label="這週走勢：已用 '+z.u+'%'+(z.pj?'，'+esc(z.pj.outS):'')+'"><line x1="30" x2="330" y1="'+Y(95)+'" y2="'+Y(95)+'" stroke="var(--crit)" stroke-width="1.5"/><text x="0" y="'+(Y(95)+4)+'">95</text><text x="8" y="'+(Y(0)+4)+'">0</text><line x1="30" x2="330" y1="'+Y(0)+'" y2="'+Y(0)+'" stroke="var(--line)" stroke-width="1.5"/>'
+    +'<polyline points="'+line(E)+'" fill="none" stroke="var(--mute)" stroke-width="1.5" stroke-dasharray="2 4"/><polyline points="'+line(P)+'" fill="none" stroke="var(--sun)" stroke-width="4" stroke-dasharray="7 5" stroke-linecap="round"/><polyline points="'+line(pts)+'" fill="none" stroke="var(--ink)" stroke-width="4" stroke-linejoin="round" stroke-linecap="round"/><circle cx="'+X(now)+'" cy="'+Y(z.u)+'" r="6" fill="var(--ink)"/>'
+    +[1,2,3,4,5,6,7].map(function(k){ var d=SM.addDays(cy,k); return '<text x="'+X(uzlTs(d+' 12:00')).toFixed(1)+'" y="172" text-anchor="middle">'+SM.wdName(d)+'</text>'; }).join('')+'</svg>'; };
+NV.uPop=function(){ var z=NV.uz(), c=uzClock(); return NV.uHead(z,'<button type="button" class="ic" data-nv="close" aria-label="關閉">'+NV.ic('x')+'</button>')+'<p class="m un">週五 21:00 重置，還有 '+c.rest+'</p>'+(z.none?'':'<div class="sh"><h2>這週走勢</h2></div>'+NV.uChart(z)+'<p class="m">粗線是已用，虛線是照目前速度，細點線是平均用到週五剛好 95%。</p>'); };

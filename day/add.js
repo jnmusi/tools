@@ -1,0 +1,16 @@
+/* 新增：想到什麼先丟進來，寫成一筆全天的事放進今天的待排。舊版沒有這個功能，寫入格式另外定 */
+'use strict';
+NV.ADD_CAL='tools-day-addcal-v1';
+NV.addCals=function(){ return [[ME_ID,LBL.personal],[CTX_ID,LBL.ctx],[NDS_ID,LBL.ndess]].filter(function(x){return x[0]}).map(function(x){ var c=SM.CALS.filter(function(k){return k.id===x[0]})[0]; return [x[0],c?c.name:x[1],c]; }); };
+NV.addCal=function(){ var v=''; try{ v=localStorage.getItem(NV.ADD_CAL)||''; }catch(_){} var L=NV.addCals(); return (L.filter(function(x){return x[1]===v})[0]||L[0])[0]; };
+/* 「回覆合約 30 分」→ 標題「回覆合約」、30 分；沒寫就 30 分。只認日曆能寫的長度 */
+NV.addParse=function(v){ v=String(v||'').trim(); var m=v.match(/^(.*?)[\s,，、]*(?:(\d+(?:\.\d+)?)\s*(?:小時|時|h)\s*(半)?)?\s*(?:(\d+)\s*(?:分鐘|分|m))?$/i), t=v, n=0; if(m&&m[1].trim()&&(m[2]||m[4])){ t=m[1].trim(); n=Math.round((+m[2]||0)*60+(m[3]?30:0)+(+m[4]||0)); }
+  var h=0.5; if(n)h=SM.EST_OPTS.slice().sort(function(a,b){return Math.abs(a*60-n)-Math.abs(b*60-n)||b-a})[0]; return {t:t,h:h}; };
+NV.addBody=function(v,cal){ var p=NV.addParse(v), td=SM.nowTaipei(); return {calendarId:cal,summary:p.t,description:'預計工時：'+p.h+' 小時\n'+td+' 行程頁新增',notificationLevel:'NONE',useDefaultReminders:false,availability:'AVAILABILITY_BUSY',allDay:true,startTime:td.slice(0,10)+'T00:00:00Z',endTime:SM.addDays(td.slice(0,10),1)+'T00:00:00Z'}; };
+NV.addPop=function(){ var c=NV.addCal(), p=NV.addParse(NV.addV||''); return '<input class="inp" id="nv-new" maxlength="120" placeholder="想到什麼先丟進來，例如：回覆合約 30 分" aria-label="要做的事" value="'+esc(NV.addV||'')+'"><div class="chs" role="group" aria-label="放哪本日曆">'+NV.addCals().map(function(x){ return '<button type="button" class="chp" data-nv="addcal" data-x="'+esc(x[1])+'" aria-pressed="'+(x[0]===c)+'">'+esc(x[1])+'</button>'; }).join('')+'</div><p class="m" id="nv-newp">'+NV.addHint(p)+'</p><div class="acts"><button type="button" class="b p" data-w data-nv="addgo">放進待排</button></div>'; };
+NV.addHint=function(p){ return p.t?'「'+esc(p.t)+'」，約 '+NV.du(p.h*60)+'，放進今天的待排':'結尾可以寫多久，沒寫就當 30 分'; };
+NV.addGo=async function(){ var v=String(NV.addV||'').trim(), cal=NV.addCal(); if(!v||!NV.addParse(v).t)return hint('先寫要做什麼'); if(busy||writing)return hint('正在讀寫日曆，等一下再按一次'); var b=NV.addBody(v,cal), role=SM.CALS.filter(function(c){return c.id===cal})[0].role; writing=true; lock(true); status('<span class="st">寫入日曆</span>');
+  try{ var r=await api.create(b), ev=r; try{ ev=await api.get(cal,r.id); }catch(_){} state.events[role]=(state.events[role]||[]).concat([slim(ev)]); wroteMark([{calId:cal,id:ev.id,ev:ev}]); save(); NV.addV=''; NV.pop=''; NV.added={cal:cal,id:ev.id,role:role}; writing=false; render(); note('<span class="ok">放進待排了</span><span>'+esc(b.summary)+'</span><button type="button" class="b" data-nv="addundo">復原</button>'); }
+  catch(x){ writing=false; logErr('新增',errText(x)); render(); note('<span class="err">沒有寫入：'+esc(errText(x))+'</span>'); } };
+NV.addUndo=async function(){ var a=NV.added; if(!a||busy||writing)return; writing=true; lock(true); try{ await api.del({calendarId:a.cal,eventId:a.id,notificationLevel:'NONE'}); state.events[a.role]=state.events[a.role].filter(function(x){return x.id!==a.id}); wroteMark([{calId:a.cal,id:a.id,removed:true}]); save(); NV.added=null; writing=false; render(); note('<span class="ok">已復原，那筆刪掉了</span>'); }
+  catch(x){ writing=false; render(); note('<span class="err">沒有復原：'+esc(errText(x))+'</span>'); } };
