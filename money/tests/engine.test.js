@@ -15,7 +15,9 @@ eq(R.minEach, 10, '每個筒每次至少 10 元');
   dr('need', [10, 5]); dr('need', [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]); eq([E.pocket(s).left, E.whyNot(s)], [5, 'order'], '還差 5 元'); dr('need', [5]); eq([E.whyNot(s), E.submit(s).ok, jr()], ['', true, [30, 10, 0, 10, 0]], '第一個星期 30、10、10'); eq([s.stock.units, s.buckets.invest], [1, 0], '買到一份');
   var need = []; for (var w = 2; w <= 6; w++) { E.advanceTo(s, w); sy(w); var g = 0, y; while ((y = E.whyNot(s)) && g++ < 99) { var b = y === 'share' || y === 'order2' ? 'home' : 'need'; if (![10, 5, 1].some(function (v) { return E.drop(s, b, v).ok; })) break; } okk(E.submit(s).ok, '第 ' + w + ' 週送出'); need.push(jr().slice(0, 2)); }
   okk(jr()[0] >= 100 && jr()[1] >= 100, '第六週兩個筒都滿 100：' + jr()); okk(E.checkState(s), '存檔檢查');
-  E.advanceTo(s, 7); sy(7); eq(E.pocket(s).must, 20, '滿了以後，需要和分享每次還是各 10 元');
+  E.advanceTo(s, 7); sy(7); eq([E.pocket(s).min, E.pocket(s).must, E.pocket(s).spare >= 40], [5, 10, true], '兩個筒都滿了：各放 5 元，可以投資 40 元');
+  E.spend(s, 'need', 30, 'x'); eq([E.pocket(s).min, E.pocket(s).toNeed], [5, 0], '這個星期中途花掉：這次還是照滿的算'); dr('need', [5]); dr('home', [5]); eq([E.whyNot(s), E.submit(s).ok, s.subs[s.subs.length - 1].jars.invest.amt], ['', true, 40], '送出 5、5、40'); E.advanceTo(s, 8); sy(8); eq([E.pocket(s).min, E.pocket(s).toNeed > 0], [10, true], '下個星期需要筒不到 100：回到各 10 元、先補滿');
+  s = E.newState({ seed: 'half', startYmd: '2026-12-26', need: 100, home: 60 }); E.advanceTo(s, 1); sy(1); eq([E.pocket(s).min, E.pocket(s).must], [10, 40], '只有一個滿：還是各 10 元');
   eq([E.coinsProblem({ 10: 3 }), E.coinsProblem({ 5: 5 }), E.coinsProblem({ 10: 2, 5: 1, 1: 5 }), E.coinsProblem({ 50: 1 })], ['', 'small', '', 'split'], '最少要給 30 元'); eq([E.coinsFit(29), E.sumCoins(E.coinsFit(30)), E.sumCoins(E.coinsFit(47))], [null, 30, 47]); for (var a = 30; a < 400; a++) if (E.coinsProblem(E.coinsFit(a), a)) okk(false, '配不出 ' + a);
 })();
 /* 一個筒滿了、另一個還沒：先去店裡買滿，再照提示放錢，一定送得出去 */
@@ -143,11 +145,11 @@ t = own('stock', 2, 20, 12); E.applyLive(t, LV({ skip: true }), DAY); eq(E.pocke
 
 R.minEach = 10;
 /* 設定表 */
-var KV = { allowance: '50', min_each: '10', need_line: '100', max_goals: '2', tree_max: '2000', stock_most: '500', solo_limit: '100', split_at: '20', dep_price: '10', dep_back: '11', dep_weeks: '4', fund_start: '10', fund_min: '5', stock_start: '10', stock_min: '3', month_weeks: '4', quarter_weeks: '13', budget_month: '200', coins_default: '10x2 5x4 1x10', dep_cap: '20', fund_max: '20' };
+var KV = { allowance: '50', min_each: '10', min_full: '5', need_line: '100', max_goals: '2', tree_max: '2000', stock_most: '500', solo_limit: '100', split_at: '20', dep_price: '10', dep_back: '11', dep_weeks: '4', fund_start: '10', fund_min: '5', stock_start: '10', stock_min: '3', month_weeks: '4', quarter_weeks: '13', budget_month: '200', coins_default: '10x2 5x4 1x10', dep_cap: '20', fund_max: '20' };
 var MV = [['fund', 1, 55], ['fund', 0, 25], ['fund', -1, 20], ['stock', 4, 10], ['stock', 2, 25], ['stock', 1, 20], ['stock', 0, 10], ['stock', -1, 10], ['stock', -2, 15], ['stock', -3, 10]].map(function (x) { return { prod: x[0], move: String(x[1]), pct: String(x[2]) }; });
 var before = JSON.stringify(R); E.setRules(KV, MV); eq(JSON.stringify(R), before, '設定表的數字＝規則書的數字');
 function bad(o, mv, msg) { var kv = Object.assign({}, KV, o), er = ''; try { E.setRules(kv, mv || MV); } catch (e) { er = e.name; } eq(er, 'RulesError', msg); eq(JSON.stringify(R), before, msg + '：規則不變'); }
-bad({ allowance: '' }, null, '漏填'); bad({ tree_max: '2.5' }, null, '不是整數'); bad({ split_at: '9' }, null, '變兩份的價錢太低'); bad({ coins_default: '50x1' }, null, '預設硬幣分不出三筒'); bad({}, MV.slice(1), '百分比不是 100');
+bad({ allowance: '' }, null, '漏填'); bad({ min_full: '' }, null, '漏填 min_full'); bad({ min_full: '11' }, null, 'min_full 比 min_each 大'); bad({ tree_max: '2.5' }, null, '不是整數'); bad({ split_at: '9' }, null, '變兩份的價錢太低'); bad({ coins_default: '50x1' }, null, '預設硬幣分不出三筒'); bad({}, MV.slice(1), '百分比不是 100');
 
 E.RULES.minEach = 5;   // 以下照 5 元寫的情境；亂按的兩段 5 元、10 元各跑一半
 /* 記帳、目標、對帳 */

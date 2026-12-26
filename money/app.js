@@ -82,7 +82,7 @@ function hintText() {
   if (satNow()) return '星期六到了！點投資筒。';
   var b = subNow(), o, w, m;
   if (b) { m = M.pass(); return m === 'again' ? '有硬幣放錯了，再看一次清單。' : m === 'ok' ? '這個星期完成了！' : '請爸爸媽媽來看硬幣。'; }
-  w = E.whyNot(S); o = E.pocket(S); m = R.minEach;
+  w = E.whyNot(S); o = E.pocket(S); m = o.min;
   if (w === 'empty') return '這個星期沒有新的零用錢。';
   if (w === 'need') return '先點需要筒放錢。'; if (w === 'share') return '再點分享筒放錢。';
   if (w === 'order') return '需要筒還差 ' + o.toNeed + ' 元。'; if (w === 'order2') return '分享筒還差 ' + o.toShare + ' 元。';
@@ -144,7 +144,7 @@ function warn(t) { warnTxt = t; clearTimeout(warnT); warnT = setTimeout(function
 function bump() { var b = $('#amt'); if (!b) return; b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
 function drop(v) {
   var j = cur, r = E.drop(S, j.k === 'share' ? slot : 'need', v);
-  if (!r.ok) { if (r.err === 'min') warn('每個筒至少放 ' + R.minEach + ' 元，留一點。'); else if (r.err === 'small') warn('這裡先放 ' + R.minEach + ' 元就好。'); else if (r.err === 'order') warn('先把需要筒放到 ' + R.needLine + ' 元。'); else if (r.err === 'cart') warn('錢拿去買東西了。先去店裡少買一點。'); else return; panelSoft(); return; }
+  if (!r.ok) { if (r.err === 'min') warn('每個筒至少放 ' + E.pocket(S).min + ' 元，留一點。'); else if (r.err === 'small') warn('這裡先放 ' + E.pocket(S).min + ' 元就好。'); else if (r.err === 'order') warn('先把需要筒放到 ' + R.needLine + ' 元。'); else if (r.err === 'cart') warn('錢拿去買東西了。先去店裡少買一點。'); else return; panelSoft(); return; }
   warnTxt = ''; save(); syncCoins(j);
   var pile = $('#pile'), L = settle(j), c = j.coins.filter(function (x) { return x.v === v; }).pop();
   if (c && !pile.querySelector('[data-id="' + c.id + '"]')) {
