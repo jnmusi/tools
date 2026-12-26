@@ -198,7 +198,7 @@ function makeSlots(deps, name) {
       const all = await every(), old = all.filter(x => placeOf(x) === place), free = all.find(x => x.g._slot.free(x));
       if (!free) throw new Error('沒有空的位置了，先到歌單刪一首再換');
       await free.g._slot.put(free.id, file, place);
-      for (const x of old) await x.g._slot.clear(x.id);
+      for (const x of old) { try { await x.g._slot.clear(x.id); } catch (e) { console.warn('舊的那首還沒清掉，下次換歌時再清', e); } } /* placed() 取最新的，舊的留著不影響 */
       return api.placed();
     };
     api.clearPlace = async place => { for (const x of (await every()).filter(y => placeOf(y) === place)) await x.g._slot.clear(x.id); return api.placed(); };

@@ -45,7 +45,7 @@ async function list(){ var v=await get('A:Z'), H=(v[0]||[]).map(function(h){ ret
 function isOpen(t){ return t.status!=='已修'&&t.status!=='不修'; }
 /** 改一張：寫之前重讀那一列，編號對得上才寫。patch：{status, more:要加的一行, shots:[連結]} */
 async function update(t,patch){ var H=await head([].concat(patch.more?['補充']:[],patch.shots&&patch.shots.length?['截圖']:[])), r=(await get(t.row+':'+t.row))[0]||[], cell=function(k){ return String(r[H.indexOf(k)]==null?'':r[H.indexOf(k)]); };
-  if(cell('問題').trim()!==t.text)throw new Error('這張工單在表上的位置變了，請重新讀取'); var c=[], add=function(k,line){ var old=cell(k); c.push([colName(H.indexOf(k))+t.row,(old?old+'\n':'')+line]); };
+  if(cell('問題').trim()!==t.text||(cell('編號').trim()&&cell('編號').trim()!==t.id))throw new Error('這張工單在表上的位置或內容變了，正在重新讀取'); var c=[], add=function(k,line){ var old=cell(k); c.push([colName(H.indexOf(k))+t.row,(old?old+'\n':'')+line]); };
   if(patch.status&&H.indexOf('狀態')>=0)c.push([colName(H.indexOf('狀態'))+t.row,patch.status]); if(patch.more)add('補充',patch.more); if(patch.shots&&patch.shots.length)add('截圖',patch.shots.join('\n'));
   if(c.length)await put(c); }
 /** 補充說明；back＝還沒好、退回重修 */

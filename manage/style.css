@@ -363,3 +363,4 @@ svg.rate polyline{fill:none;stroke-width:2}svg.rate .lm{stroke:var(--acc);fill:v
 .main:not(.scroll){overflow-y:auto}
 .main.tight{gap:6px;padding-bottom:5px}.main.tight .card{padding:9px 12px}.main.tight .hero{gap:6px}.main.tight .hname{font-size:21px}.main.tight .clock{font-size:42px}.main.tight .big{height:47px}.main.tight .next{padding:5px 12px}.main.tight .nbtn{padding:6px 14px}
 .main.tight .num{padding:6px 10px}.main.tight .num b{font-size:19px}.main.tight .strip{padding:6px 8px;gap:2px 3px}.main.tight .si{gap:1px}.main.tight .si .e{height:26px}.main.tight .latecard{padding:5px 12px}.main.tight .feed{min-height:16px}
+.tabs button:not(.on){color:var(--sub)}

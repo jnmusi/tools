@@ -83,7 +83,7 @@ function page(){ if(!D.at||stale())load(); var X=st(), n=X.n, d=curDay(), P=plan
     return '<div class="nready">'+'<div class="nmain">'+art(it.art)+'<span class="grow"><span class="nct">'+esc(it.text)+'</span><span class="hsub">'+(it.warn?'<span class="tagw">'+esc(t('mnews_warn',{type:it.warn}))+'</span> ':'')+esc(srcLine(it,rq))+'</span></span></div><div class="nbtns">'+readyBtns(it,rq,X.L)+btn('sheet',esc(t('mnews_preview')),'mini',dA({s:'nwprev',k:it.id}))+btn('nwdrop',esc(t('mnews_drop')),'mini',dA({k:it.id}))+'</div></div>'; }).join('')+'</div>';
   h+='<div class="seg nwdays">'+[t0,NW.addDays(t0,1)].map(function(x){ return btn('nwday',dayName(x)+' '+md(x),x===d?'on':'',dA({v:x})); }).join('')+'</div>';
   h+='<div class="hsub pad">'+(Date.now()>=P.start?'現在平板放這天的，改了馬上換。':md(d)+' 早上 '+esc(CONF.autoHm)+' 換上平板。')+'點一下就是挑，最多 '+SLOTS+' 則；沒挑滿的，用排在前面的補。</div>';
-  if(P.pastes.length)h+='<div class="hsub pad">你們貼的先占 '+P.pastes.length+' 則：'+P.pastes.map(function(id){ var it=item(id); return '「'+esc(short(it&&it.text,14))+'…」'+btn('nwundo','不排這天','mini',dA({k:id})); }).join('、')+'</div>';
+  if(P.pastes.length)h+='<div class="hsub pad">你們貼的先占 '+P.pastes.length+' 則：'+P.pastes.map(function(id){ var it=item(id); return '「'+esc(short(it&&it.text,14))+'…」'+btn('nwundo','不要這則','mini',dA({k:id})); }).join('、')+'</div>';
   h+=P.list.length?P.list.map(function(c){ return candRow(c,P,d); }).join(''):'<div class="card hsub">'+(d===t0?'今天沒有新的候選，平板先放上一次的。':'還沒找。每天晚上九點多會找好 6 則放在這裡。')+'</div>';
   h+=btn('sheet','＋ '+esc(t('mnews_add')),'opt wide',dA({s:'nwpaste'}));
   if(X.P.fail.length||X.P.queue.length)h+='<div class="grp cg">你們貼的</div><div class="card libc">'+X.P.fail.map(function(it){ var rq=reqOf(n,it.reqId);
@@ -119,10 +119,10 @@ document.addEventListener('input',function(e){ var el=e.target, F=V.nw; if(!F||!
 function kwSheet(){ var K=kws(), seed=!NW.normNews(RUN.news).kw, h=H3b(t('mnews_kw_title'))+'<div class="meta">每天晚上照這些字找適合他的新聞。點一個可以改字或刪掉。</div><div class="chips">';
   K.forEach(function(k,i){ h+=btn('sheet',esc(k),'opt on',dA({s:'nwkwed',k:String(i)})); });
   h+='</div>'+(seed&&K.length?'<div class="hint">'+esc(t('mnews_kw_seed'))+'</div>':'');
-  return h+'<div class="field mt"><input type="text" id="nw-kw" maxlength="'+NW.KW_LEN+'" placeholder="'+esc(t('mnews_kw_add_ph'))+'"></div>'+btn('nwkwadd',esc(t('mnews_kw_add')),'primary')
+  return h+'<div class="field mt"><input type="text" id="nw-kw" aria-label="新的關鍵字" maxlength="'+NW.KW_LEN+'" placeholder="'+esc(t('mnews_kw_add_ph'))+'"></div>'+btn('nwkwadd',esc(t('mnews_kw_add')),'primary')
     +'<div class="hint">'+esc(t('mnews_kw_n',{n:K.length}))+'</div>'; }
 function kwEditSheet(){ var K=kws(), i=+V.sheet.k, k=K[i]; if(k==null)return kwSheet();
-  return H3b(t('mnews_kw_edit_title'),'nwkw')+'<div class="field"><input type="text" id="nw-kwe" maxlength="'+NW.KW_LEN+'" value="'+esc(k)+'"></div>'
+  return H3b(t('mnews_kw_edit_title'),'nwkw')+'<div class="field"><input type="text" id="nw-kwe" aria-label="關鍵字" maxlength="'+NW.KW_LEN+'" value="'+esc(k)+'"></div>'
     +'<div class="g2 mt">'+btn('nwkwsave',esc(t('mnews_kw_save')),'opt pri',dA({k:String(i)}))+btn('nwkwdel',esc(t('mnews_kw_del')),'opt danger',dA({k:String(i)}))+'</div>'; }
 /* 預覽（照駕駛艙等候畫面的排法，注音用 ../star/zhuyin.js） */
 function prevSheet(){ var k=V.sheet.k, it=item(k); if(!it)return H3b(t('mnews_prev_title'));
@@ -142,7 +142,7 @@ var A=APP.A;
 function done(){ if(V.sheet)APP.closeSheet(); APP.render(); }
 A.nwday=function(el){ V.nwDay=el.dataset.v; APP.render(); };
 /* 點候選：挑了的取消、沒挑的加進來（自動補的點一下＝變成自己挑的）；馬上存 */
-A.nwtap=function(el){ var k=el.dataset.k, d=el.dataset.d, P=plan(d), x=P.plan.filter(function(y){ return y.id===k; })[0], ids=P.picked.slice(), i=ids.indexOf(k), room=SLOTS-P.pastes.length, back=x&&x.off;
+A.nwtap=function(el){ var k=el.dataset.k, d=el.dataset.d, P=plan(d), x=P.plan.filter(function(y){ return y.id===k; })[0], ids=P.picked.filter(function(q){ return q===k||!P.plan.some(function(y){ return y.id===q&&y.off; }); }) /* 下架過的不跟著重存，免得又上去 */, i=ids.indexOf(k), room=SLOTS-P.pastes.length, back=x&&x.off;
   if(i>=0&&!back)ids.splice(i,1); else { if(i<0){ if(ids.length>=room){ toast(room>0?'最多挑 '+room+' 則，先點掉一則':'這天已經排滿你們貼的'); return; } ids.push(k); } }
   edit(function(n){ NW.setPick(n,d,ids,nowIso(),me()); }); APP.render(); };
 A.nwundo=function(el){ var k=el.dataset.k; edit(function(n){ n.ok=n.ok.filter(function(o){ return o.id!==k; }); n.off.push({id:k,at:nowIso(),by:me()}); }); APP.render(); toast(t('mnews_t_drop')); };

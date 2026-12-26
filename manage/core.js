@@ -801,18 +801,18 @@ async function writeSet(sd){ if(UI.try){ H.status('試跑中，不寫日曆；�
   return true; }
 
 /* ---------- 兌換庫（同現行管理室） ---------- */
-function libPatch(id,patch,fn){ UI.libPend=UI.libPend||{}; UI.libPend[id]=Object.assign({},UI.libPend[id]||{},patch); UI.libErr=''; H.render();
-  fn().then(function(){ delete UI.libPend[id]; kidviewSync(); H.render(); },function(e){ delete UI.libPend[id]; UI.libErr='獎勵沒寫成，已退回：'+errText(e); H.render(); }); }
+function libPatch(id,patch,fn,done){ UI.libPend=UI.libPend||{}; UI.libPend[id]=Object.assign({},UI.libPend[id]||{},patch); UI.libErr=''; H.render();
+  fn().then(function(){ delete UI.libPend[id]; kidviewSync(); H.render(); if(done)done(''); },function(e){ delete UI.libPend[id]; UI.libErr='獎勵沒寫成，已退回：'+errText(e); H.render(); if(done)done(errText(e)); }); }
 async function libLoad(){ try{ await LIB.load(); UI.libLoadErr=''; NET.libAt=Date.now(); }catch(e){ UI.libLoadErr=errText(e); } kidviewSync(); H.render(); }
 function libAction(a,id){ var it=libItems().filter(function(x){return x.id===id})[0]; if(!it||String(id).indexOf('tmp-')===0)return;
   if(a==='shelf')libPatch(id,{onShelf:!it.onShelf},function(){ return LIB.setShelf(id,!it.onShelf); });
   if(a==='del')libPatch(id,{status:'刪除',onShelf:false},function(){ return LIB.markStatus(id,'刪除'); });
   if(a==='restore')libPatch(id,{status:''},function(){ return LIB.markStatus(id,''); }); }
-function libAdd(item){ if(!item.name){ UI.libErr='名稱必填'; H.render(); return; }
+function libAdd(item,done){ if(!item.name){ UI.libErr='名稱必填'; H.render(); return; }
   var tmp=Object.assign({id:'tmp-'+Date.now()},item); UI.libAdd=(UI.libAdd||[]).concat([tmp]); UI.libErr=''; H.render();
-  LIB.saveItem(item).then(function(){ UI.libAdd=UI.libAdd.filter(function(x){return x!==tmp}); kidviewSync(); H.render(); },function(e){ UI.libAdd=UI.libAdd.filter(function(x){return x!==tmp}); UI.libErr=e&&e.saved?errText(e):'新增沒寫成，已退回：'+errText(e); H.render(); }); }
+  LIB.saveItem(item).then(function(){ UI.libAdd=UI.libAdd.filter(function(x){return x!==tmp}); kidviewSync(); H.render(); if(done)done('',false); },function(e){ UI.libAdd=UI.libAdd.filter(function(x){return x!==tmp}); UI.libErr=e&&e.saved?errText(e):'新增沒寫成，已退回：'+errText(e); H.render(); if(done)done(errText(e),!!(e&&e.saved)); }); }
 /* v14.0.0 編輯一項（層級、名稱、內容、誰陪、螢幕類、圖示、注音） */
-function libEdit(id,patch){ if(!patch.name){ UI.libErr='名稱必填'; H.render(); return; } libPatch(id,patch,function(){ return LIB.saveItem(Object.assign({id:id},patch)); }); }
+function libEdit(id,patch,done){ if(!patch.name){ UI.libErr='名稱必填'; H.render(); return; } libPatch(id,patch,function(){ return LIB.saveItem(Object.assign({id:id},patch)); },done); }
 function libCreate(){ if(UI.libBusy)return; UI.libBusy=true; UI.libErr=''; H.render(); LIB.create().then(function(){ UI.libBusy=false; H.render(); H.toast('已建立獎勵清單'); },function(e){ UI.libBusy=false; UI.libErr='建立獎勵清單失敗：'+errText(e); H.render(); }); }
 
 /* ---------- 試算、回顧（同現行管理室） ---------- */

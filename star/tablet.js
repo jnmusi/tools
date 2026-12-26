@@ -876,7 +876,7 @@ function themeLoad(){ var F=window.KIDMUSICFILE; TH.up=null; (F&&F.placed?F.plac
 function plQueue(g){ if(!g.queued||g.bad[g.queued]){ g.queued=g.pl.take(function(id){ return !!g.bad[id]; }); } if(g.queued)plFetch(g); }
 function plFetch(g){ var id=g.queued; if(!id||g.ready[id]||g.loading===id)return; g.loading=id;
   plUrl(g,id).then(function(u){ if(g.loading===id)g.loading=null; g.ready[id]=u; if(!g.any){ g.any=true; if(MU.playing&&MU.song===g.n&&MU.source==='synth')MU.stop(); } }) /* 第一首抓好時正在放合成版：停掉，下一輪開始放就換成檔 */
-    .catch(function(e){ if(g.loading===id)g.loading=null; console.error('音樂下載失敗，跳過這一首',e); g.bad[id]=1; if(g.queued===id){ g.queued=null; themeTick(true); if(!g.queued)plQueue(g); } }); }
+    .catch(function(e){ if(g.loading===id)g.loading=null; console.error('音樂下載失敗，跳過這一首',e); g.bad[id]=1; if(/^(def|up)-/.test(id))setTimeout(function(){ delete g.bad[id]; themeTick(true); },60000); /* 主題曲一分鐘後再試（剛醒來還沒連上網路） */ if(g.queued===id){ g.queued=null; themeTick(true); if(!g.queued)plQueue(g); } }); }
 function plHasNext(n){ var g=PL[n]; return !!(g&&g.queued&&g.ready[g.queued]); }
 /* 開始放第 n 組之前：下一首抓好了就換成它（放完不循環），再背景抓下一首；還沒抓好就照目前的（第一次是合成版） */
 function plStart(n){ var g=PL[n]; if(!g||!g.queued||!g.ready[g.queued])return; var id=g.queued, u=g.ready[id], prev=g.cur;
