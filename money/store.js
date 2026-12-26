@@ -8,8 +8,8 @@ import { MONEY_SETTINGS_SHEET_ID } from '../shared/config.js';
 import { loadSettings, SettingsError, SHEETS_RW } from '../shared/settings.js';
 import { getToken, getState } from '../shared/auth.js';
 
-export const VERSION = '2.0.0';
-export const RULEBOOK = '0.8'; // 這版程式照規則書的哪一版做；設定表 meta rulebook_version 不同時管理室會提醒
+export const VERSION = '2.1.0';
+export const RULEBOOK = '0.9'; // 這版程式照規則書的哪一版做；設定表 meta rulebook_version 不同時管理室會提醒
 export const SCOPE = SHEETS_RW;
 const API = 'https://sheets.googleapis.com/v4/spreadsheets', enc = encodeURIComponent;
 const PART = 45000, ROWS = 50;
