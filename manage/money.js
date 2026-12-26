@@ -138,26 +138,48 @@ function moreHtml(s){ var R=E.RULES, w=s.week, cur=w>=1?E.weekStart(s,w):null, h
   pm=E.parentMonths(s); if(old||pm.length)h+=card('<details class="prev"><summary>前幾次給了多少、每 '+R.monthWeeks+' 週多付多少</summary>'+(old?'<div class="lab mt">前幾個星期</div><div class="sums">'+old+'</div>':'')+(pm.length?'<div class="lab">每 '+R.monthWeeks+' 週多付的真錢（平均以 '+R.budgetMonth+' 元為準）</div><div class="sums">'+pm.slice(-6).map(function(m){ return sum(md(m.from)+' 起'+(m.full?'':'（進行中）'),m.extra+' 元',''); }).join('')+sum('平均',Math.round(pm.reduce(function(a,m){ return a+m.extra; },0)/pm.length)+' 元','')+'</div><div class="hint">賣出賺的與定存賺的，減掉他賠掉的。負的表示少付。某一個月超過是正常的，看平均。</div>':'')+'</details>');
   return h; }
 
-/* ---------- 背景音樂：歌在大人的表 m1～m6 分頁，開關、大小聲、放在哪裡寫在 music ---------- */
-var MU={at:0,busy:false,loaded:false,tracks:[],err:'',ask:null,f:null,pct:0}, PLACE=[['all','到處'],['room','房間和筒'],['market','市集'],['dep','貓頭鷹銀行'],['stock','狐狸玩具工坊'],['fund','兔子合作社']];
+/* ---------- 背景音樂：歌在大人的表 m1～m6 分頁，開關、大小聲、放在哪裡寫在 music ----------
+   v13.13.2：一格一格的上傳位置——背景音樂兩首輪流放（where＝all）、三家店各一首（where＝dep／stock／fund）。背景音樂排第幾格寫在 music.slot（只有這裡用）。
+   換一首：先把新的傳好，再刪舊的；傳到一半失敗，舊的還在。 */
+var MU={at:0,busy:false,loaded:false,tracks:[],err:'',ask:null,f:null,pct:0,slot:'',lost:null}, SLOTS=[['bg1','all','第 1 首'],['bg2','all','第 2 首'],['dep','dep','貓頭鷹銀行（定存）'],['stock','stock','狐狸玩具工坊（股票）'],['fund','fund','兔子合作社（基金）']], ONLYAT={room:'只在房間和筒裡放',market:'只在市集放'};
 function muLoad(){ if(MU.busy)return; MU.busy=true; MU.at=Date.now(); MU.f=MU.f||ST.musicBox(ENV.googleFetch,D.ids.live); MU.f.tracks().then(function(t){ MU.tracks=t; MU.err=''; },function(e){ MU.err='讀不到歌單：'+MG.errText(e); }).then(function(){ MU.busy=false; MU.loaded=true; draw(); }); }
-function musicHtml(){ if(!MU.at)muLoad(); var m=D.live.music||{}, w=m.where||{}, mx=6, full=MU.tracks.length>=mx, h='<div class="lab">孩子頁的背景音樂 · '+MU.tracks.length+'／'+mx+' 首</div>';
+/** 每一格現在放哪一首；放不進格子的（以前上傳的、多出來的）放在 rest */
+function muSlots(){ var m=D.live.music||{}, w=m.where||{}, sl=m.slot||{}, left=MU.tracks.slice(), o={rest:[]};
+  function take(k,ok){ if(o[k])return; for(var i=0;i<left.length;i++)if(ok(left[i])){ o[k]=left.splice(i,1)[0]; return; } }
+  function place(t){ return w[t.id]||'all'; } function bg(t){ return ['dep','stock','fund'].indexOf(place(t))<0; }
+  ['bg1','bg2'].forEach(function(k){ take(k,function(t){ return bg(t)&&sl[t.id]===k; }); }); ['bg1','bg2'].forEach(function(k){ take(k,bg); });
+  ['dep','stock','fund'].forEach(function(k){ take(k,function(t){ return place(t)===k; }); }); o.rest=left; return o; }
+function muSize(t){ return (t.size/1048576).toFixed(1)+' MB'; }
+function muUp(k,p,old,label){ return '<label class="opt mini filebtn muup'+(MU.busy||D.saving?' dis':'')+'">'+label+'<input type="file" class="mufile" accept="audio/*,.mp3,.m4a,.ogg,.wav" hidden'+dA({k:k,p:p,old:old||''})+(MU.busy||D.saving?' disabled':'')+'></label>'; }
+function muDel(t){ return MU.ask===t.id?btn('mudel','刪掉','mini on',dA({v:t.id}))+btn('muask','不要','mini',dA({v:''})):btn('muask','刪除','mini',dA({v:t.id})); }
+function muRow(x,t){ var k=x[0], up=MU.slot===k, w=((D.live.music||{}).where||{})[t?t.id:'']||'', only=t&&ONLYAT[w];
+  return '<div class="librow murow"><div class="grow"><div class="munm">'+x[2]+'</div><div class="hsub">'+(up?'<span id="mu-pct">上傳中… '+MU.pct+'%</span>':t?esc(t.orig||'音樂檔')+' · '+muSize(t):'還沒有歌')+'</div>'+(only&&!up?'<div class="hsub">'+only+' '+(MU.busy?'':btn('muall','改成到處都放','mini',dA({v:t.id})))+'</div>':'')+'</div>'+(up?'':MU.ask&&t&&MU.ask===t.id?muDel(t):muUp(k,x[1],t&&t.id,t?'換一首':'上傳')+(t&&!MU.busy?muDel(t):''))+'</div>'; }
+function musicHtml(){ if(!MU.at)muLoad(); var m=D.live.music||{}, h='<div class="hname">孩子頁的音樂</div>', o, own;
   if(!MU.loaded)return card(h+'<div class="hsub">讀取中…</div>');
-  h+=MU.tracks.length?MU.tracks.map(function(t){ var on=w[t.id]||'all', ask=MU.ask===t.id; return '<div class="librow"><div class="grow">'+esc(t.orig||'音樂檔')+'<div class="hsub">'+(t.size/1048576).toFixed(1)+' MB</div></div>'+(MU.busy?'':ask?btn('mudel','刪掉','mini on',dA({v:t.id}))+btn('muask','不要','mini',dA({v:''})):btn('muask','刪除','mini',dA({v:t.id})))+'</div><div class="chips" style="padding:6px 0 10px">'+PLACE.map(function(p){ return btn('muwhere',p[1],'mini'+(on===p[0]?' on':''),dA({v:t.id,p:p[0]})); }).join('')+'</div>'; }).join(''):'<div class="hsub">還沒有歌，孩子頁沒有背景音樂。</div>';
+  o=muSlots(); own=['dep','stock','fund'].filter(function(k){ return !o[k]; }).length;
+  h+='<div class="lab mt">背景音樂：首頁、存錢筒、市集都放，兩首輪流</div>'+SLOTS.slice(0,2).map(function(x){ return muRow(x,o[x[0]]); }).join('')+
+    '<div class="lab mt">店裡的音樂：走進那家店才放</div>'+SLOTS.slice(2).map(function(x){ return muRow(x,o[x[0]]); }).join('')+(own?'<div class="hint">還沒有歌的店，會繼續放背景音樂。</div>':'');
+  if(o.rest.length)h+='<div class="lab mt">多出來的歌：用不到就刪掉</div>'+o.rest.map(function(t){ var p=(m.where||{})[t.id]||'all', n=SLOTS.filter(function(x){ return x[1]===p&&p!=='all'; })[0]; return '<div class="librow murow"><div class="grow"><div class="munm">'+esc(t.orig||'音樂檔')+'</div><div class="hsub">'+muSize(t)+' · 現在會跟'+(n?n[2]:'背景音樂')+'一起輪流放</div></div>'+(MU.busy?'':muDel(t))+'</div>'; }).join('');
   if(MU.err)h+='<div class="warnline">'+esc(MU.err)+'</div>';
-  if(!MU.busy&&!D.saving&&(m.n||0)!==MU.tracks.length)h+='<div class="warnline">歌單改了，可是還沒通知孩子頁。'+btn('musync','再通知一次','opt wide mt')+'</div>';
-  h+='<label class="opt wide filebtn mt'+(MU.busy||full?' dis':'')+'"><span id="mu-pct">'+(MU.busy?'上傳中… '+MU.pct+'%':full?'已滿 '+mx+' 首':'新增音樂檔')+'</span><input type="file" class="mufile" accept="audio/*,.mp3,.m4a,.ogg,.wav" multiple hidden'+(MU.busy||full?' disabled':'')+'></label>';
+  if(!MU.busy&&!D.saving&&(MU.lost||(m.n||0)!==MU.tracks.length))h+='<div class="warnline">歌單改了，可是還沒通知孩子頁。'+btn('musync','再通知一次','opt wide mt')+'</div>';
   if(MU.tracks.length)h+='<div class="g2 mt">'+btn('muset',m.off?'現在關著，按這裡打開':'關掉音樂','opt',dA({k:'off',n:m.off?0:1}))+btn('muset',m.quiet?'現在小聲，調回一般':'調小聲','opt'+(m.off?' dis':''),dA({k:'quiet',n:m.quiet?0:1}))+'</div>';
-  return card(h+'<div class="hint">孩子頁開著時，大約 20 秒內會跟著改。每首 8 MB 以內。店沒有指定自己的歌，就放市集的歌。</div>'); }
-function muNote(msg,fn){ var t=MU.tracks; return edit(function(L){ var m=L.music=L.music||{}, w=m.where||{}, k={}; if(fn)fn(m,w); t.forEach(function(x){ if(w[x.id])k[x.id]=w[x.id]; }); m.where=k; m.n=t.length; },msg); }
+  return card(h+'<div class="hint">每首 8 MB 以內，沒有秒數限制；mp3 最省空間。孩子頁開著時，大約 20 秒內會跟著改。</div>'); }
+/** 改 music 並存檔。沒存成功的（放哪一格）先記在 lost，按「再通知一次」時補上 */
+function muNote(msg,fn){ var t=MU.tracks, back=MU.lost; function put(m,w){ if(back)back(m,w); if(fn)fn(m,w); }
+  function go(L){ var m=L.music=L.music||{}, w=m.where||{}, s=m.slot||{}, k={}, q={}; m.slot=s; put(m,w); t.forEach(function(x){ if(w[x.id])k[x.id]=w[x.id]; if(s[x.id])q[x.id]=s[x.id]; }); m.where=k; m.slot=q; m.n=t.length; }
+  D.live=JSON.parse(JSON.stringify(D.live)); go(D.live);   // 畫面先照新的排，存檔完再換成真的那一份
+  return edit(go,msg).then(function(ok){ MU.lost=ok===false?put:null; draw(true); return ok; }); }
 function rev(m){ m.rev=ST.newId(); }
 A.musync=function(){ muNote('通知孩子頁了',rev); };
 A.muask=function(el){ MU.ask=el.dataset.v||null; APP.render(); };
-A.mudel=function(el){ if(MU.busy||D.saving)return; MU.busy=true; MU.ask=null; APP.render(); var id=el.dataset.v; MU.f.removeTrack(id).then(function(t){ MU.tracks=t; MU.busy=false; muNote('刪掉了',function(m,w){ delete w[id]; rev(m); }); },function(e){ MU.busy=false; MU.err='沒有刪掉：'+MG.errText(e); draw(true); }); };
-A.muwhere=function(el){ var id=el.dataset.v, p=el.dataset.p; muNote('改好了',function(m,w){ w[id]=p; }); };
+A.mudel=function(el){ if(MU.busy||D.saving)return; MU.busy=true; MU.ask=null; APP.render(); var id=el.dataset.v; MU.f.removeTrack(id).then(function(t){ MU.tracks=t; MU.busy=false; muNote('刪掉了',function(m,w){ delete w[id]; delete m.slot[id]; rev(m); }); },function(e){ MU.busy=false; MU.err='沒有刪掉：'+MG.errText(e); draw(true); }); };
+A.muall=function(el){ var id=el.dataset.v; muNote('改好了',function(m,w){ w[id]='all'; }); };
 A.muset=function(el){ var k=el.dataset.k, on=el.dataset.n==='1'; muNote(k==='off'?(on?'音樂關掉了':'音樂打開了'):(on?'調小聲了':'調回一般'),function(m){ if(on)m[k]=true; else delete m[k]; }); };
-document.addEventListener('change',function(e){ var t=e.target, fs, ok=0; if(!t||!t.classList||!t.classList.contains('mufile'))return; fs=[].slice.call(t.files||[]); if(!fs.length||MU.busy)return; if(APP.lockOn()){ toast('只看中，先按「解鎖」才能操作'); t.value=''; return; } if(D.saving){ toast('上一筆還在存，等一下再選'); t.value=''; return; }
-  MU.busy=true; MU.err=''; MU.pct=0; APP.render(); (function next(){ if(!fs.length){ MU.busy=false; if(ok)muNote('加了 '+ok+' 首',rev); else draw(true); return; } var f=fs.shift(); MU.f.addTrack(f,function(p){ MU.pct=p; var x=document.getElementById('mu-pct'); if(x)x.textContent='上傳中… '+p+'%'; }).then(function(l){ MU.tracks=l; ok++; MU.pct=0; next(); },function(x){ MU.err='「'+(f.name||'')+'」沒有上傳：'+MG.errText(x); fs=[]; next(); }); })(); });
+document.addEventListener('change',function(e){ var t=e.target, f, k, p, old, had; if(!t||!t.classList||!t.classList.contains('mufile'))return; f=(t.files||[])[0]; if(!f||MU.busy)return; if(APP.lockOn()){ toast('只看中，先按「解鎖」才能操作'); t.value=''; return; } if(D.saving){ toast('上一筆還在存，等一下再選'); t.value=''; return; }
+  k=t.dataset.k; p=t.dataset.p; old=t.dataset.old; had=MU.tracks.map(function(x){ return x.id; }); MU.busy=true; MU.err=''; MU.ask=null; MU.pct=0; MU.slot=k; APP.render();
+  MU.f.addTrack(f,function(n){ MU.pct=n; var x=document.getElementById('mu-pct'); if(x)x.textContent='上傳中… '+n+'%'; }).then(function(l){ var id=(l.filter(function(x){ return had.indexOf(x.id)<0; })[0]||{}).id; MU.tracks=l;
+    return (old?MU.f.removeTrack(old).then(function(q){ MU.tracks=q; },function(x){ MU.err='新的傳好了，可是舊的沒有刪掉：'+MG.errText(x); }):Promise.resolve()).then(function(){ MU.busy=false; MU.slot=''; return muNote(old?'換好了':'傳好了',function(m,w){ if(old){ delete w[old]; delete m.slot[old]; } if(id){ w[id]=p; if(p==='all')m.slot[id]=k; } rev(m); }); });
+  },function(x){ MU.busy=false; MU.slot=''; MU.err='「'+(f.name||'')+'」沒有上傳：'+MG.errText(x); draw(true); }); });
 
 /* ---------- 抽屜 ---------- */
 function resetSheet(){ return APP.H3('全部重來')+'<div class="warnline">四個筒、買賣、目標、記帳全部清掉，不能復原。音樂不會動。</div><label class="hsub">要重來就輸入「重來」<input type="text" id="mo-word" autocomplete="off"></label>'+btn('moreset','清掉全部紀錄','opt danger wide mt'); }
