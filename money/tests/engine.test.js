@@ -86,7 +86,7 @@ function seedFor(p, w, move) { for (var i = 0; i < 9999; i++) if (E.drawMove(R[p
 eq(E.nextPrice('fund', 19, seedFor('fund', 1, 1), 1), { price: 10, times: 2 }, '基金 19 漲 1 元＝20：變兩份 10 元');
 eq(E.nextPrice('stock', 18, seedFor('stock', 1, 4), 1), { price: 11, times: 2 }, '股票 18 漲 4 元＝22：變兩份 11 元');
 eq(E.nextPrice('stock', 17, seedFor('stock', 1, 4), 1), { price: 21, times: 1 }, '21 是單數，先不變');
-eq(E.nextPrice('stock', 4, seedFor('stock', 1, -3), 1), { price: 3, times: 1 }, '股票最低 3 元'); eq(E.nextPrice('fund', 5, seedFor('fund', 1, -1), 1), { price: 5, times: 1 }, '基金最低 5 元');
+eq(E.nextPrice('stock', 4, seedFor('stock', 1, -4), 1), { price: 3, times: 1 }, '股票最低 3 元'); eq(E.nextPrice('fund', 5, seedFor('fund', 1, -1), 1), { price: 5, times: 1 }, '基金最低 5 元');
 (function () { ['fund', 'stock'].forEach(function (p) { var i, x = 10, okp = true, n = 0; for (i = 0; i < 20000; i++) { var r = E.nextPrice(p, x, 'lim', i); x = r.price; if (r.times > 1) n++; if (x < R[p].min || x > 40 || x % 1 || (x >= 20 && x % 2 === 0)) okp = false; } okk(okp && n > 100, p + ' 兩萬週：整數、不低於最低價、到 20 的雙數一定變兩份（' + n + ' 次）'); }); })();
 
 /* 小工具 */
