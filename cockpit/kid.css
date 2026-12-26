@@ -1,14 +1,14 @@
-/* 星星駕駛艙 v12.23.1：照「駕駛艙設計規範」的字體、顏色、間距與動效。在 ../star/style.css 之後載入，只有駕駛艙用，大人頁不受影響。
+/* 星星駕駛艙 v12.23.2：照「駕駛艙設計規範」的字體、顏色、間距與動效。在 ../star/style.css 之後載入，只有駕駛艙用，大人頁不受影響。
    早上是淺色紙卡（body[data-slot=M]），晚上是深色紙卡（data-slot=N）。介面不用藍色，只有背景圖的夜空可以藍；tests/checks/static.mjs 會檢查這支檔。 */
 body.kid{
   --serif:"LXGW WenKai TC","Noto Sans TC","Noto Sans CJK TC",serif;
-  --paper:#f7efdf;--paper2:#ece0c9;--pink:#3b2a2c;--psub:#6c5749;--pline:#dccdb2;--gold:#c8862a;--clay:#a64c31;--sand:#e8b45c;
+  --paper:#f7efdf;--paper2:#ece0c9;--pink:#3b2a2c;--psub:#6c5749;--pline:#dccdb2;--gold:#c8862a;--clay:#a64c31;--sand:#e8b45c;--lock:#c4b193;--lockink:#54423a;
   --sky:#f6ecd6;--skysub:#e3d5bd;--num:#ffe3a3;--amber:#f0b04c;
   --r1:12px;--r2:20px;--r3:28px;--sh:0 14px 34px rgba(20,10,14,.34);--e1:cubic-bezier(.22,.8,.3,1);
   /* 舊樣式的變數一起換掉，沒另外寫的地方也不會是藍的 */
   --sp1:#1e1220;--sp2:#3a2433;--sp3:#2b1a26;--nc:var(--sand);--nm:#e58a5e;--ny:#f0b04c;--ink:var(--sky);--dim:var(--skysub);--port:#fbf5e8;--kf:var(--serif);
   background:#1e1220}
-body.kid[data-slot=N]{--paper:#2f2229;--paper2:#3d2d35;--pink:#f6ecd6;--psub:#c9b39c;--pline:#4f3c45;--gold:#f0bd66;--clay:#ea9a76;--sand:#d9a253}
+body.kid[data-slot=N]{--paper:#2f2229;--paper2:#3d2d35;--pink:#f6ecd6;--psub:#c9b39c;--pline:#4f3c45;--gold:#f0bd66;--clay:#ea9a76;--sand:#d9a253;--lock:#1b1318;--lockink:#a08c7c}
 body.kid.tablet-mode{background:#1e1220}
 body.kid::before{background:none;opacity:0}
 #tablet.k-ready .sky,#tablet.k-ready .tb-meteors{display:none}
@@ -66,7 +66,7 @@ body.kid .tile.held .tl{grid-area:tag;order:-1;position:static;transform:none;al
 /* 折成兩行 */
 body.kid #tablet .two{display:inline-flex;flex-flow:column nowrap;align-items:center;justify-content:center;gap:.04em 0} body.kid #tablet .two .zl{display:inline-flex;align-items:center;white-space:nowrap;gap:0 .06em} body.kid #tablet.k-ready .tgrid .tile .zname.two,body.kid .tgrid .tile .zname.two{font-size:min(2.15vw,4.1vh)}
 body.kid .tile.picked{transform:translateY(-1.2vh) scale(1.03);border:0;background:var(--paper);box-shadow:0 0 0 5px var(--amber),var(--sh)}
-body.kid .tile.locked{opacity:1;filter:none;background:var(--paper2);box-shadow:none;color:var(--psub)} body.kid .tile.locked>.port{opacity:.9;filter:none;background:none} /* 還不能選的：圖示的位置放鎖 */ body.kid #tablet.k-ready .tgrid .tile.row.locked .art.emo{font-size:min(6.2vh,3.3vw)} body.kid .tile.locked>.zname{opacity:.85;color:var(--psub);filter:none}
+body.kid .tile.locked{opacity:1;filter:none;background:var(--lock);box-shadow:none;color:var(--lockink)} body.kid .tile.locked>.port{opacity:.9;filter:none;background:none} /* 還不能選的：圖示的位置放鎖 */ body.kid #tablet.k-ready .tgrid .tile.row.locked .art.emo{font-size:min(6.2vh,3.3vw)} body.kid .tile.locked>.zname{opacity:1;color:var(--lockink);filter:none}
 body.kid[data-slot=N] .tile{box-shadow:0 0 0 1px rgba(246,236,214,.1),var(--sh)} body.kid[data-slot=N] .tile.picked{box-shadow:0 0 0 5px var(--amber),var(--sh)}
 body.kid .tile:active:not(.locked){transform:scale(.97)}
 body.kid #tb-tilebox.settle .tile{animation:k-up .5s var(--e1) both;animation-delay:calc(var(--i)*45ms)} body.kid .tile{animation:none}
