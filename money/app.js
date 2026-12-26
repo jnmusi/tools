@@ -538,7 +538,7 @@ var snd = (function () {
     if (!AC) return; var t = AC.currentTime, n = Math.floor(AC.sampleRate * sec), buf = AC.createBuffer(1, n, AC.sampleRate), d = buf.getChannelData(0), i;
     for (i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(Math.sin(Math.PI * i / n), 2);
     var src = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(); src.buffer = buf; f.type = 'bandpass'; f.Q.value = 1.2;
-    f.frequency.setValueAtTime(inward ? 220 : 900, t); f.frequency.exponentialRampToValueAtTime(inward ? 1100 : 220, t + sec * .92); g.gain.value = .045; src.connect(f); f.connect(g); g.connect(AC.destination); src.start(t);
+    f.frequency.setValueAtTime(inward ? 220 : 900, t); f.frequency.exponentialRampToValueAtTime(inward ? 1100 : 220, t + sec * .92); g.gain.value = .25; src.connect(f); f.connect(g); g.connect(AC.destination); src.start(t);
   }
   function chime() { [784, 1047, 1319].forEach(function (f, i) { setTimeout(function () { tick(f, .035); }, i * 260); }); }
   function pop() { if (!AC) return; var t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(520, t); o.frequency.exponentialRampToValueAtTime(140, t + .12); g.gain.setValueAtTime(.16, t); g.gain.exponentialRampToValueAtTime(.0001, t + .16); o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + .17); }

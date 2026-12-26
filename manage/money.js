@@ -14,7 +14,7 @@ var esc=MG.esc, md=MG.md, btn=APP.btn, dA=APP.dA, toast=APP.toast, V=APP.V, A=AP
 var D={at:0,busy:false,err:'',auth:false,ids:null,book:'',start:'',live:null,kid:null,saving:false,quiet:false,skip:false,raw:'',expired:false,force:false}, SET=null, PICK='', ED=null, EDS={}, F={};
 var K=[50,10,5,1], PN={dep:'定存',fund:'基金',stock:'股票'};
 var JARS=[{k:'need',n:'需要筒',b:['need']},{k:'share',n:'分享筒',b:['home','give']},{k:'invest',n:'投資筒',b:['invest']},{k:'want',n:'想要筒',b:['want']}];
-var EVERY=60000, MAXAMT=1000, VER='2.1.1';
+var EVERY=60000, MAXAMT=1000, VER='2.1.2';
 function today(){ return MG.M?MG.M.today:E.toYmd(new Date()); }
 function loadEngine(){ if(window.Engine)return Promise.resolve(); return new Promise(function(res,rej){ var s=document.createElement('script'); s.src='../money/engine.js?v='+VER; s.onload=res; s.onerror=function(){ rej(new Error('載入 ../money/engine.js 失敗')); }; document.body.appendChild(s); }); }
 function load(){ if(D.busy)return; D.busy=true; D.err='';
@@ -163,7 +163,7 @@ function musicHtml(){ if(!MU.at)muLoad(); var m=D.live.music||{}, h='<div class=
   if(MU.err)h+='<div class="warnline">'+esc(MU.err)+'</div>';
   if(!MU.busy&&!D.saving&&(MU.lost||(m.n||0)!==MU.tracks.length))h+='<div class="warnline">歌單改了，可是還沒通知孩子頁。'+btn('musync','再通知一次','opt wide mt')+'</div>';
   if(MU.tracks.length)h+='<div class="g2 mt">'+btn('muset',m.off?'現在關著，按這裡打開':'關掉音樂','opt',dA({k:'off',n:m.off?0:1}))+btn('muset',m.quiet?'現在小聲，調回一般':'調小聲','opt'+(m.off?' dis':''),dA({k:'quiet',n:m.quiet?0:1}))+'</div>';
-  return card(h+'<div class="hint">每首 8 MB 以內，沒有秒數限制；mp3 最省空間。孩子頁開著時，大約 20 秒內會跟著改。</div>'); }
+  return card(h+'<div class="hint">每首 8 MB 以內，沒有秒數限制；mp3 最省空間。孩子頁開著時，大約 20 秒內會開始下載，下載好就會放。</div>'); }
 /** 改 music 並存檔。沒存成功的（放哪一格）先記在 lost，按「再通知一次」時補上 */
 function muNote(msg,fn){ var t=MU.tracks, back=MU.lost; function put(m,w){ if(back)back(m,w); if(fn)fn(m,w); }
   function go(L){ var m=L.music=L.music||{}, w=m.where||{}, s=m.slot||{}, k={}, q={}; m.slot=s; put(m,w); t.forEach(function(x){ if(w[x.id])k[x.id]=w[x.id]; if(s[x.id])q[x.id]=s[x.id]; }); m.where=k; m.slot=q; m.n=t.length; }

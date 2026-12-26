@@ -11,22 +11,23 @@ import { signIn, signOut, getState, onChange, googleFetch, AuthError, setLoginHi
 import { loadSettings, SettingsError, SHEETS_RW } from '../shared/settings.js';
 import { parseAccess } from '../star/settings-map.js';
 import { accountEmail, accountAllowed, FILE_SCOPE } from '../star/sync.js';
-import { loadMoney, readJson, writeJson, newId, musicBox, VERSION } from './store.js?v=2.1.1';
-import { makePlayer } from './music.js?v=2.1.1';
+import { loadMoney, readJson, writeJson, newId, musicBox, VERSION } from './store.js?v=2.1.2';
+import { makePlayer, keepBox } from './music.js?v=2.1.2';
 
 const E = window.Engine, ZY = window.ZY, Q = new URLSearchParams(location.search), DEMO = Q.get('demo') === '1';
 const SCOPES = [SHEETS_RW, FILE_SCOPE], ONLY = { includeGrantedScopes: false };
 const $ = id => document.getElementById(id);
 const LAST_KEY = 'money-last-account', LOCAL_KEY = 'money-kid-2', POLL_MS = 20000;
 const DEV = newId(); // 這一次開頁的代號
-let player = null, state = null, live = null, ids = null, ops = [], stamp = '', turn = 0, view = false, viewSeen = 0, dirty = false, writing = false, timer = 0, acc = null, demoDay = '';
+const player = makePlayer({ keep: keepBox(), canLoad: () => getState().signedIn, onStep: (n, all) => { const g = $('gatesong'); g.hidden = n >= all && g.hidden; g.textContent = n < all ? `音樂第一次要下載：${n}／${all}` : '音樂下載好了'; } }); // 一打開就放這台留著的歌，不用等登入
+let state = null, live = null, ids = null, ops = [], stamp = '', turn = 0, view = false, viewSeen = 0, dirty = false, writing = false, timer = 0, acc = null, demoDay = '';
 
 /* ---------- 給 app.js 用 ---------- */
 const today = () => (DEMO ? demoDay : E.toYmd(new Date()));
 /** 大人還沒按開始＝null。大人重新開始（run 換了）就換一份新的。
     補週、放硬幣、對帳每台算出來都一樣，所以不寫雲端：只打開來看的那一台不會動到存檔。 */
 function build() {
-  if (player && live) player.set(live.music);
+  if (!DEMO && live) player.set(live.music);
   if (!live || !live.run || !live.run.id) { state = null; return false; }
   let ch = false; if (!state || state.run !== live.run.id) { state = E.fromRun(live.run); ops = []; ch = true; }
   if (E.applyLive(state, live, today())) ch = true;
@@ -66,7 +67,7 @@ async function flush() {
   finally { turn++; writing = false; if (dirty && getState().signedIn) { clearTimeout(timer); timer = setTimeout(flush, 4000); } }
 }
 window.MONEY = {
-  demo: DEMO, version: VERSION, save, music: () => (player ? player.now() : null),
+  demo: DEMO, version: VERSION, save, music: () => player.now(),
   state() { build(); return state; },
   /** 人在筒裡時用：同一週之內才把大人剛改的套進來，回傳有沒有變 */
   sync() { return !!(live && live.run && state && live.run.id === state.run && E.weekOf(state, today()) === state.week) && build(); },
@@ -117,7 +118,7 @@ async function start(how, auto) {
     const em = await accountEmail(googleFetch, FILE_SCOPE);
     if (!accountAllowed(em, acc.accounts.admins.concat(acc.accounts.kid || []))) { last.set(''); await signOut(); throw new KidError('E7', '這個帳號不在允許的帳號裡，已登出'); }
     last.set(em); setLoginHint(em); view = acc.accounts.admins.map(x => x.toLowerCase()).includes(String(em).toLowerCase()); document.body.classList.toggle('viewonly', view); if (view) $('viewtag').innerHTML = ZY.html('只能看，按這裡換帳號');
-    ids = (await loadMoney(E)).ids; if (!player) player = makePlayer({ file: musicBox(googleFetch, ids.live), canLoad: () => getState().signedIn });
+    ids = (await loadMoney(E)).ids; player.from(musicBox(googleFetch, ids.live));
     await openFiles();
   } catch (e) {
     console.error('存錢筒啟動失敗', e);
@@ -150,7 +151,7 @@ async function begin() {
 }
 /* ---------- 定時看大人那邊有沒有改、有沒有換日 ---------- */
 async function poll() {
-  live = await readJson(googleFetch, ids.live); if (player) player.set(live.music); const t = turn, far = await readJson(googleFetch, ids.kid); if (t === turn && !writing) merge(far); // 讀的時候剛好在寫就下次再看
+  live = await readJson(googleFetch, ids.live); player.set(live.music); const t = turn, far = await readJson(googleFetch, ids.kid); if (t === turn && !writing) merge(far); // 讀的時候剛好在寫就下次再看
   if (!live.run || !state || live.run.id !== state.run) { if (live.run && !window.MONEY_APP.busy()) window.MONEY_APP.refresh(); return; } window.MONEY_APP.refresh(); }
 async function tick() { if (document.hidden) return; if (!getState().signedIn) { linkUi(true); if (!window.MONEY_APP.busy()) window.MONEY_APP.refresh(); return; } try { await poll(); if (dirty) flush(); else linkUi(false); } catch (e) { console.warn(e); if (e && (e.name === 'AuthError' || e.status === 401)) linkUi(true); } }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && appOn && !DEMO) tick(); });

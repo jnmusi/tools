@@ -8,7 +8,7 @@ import { MONEY_SETTINGS_SHEET_ID } from '../shared/config.js';
 import { loadSettings, SettingsError, SHEETS_RW } from '../shared/settings.js';
 import { getToken, getState } from '../shared/auth.js';
 
-export const VERSION = '2.1.1';
+export const VERSION = '2.1.2';
 export const RULEBOOK = '0.9.1'; // 這版程式照規則書的哪一版做；設定表 meta rulebook_version 不同時管理室會提醒
 export const SCOPE = SHEETS_RW;
 const API = 'https://sheets.googleapis.com/v4/spreadsheets', enc = encodeURIComponent;
@@ -55,7 +55,7 @@ export async function writeJson(googleFetch, id, obj) {
 }
 
 /* ---------- 背景音樂：大人的表 m1～m6 分頁，一頁一首。A1＝這首的說明（最後才寫，沒寫就算沒有這首），A2 起＝音樂檔（base64 切段） ---------- */
-const TABS = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'], MROWS = 400, BATCH = 30;
+const TABS = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'], MROWS = 400, BATCH = 30, TAKE = 60;
 export const SONG_MAX = 8 * 1024 * 1024;
 const b64 = file => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(new Error('這個檔讀不出來')); r.readAsDataURL(file); });
 export function musicBox(googleFetch, id) {
@@ -78,13 +78,16 @@ export function musicBox(googleFetch, id) {
     return tracks();
   }
   async function removeTrack(tab) { if (TABS.indexOf(tab) < 0) throw new Error('沒有這一首'); await clear(`${tab}!A1:A${MROWS}`); return tracks(); }
-  async function trackUrl(tab) {
-    const m = parts[tab]; if (!m) throw new Error('沒有這一首');
-    const r = await googleFetch(`${val(`${tab}!A2:A${m.n + 1}`)}?majorDimension=COLUMNS&valueRenderOption=UNFORMATTED_VALUE`, [SCOPE]), s = ((r.values || [[]])[0] || []).map(x => String(x).slice(1)).join('');
-    if (s.length !== m.len) throw new Error('這首沒有讀完整');
-    const bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-    return URL.createObjectURL(new Blob([u], { type: m.type || 'audio/mpeg' }));
+  /** 整首讀回來。一次讀 TAKE 段，平板比較不會卡；每一段的字數都是 4 的倍數，可以各自解開再接起來 */
+  async function trackBlob(tab) {
+    const m = parts[tab], out = []; let len = 0; if (!m) throw new Error('沒有這一首');
+    for (let a = 2; a <= m.n + 1; a += TAKE) {
+      const r = await googleFetch(`${val(`${tab}!A${a}:A${Math.min(m.n + 1, a + TAKE - 1)}`)}?majorDimension=COLUMNS&valueRenderOption=UNFORMATTED_VALUE`, [SCOPE]);
+      ((r.values || [[]])[0] || []).forEach(x => { const s = String(x).slice(1), bin = atob(s), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); out.push(u); len += s.length; });
+    }
+    if (len !== m.len) throw new Error('這首沒有讀完整');
+    return new Blob(out, { type: m.type || 'audio/mpeg' });
   }
-  return { tracks, addTrack, removeTrack, trackUrl, max: TABS.length };
+  return { tracks, addTrack, removeTrack, trackBlob, max: TABS.length };
 }
 export const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
