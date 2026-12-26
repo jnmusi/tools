@@ -1,4 +1,4 @@
-/* 點開一件事：主要動作、時間、提醒、重要度、更多。寫入一律走舊版的動作（commit、moveTo、moveDate、stackOn…） */
+/* 點開一件事：主要動作、時間、提醒、重要度、更多。寫入一律走共用的動作（commit、moveTo、moveDate、stackOn…） */
 'use strict';
 NV.find=function(id){ return EVX[id]||null; };
 /* 找這件在七天裡的哪一天；等待中的不在任何一天，當今天 */
@@ -62,6 +62,7 @@ NV.det=function(){ var e=NV.find(NV.sid); if(!e)return ''; var day=model.days[se
     +(mv?NV.fr('w','時間',NV.whenTxt(e),function(){ return NV.when(e,day); })+(e.allday||e.stale?'':NV.fr('r','提醒',NV.remTxt(e),function(){ var m=e.rem&&e.rem.known?(e.rem.mode==='none'?'none':e.rem.mode==='min'?String(e.rem.min):''):''; return '<div class="chs">'+[['none','不提醒'],['0','準時'],['5','前 5 分'],['10','前 10 分'],['15','前 15 分'],['30','前 30 分']].map(function(o){ return NV.chip(o[1],m===o[0],'rem',o[0]); }).join('')+'</div>'; }))
       :'<p class="m wh">'+(e.allday?md(e.date):NV.whenTxt(e))+(why?'<br>'+esc(why):'')+'</p>')
     +(!e.finished&&!e.ro&&!e.holiday&&!e.isLeave&&!e.recur&&!e.liveEv&&e.calId!==ARC_CAL&&(e.kind==='claude'||e.movable)?NV.fr('i','重要度',e.impSet||'照規則，'+((e.rule&&e.rule.imp)||'中'),function(){ return '<div class="chs">'+[['','照規則'],['高','高'],['低','低']].map(function(o){ return NV.chip(o[1],(e.impSet||'')===o[0],'imp',o[0]); }).join('')+'</div>'; }):'')
+    +(NV.canCal(e)?NV.fr('c','日曆',esc(e.cal),function(){ return '<div class="chs">'+NV.addCals().map(function(x){ return NV.chip(esc(x[1]),x[0]===e.calId,'cal',x[0]); }).join('')+'</div>'; }):'')
     +NV.fr('m','更多','',function(){ return NV.more(e,day); })
     +(N.nest?'<div class="nest"><p class="m">同一條對話的提醒，一起處理</p>'+N.nest+'</div>':'')+'<div class="sub0">'+(sub.length?'<div class="conv">'+sub.join('・')+'</div>':'')+N.sub+'</div></div>'; };
 /* 標完成、取消完成：照這件的種類走舊版那一種寫法 */

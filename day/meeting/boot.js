@@ -1,0 +1,58 @@
+// 「會議」這一頁的啟動。會議的讀寫、流程、離線補寫都是 meeting/ 那一支程式（app.js、boot.js、write.js），
+// 這裡只做四件事：記住帳號不再問、套用深淺色、左邊的會議清單、和外框（每日行程）互通。
+import { setLoginHint, getState } from '../../shared/auth.js';
+
+if (window.top === window) location.replace('../#meet' + (location.hash ? '=' + location.hash.slice(1) : '')); // 單獨打開就回外框
+
+const $ = id => document.getElementById(id);
+const get = k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
+const theme = () => { const t = get('tools-day-theme-v1'); if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; };
+theme(); window.addEventListener('storage', e => { if (e.key === 'tools-day-theme-v1') theme(); });
+
+// 記得帳號就直接用那個帳號要權限，不跳選帳號
+const who = get('schedule-last-account');
+function quiet() {
+  const o = window.google && window.google.accounts && window.google.accounts.oauth2; if (!o || o.__dayQuiet || !who) return;
+  const init = o.initTokenClient.bind(o);
+  o.initTokenClient = cfg => { const c = init(cfg), req = c.requestAccessToken.bind(c); c.requestAccessToken = ov => req(Object.assign({}, ov || {}, { prompt: '' })); return c; };
+  o.__dayQuiet = true;
+}
+const load = (src, type) => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; if (type) s.type = type; s.async = false; s.onload = ok; s.onerror = () => no(new Error('載入失敗：' + src)); document.body.appendChild(s); });
+
+// ---- 左邊的清單：資料借會議程式讀到的同一份，不另外多讀 ----
+const TAB = {}; let real = null, again = 0;
+const rows = v => { const h = (v[0] || []).map(String); return v.slice(1).map(r => Object.fromEntries(h.map((k, i) => [k, r[i] == null ? '' : String(r[i])]))); };
+const tabOf = r => (String(r || '').match(/^'([^']+)'/) || [])[1];
+const listen = mcp => ({ async callTool(sv, tool, a, o) {
+  const r = await mcp.callTool(sv, tool, a, o), t = tabOf(a && a.range);
+  if (tool === 'get_values' && /^'[^']+'$/.test(a.range)) { TAB[t] = rows((r.payload || {}).values || []); side(); }
+  else if ((tool === 'update_values' || tool === 'append_values') && ['會議', '議程與決策', '設定'].includes(t)) { clearTimeout(again); again = setTimeout(async () => { try { const x = await mcp.callTool(sv, 'get_values', { spreadsheetId: a.spreadsheetId, range: `'${t}'` }); TAB[t] = rows((x.payload || {}).values || []); side(); } catch { /* 下次讀取再更新 */ } }, 1200); }
+  return r;
+} });
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const wd = d => '日一二三四五六'[new Date(d + 'T00:00:00Z').getUTCDay()];
+function side() {
+  const M = TAB['會議'], S = TAB['設定'], A = TAB['議程與決策'] || [], box = $('side'); if (!M || !S || !box) return;
+  const today = new Date(Date.now() + 288e5).toISOString().slice(0, 10), name = c => (S.find(s => s['對象代號'] === c) || {})['名稱'] || c, now = location.hash.slice(1), y = box.scrollTop;
+  const self = m => (S.find(s => s['對象代號'] === m['對象代號']) || {})['模式'] === '自己寫', key = m => m['日期'] + (m['開始時刻'] || '');
+  const btn = m => { const n = A.filter(a => a['會議 id'] === m['會議 id']).length, st = m['狀態'], live = st === '進行中', late = (st === '準備中' || !st) && m['日期'] < today, d = m['日期'] === today ? '今天' : m['日期'].slice(5).replace('-', '/') + ' 週' + wd(m['日期']);
+    return `<button type="button" data-side="${esc(m['會議 id'])}" aria-current="${now === m['會議 id'].replace(/[^A-Za-z0-9-]/g, '')}"><b>${esc(name(m['對象代號']))}</b><small class="${live ? 'live' : late ? 'late' : ''}">${live ? '進行中，' : late ? '過了還沒開，' : ''}${d}${m['開始時刻'] ? ' ' + esc(m['開始時刻'].slice(0, 5)) : ''}${n ? `・${n} 件` : ''}</small></button>`; };
+  const L = M.filter(m => /^\d{4}-\d\d-\d\d$/.test(m['日期']) && m['狀態'] !== '取消' && !self(m)), open = L.filter(m => ['準備中', '進行中', ''].includes(m['狀態'])).sort((a, b) => (b['狀態'] === '進行中') - (a['狀態'] === '進行中') || (key(a) < key(b) ? -1 : 1)), done = L.filter(m => !open.includes(m)).sort((a, b) => key(a) < key(b) ? 1 : -1).slice(0, 12);
+  box.innerHTML = `<h1>會議</h1><button type="button" class="nw" data-side="">新會議、記事</button>${open.length ? '<h2>接下來</h2>' + open.map(btn).join('') : ''}${done.length ? '<h2>開過的</h2>' + done.map(btn).join('') : ''}`; box.scrollTop = y;
+}
+// 開某一場：借會議程式自己的「點清單」動作
+function openMeeting(id) { const b = document.createElement('button'); b.hidden = true; if (id) b.dataset.mtg = id; const h = $('homeBtn'); if (!id) { h.click(); return; } b.type = 'button'; $('list').appendChild(b); b.click(); b.remove(); }
+document.addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-side]'); if (b) openMeeting(b.dataset.side); setTimeout(side, 60); });
+
+(async () => {
+  // 檔案版本跟著 meeting/ 那一頁走，那邊發新版這裡就拿到新的
+  const page = await (await fetch('../../meeting/index.html', { cache: 'no-cache' })).text(), v = (page.match(/src="app\.js\?v=([\w.-]+)"/) || [])[1] || '';
+  await load('../../meeting/app.js?v=' + v);
+  const init = window.__mtgInit; window.__mtgInit = (cfg, m) => { real = m; init(cfg, listen(m)); };
+  setLoginHint(who);
+  await load('../../meeting/boot.js?v=' + v, 'module');
+  try { await load('https://accounts.google.com/gsi/client'); quiet(); } catch { /* 按登入時會再載一次 */ }
+  window.mtgEnter = () => { quiet(); const g = $('gh-gate'), b = $('gh-signin'); if (g && !g.hidden && !b.disabled && !getState().signedIn) b.click(); };
+  window.mtgOpen = id => { if (real) openMeeting(id); else { location.hash = id; window.mtgEnter(); } };
+  if (window.parent !== window && window.parent.dayMeetReady) window.parent.dayMeetReady();
+})();

@@ -8,8 +8,8 @@ const GIS = `window.google={accounts:{oauth2:{
  initTokenClient:function(c){return {requestAccessToken:function(){Promise.resolve().then(function(){c.callback({access_token:'fake',expires_in:36000,scope:c.scope})})}}},
  hasGrantedAllScopes:function(){return true}, revoke:function(t,cb){cb&&cb()}}}};`;
 
-export function makeFake({ failWrites = false } = {}) {
-  const db = events(), sheets = meetingSheet(), writes = [], unknown = [];
+export function makeFake({ failWrites = false, sheetData } = {}) {
+  const db = events(), sheets = sheetData || meetingSheet(), writes = [], unknown = [];
   let n = 0;
   const f = { db, writes, unknown, failWrites };
   const json = (status, body) => ({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) });
@@ -22,7 +22,17 @@ export function makeFake({ failWrites = false } = {}) {
     if (u.host === 'fonts.googleapis.com') return { status: 200, contentType: 'text/css', body: '' };
     if (u.host === 'sheets.googleapis.com') {
       if (p.endsWith('/values:batchGet')) return json(200, { valueRanges: u.searchParams.getAll('ranges').map(x => { const t = x.replace(/^'|'$/g, ''); return { values: t === 'meta' ? metaValues(RAW.meta) : toValues(RAW[t]) }; }) });
+      const w = p.match(/\/values\/'([^']+)'!([A-Z]+)(\d+)/), unq = v => String(v).replace(/^'/, '');
+      if (w && method === 'POST' && p.endsWith(':append')) { body.values.forEach(r => sheets[w[1]].push(r.map(unq))); writes.push({ op: 'append', tab: w[1], values: body.values }); return json(200, {}); }
+      if (w && method === 'PUT') { if (f.failWrites) return json(403, { error: { message: 'forbidden' } }); const c0 = [...w[2]].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1; body.values.forEach((r, i) => r.forEach((v, j) => { const R = +w[3] - 1 + i; (sheets[w[1]][R] = sheets[w[1]][R] || [])[c0 + j] = unq(v); })); writes.push({ op: 'cells', tab: w[1], at: w[2] + w[3], values: body.values }); return json(200, {}); }
       const m = p.match(/\/values\/'([^']+)'/); if (m && sheets[m[1]]) return json(200, { range: m[1], values: sheets[m[1]] });
+    }
+    const mv = p.match(/^\/calendar\/v3\/calendars\/(.+?)\/events\/([^/]+)\/move$/);
+    if (u.host === 'www.googleapis.com' && mv && method === 'POST') { // 換日曆：編號不變
+      const [, cal, id] = mv, to = u.searchParams.get('destination'), at = (db[cal] || []).findIndex(e => e.id === id);
+      if (f.failWrites) return json(403, { error: { message: 'forbidden' } });
+      if (at < 0) return json(404, { error: { message: 'Not Found' } });
+      const e = db[cal].splice(at, 1)[0]; (db[to] = db[to] || []).push(e); writes.push({ op: 'move', cal, id, to }); return json(200, e);
     }
     const m = p.match(/^\/calendar\/v3\/calendars\/(.+?)\/events(?:\/([^/]+))?$/);
     if (u.host === 'www.googleapis.com' && m) {

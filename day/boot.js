@@ -1,4 +1,4 @@
-// 行程頁新版（day/）的啟動，做法照 schedule/boot.js：登入 → 讀設定試算表（驗 schema_version）→ 整理成 SETTINGS → 接上 Google API 轉接層 → 才載入頁面程式。
+// 每日行程（day/）的啟動，做法照 schedule/boot.js：登入 → 讀設定試算表（驗 schema_version）→ 整理成 SETTINGS → 接上 Google API 轉接層 → 才載入頁面程式。
 // 權杖只在 shared/auth.js 的記憶體裡；這裡與頁面程式都不把權杖寫進任何 storage。
 import { isConfigured } from '../shared/config.js';
 import { signIn, signOut, getState, onChange, googleFetch, AuthError, setLoginHint } from '../shared/auth.js';
@@ -16,7 +16,7 @@ let appLoaded = false;
 // 舊版的 main.js 只負責畫舊畫面與開頁，不載入，由 app.js 接手。順序有意義，不要對調。
 const VERSION = window.DAY_VERSION;
 const SHARED = ['parse.js', 'rules.js', 'state.js', 'api.js', 'scan.js', 'model.js', 'ui-now.js', 'ui-hub.js', 'ui-daytools.js', 'ui-chat.js', 'ui-card.js', 'ui-ask.js', 'ui-usage.js', 'ui-plan.js', 'ui-grid.js', 'ui-wait.js', 'ui-meet.js', 'ui-rest.js', 'ui-fix.js', 'archive.js', 'ui-planpage.js', 'ops-move.js', 'ops-day.js', 'write.js', 'events.js', 'ui-find.js', 'ui-menu.js'];
-const FILES = ['base.js', 'usage.js', 'today.js', 'inbox.js', 'detail.js', 'add.js', 'app.js'];
+const FILES = ['base.js', 'usage.js', 'today.js', 'inbox.js', 'detail.js', 'add.js', 'plan.js', 'look.js', 'meet.js', 'app.js'];
 // 共用程式的快取參數跟著舊版的版本號走：舊版發新版，這裡也拿得到新的那一份
 async function sharedVersion() {
   const t = await (await fetch('../schedule/version.js', { cache: 'no-cache' })).text();
@@ -116,6 +116,8 @@ async function start(how, auto) {
     setLoginHint(em); // 續期帶帳號提示（會議網頁版第 3 步）
     rememberAccount(em); // v1.2.11 設定讀得到就記，之後的錯不會害它沒記到
     window.GAPI = makeGapi({ googleFetch, tz: S.tz, onAuthLost: () => showRelogin('Google 登入已失效，按這裡重新登入後再按「重新讀取」') });
+    // 換日曆：Google 的搬移，事件編號不變
+    window.DAYMOVE = (cal, id, dest) => googleFetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(cal)}/events/${encodeURIComponent(id)}/move?destination=${encodeURIComponent(dest)}&sendUpdates=none`, [CAL_SCOPE], { method: 'POST' });
     $('gate').hidden = true;
     $('wrap').classList.remove('pre-auth');
     const sv = await sharedVersion();

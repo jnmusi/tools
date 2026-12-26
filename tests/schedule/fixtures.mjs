@@ -50,7 +50,7 @@ export const RAW = {
   urls: [
     { key: 'url_dashboard', url_or_id: 'https://example.test/dashboard' }, { key: 'url_meeting_page', url_or_id: 'https://example.test/meeting' },
     { key: 'url_star_room', url_or_id: 'https://example.test/star' }, { key: 'url_self_page', url_or_id: 'https://example.test/schedule' },
-    { key: 'spec_doc_id', url_or_id: 'SPEC_DOC' }, { key: 'meeting_spec_doc_id', url_or_id: 'MEET_SPEC_DOC' }, { key: 'meeting_sheet_id', url_or_id: 'MEET_SHEET' },
+    { key: 'spec_doc_id', url_or_id: 'SPEC_DOC' }, { key: 'meeting_spec_doc_id', url_or_id: 'MEET_SPEC_DOC' }, { key: 'meeting_sheet_id', url_or_id: 'MEET_SHEET_FOR_TESTS_ONLY' },
   ],
   templates: [{ key: 'star_reminder_text', text: '測試提醒' }, { key: 'family_meeting_titles', text: '大人會議：a／全家會議：b／親子會議：c' }],
 };
@@ -104,5 +104,18 @@ export function meetingSheet() {
     議題: sheet(['議題 id', '標題', '狀態', '對象代號', '來源', '已回寫'], ['t1', '預算怎麼分', '進行中', 'BOSS', '', '']),
     議程與決策: sheet(['會議 id', '議題 id', '談到與否', '原話與結論', '選擇結果', '結論狀態'], ['m1', 't1', '有', '照舊案分', 'A', '']),
     登記: sheet(['登記編號', '議題 id', '等待方', '已讀回'], ['g1', 't1', '己案｜1 執行', '']),
+  };
+}
+
+// 會議頁用的完整一份：欄位照會議程式會讀的名稱
+export function meetingFull() {
+  const row = (h, o) => h.map(k => o[k] ?? ''), tab = (h, L) => [h, ...L.map(o => row(h, o))];
+  return {
+    設定: tab(['對象代號', '名稱', '稱呼', '模式', '預設參與人', '可選參與人', '常用地點'], [{ 對象代號: 'BOSS', 名稱: '主管', 稱呼: '主管', 模式: '會議', 常用地點: '大會議室、線上' }, { 對象代號: 'TEAM', 名稱: '專案小組', 稱呼: '小組', 模式: '會議' }, { 對象代號: 'SELF', 名稱: '個人記事', 模式: '自己寫' }]),
+    會議: tab(['會議 id', '對象代號', '日期', '開始時刻', '結束時刻', '狀態', '會議紀錄', '參與人', '地點', '當天狀況', '會議名稱'], [{ '會議 id': 'M1', 對象代號: 'BOSS', 日期: day(-7), 開始時刻: '10:00', 結束時刻: '11:00', 狀態: '已結束' }, { '會議 id': 'M2', 對象代號: 'BOSS', 日期: TODAY, 開始時刻: '14:00', 狀態: '準備中', 參與人: '主管', 地點: '大會議室' }, { '會議 id': 'M3', 對象代號: 'TEAM', 日期: day(2), 開始時刻: '10:00', 狀態: '準備中' }]),
+    議題: tab(['議題 id', '標題', '一句話提問', '狀態', '對象代號', '專案', '標籤', '講稿', '選項組', '注意事項', '連結', '預記給', '預記說明', '預記其他', '任務名稱', '任務文件連結', '步驟', '急不急', '建立日', '來源', '已回寫', '議題範圍'], [{ '議題 id': 'T1', 標題: '明年的平台要不要換', 一句話提問: '續約，還是換一家？', 狀態: '進行中', 對象代號: 'BOSS', 標籤: '要拍板', 講稿: '現在這家明年漲一成。\n換一家要兩個月搬資料。' }, { '議題 id': 'T2', 標題: '客服信箱誰接手', 一句話提問: '誰先接三個月？', 狀態: '進行中', 對象代號: 'BOSS', 標籤: '討論' }, { '議題 id': 'T3', 標題: '試跑一個月的結果', 一句話提問: '要不要擴大？', 狀態: '進行中', 對象代號: 'TEAM' }]),
+    議程與決策: tab(['會議 id', '議題 id', '順序', '談到與否', '原話與結論', '選擇結果', '結論狀態', '在場', '選項組', '講稿', '一句話提問', '下次日期', '已回寫'], [{ '會議 id': 'M1', '議題 id': 'T1', 順序: '1', 談到與否: '有', 原話與結論: '先看兩家報價', 結論狀態: '還要再談' }, { '會議 id': 'M2', '議題 id': 'T1', 順序: '1', 選項組: '續約一年｜換一家' }, { '會議 id': 'M2', '議題 id': 'T2', 順序: '2' }, { '會議 id': 'M3', '議題 id': 'T3', 順序: '1' }]),
+    轉文字稿: tab(['會議 id', '段', '內容'], []),
+    登記: tab(['登記編號', '議題 id', '等待方', '已讀回'], []),
   };
 }

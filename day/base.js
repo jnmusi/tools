@@ -1,6 +1,6 @@
 /* 新版畫面共用的小工具與狀態。日曆、空檔、用量都用 schedule/ 那一份程式算，這裡只管畫面 */
 'use strict';
-var NV={v:'today',d:0,sid:'',sj:0,ed:'',main:'',pop:'',cust:false,OLD:'../schedule/'};
+var NV={v:'today',d:0,sid:'',sj:0,ed:'',main:'',pop:'',cust:false,ov:''};
 NV.I={today:'<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/>',inbox:'<path d="M4 13l2.5-8h11L20 13v6H4zM4 13h5l1 2.5h4L15 13h5"/>',meet:'<path d="M4 5h16v11H11l-4 4v-4H4z"/>',find:'<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',plus:'<path d="M12 5v14M5 12h14"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',ok:'<path d="M5 12.5l4.5 4.5L19 7"/>',more:'<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',chev:'<path d="M7 10l5 5 5-5"/>'};
 NV.ic=function(k){ return '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">'+NV.I[k]+'</svg>'; };
 /* 事情的顏色照日曆分：公司、品牌、個人、家庭 */
@@ -11,8 +11,6 @@ NV.phone=function(){ return window.innerWidth<=600; };
 NV.day=function(j){ return model.days[j]; };
 NV.dname=function(j){ return j===0?'今天':j===1?'明天':'週'+SM.wdName(model.days[j].date); };
 NV.dn2=function(date){ return +date.slice(8,10); };
-/* 還沒做的入口：看得出來是舊版，按了開舊版 */
-NV.old=function(txt,cls,title){ return '<a class="'+(cls||'b')+' old" href="'+NV.OLD+'" target="_blank" rel="noopener" title="'+esc(title||'新版還沒做這個，先開舊版')+'">'+txt+'<small>舊版</small></a>'; };
 /* 這件在哪一欄：全天、過期、逾時的算待排，其餘照時段 */
 NV.inStrip=function(e){ return !!(e.allday||e.overdue||e.stale); };
 NV.col=function(e,day){ return e.stale?'stale':(e.allday||e.overdue)?'all':SM.column(e,day.work,day.church); };
@@ -48,5 +46,5 @@ NV.OPEN_KEY='tools-day-open-v1';
 NV.openPref=function(v){ try{ if(v!==undefined){ if(v)localStorage.setItem(NV.OPEN_KEY,v); else localStorage.removeItem(NV.OPEN_KEY); } var x=localStorage.getItem(NV.OPEN_KEY); return x==='dk'||x==='web'?x:''; }catch(_){ return ''; } };
 NV.THEME_KEY='tools-day-theme-v1';
 NV.dark=function(){ var t=document.documentElement.dataset.theme; return t?t==='dark':!!(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches); };
-NV.theme=function(t){ if(t)document.documentElement.dataset.theme=t; else delete document.documentElement.dataset.theme; document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){ if(!m.dataset.o)m.dataset.o=m.content; m.content=t?(t==='dark'?'#1A151D':'#F4E6DA'):m.dataset.o; }); };
+NV.theme=function(t){ if(t)document.documentElement.dataset.theme=t; else delete document.documentElement.dataset.theme; document.querySelectorAll('meta[name="theme-color"]').forEach(function(m){ if(!m.dataset.o)m.dataset.o=m.content; m.content=t?(t==='dark'?'#111512':'#F3F6F1'):m.dataset.o; }); };
 try{ (function(t){ if(t==='dark'||t==='light')NV.theme(t); })(localStorage.getItem(NV.THEME_KEY)); }catch(_){}

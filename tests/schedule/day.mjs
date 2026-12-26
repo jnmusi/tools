@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { launch, openPage } from './browser.mjs';
 import { makeFake } from './fake-google.mjs';
-import { CAL, TODAY, day, timed, allDay } from './fixtures.mjs';
+import { CAL, TODAY, day, timed, allDay, meetingFull } from './fixtures.mjs';
 import { blues } from '../checks/blue.mjs';
 
 const INIT = `window.__opened=[]; window.open=function(u){ window.__opened.push('open '+u); return null; };
@@ -33,7 +33,7 @@ function helper(p) {
 }
 const b = await launch();
 async function run(at, fn, { seed, ...opt } = {}) {
-  const fake = makeFake(); if (seed) seed(fake.db);
+  const fake = makeFake(opt.meet ? { sheetData: meetingFull() } : {}); if (seed) seed(fake.db);
   const p = await openPage(b, { fake, init: INIT, at, ...opt });
   try { await p.signIn(); const u = helper(p), r = await fn(u); assert.deepEqual(p.fake.unknown, [], '有假 Google 不認得的請求'); assert.deepEqual(p.errors.filter(x => !/Failed to load resource|403|404/.test(x)), [], '畫面程式有錯'); return { u, r, w: structuredClone(u.w()) }; }
   finally { await p.ctx.close(); }
@@ -74,7 +74,7 @@ same('明天那一欄的事改重要度', async u => { await u.click('.days [dat
 same('改完復原', async u => { await u.old('c2'); await u.click('[data-tick="c2"]'); await u.click('#undo'); }, async u => { await u.pick('c2'); await u.nv('done', 'c2'); await u.click('#toast #tundo'); });
 
 // ---- 今天 ----
-only('今天', '頁首：空多少、七天、版號', async u => { assert.equal(await u.count('.wk button'), 7); assert.match(await u.text('.dt'), /今天[\s\S]*空 \d+ 時/); await u.nv('pop', 'more'); assert.match(await u.lay(), /新版 v\d+\.\d+\.\d+/); });
+only('今天', '頁首：空多少、七天、版號', async u => { assert.equal(await u.count('.wk button'), 7); assert.match(await u.text('.dt'), /今天[\s\S]*空 \d+ 時/); await u.nv('pop', 'more'); assert.match(await u.lay(), /每日行程 v\d+\.\d+\.\d+/); });
 only('今天', '現在這件：倒數、超過預計、中斷、同時跑的縮成小條，點了換主角', async u => {
   assert.match(await u.text('.now'), /25[\s\S]*甲案[\s\S]*做完了/); const s = await u.text('.sts'); assert.match(s, /文案初稿[\s\S]*\d+ 分/); assert.match(s, /超過預計 5 分[\s\S]*結束/); assert.match(s, /可能已中斷/);
   await u.nv('main', 'L1'); assert.match(await u.text('.now'), /文案初稿/); assert.match(await u.text('.sts'), /甲案/);
@@ -84,8 +84,8 @@ only('今天', '時間軸上拖曳：每 15 分一格，長度不變', async u =
 only('今天', '早 15 分、晚 15 分；和別的事重疊會說', async u => { await u.pick('c2'); await u.ed('w'); await u.nv('nud', '-15'); assert.equal(u.ev('c2').start.dateTime, TODAY + 'T10:45:00+08:00'); await u.set('#nv-tm', '14:15'); assert.match(await u.text('#toast'), /部門會議.*重疊/); });
 only('今天', '晚上排過頭：紅框，點開寫原因', async u => { assert.equal(await u.count('.ev.red[data-x="late"]'), 1); await u.pick('late'); assert.match(await u.text('.dd .uw'), /超過晚上時段/); }, { seed: d => d[CAL.personal].push(timed('late', 0, '22:00', '23:15', '看書', '自己的事')) });
 only('今天', '不佔時間的事放最上面一行，收起來不擋畫面', async u => { assert.match(await u.text('.ncl'), /不佔時間：[\s\S]*還有 \d+ 件/); await u.nv('nc'); assert.match(await u.text('.ncl'), /家人甲看牙/); });
-only('今天', '點日期：空檔、每段剩多少、休假的人；設定連到舊版', async u => { await u.nv('d', '1'); assert.match(await u.text('.dt'), /明天[\s\S]*1 人休假/); await u.nv('pop', 'day'); const t = await u.lay(); assert.match(t, /上午剩/); assert.match(t, /甲同事/); assert.equal(await u.count('#lay a.old[href="../schedule/"]'), 1); });
-only('今天', '還沒做的入口看得出來，按了開舊版', async u => { for (const t of ['收尾', '規劃', '找']) { assert.ok(await u.page.evaluate(t => [...document.querySelectorAll('#app a[href="../schedule/"]')].some(a => a.innerText.startsWith(t) && /舊版/.test(a.innerText)), t), t); } });
+only('今天', '點日期：空檔、每段剩多少、休假的人、那天的設定', async u => { await u.nv('d', '1'); assert.match(await u.text('.dt'), /明天[\s\S]*1 人休假/); await u.nv('pop', 'day'); const t = await u.lay(); assert.match(t, /上午剩/); assert.match(t, /甲同事/); assert.match(t, /起床/); });
+only('今天', '所有入口都留在這裡，沒有一個連去別的行程頁', async u => { const n = () => u.page.evaluate(() => [...document.querySelectorAll('a[href]')].map(a => a.getAttribute('href')).filter(h => /schedule/.test(h) || /\/meeting\/?$/.test(h))); assert.deepEqual(await n(), []); for (const v of ['inbox', 'find', 'today']) { await u.nv('v', v); assert.deepEqual(await n(), [], v); } await u.nv('pop', 'more'); assert.deepEqual(await n(), []); assert.doesNotMatch(await u.lay(), /舊版|新版/); assert.equal(await u.page.title(), '每日行程'); });
 only('今天', '昨天的資料：說不是今天的，可以重新讀取', async u => { await u.page.evaluate(() => { state.today = '2026-03-10'; render(); }); assert.match(await u.text('.warn'), /03\/10 的資料，不是今天/); await u.click('.warn [data-nv="scan"]'); assert.equal(await u.count('.warn'), 0); });
 only('今天', '每半分鐘更新倒數；正在改時間時不動', async u => { await u.p.tick(120000); assert.match(await u.text('.now'), /2[23]/); await u.pick('c2'); await u.ed('w'); await u.page.evaluate(() => { document.querySelector('.dd').dataset.k = '1'; }); await u.p.tick(60000); assert.equal(await u.count('.dd[data-k="1"]'), 1); });
 
@@ -111,7 +111,7 @@ only('待排', '等：某件，點了打開那件', async u => { await u.inbox('
 only('待排', '過了時間的一次順延；自己排的不動', async u => { await u.inbox('ib'); await u.click('[data-ppall]'); assert.ok(u.w().length > 0); });
 
 // ---- 用量 ----
-const usage = d => d[CAL.personal].push(allDay('uz', -5, '週用量｜2026-03-06 21:00 起', '2026-03-07 10:00｜現況｜週 3%｜x\n2026-03-09 08:00｜現況｜週 12%｜x\n2026-03-10 08:00｜現況｜週 26%｜x\n2026-03-11 08:55｜現況｜週 44%｜x'));
+var usage = d => d[CAL.personal].push(allDay('uz', -5, '週用量｜2026-03-06 21:00 起', '2026-03-07 10:00｜現況｜週 3%｜x\n2026-03-09 08:00｜現況｜週 12%｜x\n2026-03-10 08:00｜現況｜週 26%｜x\n2026-03-11 08:55｜現況｜週 44%｜x'));
 only('用量', '剩多少、今天還能用、照理、預估、該更新了，數字等於舊版', async u => {
   const t = await u.text('.uc'); assert.match(t, /還剩[\s\S]*5\d[\s\S]*點/); assert.match(t, /今天還能用[\s\S]*點/); assert.match(t, /照理 \d+/); assert.match(t, /照目前速度/); assert.match(t, /該更新了/);
   const x = await u.page.evaluate(() => { const o = uzlState(), l = uzLock(model.today, o.E.u); return { n: l.n, ex: uzExp(SM.nowTaipei()), s: uzProj(o.L.u, o.L.dt + ' ' + o.L.at).outS }; }); assert.ok(t.includes('今天停在') && t.includes(x.n + '%') && t.includes('照理 ' + x.ex) && t.includes(x.s), JSON.stringify(x));
@@ -121,7 +121,37 @@ only('用量', '手機一行，點了看全部', async u => { assert.match(await
 only('用量', '用到 70%：多一顆檢討對話', async u => { assert.match(await u.text('.uc'), /開用量檢討對話/); assert.match(await u.text('.uc'), /建議模型會降成/); }, { seed: d => { usage(d); d[CAL.personal].at(-1).description += '\n2026-03-11 09:55｜現況｜週 72%｜x'; } });
 
 // ---- 新增 ----
-only('新增', '打一句話放進待排：標題、長度、日曆；可復原', async u => { u.mark(); await u.nv('pop', 'add'); assert.equal(await u.text('#lay .chp[aria-pressed="true"]'), '個人'); await u.set('#nv-new', '回覆合約 45 分'); assert.match(await u.lay(), /「回覆合約」，約 45 分/); await u.nv('addgo'); const w = u.w(); assert.equal(w.length, 1); assert.equal(w[0].body.summary, '回覆合約'); assert.deepEqual(w[0].body.start, { date: TODAY }); assert.match(w[0].body.description, /^預計工時：0\.75 小時\n2026-03-11 10:0\d 行程頁新增$/); assert.match(await u.app(), /回覆合約/); await u.nv('addundo'); assert.doesNotMatch(await u.app(), /回覆合約/); await u.nv('pop', 'add'); await u.nv('addcal', '公司'); await u.nv('close'); await u.nv('pop', 'add'); assert.equal(await u.text('#lay .chp[aria-pressed="true"]'), '公司', '記住上次選的'); });
+only('新增', '打一句話放進待排：標題、長度、日曆；可復原', async u => { u.mark(); await u.nv('pop', 'add'); assert.equal(await u.text('#lay .chp[aria-pressed="true"]'), '個人'); await u.set('#nv-new', '回覆合約 45 分'); assert.match(await u.lay(), /「回覆合約」，約 45 分/); await u.nv('addgo'); const w = u.w(); assert.equal(w.length, 1); assert.equal(w[0].body.summary, '回覆合約'); assert.deepEqual(w[0].body.start, { date: TODAY }); assert.match(w[0].body.description, /^預計工時：0\.75 小時\n2026-03-11 10:0\d 行程頁新增$/); assert.match(await u.app(), /回覆合約/); await u.nv('addundo'); assert.doesNotMatch(await u.app(), /回覆合約/); });
+only('新增', '照打的字猜日曆，說得出像哪件；自己選的優先', async u => { const on = () => u.text('#lay .chp[aria-pressed="true"]'); await u.nv('pop', 'add'); await u.set('#nv-new', '網站文案第二版'); assert.equal(await on(), '品牌'); assert.match(await u.lay(), /因為像「網站文案」/); await u.set('#nv-new', '買牛奶'); assert.equal(await on(), '個人'); assert.match(await u.lay(), /猜不到/); await u.nv('addcal', '公司'); await u.set('#nv-new', '網站文案第三版'); assert.equal(await on(), '公司'); });
+only('新增', '換日曆：同一筆搬過去，可以換回；對話建的不給換', async u => { await u.pick('c5'); await u.ed('c'); u.mark(); await u.page.evaluate(() => [...document.querySelectorAll('[data-nv="cal"]')].find(b => b.innerText === '個人').click()); await u.after(); assert.deepEqual(u.w().map(w => [w.op, w.cal, w.id, w.to]), [['move', CAL.ctx, 'c5', CAL.personal]]); assert.match(await u.app(), /採購清單/); await u.nv('calback'); assert.equal(u.w().length, 2); assert.equal(u.w()[1].to, CAL.ctx); await u.pick('c4'); assert.equal(await u.count('[data-nv="ed"][data-x="c"]'), 0); });
+
+// ---- 規劃、收尾、找、設定 ----
+const go = async u => { for (const s of ['pskip', 'pgo', 'prest', 'pwrite']) if (await u.count(`.ov [data-nv="${s}"]`)) await u.nv(s); };
+const oldPlan = async (u, tmr) => { await u.click('#btn-ask'); if (tmr) await u.click('[data-dpick="tmr"]'); await u.page.evaluate(() => { pre.u = '40'; pre.us = '10'; pre.ur = '3'; }).catch(() => {}); await u.page.evaluate(() => { preGo(false); }); await u.after(); await u.click('[data-step="3"]'); await u.click('[data-step="4"]'); await u.click('[data-restgo]'); };
+const noUz = L => L.filter(w => !/週用量/.test(JSON.stringify(w)));
+for (const [n, tmr] of [['今天', false], ['明天', true]]) row('同寫', `規劃${n}，不改任何東西`, async () => {
+  const seed = d => usage(d), a = await run('/schedule/', async u => { u.mark(); await oldPlan(u, tmr); return u.w().slice(); }, { seed }), c = await run('/day/', async u => { u.mark(); await u.nv('plan'); if (tmr) { await u.nv('pskip'); await u.nv('pj', '1'); } await go(u); assert.equal(await u.count('.ov'), 0, '寫完應該回到今天'); return u.w().slice(); }, { seed });
+  assert.ok(noUz(a.r).length > 0); assert.deepEqual(noUz(c.r), noUz(a.r));
+});
+same('找：改日期', async u => { await u.click('#btn-find'); await u.set('#find-q', '採購'); await u.set('#find [data-fmove="c5"]', day(2)); }, async u => { await u.nv('v', 'find'); await u.set('#find-q', '採購'); await u.set('#find [data-fmove="c5"]', day(2)); });
+const leave = async u => { await u.click('[data-lvopen]'); await u.page.evaluate(() => { const r = document.querySelector('[data-cplvr="pre"]'); r.checked = true; r.dispatchEvent(new Event('change', { bubbles: true })); }); await u.after(); await u.click('[data-cpgo]'); };
+same('這天的設定：請假上午', async u => { await u.click('#btn-dt'); await leave(u); }, async u => { await u.nv('pop', 'day'); await leave(u); });
+const start10 = async u => { await u.set('[data-wssel]', '600'); await u.click('[data-psok]'); };
+same('這天的設定：改 10 點上班', async u => { await u.click('#btn-dt'); await start10(u); }, async u => { await u.nv('pop', 'day'); await start10(u); });
+same('這天的設定：明天早起', async u => { await u.click('.day[data-day="1"]'); await u.click('#btn-dt').catch(() => {}); await u.set('#wake', '360'); await u.click('[data-psok]'); }, async u => { await u.nv('d', '1'); await u.nv('pop', 'day'); await u.set('#wake', '360'); await u.click('[data-psok]'); });
+only('規劃', '過期的一次一件：今天做、改天、不做了；寫之前日曆不動', async u => { u.mark(); await u.nv('plan'); assert.match(await u.lay(), /第 1 件，共 \d+ 件[\s\S]*這件還要做嗎/); const id = await u.page.evaluate(() => NV.planNextLate()); await u.nv('pr', 'now'); await u.nv('pr', 'later'); if (await u.count('[data-nv="pskip"],[data-nv="pr"]')) await u.nv('pr', 'drop'); assert.match(await u.lay(), /今天挑哪幾件/); assert.equal(await u.page.evaluate(i => document.querySelector(`[data-nv="ppk"][data-x="${i}"]`).getAttribute('aria-pressed'), id), 'true'); assert.equal(u.w().length, 0); });
+only('規劃', '拿掉的不會排進去，到第四步選日期；調整立刻重排', async u => { u.mark(); await u.nv('plan'); await u.nv('pskip'); await u.nv('ppk', 'c5'); await u.nv('pgo'); assert.doesNotMatch(await u.lay(), /採購清單/); const id = await u.page.evaluate(() => document.querySelector('.it.new').dataset.x), n = await u.count('.it.new'); await u.nv('pt', id); await u.click('.adj [data-x$="|drop"]'); assert.equal(await u.count(`.it.new[data-x="${id}"]`), 0); await u.nv('prest'); assert.match(await u.lay(), /剩下的改到哪天[\s\S]*採購清單/); await u.nv('prs', 'c5|' + day(2)); assert.equal(u.w().length, 0); await u.nv('pwrite'); assert.equal(u.ev('c5').start.date, day(2)); assert.ok(n > 1); });
+only('規劃', '離開再回來，選過的還在', async u => { await u.nv('plan'); await u.nv('pskip'); await u.nv('ppk', 'c5'); await u.nv('ovx'); assert.equal(await u.count('.ov'), 0); await u.nv('plan'); assert.equal(await u.page.evaluate(() => document.querySelector('[data-nv="ppk"][data-x="c5"]').getAttribute('aria-pressed')), 'false'); });
+only('規劃', '日曆拒絕寫入：留在同一頁，修好按再試一次', async u => { await u.nv('plan'); await u.nv('pskip'); await u.nv('pgo'); await u.nv('prest').catch(() => {}); u.fake.failWrites = true; await u.nv('pwrite'); assert.match(await u.lay(), /沒寫成[\s\S]*再試一次/); u.fake.failWrites = false; u.mark(); await u.nv('pwrite'); assert.ok(u.w().length > 0); assert.equal(await u.count('.ov'), 0); });
+only('收尾', '沒做完的放到明天，拿掉勾的不動', async u => { u.mark(); await u.nv('shutday'); assert.match(await u.lay(), /今天做完[\s\S]*沒做完/); await u.nv('smv', 'c5'); await u.nv('sgo'); assert.equal(u.ev('c2').start.date, day(1)); assert.equal(u.ev('c5').start.date, TODAY); assert.equal(await u.count('.ov'), 0); });
+only('找', '打字不會斷；點七天內的打開詳情', async u => { await u.nv('v', 'find'); await u.page.focus('#find-q'); await u.page.keyboard.type('報價'); await u.after(); assert.equal(await u.page.evaluate(() => document.activeElement.id), 'find-q'); await u.click('.fd-r[data-fx="c2"]'); assert.match(await u.text('.sheet'), /回覆廠商報價/); });
+only('維修', '開維修對話，寫的是每日行程', async u => { await u.nv('pop', 'more'); await u.nv('pop', 'fix'); await u.click('#btn-fix'); assert.match((await u.page.evaluate(() => window.__opened)).join(), /copy 指定對話名稱.維修每日行程/); });
+
+// ---- 會議：放在同一個框裡 ----
+const meet = async (u, id) => { await u.p.tick(4500); await u.p.idle(300); if (id) await u.page.evaluate(i => NV.meetOpen(i), id); else await u.nv('v', 'meet'); await u.p.idle(400); await u.p.tick(1500); await u.p.idle(300); const f = u.page.frames().find(x => /day\/meeting/.test(x.url())); return { f, t: q => f.evaluate(q => document.querySelector(q)?.innerText || '', q), c: async q => { const no = await f.evaluate(q => { const e = [...document.querySelectorAll(q)].find(x => x.getClientRects().length); if (!e) return '找不到 ' + q; e.click(); return ''; }, q); if (no) throw new Error(no); await u.p.idle(); await u.p.tick(1500); await u.p.idle(); } }; };
+only('會議', '按會議就登入好；左邊清單點了打開；開會、記一句寫進試算表', async u => { const m = await meet(u); assert.match(await m.t('#side'), /接下來[\s\S]*主管[\s\S]*今天 14:00・2 件[\s\S]*開過的/); await m.c('[data-side="M2"]'); assert.match(await m.t('#lv'), /明年的平台要不要換/); await m.c('[data-la="startMtg"]'); await m.c('#list .item'); await m.f.evaluate(() => { const t = document.querySelector('#det .memo textarea'); t.value = '主管說先續約'; t.dispatchEvent(new Event('input', { bubbles: true })); }); await m.c('[data-lv]'); const w = u.fake.writes.filter(x => x.tab); assert.match(JSON.stringify(w), /進行中/); assert.match(JSON.stringify(w), /主管說先續約/); assert.match(await m.t('#side'), /進行中/); }, { meet: true });
+only('會議', '切走再回來，停在原本那場、不用重新登入', async u => { const m = await meet(u); await m.c('[data-side="M3"]'); await u.nv('v', 'today'); assert.equal(await u.seen('#mt'), 0); await u.nv('v', 'meet'); assert.match(await m.t('#lv'), /試跑一個月的結果/); }, { meet: true });
+only('會議', '從日曆那邊直接打開某一場', async u => { const m = await meet(u, 'M3'); assert.match(await m.t('#lv'), /試跑一個月的結果/); }, { meet: true, mobile: true });
 
 // ---- 樣子 ----
 for (const [n, opt] of [['電腦', { size: { width: 2040, height: 1008 } }], ['平板', { size: { width: 1152, height: 720 } }], ['平板直的', { size: { width: 800, height: 1100 } }], ['手機', { mobile: true }]]) for (const scheme of ['light', 'dark'])
@@ -130,7 +160,7 @@ for (const [n, opt] of [['電腦', { size: { width: 2040, height: 1008 } }], ['�
     const look = async where => { const x = await u.page.evaluate(() => { const c = new Set(); let over = document.documentElement.scrollWidth > innerWidth + 1; const cv = document.createElement('canvas').getContext('2d', { willReadFrequently: true }), rgba = s => { cv.clearRect(0, 0, 1, 1); cv.fillStyle = s; cv.fillRect(0, 0, 1, 1); return [...cv.getImageData(0, 0, 1, 1).data]; };
       document.querySelectorAll('body *').forEach(e => { if (!e.offsetParent && e.tagName !== 'BODY') return; const s = getComputedStyle(e); for (const k of ['color', 'backgroundColor', 'borderTopColor', 'outlineColor', 'fill', 'stroke']) { const [r, g, b, a] = rgba(s[k]); if (a) c.add(`rgb(${r}, ${g}, ${b})`); } }); return { over, c: [...c], theme: [...document.querySelectorAll('meta[name="theme-color"]')].filter(m => matchMedia(m.media).matches).map(m => m.content), bg: rgba(getComputedStyle(document.documentElement).getPropertyValue('--bg').includes('light-dark') ? getComputedStyle(document.body).backgroundColor : getComputedStyle(document.body).backgroundColor).slice(0, 3) }; });
       assert.equal(x.over, false, where + ' 會左右捲'); assert.deepEqual(x.c.filter(c => blues(c).length), [], where + ' 有藍色'); assert.equal(x.theme.length, 1); assert.deepEqual(x.theme[0].match(/\w\w/g).map(h => parseInt(h, 16)), x.bg); };
-    await look('今天'); await u.pick('c2'); await u.ed('w'); await look('詳情'); await u.nv('shut'); for (const k of ['ib', 'st', 'wt', 'dn']) { await u.inbox(k); await look('待排 ' + k); } await u.nv('pop', 'usage').catch(() => {}); await u.nv('pop', 'more'); await look('更多');
+    await look('今天'); await u.pick('c2'); await u.ed('w'); await look('詳情'); await u.nv('shut'); for (const k of ['ib', 'st', 'wt', 'dn']) { await u.inbox(k); await look('待排 ' + k); } await u.nv('pop', 'usage').catch(() => {}); await u.nv('pop', 'more'); await look('更多'); await u.nv('close'); await u.nv('v', 'find'); await look('找'); await u.nv('v', 'today'); await u.nv('pop', 'day'); await look('設定'); await u.nv('close'); await u.nv('plan'); await look('規劃 1'); await u.nv('pskip'); await u.nv('pmore'); await look('規劃 2'); await u.nv('pgo'); await look('規劃 3'); await u.nv('prest'); await look('規劃 4'); await u.nv('ovx'); await u.nv('shutday'); await look('收尾');
   }, { seed: usage, ...opt });
 
 const want = process.argv[2]; let bad = 0; const list = T.filter(t => !want || (t.area + t.name).includes(want));
