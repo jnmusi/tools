@@ -142,7 +142,7 @@ var A=APP.A;
 function done(){ if(V.sheet)APP.closeSheet(); APP.render(); }
 A.nwday=function(el){ V.nwDay=el.dataset.v; APP.render(); };
 /* 點候選：挑了的取消、沒挑的加進來（自動補的點一下＝變成自己挑的）；馬上存 */
-A.nwtap=function(el){ var k=el.dataset.k, d=el.dataset.d, P=plan(d), x=P.plan.filter(function(y){ return y.id===k; })[0], ids=P.picked.filter(function(q){ return q===k||!P.plan.some(function(y){ return y.id===q&&y.off; }); }) /* 下架過的不跟著重存，免得又上去 */, i=ids.indexOf(k), room=SLOTS-P.pastes.length, back=x&&x.off;
+A.nwtap=function(el){ var k=el.dataset.k, d=el.dataset.d, P=plan(d), x=P.plan.filter(function(y){ return y.id===k; })[0], ids=P.picked.filter(function(q){ return q===k||!P.plan.some(function(y){ return y.id===q&&y.off; }); }).filter(function(q){ return q===k||P.plan.some(function(y){ return y.id===q; }); }) /* 下架過的不跟著重存，免得又上去 */, i=ids.indexOf(k), room=SLOTS-P.pastes.length, back=x&&x.off;
   if(i>=0&&!back)ids.splice(i,1); else { if(i<0){ if(ids.length>=room){ toast(room>0?'最多挑 '+room+' 則，先點掉一則':'這天已經排滿你們貼的'); return; } ids.push(k); } }
   edit(function(n){ NW.setPick(n,d,ids,nowIso(),me()); }); APP.render(); };
 A.nwundo=function(el){ var k=el.dataset.k; edit(function(n){ n.ok=n.ok.filter(function(o){ return o.id!==k; }); n.off.push({id:k,at:nowIso(),by:me()}); }); APP.render(); toast(t('mnews_t_drop')); };

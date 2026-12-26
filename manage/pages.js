@@ -18,7 +18,7 @@ function fold(k,t,r,body){ var on=!!V.open[k]; return '<div class="card fold"><b
 var PLC=(ENV.places||[]).slice(), BG={at:0,up:{},loaded:false,busy:'',err:'',ask:''}, PV={el:null,k:'',load:'',url:''}, G=APP.MUS, SX=APP.SX;
 function mf(){ return window.MUSICFILE; }
 function canPlace(){ var F=mf(); return !!(F&&F.placed); }
-function bgLoad(){ BG.at=Date.now(); BG.rev=String(bgm().rev||''); if(!canPlace()){ BG.loaded=true; return; } mf().placed().then(function(o){ BG.up=o||{}; BG.err=''; },function(e){ BG.err='讀不到上傳的歌：'+MG.errText(e); }).then(function(){ BG.loaded=true; APP.render(); }); }
+function bgLoad(){ BG.at=Date.now(); BG.rev=String(bgm().rev||''); if(!canPlace()){ BG.loaded=true; return; } mf().placed().then(function(o){ BG.up=o||{}; if(BG.bad)BG.err=''; BG.bad=false; },function(e){ BG.bad=true; BG.err='讀不到上傳的歌：'+MG.errText(e); }).then(function(){ BG.loaded=true; APP.render(); }); }
 function bgm(){ return RUN.bgm&&typeof RUN.bgm==='object'?RUN.bgm:{}; }
 function setBgm(fn){ var o=Object.assign({},bgm()); fn(o); MG.setRun('bgm',o); }
 function weekPlace(n){ return ENV.placeOf?ENV.placeOf(MG.addDays(MG.nowTP().date,7*n)):''; }
@@ -35,7 +35,7 @@ function placeCard(p,now,next){ var k=p[0], u=BG.up[k], list=bgm()[k]==='list', 
     +(list||busy?'':'<button type="button" class="playb'+(PV.k===k?' on':'')+'" data-a="bgplay"'+dA({k:k})+' aria-label="'+(PV.k===k?'停':'聽')+esc(p[1])+'">'+(PV.load===k?'…':PV.k===k?'■ 停':'▶ 聽')+'</button>')+'</div>'
     +(busy?'':BG.ask===k?'<div class="g2 mt">'+btn('bgdel','拿掉，改回內建','opt danger',dA({k:k}))+btn('bgask','不要','opt',dA({k:''}))+'</div>'
       :'<div class="g2 mt">'+btn('bgup',u?'換一首':'上傳自己的','opt'+(BG.busy||!canPlace()?' dis':''),dA({k:k}))+(u&&!list?btn('bgask','拿掉這首','opt',dA({k:k})):btn('bglist',list?'改回主題曲':'改放歌單','opt',dA({k:k})))+'</div>')+'</div>'; }
-function musicPage(){ if(!BG.busy&&(!BG.at||(BG.err&&Date.now()-BG.at>20000)||(BG.loaded&&BG.rev!==String(bgm().rev||''))))bgLoad(); /* 另一支手機換過歌、或上次沒讀到：重讀 */ if(!V.musLoaded){ V.musLoaded=true; APP.musLoad(); APP.sfxLoad(); }
+function musicPage(){ if(!BG.busy&&(!BG.at||(BG.bad&&Date.now()-BG.at>20000)||(BG.loaded&&BG.rev!==String(bgm().rev||''))))bgLoad(); /* 另一支手機換過歌、或上次沒讀到：重讀 */ if(!V.musLoaded){ V.musLoaded=true; APP.musLoad(); APP.sfxLoad(); }
   var now=weekPlace(0), next=weekPlace(1), h='<div class="hsub pad">平板每週換一個主題，等待和計時都放那個主題的歌。</div>';
   h+=PLC.map(function(p){ return placeCard(p,now,next); }).join('')+warn(BG.err);
   h+='<div class="card rows">'+btn('music','平板音樂'+APP.onoff(!RUN.musicOff),'row')+btn('mvol','平板音量<span class="rv">'+(RUN.musicQuiet?'小聲':'大聲')+'</span>','row')+'</div>';
@@ -107,7 +107,7 @@ A.lftier=function(el){ if(V.lf){ V.lf.tier=el.dataset.v; resheet(); } };
 A.lfzy=function(){ var F=V.lf, Z=window.ZY; if(!F||!Z)return; if(!F.name.trim()){ toast('先填名稱'); return; } var K=known(), miss=[], out=Array.from(F.name).filter(function(c){ return Z.count(c); }).map(function(c){ var r=Object.keys(K[c]||{}); if(r.length===1)return r[0]; miss.push(c); return '？'; });
   F.zhuyin=out.join(' '); resheet(); toast(miss.length?'「'+miss.join('、')+'」要自己填，先放「？」':'填好了，看一下對不對'); };
 A.lfsave=function(){ var F=V.lf; if(!F)return; var nm=F.name.trim(), z=F.zhuyin.replace(/\s+/g,' ').trim(), n=zyNote(F); if(!nm){ toast('先填名稱'); return; } if(z&&n){ toast(n); return; } if(z.indexOf('？')>=0||/[^\u3105-\u312F\u02CA\u02C7\u02CB\u02C9\u02D9 ]/.test(z)){ toast('注音還有沒填好的字'); return; }
-  var o={tier:F.tier,name:nm,detail:F.detail.trim(),who:F.who.trim(),icon:F.icon.trim(),zhuyin:z,screen:F.screen}; var back=function(e,saved){ if(!e){ toast(F.k?'「'+nm+'」改好了':'「'+nm+'」加進去了，要給他選再按上架'); return; } toast(saved?e:'「'+nm+'」沒有存進去：'+e+'。字還在，再按一次「存」',null,'bad'); if(!saved&&!V.sheet){ V.lf=F; APP.openSheet('libed',{k:F.k}); } };
+  var o={tier:F.tier,name:nm,detail:F.detail.trim(),who:F.who.trim(),icon:F.icon.trim(),zhuyin:z,screen:F.screen}; var back=function(e,saved){ if(!e){ toast(F.k?'「'+nm+'」改好了':'「'+nm+'」加進去了，要給他選再按上架'); return; } var again=!saved&&!V.sheet; toast(saved?e:'「'+nm+'」沒有存進去：'+e+(again?'。字還在，再按一次「存」':'，請再改一次'),null,'bad'); if(again){ V.lf=F; APP.openSheet('libed',{k:F.k}); } };
   if(F.k)MG.libEdit(F.k,o,back); else { V.open['l-'+F.tier]=true; MG.libAdd(Object.assign(o,{onShelf:false,status:''}),back); } V.lf=null; APP.closeSheet(); APP.render(); };
 A.lfshelf=function(el){ APP.closeSheet(); V.lf=null; MG.libAction('shelf',el.dataset.i); };
 A.lfask=function(){ V.sheet.del=true; resheet(); };

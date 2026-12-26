@@ -903,7 +903,9 @@ window.MG_APP={V:V, render:renderAll, openSheet:openSheet, closeSheet:closeSheet
   renderSheet:renderSheet, SHEETS:SHEETS, A:A, LOCKED:LOCKED, btn:btn, dA:dA, H3:H3, T:T, toast:toast, lockOn:lockOn,
   /* v14.0.0 給 ./pages.js：音效與歌單的狀態、選檔 */
   MUS:MUS, SX:SX, musApi:musApi, musLoad:musLoad, sfxLoad:sfxLoad, sfxPut:sfxPut, IC:IC, onoff:onoff, pickFile:pickFile, hmOf:hmOf};
-window.addEventListener('hashchange',function(){ var h=String(location.hash||'').slice(1); if(SUBS.indexOf(h)<0)return; V.tab='cfg'; V.sub=h; V.sheet=null; V.page=null; renderAll(); });
+function hashDone(){ try{ history.replaceState(null,'',location.pathname+location.search); }catch(e){} } /* 用過就拿掉，下次同一個連結才還有用 */
+if(SUBS.indexOf(HASH)>=0)hashDone();
+window.addEventListener('hashchange',function(){ var h=String(location.hash||'').slice(1); if(SUBS.indexOf(h)<0)return; hashDone(); V.tab='cfg'; V.sub=h; V.sheet=null; V.page=null; if(window.MG_PAGES)window.MG_PAGES.leave(h); renderAll(); });
 renderAll();
 MG.start();
 })();
