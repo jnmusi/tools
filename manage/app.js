@@ -274,24 +274,28 @@ function otherSlotCard(key){ var M=MG.M, kp=MG.fkParts(key), o=kp.slot==='M'?'N'
   if(s){ sub='已送出 '+STAR+' '+s.n+' / '+s.full; badge='<span class="badge ok">已登記</span>'; }
   else if(ex){ sub='免登 · '+esc(ex.reason); badge='<span class="badge todo">免登</span>'; }
   else if(MG.fdGet(ok)){ sub='有草稿，還沒送出'; badge='<button type="button" class="badge todo" data-a="page"'+dA({key:ok})+'>打開</button>'; }
-  else if(noRegDay(kp.date)){ var off=M.off[kp.date]; sub=off?esc(off)+'，不用登記':'週末不用登記'; badge='<span class="badge todo">不用登記</span>'; } /* v13.3.0 週末與放假日不標「未登記」 */
+  else if(noRegDay(kp.date)){ var off=M.off[kp.date]; sub=freeTitle(off); badge=FREE_BADGE; } /* v13.3.0 週末與放假日不標「未登記」 */
   else { sub=o==='N'&&nowTP().hm<ST.open.N?ST.open.N+' 起可以開始':'還沒登記'; badge='<span class="badge todo">'+(o==='M'&&nowTP().hm>=ST.open.N?'未登記':'還沒開始')+'</span>'; }
   return '<div class="card irow"><div class="grow"><div class="t">'+nmw+'</div><div class="hsub">'+sub+'</div></div>'+badge+'</div>'; }
+/* v13.13.1 週末與放假日的說法：可以玩，只是不強制；節日名稱放小字（有的很長） */
+var FREE_BADGE='<span class="badge todo">不強制</span>';
+function freeTitle(off){ return off?'今天放假，想玩再開始':'週末，想玩再開始'; }
+function freeSub(off){ return (off?esc(off)+'｜':'')+'不玩不算漏記，玩了星星照算'; }
 /* v13.3.0 週末或放假日（演練日除外）：不用登記 */
 function noRegDay(d){ var w=wd(d); return (w===0||w===6||!!MG.M.off[d])&&ST.rehearsal.indexOf(d)<0; }
-/* v13.3.0 週末合卡：今早、今晚合成一張「週末不用登記」，兩個「還是要記」按鈕（早上照開放時刻；過了晚上開放時刻今早改成補登；晚上先選在家吃／外食） */
+/* v13.3.0 週末合卡：今早、今晚合成一張，兩個「開始」按鈕（v13.13.1 前叫「還是要記」；早上照開放時刻；過了晚上開放時刻今早改成補登；晚上先選在家吃／外食） */
 function wkSlotBtn(td,sl){ var M=MG.M, key=td+'|'+sl, nmw=sl==='M'?'今早':'今晚', s=M.byKey[key], ex=M.exempt[key], op=MG.slotOpen(td,sl);
   if(s)return btn('sheet',nmw+'已送出 '+STAR+' '+s.n,'opt',dA({s:'detail',key:key}));
   if(ex)return '<button type="button" class="opt" disabled>'+nmw+'免登 · '+esc(ex.reason)+'</button>';
   if(MG.fdGet(key))return btn('page',nmw+'有草稿，打開','opt',dA({key:key}));
-  if(!op||!MG.isNewCell(td))return '<button type="button" class="opt" disabled>'+(op?'還是要記'+nmw:ST.open[sl]+' 起可以記'+nmw)+'</button>';
-  if(sl==='M'&&nowTP().hm>=ST.open.N)return btn('sheet','還是要記今早','opt',dA({s:'cell',key:key})); /* 晚上開放後早上不是「現在」的格：照紀錄頁補登 */
-  return sl==='N'?btn('sheet','還是要記今晚','opt',dA({s:'wkN',key:key})):btn('openslot','還是要記今早','opt',dA({key:key})); }
+  if(!op||!MG.isNewCell(td))return '<button type="button" class="opt" disabled>'+(op?'開始'+nmw:nmw+' '+ST.open[sl]+' 起開放')+'</button>';
+  if(sl==='M'&&nowTP().hm>=ST.open.N)return btn('sheet','補記今早','opt',dA({s:'cell',key:key})); /* 晚上開放後早上不是「現在」的格：照紀錄頁補登 */
+  return sl==='N'?btn('sheet','開始今晚','opt',dA({s:'wkN',key:key})):btn('openslot','開始今早','opt',dA({key:key})); }
 function weekendCard(td){ var off=MG.M.off[td];
-  return lockHero('<div class="card idlecard"><div class="irow"><div class="grow"><div class="t">'+(off?esc(off)+'，不用登記':'週末不用登記')+'</div><div class="hsub">今早、今晚都不用登記</div></div><span class="badge todo">不用登記</span></div>'
+  return lockHero('<div class="card idlecard"><div class="irow"><div class="grow"><div class="t">'+freeTitle(off)+'</div><div class="hsub">'+freeSub(off)+'</div></div>'+FREE_BADGE+'</div>'
     +'<div class="g2">'+wkSlotBtn(td,'M')+wkSlotBtn(td,'N')+'</div></div>'); }
 /* v13.7.4 多晚歸：已選在家吃／外食只差晚歸 → 只問「今天晚歸嗎？」，按了就開始；都沒選 → 晚歸（過了提問時刻要先回答）＋在家吃／外食 */
-function wkNSheet(){ var key=V.sheet.key, ask=lateAsk(), lv=V.late==null?null:V.late?'1':'0', h=H3(esc(V.sheet.t||'還是要記今晚'));
+function wkNSheet(){ var key=V.sheet.key, ask=lateAsk(), lv=V.late==null?null:V.late?'1':'0', h=H3(esc(V.sheet.t||'開始今晚'));
   if(V.idleMode&&ask&&V.late==null)return h+'<div class="lateq big"><div class="lq">今天晚歸嗎？</div></div><div class="meta">晚歸只算晚歸步驟。按了就開始今晚。</div><div class="g2">'+btn('openslot','是，晚歸','opt tall',dA({key:key,m:V.idleMode,l:'1'}))+btn('openslot','不是','opt tall',dA({key:key,m:V.idleMode,l:'0'}))+'</div>';
   var nl=ask&&V.late==null, dis=nl?' disabled':'';
   return h+lateRow('wklate',V.late,function(v){ return {v:v?'1':'0'}; },ask)+'<div class="meta mt">晚餐在家吃還是外食？選了才開始今晚。</div><div class="g2">'+btn('openslot','在家吃','opt tall',dA({key:key,m:'在家',l:lv})+dis)+btn('openslot','外食','opt tall',dA({key:key,m:'外食',l:lv})+dis)+'</div>'+(nl?'<div class="hint warn">先回答今天晚歸嗎</div>':''); }
@@ -348,9 +352,9 @@ function trySentCard(key){ var d=MG.fdGet(key)||{}, x=MG.nctx(key), sum=(UI.tryS
     +'<div class="g2">'+btn('sheet','看會寫的內容','opt',dA({s:'finish',key:key}))+btn('sheet','結束試跑','opt danger',dA({s:'tryEnd'}))+'</div></div>'; }
 function idleCard(key){ var M=MG.M, kp=MG.fkParts(key), td=M.today, w=wd(td), off=M.off[td], reh=ST.rehearsal.indexOf(td)>=0, op=MG.slotOpen(kp.date,kp.slot), nmw=kp.slot==='M'?'今早':'今晚';
   var h='<div class="card idlecard"><div class="irow"><div class="grow"><div class="t">'+nmw+'</div><div class="hsub">';
-  if((w===0||w===6||off)&&!reh){ h+=(off?esc(off)+'，不用登記':'週末不用登記')+'</div></div><span class="badge todo">不用登記</span></div>';
+  if((w===0||w===6||off)&&!reh){ h+=freeTitle(off)+'<br>'+freeSub(off)+'</div></div>'+FREE_BADGE+'</div>';
     /* v13.1.0 紀錄頁點今天這一格會到這裡：要記還是可以記（晚上一樣先選在家吃／外食） */
-    if(op&&MG.isNewCell(kp.date)){ var nm0=kp.slot==='N'&&(!V.idleMode||(lateAsk()&&V.late==null)); if(kp.slot==='N')h+=modeSeg('idlemode',V.idleMode,function(m){ return {v:m}; })+idleLate(); /* v13.7.4 晚歸 */ h+=nm0?btn('sheet','還是要記'+nmw,'opt wide',dA({s:'wkN',key:key})):btn('openslot','還是要記'+nmw,'opt wide',dA({key:key})); } /* v13.7.3 不灰掉，按了問在家吃／外食 */
+    if(op&&MG.isNewCell(kp.date)){ var nm0=kp.slot==='N'&&(!V.idleMode||(lateAsk()&&V.late==null)); if(kp.slot==='N')h+=modeSeg('idlemode',V.idleMode,function(m){ return {v:m}; })+idleLate(); /* v13.7.4 晚歸 */ h+=nm0?btn('sheet','開始'+nmw,'opt wide',dA({s:'wkN',key:key})):btn('openslot','開始'+nmw,'opt wide',dA({key:key})); } /* v13.7.3 不灰掉，按了問在家吃／外食 */
     return lockHero(h+'</div>'); }
   h+=(op?'還沒開始':ST.open[kp.slot]+' 起可以開始')+'</div></div><span class="badge todo">還沒開始</span></div>';
   /* v13.1.0：晚上沒有預設，先選在家吃或外食才開格（沒選不建草稿，平板不會先出現只在家才有的步驟） */

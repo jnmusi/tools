@@ -97,7 +97,8 @@ var $=function(id){return document.getElementById(id)};
 var POLL=Math.max(1,+ST.tabletPollSec||2)*1000, DONE_MS=10000;
 var S={goalPick:null,req:null,kidBaseRead:false,kidPend:false,stView:null,stSel:null,stAt:0,result:null,stSig:'',cardSig:'',chipSig:'',stSpoke:{},animUntil:0,fitWant:false,running:null,cell:null,live:null,pick:null,pickCell:null,lastDoneKey:null,slotDoneKey:null,lastDone:null,first:true,spoken:{},doneUntil:0,doneTry:false,authLost:false,unlocked:false,lastRead:'',err:'',timer:null,tilesSig:'',floatSig:'',mainSig:'',doneSig:'',view:'',refSig:'',hintSig:'',waitSig:'',footSig:'',ringSig:'',kpick:null,kerr:null,kerrSent:0,kp:null,kpUsed:{},kpPicking:null,kpSig:'',mute:false,mus:{at:0,capped:false},waitN:0,waitSlot:'',seen:{},majorLeft:{},autoDone:{},pendSum:null,rawRun:null,mvGo:{},mvSpoken:{},kmv:null};
 S.mute=false; /* v12.6.0 由管理室控制（live.json musicOff） */
-E.setOffDays(function(d){ var o=S.live&&S.live.off; return Array.isArray(o)&&o.indexOf(d)>=0; }); /* v12.13.0 放假日（手機寫進 live.json） */
+function isOff(d){ var o=S.live&&S.live.off; return Array.isArray(o)&&o.indexOf(d)>=0; }
+E.setOffDays(isOff); /* v12.13.0 放假日（手機寫進 live.json） */
 var T_DEFAULT={voice_picked:'{step}',voice_leave:'還有 {min} 分鐘就要出門了。',voice_leave_now:'出門時間到了！',voice_story_leave:'還有 {min} 分鐘就要聽故事了。',voice_story_now:'聽故事時間到了！',voice_kid_pause:'要暫停嗎？一次只能暫停一下。',voice_slot_sum:'你拿到 {stars} 顆星！',voice_streak:'連續 {days} 天達標，太厲害了！',voice_try_more:'明天再加油！'};
 T_DEFAULT.voice_dl_warn='快要收尾了，準備收拾。'; T_DEFAULT.voice_dl_stop='時間到，收起來。'; /* v12.10.0 截止型步驟的兩句（texts 可自訂） */
 /* v12.11.0 搬平板再開始的幾句（texts 可自訂） */
@@ -467,7 +468,7 @@ function diagLine(){ var d=MU?MU.diag():{ctx:'-',mode:'-',file:'-'}, vs=[]; try{
 /* v12.9.0 late＝過了時間的提醒用：只看已經到點的格（晚上優先），不受到點 30 分後收起倒數條的限制。
    v12.9.1 早上過時提醒最多講多久：過了 leave_m 滿這麼多分鐘就不再講（晚上沒有這個上限） */
 var LATE_M_MAX_MIN=60;
-function leaveState(now,late){ var LV=ST.leave; if(!LV||!S.live)return null; var p=tpParts(), date=p.year+'-'+p.month+'-'+p.day, w=new Date(date+'T00:00:00Z').getUTCDay(); if(w===0||w===6)return null;
+function leaveState(now,late){ var LV=ST.leave; if(!LV||!S.live)return null; var p=tpParts(), date=p.year+'-'+p.month+'-'+p.day, w=new Date(date+'T00:00:00Z').getUTCDay(); if(w===0||w===6||isOff(date))return null; /* v12.24.2 放假日跟週末一樣：出門、聽故事倒數與過時提醒都沒有 */
   var out=null; (late?['N','M']:['M','N']).forEach(function(slot){ var L=LV[slot]; if(out||!L)return;
     var d=null; Object.keys(S.live.drafts||{}).forEach(function(k){ var c=cellOf(S.live,k); if(c.date===date&&c.slot===slot&&c.d&&c.d.sys===12&&(!d||dAt(c.d)>dAt(d)))d=c.d; });
     if(!d||d.submitted)return;
