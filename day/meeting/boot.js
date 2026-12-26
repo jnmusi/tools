@@ -48,6 +48,7 @@ document.addEventListener('click', e => { const b = e.target.closest && e.target
   // 檔案版本跟著 meeting/ 那一頁走，那邊發新版這裡就拿到新的
   const page = await (await fetch('../../meeting/index.html', { cache: 'no-cache' })).text(), v = (page.match(/src="app\.js\?v=([\w.-]+)"/) || [])[1] || '';
   await load('../../meeting/app.js?v=' + v);
+  await import('./flow.js?v=' + window.DAY_VERSION);
   const init = window.__mtgInit; window.__mtgInit = (cfg, m) => { real = m; init(cfg, listen(m)); };
   setLoginHint(who);
   await load('../../meeting/boot.js?v=' + v, 'module');

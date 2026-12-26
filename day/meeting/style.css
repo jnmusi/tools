@@ -399,3 +399,9 @@ textarea,input[type=text],input[type=date],select{border-radius:12px;font-size:1
 .gh-gate{background:var(--bg)}.gh-card{background:none;border:0;box-shadow:none;text-align:center}.gh-card h1{font-weight:400;font-size:34px}.gh-ver{display:none}
 @media(max-width:980px){.wrap{padding-inline:18px}#sub,#sub .sn{font-size:26px}.dhd,.dsc,#det .leave{padding-inline:18px}.dhd h2{font-size:22px}}
 #det>.dsc:first-child{padding-top:22px}@media(min-width:981px){#homeBtn{display:none!important}}
+/* 會中的進度與「下一件」、散會後 */
+#mdots{display:flex;align-items:center;gap:14px;margin:4px 0 12px}#mdots[hidden]{display:none}#mdots .dots{flex:1;display:flex;gap:6px}#mdots i{flex:1;height:5px;border-radius:9px;background:var(--line)}#mdots i.on{background:var(--acc)}#mdots i.now{background:color-mix(in srgb,var(--acc) 45%,var(--line))}.aghd{display:none!important}.lvb[hidden]{display:none!important}
+.nxbar{display:grid;gap:12px}.nxbar .chips{flex-wrap:wrap}.nxbar .btn{min-height:52px;font-size:16.5px;width:100%}.lastz{background:var(--soft);border-radius:12px;padding:4px 16px 12px}.lastz .prel{background:none;box-shadow:none;padding:8px 0 0;margin:0;min-height:36px}.talkz .zhd .zl{visibility:hidden}.edb{border-radius:99px!important;border:0!important;background:var(--soft)!important;min-height:36px;padding:0 14px!important}.endz{display:grid;gap:10px;margin-top:22px}.nxb{margin-top:20px}
+@media(min-width:601px){.nxbar{grid-template-columns:1fr auto;align-items:center}.nxbar .btn{width:auto;padding:0 32px}}
+[hidden]{display:none!important}.lvp .btn.save,[data-la="doneYes"],[data-la="stopYes"],.nxb [data-nxs]{background:var(--acc)!important;color:var(--pi)!important;font-weight:600}.lvp .btn.save{padding:0 26px}.ndq .chip,.nxb .chip{background:var(--card)}.ndq .chip[aria-pressed=true],.nxb .chip[aria-pressed=true]{background:var(--acc)}
+.nxb [data-nxs]{padding:0 28px}

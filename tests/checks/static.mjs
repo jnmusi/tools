@@ -60,7 +60,7 @@ if (files.includes('day/version.js')) {
   check('新版行程頁每個程式檔都有載入', out);
   const miss = MUST_CATCH.filter(c => !blues(c).length), wrong = MUST_PASS.filter(c => blues(c).length);
   check('藍色檢查抓得到藍色、不會誤擋暗紫', [...miss.map(c => '沒抓到 ' + c), ...wrong.map(c => '誤擋 ' + c)]);
-  check('新版行程頁沒有藍色', files.filter(f => /^day\/.*\.(css|js|html|webmanifest)$/.test(f)).flatMap(f => read(f).split('\n').flatMap((l, i) => blues(l).map(c => `${f}:${i + 1} ${c}`))));
+  check('每日行程、會議、設定頁沒有藍色', files.filter(f => /^(day\/.*\.(css|js|html|webmanifest)|setup\/index\.html)$/.test(f)).flatMap(f => read(f).split('\n').flatMap((l, i) => blues(l).map(c => `${f}:${i + 1} ${c}`))));
 }
 // 7. 孩子的理財頁：畫面上每顆按鈕都接得到動作（v1.5.1 拿掉離開鈕時，把小帳本換頁的動作一起拿掉了，沒有人發現）
 {

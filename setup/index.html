@@ -8,8 +8,8 @@
 <title>星星同步檔設定</title>
 <!-- 一次性設定頁（6-4 帳號與同步）：建立者把同步檔搬到自己的雲端硬碟、每個帳號第一次用檔案選擇器選檔。說明見 setup.js 開頭。 -->
 <style>
-:root{--c:#0b5d63;--warn:#b7791f;--err:#b42318;--fg:#1d1c1a;--mut:#5f5b55;--bg:#fbfaf7;--line:#dedad3}
-@media (prefers-color-scheme:dark){:root{--fg:#ece9e4;--mut:#aaa49b;--bg:#1d1c1a;--line:#3a3833;--c:#5fb3b9}}
+:root{--c:#1F6B45;--on:#FFFFFF;--warn:#8A5A00;--err:#B3261E;--fg:#14201A;--mut:#55635A;--bg:#F3F6F1;--line:#DFE6DE}
+@media (prefers-color-scheme:dark){:root{--fg:#EEF4EE;--mut:#A6B4A9;--bg:#111512;--line:#313A33;--c:#8FD6A6;--on:#10231A;--warn:#F2C14E;--err:#F5958B}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,"Noto Sans TC",sans-serif}
 main{max-width:640px;margin:0 auto;padding:20px 16px 48px}
@@ -17,7 +17,7 @@ h1{font-size:22px;margin:4px 0 4px}
 h2{font-size:18px;margin:28px 0 6px;padding-top:16px;border-top:1px solid var(--line)}
 p,li{color:var(--fg)}
 .sub{color:var(--mut);font-size:14px;margin:0 0 8px}
-button{font:inherit;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--c);background:var(--c);color:#fff;cursor:pointer}
+button{font:inherit;min-height:44px;padding:0 16px;border-radius:99px;border:1px solid var(--c);background:var(--c);color:var(--on);cursor:pointer}
 button.ghost{background:transparent;color:var(--c)}
 button:disabled{opacity:.5;cursor:default}
 .msg{margin:10px 0;min-height:1.6em}
