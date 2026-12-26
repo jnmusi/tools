@@ -21,3 +21,14 @@
     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE
+
+
+--------------------------------------------------------------------------------
+三首內建背景音樂（a/music/c.mp3、a.mp3、b.mp3）為本專案的原創曲，用下列樂器取樣合成；取樣檔本身不在本 repo。
+
+1. Salamander Grand Piano V3，作者 Alexander Holm，Creative Commons Attribution 3.0 Unported（CC BY 3.0）
+   https://creativecommons.org/licenses/by/3.0/
+   來源：https://github.com/sfzinstruments/SalamanderGrandPiano
+   改動：選用部分力度層，重新取樣、混音、加殘響後編入樂曲。
+2. VSCO 2 Community Edition，Versilian Studios LLC，CC0 1.0 Universal（公眾領域貢獻）
+   來源：https://github.com/sgossner/VSCO-2-CE

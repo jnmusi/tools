@@ -69,5 +69,21 @@ if (files.includes('day/version.js')) {
   const have = new Set([...body.matchAll(/(?:^|[\s,{])(\w+): (?:function|\w+[,\n ])/g)].map(m => m[1]));
   check('理財頁每顆按鈕都接得到動作', at < 0 || used.size < 20 ? ['讀不到 money/app.js 的按鈕'] : [...used].filter(k => !have.has(k)));
 }
+// 8. 成長管理室（manage/）：每顆按鈕接得到動作、每個抽屜存在；三個主題的週次算法和駕駛艙畫面一樣、內建主題曲都在；三處版本號相同
+{
+  const M = ['app.js', 'pages.js', 'news.js', 'money.js'].map(f => read('manage/' + f)).join('\n'), used = new Set(), sheets = new Set();
+  for (const re of [/\bbtn\((?:[^'()]*\?)?'(\w+)'/g, /data-a="(\w+)"/g]) for (const m of M.matchAll(re)) used.add(m[1]);
+  const at = M.indexOf('var A={'), body = M.slice(at, M.indexOf('\n};', at)), have = new Set([...body.matchAll(/^  (\w+):function/gm), ...M.matchAll(/\bA\.(\w+)=function/g)].map(m => m[1]));
+  check('成長管理室每顆按鈕都接得到動作', used.size < 60 ? ['讀不到按鈕'] : [...used].filter(k => !have.has(k)));
+  for (const re of [/openSheet\('(\w+)'/g, /btn\('sheet',[^\n]*?dA\(\{s:'(\w+)'/g]) for (const m of M.matchAll(re)) sheets.add(m[1]);
+  const defs = new Set([...M.matchAll(/(?:var SHEETS=|Object\.assign\(APP\.SHEETS,)\{([\s\S]*?)\}/g)].flatMap(m => [...m[1].matchAll(/'?(\w+)'?:\w+/g)].map(x => x[1])));
+  check('成長管理室每個抽屜都有定義', [...sheets].filter(k => !defs.has(k)));
+  const sc = read('cockpit/scene.js'), mf = read('star/music-file.js'), ord = t => (t.match(/ORDER = \[([^\]]+)\]/) || [])[1], out = [];
+  if (!ord(sc) || ord(sc).replace(/\s/g, '') !== ord(mf).replace(/\s/g, '')) out.push(`順序不同：${ord(sc)}／${ord(mf)}`);
+  const base = (mf.match(/PLACE_BASE = '([\d-]+)'/) || [])[1]; if (!base || !sc.includes(base)) out.push('起算日不同：' + base);
+  ['c', 'a', 'b'].forEach(k => { if (!files.includes(`cockpit/a/music/${k}.mp3`)) out.push(`少了 cockpit/a/music/${k}.mp3`); });
+  check('主題曲三首都在、週次和駕駛艙一樣', out);
+  const v = (read('manage/boot.js').match(/VERSION = '([\d.]+)'/) || [])[1]; check('成長管理室的版本號一致', [...read('manage/index.html').matchAll(/\?v=([\d.]+)/g)].filter(m => m[1] !== v).map(m => m[1] + ' ≠ ' + v));
+}
 ok.forEach(n => console.log('✓ ' + n)); bad.forEach(([n, l]) => console.log('✗ ' + n + '\n    ' + l.slice(0, 20).join('\n    ')));
 process.exit(bad.length ? 1 : 0);

@@ -1,4 +1,4 @@
-/* 星星駕駛艙 v12.24.2：照「駕駛艙設計規範」的字體、顏色、間距與動效。在 ../star/style.css 之後載入，只有駕駛艙用，大人頁不受影響。
+/* 星星駕駛艙 v12.25.0：照「駕駛艙設計規範」的字體、顏色、間距與動效。在 ../star/style.css 之後載入，只有駕駛艙用，大人頁不受影響。
    早上是淺色紙卡（body[data-slot=M]），晚上是深色紙卡（data-slot=N）。介面不用藍色，只有背景圖的夜空可以藍；tests/checks/static.mjs 會檢查這支檔。 */
 body.kid{
   --serif:"LXGW WenKai TC","Noto Sans TC","Noto Sans CJK TC",serif;
@@ -84,6 +84,14 @@ body.kid .tb-main .tb-ref{justify-self:stretch;min-width:0;text-align:center}
 body.kid .tb-ring .rbg{stroke:rgba(246,236,214,.14)} body.kid .tb-ring .rfg{stroke:var(--amber);filter:none} body.kid .tb-ring.over .rfg{stroke:#e58a5e;filter:none}
 body.kid .kpbtn{background:var(--paper2);color:var(--pink);box-shadow:none;font-weight:700} body.kid .kpbtn.go,body.kid .tb-main.ismv .mvgo{background:var(--amber);color:#3b2a2c;box-shadow:0 6px 22px rgba(240,176,76,.28)} body.kid .kpbtn.no{border-color:rgba(246,236,214,.3);color:var(--skysub);background:none} body.kid .kpbtn.sec{border-color:var(--amber);color:var(--num);background:none}
 body.kid .tb-news .nw-art{background:var(--port);box-shadow:none;border-radius:var(--r3)} body.kid .tb-news .nw-txt{text-shadow:none} body.kid .tb-news .nw-next{background:var(--amber);color:#3b2a2c;box-shadow:none}
+
+/* v12.25.0 週末與放假日：等待畫面的「今天的新聞」與整頁新聞 */
+body.kid .nw-btn{position:absolute;left:5vw;bottom:calc(48px + 2vh);z-index:3;font:700 min(3vw,5.4vh)/1.1 var(--serif);color:#3b2a2c;background:var(--amber);border:0;border-radius:999px;min-height:max(60px,10vh);padding:.3em 1.2em;box-shadow:0 6px 22px rgba(20,10,14,.4);cursor:pointer;touch-action:manipulation} body.kid .nw-btn:active{transform:scale(.97)} body.kid .nw-btn[hidden],body.kid .nw-over[hidden]{display:none!important}
+#tablet[data-place=c] .tb-wait:not(.sat2) .nw-btn{left:auto;right:4vw}
+body.kid .nw-over{position:fixed;inset:0;height:auto;max-height:none;margin:0;justify-content:center;z-index:6;display:flex;flex-direction:column;align-items:center;gap:2vh;padding:4vh 4vw calc(48px + 2vh);background:rgba(26,15,22,.97);box-sizing:border-box}
+body.kid .nw-over .nw-body{flex:0 1 auto} body.kid .nw-over .nw-txt{font-size:min(4.6vw,6.8vh)} body.kid .nw-over .nw-art{flex:0 0 auto;height:34vh}
+body.kid .nw-over .zt,body.kid .nw-over .zp{white-space:normal}
+body.kid .tb-news .nw-done{background:none;color:var(--num);border:2px solid var(--amber)}
 
 /* ---------- 完成一步：場景往前走一段，字放在天空那一側 ---------- */
 #tablet.k-ready[data-view=done] .tb-main{position:absolute;left:5vw;top:9vh;display:flex;flex-direction:column;align-items:flex-start;gap:2vh;text-align:left;animation:k-in .7s var(--e1) both}

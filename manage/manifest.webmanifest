@@ -1,7 +1,7 @@
 {
   "id": "/tools/manage/",
-  "name": "星星管理室",
-  "short_name": "管理室",
+  "name": "成長管理室",
+  "short_name": "成長管理室",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

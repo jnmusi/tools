@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "rules": "node --test schedule/*.test.mjs",
+    "rules": "node --test schedule/*.test.mjs star/*.test.mjs",
     "page": "node schedule/page.mjs",
     "day": "node schedule/day.mjs"
   },

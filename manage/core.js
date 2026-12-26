@@ -1,4 +1,4 @@
-/* 星星管理室（新管理端 manage/）資料核心：日曆讀寫、草稿與兩台同步、新制每步給星的動作、整格送出、免登、結算、兌換庫、提醒、讀平板。
+/* 成長管理室（manage/）資料核心：日曆讀寫、草稿與兩台同步、新制每步給星的動作、整格送出、免登、結算、兌換庫、提醒、讀平板。
    這一層照搬 ../star/app.js 的資料邏輯（同名函式、同樣的寫法），寫進日曆的說明與 live.json 的欄位跟現行管理室一模一樣，
    任務儀表板、行程管理器、現行 star/ 與駕駛艙（tablet.js）都讀得懂；畫面全部在 ./app.js。
    刻意的不同：新寫入的步驟一律記「來叫」、不記陪伴者（不寫「＠」）；「大人沒空」可以把完成時刻往前改（busyAt）。
@@ -100,7 +100,7 @@ function atKey(v){ return v==null?Infinity:v; }
 
 /* ---------- 狀態 ---------- */
 var S={events:[],holidays:[],at:''}, M=null, busy=false, UI={set:{},range:'4w',fkey:null};
-var RUN={running:null,lastDone:null,lastSlotDone:null,musicOff:false,goal:null,wedNext:null,musicQuiet:false,remind:null,cur:null,kidview:null,kidAck:null,news:null};
+var RUN={running:null,lastDone:null,lastSlotDone:null,musicOff:false,goal:null,wedNext:null,musicQuiet:false,remind:null,cur:null,kidview:null,kidAck:null,bgm:null,news:null};
 /* 連線狀態（狀態鈕與回條用） */
 var NET={syncOkAt:0,lastBody:null,otherAt:0,otherDev:'',liveReadAt:0,kid:null,kidReadAt:0,kidErrAt:0,calAt:'',libAt:0,lastErr:''};
 
@@ -110,8 +110,8 @@ function fdGet(key){ return fdAll()[key]||null; }
 function fdSave(a){ try{ localStorage.setItem(FLOW_KEY,JSON.stringify(a)); }catch(e){} }
 function tombAll(){ try{ var v=localStorage.getItem(TOMB_KEY); return v?JSON.parse(v):{}; }catch(e){ return {}; } }
 function tombSave(t){ try{ localStorage.setItem(TOMB_KEY,JSON.stringify(t)); }catch(e){} }
-var RUN_F=['running','lastDone','lastSlotDone','musicOff','goal','wedNext','musicQuiet','remind','cur','kidview','kidAck'], RUN_BASE={}, UNSYNC={}, unsyncSeq=0, sentSeq=0, SYNC_PEND=false, RESTORE_NEEDED=false, REVIVE={};
-function runVal(f,v){ return f==='musicOff'||f==='musicQuiet'?!!v:f==='remind'?(v&&typeof v==='object'&&Object.keys(v).length?v:null):f==='cur'?(v&&typeof v==='object'&&v.date&&v.slot?v:null):(v==null?null:v); }
+var RUN_F=['running','lastDone','lastSlotDone','musicOff','goal','wedNext','musicQuiet','remind','cur','kidview','kidAck','bgm'], RUN_BASE={}, UNSYNC={}, unsyncSeq=0, sentSeq=0, SYNC_PEND=false, RESTORE_NEEDED=false, REVIVE={};
+function runVal(f,v){ return f==='musicOff'||f==='musicQuiet'?!!v:f==='remind'||f==='bgm'?(v&&typeof v==='object'&&Object.keys(v).length?v:null):f==='cur'?(v&&typeof v==='object'&&v.date&&v.slot?v:null):(v==null?null:v); }
 function runSnap(o){ RUN_F.forEach(function(f){ RUN_BASE[f]=JSON.stringify(runVal(f,o[f])); }); }
 function markDirty(key){ UNSYNC[key]=++unsyncSeq; }
 function unTomb(o,loc){ if(!o||!o.tomb)return o; var t=null; Object.keys(REVIVE).forEach(function(k){ if(loc[k]&&o.tomb[k]!=null&&o.tomb[k]<(loc[k].at||loc[k].seedAt||0)){ t=t||Object.assign({},o.tomb); delete t[k]; } }); return t?Object.assign({},o,{tomb:t}):o; }
@@ -123,7 +123,7 @@ function liveObj(remote){ var loc=fdAll(), before=JSON.stringify([loc,RUN_F.map(
   sentSeq=unsyncSeq;
   /* v13.4.0 合併寫入：從檔案出發，自己管的欄位（LIVE_OWN）先拿掉再照這台的寫，不認得的欄位原樣留著 */
   var o={}; if(remote&&typeof remote==='object')Object.keys(remote).forEach(function(k){ if(LIVE_OWN.indexOf(k)<0)o[k]=remote[k]; });
-  Object.assign(o,{drafts:m.drafts,tomb:m.tomb,running:RUN.running,lastDone:RUN.lastDone,lastSlotDone:RUN.lastSlotDone,musicOff:!!RUN.musicOff}); if(RUN.goal)o.goal=RUN.goal; if(RUN.kidview)o.kidview=RUN.kidview; if(RUN.kidAck)o.kidAck=RUN.kidAck; if(RUN.wedNext)o.wedNext=RUN.wedNext; if(RUN.musicQuiet)o.musicQuiet=true; if(runVal('remind',RUN.remind))o.remind=RUN.remind; o.cur=runVal('cur',RUN.cur); /* v13.1.0 這台正在記的那一格（舊版沒有這欄，駕駛艙照舊規則） */
+  Object.assign(o,{drafts:m.drafts,tomb:m.tomb,running:RUN.running,lastDone:RUN.lastDone,lastSlotDone:RUN.lastSlotDone,musicOff:!!RUN.musicOff}); if(RUN.goal)o.goal=RUN.goal; if(RUN.kidview)o.kidview=RUN.kidview; if(RUN.kidAck)o.kidAck=RUN.kidAck; if(RUN.wedNext)o.wedNext=RUN.wedNext; if(RUN.musicQuiet)o.musicQuiet=true; if(runVal('bgm',RUN.bgm))o.bgm=RUN.bgm; /* v14.0.0 哪個主題改放原本的歌單 {c:'list'} */ if(runVal('remind',RUN.remind))o.remind=RUN.remind; o.cur=runVal('cur',RUN.cur); /* v13.1.0 這台正在記的那一格（舊版沒有這欄，駕駛艙照舊規則） */
   var od=offList(remote); if(od.length)o.off=od;
   var nw=newsMerge(RUN.news,remote&&remote.news); if(nw){ if(JSON.stringify(nw)!==JSON.stringify(RUN.news))setTimeout(H.render,0); RUN.news=nw; o.news=nw; } /* v13.5.0 等候新聞 */
   return o; }
@@ -131,7 +131,7 @@ function liveObj(remote){ var loc=fdAll(), before=JSON.stringify([loc,RUN_F.map(
 function newsMerge(a,b){ var N=window.STAR_NEWS; return N?N.mergeNews(a,b):(b||a||null); }
 function newsEdit(fn){ var N=window.STAR_NEWS; if(!N)return; var n=N.normNews(RUN.news); fn(n); RUN.news=n; syncNow('news'); H.render(); }
 /* v13.4.0 這一頁管的 live.json 欄位（合併寫入時照這台的寫；其他欄位照檔案留著）；v、updatedAt、device 由 sync.js 蓋 */
-var LIVE_OWN=['drafts','tomb','running','lastDone','lastSlotDone','musicOff','goal','wedNext','musicQuiet','remind','cur','off','kidview','kidAck','news','v','updatedAt','device'];
+var LIVE_OWN=['drafts','tomb','running','lastDone','lastSlotDone','musicOff','goal','wedNext','musicQuiet','remind','cur','off','kidview','kidAck','bgm','news','v','updatedAt','device'];
 function offList(remote){ var ks=Object.keys(OFFD); if(!ks.length)return remote&&Array.isArray(remote.off)?remote.off:[]; var from=addDays(nowTP().date,-3); return ks.filter(function(d){ return d>=from; }).sort(); }
 function onMerged(){ if(UI.try&&!fdGet(UI.try.key)){ tryLeave(); return; } if(UI.tryAsk&&!fdGet(UI.tryAsk.key)){ tryLeave(); return; } /* v13.7.3 別台結束了試跑：不用再問 */ H.render(); }
 function stSig(st){ var o=Object.assign({},st); delete o.at; return JSON.stringify(o); }
@@ -163,7 +163,7 @@ window.STAR_ON_RENEWED=syncCatchUp;
 AUTH.onChange(function(st){ if(st.signedIn&&SYNC_PEND)setTimeout(syncCatchUp,0); });
 document.addEventListener('visibilitychange',function(){ if(document.visibilityState==='visible')syncCatchUp(); else if(tokenOk())SY.flush(); });
 async function syncRestore(){ var f=null; try{ f=await SY.read(); RESTORE_NEEDED=false; NET.liveReadAt=Date.now(); if(NET.needPick){ NET.needPick=false; NET.lastErr=''; } }catch(e){ if(AUTH.isAuthLost(e)){ RESTORE_NEEDED=true; SYNC_PEND=true; renewRefresh(); } else { NET.needPick=needPick(e); if(NET.needPick)NET.lastErr='讀不到兩台同步檔：'+errText(e); H.status('讀兩台同步檔失敗：'+errText(e),true,NET.needPick?'pick':''); } return false; }
-  if(!f)return false; RUN.running=f.running||null; RUN.lastDone=f.lastDone||null; RUN.lastSlotDone=f.lastSlotDone||null; RUN.musicOff=!!f.musicOff; RUN.goal=f.goal||null; RUN.wedNext=f.wedNext||null; RUN.musicQuiet=!!f.musicQuiet; RUN.remind=runVal('remind',f.remind); RUN.cur=runVal('cur',f.cur); RUN.kidview=f.kidview||null; RUN.kidAck=f.kidAck||null; RUN.news=newsMerge(RUN.news,f.news); runSnap(f);
+  if(!f)return false; RUN.running=f.running||null; RUN.lastDone=f.lastDone||null; RUN.lastSlotDone=f.lastSlotDone||null; RUN.musicOff=!!f.musicOff; RUN.goal=f.goal||null; RUN.wedNext=f.wedNext||null; RUN.musicQuiet=!!f.musicQuiet; RUN.remind=runVal('remind',f.remind); RUN.cur=runVal('cur',f.cur); RUN.kidview=f.kidview||null; RUN.kidAck=f.kidAck||null; RUN.bgm=runVal('bgm',f.bgm); RUN.news=newsMerge(RUN.news,f.news); runSnap(f);
   noteOther(f,null);
   var loc=fdAll(), m=SY.mergeDrafts(loc,tombAll(),f,Date.now()), changed=JSON.stringify(m.drafts)!==JSON.stringify(loc);
   fdSave(m.drafts); tombSave(m.tomb);
@@ -729,7 +729,7 @@ function cxSame(d){ return function(evs){ return evs.filter(function(ev){ return
 async function satBonusAdd(){ if(!SATB)return false; if(UI.try){ H.status('試跑中，不寫日曆；先結束試跑',true); return false; } if(UI.cxBusy)return false;
   var t=nowTP(), d=t.date; if(wd(d)!==6)return false;
   if(cxOn(d)){ H.toast('今天已經加過了'); return true; }
-  var sum='C+'+SATB.stars+' '+SATB.name, desc='星星管理室加星（算進本週與可用，不算滿分）｜登記 '+t.date+' '+t.hm, pid='pending-cx-'+d;
+  var sum='C+'+SATB.stars+' '+SATB.name, desc='成長管理室加星（算進本週與可用，不算滿分）｜登記 '+t.date+' '+t.hm, pid='pending-cx-'+d;
   UI.cxBusy=true; S.events.push({id:pid,summary:sum,description:desc,start:{date:d},htmlLink:'',created:new Date().toISOString()}); refresh();
   H.status('寫入中…'+md(d)+' '+sum);
   try{ var dup=cxSame(d)(await dayEvents(d));
@@ -794,15 +794,15 @@ async function writeSet(sd){ if(UI.try){ H.status('試跑中，不寫日曆；�
     syncNow('settle'); refresh(); remind(true).catch(function(){}); H.status(''); H.toast('已寫入結算 '+dateLabel(d)+' '+sum);
   }catch(e){ S.events=S.events.filter(function(x){return x.id!==pid}); UI.set[sd]=st0; busy=false; refresh(); H.status('寫入失敗，已退回：'+errText(e),true); return false; }
   busy=false;
-  if(libIds.length){ if(!LIB.state.exists){ H.status('兌換庫還沒建立，沒有自動下架；建立後請到兌換庫手動下架',true); return true; }
+  if(libIds.length){ if(!LIB.state.exists){ H.status('獎勵清單還沒建立，沒有自動下架；建立後請到「獎勵」手動下架',true); return true; }
     libIds.forEach(function(id){ UI.libPend=UI.libPend||{}; UI.libPend[id]={status:'已兌換',onShelf:false}; }); H.render();
     try{ await LIB.markRedeemed(libIds); libIds.forEach(function(id){ delete UI.libPend[id]; }); H.render(); }
-    catch(e){ libIds.forEach(function(id){ delete UI.libPend[id]; }); H.render(); H.status('兌換庫沒更新，請到兌換庫手動下架（'+errText(e)+'）',true); } }
+    catch(e){ libIds.forEach(function(id){ delete UI.libPend[id]; }); H.render(); H.status('獎勵清單沒更新，請到「獎勵」手動下架（'+errText(e)+'）',true); } }
   return true; }
 
 /* ---------- 兌換庫（同現行管理室） ---------- */
 function libPatch(id,patch,fn){ UI.libPend=UI.libPend||{}; UI.libPend[id]=Object.assign({},UI.libPend[id]||{},patch); UI.libErr=''; H.render();
-  fn().then(function(){ delete UI.libPend[id]; kidviewSync(); H.render(); },function(e){ delete UI.libPend[id]; UI.libErr='兌換庫沒寫成，已退回：'+errText(e); H.render(); }); }
+  fn().then(function(){ delete UI.libPend[id]; kidviewSync(); H.render(); },function(e){ delete UI.libPend[id]; UI.libErr='獎勵沒寫成，已退回：'+errText(e); H.render(); }); }
 async function libLoad(){ try{ await LIB.load(); UI.libLoadErr=''; NET.libAt=Date.now(); }catch(e){ UI.libLoadErr=errText(e); } kidviewSync(); H.render(); }
 function libAction(a,id){ var it=libItems().filter(function(x){return x.id===id})[0]; if(!it||String(id).indexOf('tmp-')===0)return;
   if(a==='shelf')libPatch(id,{onShelf:!it.onShelf},function(){ return LIB.setShelf(id,!it.onShelf); });
@@ -810,8 +810,10 @@ function libAction(a,id){ var it=libItems().filter(function(x){return x.id===id}
   if(a==='restore')libPatch(id,{status:''},function(){ return LIB.markStatus(id,''); }); }
 function libAdd(item){ if(!item.name){ UI.libErr='名稱必填'; H.render(); return; }
   var tmp=Object.assign({id:'tmp-'+Date.now()},item); UI.libAdd=(UI.libAdd||[]).concat([tmp]); UI.libErr=''; H.render();
-  LIB.saveItem(item).then(function(){ UI.libAdd=UI.libAdd.filter(function(x){return x!==tmp}); H.render(); },function(e){ UI.libAdd=UI.libAdd.filter(function(x){return x!==tmp}); UI.libErr='新增沒寫成，已退回：'+errText(e); H.render(); }); }
-function libCreate(){ if(UI.libBusy)return; UI.libBusy=true; UI.libErr=''; H.render(); LIB.create().then(function(){ UI.libBusy=false; H.render(); H.toast('已建立兌換庫'); },function(e){ UI.libBusy=false; UI.libErr='建立兌換庫失敗：'+errText(e); H.render(); }); }
+  LIB.saveItem(item).then(function(){ UI.libAdd=UI.libAdd.filter(function(x){return x!==tmp}); kidviewSync(); H.render(); },function(e){ UI.libAdd=UI.libAdd.filter(function(x){return x!==tmp}); UI.libErr=e&&e.saved?errText(e):'新增沒寫成，已退回：'+errText(e); H.render(); }); }
+/* v14.0.0 編輯一項（層級、名稱、內容、誰陪、螢幕類、圖示、注音） */
+function libEdit(id,patch){ if(!patch.name){ UI.libErr='名稱必填'; H.render(); return; } libPatch(id,patch,function(){ return LIB.saveItem(Object.assign({id:id},patch)); }); }
+function libCreate(){ if(UI.libBusy)return; UI.libBusy=true; UI.libErr=''; H.render(); LIB.create().then(function(){ UI.libBusy=false; H.render(); H.toast('已建立獎勵清單'); },function(e){ UI.libBusy=false; UI.libErr='建立獎勵清單失敗：'+errText(e); H.render(); }); }
 
 /* ---------- 試算、回顧（同現行管理室） ---------- */
 function simTarget(){ var td=M.today, d=td; for(var i=0;i<14;i++){ d=addDays(td,i); if(wd(d)!==6)continue; var s=M.sats.filter(function(x){return x.date===d})[0]; if(s&&s.rec.length)continue; return {sat:d,s:s}; } return null; }
@@ -1063,7 +1065,7 @@ window.MG={
   act:act, setTime:setTime, setWake:setWake, setEarly:setEarly, setText:setText, busyAt:busyAt, nLines:nLines, slotSummary:slotSummary, pickTotal:pickTotal, pickText:pickText, wedFlag:wedFlag, wedRecorded:wedRecorded,
   oldCtx:oldCtx, oldAct:oldAct, writeFlow:writeFlow, flowSteps:flowSteps, timeEval:timeEval,
   writeExempt:writeExempt, writeSet:writeSet, satBonusCfg:satBonusCfg, satBonusAdd:satBonusAdd, satBonusUndo:satBonusUndo, cxOn:cxOn, cxSum:cxSum, setSt:setSt, checkSet:checkSet, cardsFor:cardsFor, bookOf:bookOf, dateLabel:dateLabel, itemInfo:itemInfo, ledgerNow:ledgerNow, obsText:obsText, obsSteps:obsSteps, parseNote:parseNote,
-  libItems:libItems, libAction:libAction, libAdd:libAdd, libCreate:libCreate,
+  libItems:libItems, libAction:libAction, libAdd:libAdd, libEdit:libEdit, libCreate:libCreate,
   simTarget:simTarget, simSlots:simSlots, weekRates:weekRates, overTop:overTop, redeemCount:redeemCount, rangeStart:rangeStart, weekStart:weekStart, weekStars:weekStars, goalOf:goalOf, setGoal:setGoal, availNow:availNow, kidReq:kidReq, kidGoalNote:kidGoalNote, settleSat:settleSat, shelfView:shelfView, kidviewObj:kidviewObj, shelfItems:shelfItems,
   remindStats:remindStats, remindSteps:remindSteps, remindKey:remindKey, setRemind:setRemind, setRun:setRun,
   tryEnter:tryEnter, tryEnd:tryEnd, tryLeave:tryLeave, tryResumeGo:tryResumeGo, tryPromote:tryPromote, tryPromoteWhy:tryPromoteWhy, /* v13.7.3 */

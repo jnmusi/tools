@@ -83,6 +83,7 @@
    v12.19.0：等候新聞。等候步驟的新聞改看大人在管理室核可或勾選的（window.STAR_NEWS＝../star/news.js：設定表 news 分頁＋live.json news，
             timeline 取三則、新的放第一）；news 分頁開機讀一次、之後每 10 分鐘、live.json 的 news 變了（最快 30 秒一次）再讀；
             算出來一則都沒有（沒有分頁、讀不到、都下架了）就照舊放 texts news_1–news_3。畫面、換則、圓點都不變。
+   v12.25.0：① 三個主題各一首背景音樂（見 themeTick）；② 新聞改每天三則（../star/news.js），週末與放假日的等待畫面多一顆「今天的新聞」。
    v12.19.1：每週的候選看那一週自己的勾選（live.json news.picks，見 ../star/news.js 開頭）；這支檔案的程式不變。
    v12.21.0：① 只剩小步驟時自己跳過總結的格記在這台的 localStorage（star12-autosum，只留今天的）：同一格的正式送出（lastSlotDone）來了，
             不管自己跳的總結頁還開著或已收起、平板有沒有重開，都只安靜換成正式數字（收起了就安靜地再打開），不講話、不放煙火（原本補講的本週目標那一句也不講）。
@@ -383,6 +384,17 @@ function newsRender(r,df,L,now){ var key=runKey(r), N=S.news; if(!N||N.key!==key
     +'<div class="nw-body">'+(a?'<img class="nw-art" alt="" draggable="false" src="'+artSrc(a)+'">':'')+'<p class="nw-txt">'+newsZy(it)+'</p></div>'
     +(L.length>1?'<div class="nw-foot"><div class="nw-dots" aria-hidden="true">'+L.map(function(x,i){ return '<i'+(i===N.i?' class="on"':'')+'></i>'; }).join('')+'</div>'
       +'<button type="button" class="nw-next" data-nw-next="1">'+ZY.fixed('下一則')+'</button></div>':'')); }
+/* v12.25.0 週末與放假日沒有「等候」那一步：等待畫面多一顆「今天的新聞」，按了整頁看同樣的三則，看完按「看完了」。
+   大人開了格、開始計時、換到別的畫面、或 10 分鐘沒碰就收起來。只有這裡算出來的三則（管理端那邊的）才顯示，不拿 texts 的舊新聞 */
+var NWO=(function(){ var d=document.createElement('div'); d.className='tb-news nw-over'; d.id='tb-nwo'; d.hidden=true; $('tablet').appendChild(d); var b=document.createElement('button'); b.type='button'; b.className='nw-btn'; b.id='tb-nwb'; b.hidden=true; $('tb-wait').appendChild(b); return {el:d,btn:b,on:false,i:0,at:0,sig:''}; })();
+function nwoFree(){ var d=todayTP(), w=new Date(d+'T00:00:00Z').getUTCDay(); return w===0||w===6||isOff(d); }
+function nwoRender(now){ var L=S.nw.list, can=S.view==='wait'&&nwoFree()&&L.length>0; if(NWO.btn.hidden===can){ NWO.btn.hidden=!can; if(can&&!NWO.btn.firstChild)NWO.btn.innerHTML=ZY.fixed('今天的新聞'); }
+  if(NWO.on&&(!can||now-NWO.at>10*60000))NWO.on=false; if(NWO.el.hidden===NWO.on)NWO.el.hidden=!NWO.on; if(!NWO.on)return;
+  if(NWO.i>=L.length)NWO.i=0; var it=L[NWO.i], a=safeArt(it.art);
+  setHtml(NWO.el,'nwoSig','<div class="nw-body">'+(a?'<img class="nw-art" alt="" draggable="false" src="'+artSrc(a)+'">':'')+'<p class="nw-txt">'+newsZy(it)+'</p></div>'
+    +'<div class="nw-foot"><button type="button" class="nw-next nw-done" data-nw="x">'+ZY.fixed('看完了')+'</button>'+(L.length>1?'<div class="nw-dots" aria-hidden="true">'+L.map(function(x,i){ return '<i'+(i===NWO.i?' class="on"':'')+'></i>'; }).join('')+'</div><button type="button" class="nw-next" data-nw="n">'+ZY.fixed('下一則')+'</button>':'')+'</div>'); }
+NWO.btn.addEventListener('click',function(){ NWO.on=true; NWO.i=0; NWO.at=Date.now(); nwoRender(NWO.at); });
+NWO.el.addEventListener('click',function(e){ NWO.at=Date.now(); var b=e.target&&e.target.closest?e.target.closest('[data-nw]'):null; if(!b)return; if(b.dataset.nw==='x')NWO.on=false; else NWO.i=(NWO.i+1)%Math.max(1,S.nw.list.length); nwoRender(NWO.at); });
 /* v12.21.0 他按「下一則」：換下一則，最後一則再按回到第一則（新聞區的內容會整個重畫，所以掛在新聞區上用事件委派） */
 NEWS_EL.addEventListener('click',function(e){ var b=e.target&&e.target.closest?e.target.closest('[data-nw-next]'):null; if(!b)return;
   var L=newsOf(S.running), N=S.news; if(!L||!N||L.length<2||S.doneUntil>Date.now())return; N.i=(N.i+1)%L.length; N.at=Date.now(); render(); });
@@ -633,7 +645,7 @@ function sceneTick(now){ if(!SCON())return; var c=S.cell, r=S.running, today=tod
     var dk=today+'|'+sl; if(s.first&&S.waitN>0&&S.unlocked&&!S.authLost&&afterOpen(sl)&&!DAYW[dk]&&!storySaid(dk)&&now-(S.lastSpeakAt||0)>4000){ DAYW[dk]=1; storySaid(dk,true); speak(s.t); } } }
 function storySaid(k,on){ var K='star12-story-said'; try{ if(on)localStorage.setItem(K,k); return localStorage.getItem(K)===k; }catch(e){ return !!DAYW[k]; } }
 if(SC){ var stEl=document.createElement('button'); stEl.type='button'; stEl.className='tb-story'; stEl.id='tb-story'; $('tb-wl').appendChild(stEl); stEl.addEventListener('click',function(){ if(window.speechSynthesis&&window.speechSynthesis.speaking)return; speak(SC.story(todayTP(),S.waitSlot||'M').t); }); }
-function tick(){ var now=Date.now(); if(S.rawRun&&S.rawRun.mv)S.running=effRun(S.rawRun,now); kpTick(now); voiceTick(now); pendTick(now); render(); fitAll(); if(S.fitWant){ S.fitWant=false; fitData($('tablet')); } musicTick(now); leaveTick(now); fwTick(now); meteorTick(now); sceneTick(now); }
+function tick(){ var now=Date.now(); if(S.rawRun&&S.rawRun.mv)S.running=effRun(S.rawRun,now); kpTick(now); voiceTick(now); pendTick(now); render(); nwoRender(now); fitAll(); if(S.fitWant){ S.fitWant=false; fitData($('tablet')); } themeTick(false); musicTick(now); leaveTick(now); fwTick(now); meteorTick(now); sceneTick(now); }
 setInterval(tick,250);
 /* 他點圖卡：選下一步（大人按開始前都可以換）；只寫 kid.json */
 /* 他自己暫停：暫停 → 選原因（或不用了）→ 繼續；時間到自動繼續 */
@@ -847,19 +859,32 @@ keepAwake(); render(); poll();
 var PLS={get:function(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } },set:function(k,v){ try{ localStorage.setItem(k,v); }catch(e){} }};
 var PL={};
 function plInit(n,api){ if(!MU||!api||!api.tracks||!MU.Playlist)return; var g=PL[n]={n:n,api:api,pl:new MU.Playlist('star12-pl'+n,PLS),ids:[],queued:null,cur:null,ready:{},bad:{},loading:null,any:false};
-  api.tracks().then(function(ts){ g.ids=(ts||[]).map(function(t){ return t.id; }); g.pl.setIds(g.ids); plQueue(g); }).catch(function(e){ console.error('歌單讀取失敗（'+n+'）',e); }); }
+  plBase(g); }
+function plBase(g){ var n=g.n; g.api.tracks().then(function(ts){ g.base=(ts||[]).map(function(t){ return t.id; }); },function(e){ g.base=[]; console.error('歌單讀取失敗（'+n+'）',e); }).then(function(){ themeTick(true); }); }
+/* v12.25.0 主題曲：三個地方（SC.place：c／a／b）各一首，等待與計時都放它。大人上傳的優先（../star/music-file.js placed）→ 內建的 ../cockpit/a/music/<地方>.mp3；
+   管理端把某個地方改成「原本的歌單」（live.json bgm[地方]='list'）就放歌單。抓不到主題曲時也退回歌單，再不行放合成版。換週、換設定、管理端換歌（bgm.rev 變了）時換 */
+var TH={up:null,rev:null,sig:'',at:0}, TH_DIR=(document.currentScript&&document.currentScript.src||location.href).replace(/star\/tablet\.js.*$/,'')+'cockpit/a/music/';
+function themeId(){ var p=SC&&SC.place?SC.place(todayTP()):'', b=S.live&&S.live.bgm; if(!p||(b&&b[p]==='list'))return ''; var u=TH.up&&TH.up[p]; return u?'up-'+u.id+'@'+u.createdTime:'def-'+p; } /* 帶上傳時間：同一格換過歌也認得是新的 */
+function plUrl(g,id){ if(id.indexOf('def-')===0)return fetch(TH_DIR+id.slice(4)+'.mp3').then(function(r){ if(!r.ok)throw new Error('內建主題曲 '+r.status); return r.blob(); }).then(function(b){ return URL.createObjectURL(b); });
+  if(id.indexOf('up-')===0)return window.KIDMUSICFILE.placeUrl(id.slice(3).split('@')[0]);
+  return g.api.trackUrl(id); }
+function themeTick(force){ var now=Date.now(); if(!force&&now-TH.at<2000)return; TH.at=now; if(!TH.up)return;
+  if(S.live){ var rv=String((S.live.bgm||{}).rev||''); if(TH.rev==null)TH.rev=rv; else if(TH.rev!==rv){ TH.rev=rv; [1,2].forEach(function(n){ if(PL[n]){ PL[n].bad={}; plBase(PL[n]); } }); themeLoad(); return; } } /* 管理端剛換過歌：重讀一次，不用重新登入 */
+   var id=themeId(), df=id&&'def-'+SC.place(todayTP());
+  [1,2].forEach(function(n){ var g=PL[n]; if(!g||!g.base)return; var want=id&&!g.bad[id]?[id]:id&&!g.bad[df]?[df]:g.base, sig=want.join(); if(sig===g.sig)return; g.sig=sig; g.ids=want; g.pl.setIds(want); g.queued=null; plQueue(g); S.mus.fresh=true; }); }
+function themeLoad(){ var F=window.KIDMUSICFILE; TH.up=null; (F&&F.placed?F.placed():Promise.resolve({})).then(function(o){ TH.up=o||{}; },function(e){ console.error('主題曲清單讀取失敗，先放內建的',e); TH.up={}; }).then(function(){ themeTick(true); }); }
 function plQueue(g){ if(!g.queued||g.bad[g.queued]){ g.queued=g.pl.take(function(id){ return !!g.bad[id]; }); } if(g.queued)plFetch(g); }
 function plFetch(g){ var id=g.queued; if(!id||g.ready[id]||g.loading===id)return; g.loading=id;
-  g.api.trackUrl(id).then(function(u){ if(g.loading===id)g.loading=null; g.ready[id]=u; if(!g.any){ g.any=true; if(MU.playing&&MU.song===g.n&&MU.source==='synth')MU.stop(); } }) /* 第一首抓好時正在放合成版：停掉，下一輪開始放就換成檔 */
-    .catch(function(e){ if(g.loading===id)g.loading=null; console.error('音樂下載失敗，跳過這一首',e); g.bad[id]=1; if(g.queued===id){ g.queued=null; plQueue(g); } }); }
+  plUrl(g,id).then(function(u){ if(g.loading===id)g.loading=null; g.ready[id]=u; if(!g.any){ g.any=true; if(MU.playing&&MU.song===g.n&&MU.source==='synth')MU.stop(); } }) /* 第一首抓好時正在放合成版：停掉，下一輪開始放就換成檔 */
+    .catch(function(e){ if(g.loading===id)g.loading=null; console.error('音樂下載失敗，跳過這一首',e); g.bad[id]=1; if(g.queued===id){ g.queued=null; themeTick(true); if(!g.queued)plQueue(g); } }); }
 function plHasNext(n){ var g=PL[n]; return !!(g&&g.queued&&g.ready[g.queued]); }
 /* 開始放第 n 組之前：下一首抓好了就換成它（放完不循環），再背景抓下一首；還沒抓好就照目前的（第一次是合成版） */
 function plStart(n){ var g=PL[n]; if(!g||!g.queued||!g.ready[g.queued])return; var id=g.queued, u=g.ready[id], prev=g.cur;
   MU.setFile(u,n,{loop:false}); g.cur=id; g.pl.markPlayed(id); S.plCur=S.plCur||{}; S.plCur[n]=id;
   if(prev&&prev!==id&&g.ready[prev]){ var pu=g.ready[prev]; delete g.ready[prev]; setTimeout(function(){ try{ URL.revokeObjectURL(pu); }catch(e){} },5000); }
   g.queued=null; plQueue(g); }
-if(MU&&window.KIDMUSICFILE){ plInit(1,window.KIDMUSICFILE);
+if(MU&&window.KIDMUSICFILE){ themeLoad(); plInit(1,window.KIDMUSICFILE);
   /* v12.8.0：有步驟要放第二首時才讀第二組 */
   if(window.KIDMUSICFILE.song2&&['M','N'].some(function(sl){ return ST.steps['new'][sl].some(function(o){ return o.music===2; }); }))plInit(2,window.KIDMUSICFILE.song2); }
-window.STAR_TABLET={ state:S, poll:poll, safeArt:safeArt, nameHtml:nameHtml, zyMissing:ZY.missing, pl:PL, goalPic:goalPic, goalNow:goalNow, settleOpen:settleOpen, fitData:fitData, stAct:stAct };
+window.STAR_TABLET={ state:S, poll:poll, safeArt:safeArt, nameHtml:nameHtml, zyMissing:ZY.missing, pl:PL, theme:TH, nwo:NWO, goalPic:goalPic, goalNow:goalNow, settleOpen:settleOpen, fitData:fitData, stAct:stAct };
 })();

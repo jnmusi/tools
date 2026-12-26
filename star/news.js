@@ -13,11 +13,17 @@
 // 平板上那三格（timeline）：照時間先後重播「上架」與「下架」——核可（ok.at）、勾好的候選（該週一 auto 時刻與 picks[週一].at 取晚的）、
 //   沒勾的候選（該週一 auto 時刻自動上 rank 前三則；有沒有勾看該週自己的 picks[週一]）都放到最前面，超過三格最舊的掉出去（掉出去就不會再回來）；下架（off）就拿掉、不補。
 //   重貼（req.edit＝原本那則的 id）改寫好再核可時，換在原本那一格。
+// v12.25.0 每天三則：候選的 week 欄改放「哪一天要用」（YYYY-MM-DD；欄名沿用，以前放週一的照讀），排程每晚找隔天的 6 則。
+//   某一天 auto 時刻（預設 06:00）起整批換新：大人排給那一天的貼文（ok.day）先占位 → 大人挑的候選（picks[那一天]）→ 不夠三則由排名最前、沒標類型的補上；找不滿就少幾則，不拿前一天的補。
+//   那一天完全沒有候選也沒有貼文（例如排程沒跑成）：留著最近一天的那一批。
+//   沒有 day 的核可＝馬上上（重貼、按「現在就上」）：放最前面，隔天跟著換掉。上面「照時間先後重播」那段是 v12.24 以前的算法，已不用。
+//   news 分頁一天多 6 列，readAll 只讀最後 KEEP_ROWS 列的全文；更早的列只讀 id 與 req_id（old:true），用來認得「這筆貼文轉過了」。
 // 純函式、不碰畫面（readTab／readAll 例外，要傳入 googleFetch），node 可測。程式不含任何家庭資料。
 export const SLOTS = 3;
 export const PICK_N = 3;
 export const KEEP = 150; // live.json news 每個清單最多留幾筆（舊的先丟）
-export const PICK_WEEKS = 8; // live.json news.picks 最多留幾週（週一日期最新的幾週；理由見 trimPicks）
+export const PICK_WEEKS = 14; // live.json news.picks 最多留幾天（日期最新的幾天）
+export const KEEP_ROWS = 90; // news 分頁讀全文的列數（從最後往前）
 export const RAW_MAX = 8000; // 貼的原文最多存幾個字（live.json 平板每幾秒讀一次，不要太大）
 export const RAW_KEEP_MS = 2 * 24 * 3600 * 1000; // 排程轉過（或刪掉）的原文留兩天後從 live.json 拿掉（compact）
 export const NEWS_TAB = 'news';
@@ -45,10 +51,24 @@ export async function readTab(gf, sheetId, tab, scope) {
   try { const r = await gf(url, [scope]); return rowsToObjects(r && r.values); }
   catch (e) { if (e && e.status === 400) return null; throw e; }
 }
+/** 讀 news 分頁：列數不多就整張讀；多了先讀前四欄（id、kind、week、req_id），再讀表頭與最後 KEEP_ROWS 列。沒有這個分頁回 null */
+export async function readNews(gf, sheetId, scope) {
+  const base = `https://sheets.googleapis.com/v4/spreadsheets/${enc(sheetId)}/`, tail = 'majorDimension=ROWS&valueRenderOption=FORMATTED_VALUE';
+  let head;
+  try { head = await gf(`${base}values/${enc("'" + NEWS_TAB + "'!A:D")}?${tail}`, [scope]); } catch (e) { if (e && e.status === 400) return null; throw e; }
+  const rows = (head && head.values) || [];
+  if (rows.length <= KEEP_ROWS + 30) return parseItems((await readTab(gf, sheetId, NEWS_TAB, scope)) || []);
+  const from = rows.length - KEEP_ROWS + 1, r = await gf(`${base}values:batchGet?ranges=${enc(`'${NEWS_TAB}'!1:1`)}&ranges=${enc(`'${NEWS_TAB}'!A${from}:Z`)}&${tail}`, [scope]);
+  const v = (r && r.valueRanges) || [], old = parseItems(rowsToObjects(rows.slice(0, from - 1)));
+  old.forEach(it => { it.old = true; });
+  const cur = parseItems(rowsToObjects([((v[0] || {}).values || [])[0] || []].concat((v[1] || {}).values || []))), has = {};
+  cur.forEach(it => { has[it.id] = 1; });
+  return old.filter(it => !has[it.id]).concat(cur);
+}
 /** 讀 news 與 news_cats：{items, cats, has:{news, cats}, at} */
 export async function readAll(gf, sheetId, scope) {
-  const [n, c] = await Promise.all([readTab(gf, sheetId, NEWS_TAB, scope), readTab(gf, sheetId, CATS_TAB, scope)]);
-  return { items: parseItems(n || []), cats: parseCats(c || []), has: { news: n != null, cats: c != null }, at: Date.now() };
+  const [n, c] = await Promise.all([readNews(gf, sheetId, scope), readTab(gf, sheetId, CATS_TAB, scope)]);
+  return { items: n || [], cats: parseCats(c || []), has: { news: n != null, cats: c != null }, at: Date.now() };
 }
 
 /** news 分頁的列 → [{id, kind, week, reqId, cat, srcUrl, srcName, srcDate, text, zhuyin, art, warn, fail, rank, at}]；沒有 id 或 id 重複的略過 */
@@ -100,10 +120,7 @@ function onePick(p) { return p && typeof p === 'object' && Array.isArray(p.ids) 
 /** 同一週兩份勾選：at 新的贏；一樣新時照內容排（兩台合併的結果跟順序無關） */
 function newer(a, b) { return ms(b.at) > ms(a.at) || (ms(b.at) === ms(a.at) && JSON.stringify(b) > JSON.stringify(a)); }
 function putPick(P, w, p) { if (!p || !DATE_RE.test(w)) return; if (!P[w] || newer(P[w], p)) P[w] = p; }
-/** 只留週一日期最新的 PICK_WEEKS 週（鍵照日期排好）。
- *  裁掉的週不影響平板現況：管理室只能勾最新一週的候選，所以每一週的上架都比它之後各週的上架早；
- *  被裁的週後面至少還有 PICK_WEEKS 個勾過的週，各自一次上三則、把三格整個換掉，舊的掉出去就不會再回來。
- *  （例外：後面那些週的候選列都從設定表 news 分頁刪掉了，或候選不到三則。） */
+/** 只留日期最新的 PICK_WEEKS 天（鍵照日期排好）；每天整批換新，舊的那幾天不影響平板現況 */
 export function trimPicks(P) { const o = {}; Object.keys(P || {}).sort().slice(-PICK_WEEKS).forEach(w => { o[w] = P[w]; }); return o; }
 /** 舊格式 pick（給還沒更新的管理室與駕駛艙）：picks 裡 at 最新的那週（一樣新取週一日期晚的） */
 function mirror(P) {
@@ -157,41 +174,40 @@ export function candList(items, week) {
   return (items || []).filter(it => it.kind === 'cand' && it.week === week && usable(it))
     .sort((a, b) => (a.rank == null ? 1e9 : a.rank) - (b.rank == null ? 1e9 : b.rank) || (a.id < b.id ? -1 : 1));
 }
-/** 最新一週候選的狀態：{week, list, found(找好的日期), need(要勾幾則), picked(這一週已勾的 id，沒勾 null), top(沒勾會自動上的), mon(自動上的毫秒), live(已過自動上的時刻), remind(提醒時段內這一週還沒勾)} */
-export function cand(items, news, now, conf) {
-  conf = conf || DEF_CONF; now = now == null ? Date.now() : now; news = normNews(news);
-  const w = weeks(items).pop(); if (!w) return null;
-  const L = candList(items, w), P = pickOf(news, w), pk = P ? P.ids.filter(id => L.some(x => x.id === id)) : null;
-  const mon = atMs(w, conf.autoHm), rem = atMs(addDays(w, -1), conf.remindHm);
-  const fa = L.map(x => ms(x.at)).filter(Boolean).sort((a, b) => a - b)[0];
-  return { week: w, list: L, found: fa ? tp(fa).date : addDays(w, -2), need: Math.min(PICK_N, L.length), picked: pk && pk.length ? pk : null, top: L.slice(0, PICK_N),
-    mon, live: now >= mon, remind: !(pk && pk.length) && now >= rem && now < mon };
+/* ---------- 每天三則（v12.25.0） ---------- */
+/** 這則在 since 之後被下架或不要 */
+function offAfter(off, id, since) { const o = off[id]; return !!o && ms(o.at) >= since; }
+/** 某一天的安排（只看 upto 以前做的決定）：{day, start, list(那天的候選), pastes(排給那天的貼文 id), picked(大人挑的 id), plan:[{id, from:'paste'|'cand', auto, off}]} */
+export function dayPlan(items, news, day, upto, conf) {
+  conf = conf || DEF_CONF; news = normNews(news);
+  const byId = idSet(items || []), off = idSet(news.off), L = candList(items, day), end = upto == null ? Infinity : upto;
+  const pastes = news.ok.filter(o => o.day === day && usable(byId[o.id]) && ms(o.at) <= end && !offAfter(off, o.id, ms(o.at))).sort((a, b) => ms(b.at) - ms(a.at)).map(o => o.id).slice(0, SLOTS);
+  const pk = pickOf(news, day), use = pk && ms(pk.at) <= end ? pk : null, room = SLOTS - pastes.length;
+  const picked = use ? use.ids.filter((id, i, a) => a.indexOf(id) === i && L.some(x => x.id === id)) : [], ids = picked.slice(0, room);
+  const start = atMs(day, conf.autoHm), gone = id => off[id] && ms(off[id].at) < start; /* 上架前就按「不要」的：不自動上，由下一名補；上架後才下架的不補 */
+  const auto = L.filter(x => !x.warn && picked.indexOf(x.id) < 0 && !gone(x.id)).slice(0, Math.max(0, room - ids.length)).map(x => x.id);
+  return { day, start, list: L, pastes, picked, plan: pastes.map(id => ({ id, from: 'paste', auto: false, off: false }))
+    .concat(ids.map(id => ({ id, from: 'cand', auto: false, off: offAfter(off, id, ms(use.at)) })), auto.map(id => ({ id, from: 'cand', auto: true, off: offAfter(off, id, 0) }))) };
 }
+/** 有安排的日子（候選的日期、排給某天的貼文），排好 */
+export function days(items, news) { return [...new Set(weeks(items).concat(normNews(news).ok.filter(o => DATE_RE.test(s(o.day))).map(o => s(o.day))))].sort(); }
+/** 現在該挑哪一天：今天的自動時刻以前挑今天，過了挑明天 */
+export function nextDay(now, conf) { conf = conf || DEF_CONF; now = now == null ? Date.now() : now; const d = tp(now).date; return now < atMs(d, conf.autoHm) ? d : addDays(d, 1); }
 
 /* ---------- 平板上的三格 ---------- */
-/** 現在平板上的新聞（最多 SLOTS 則，第一則最新）：[{id, item, on(上架毫秒), from:'paste'|'cand', week?, auto?}] */
+/** 現在平板上的新聞（最多 SLOTS 則）：[{id, item, on(上架毫秒), from:'paste'|'cand', day, auto}] */
 export function timeline(items, news, now, conf) {
   conf = conf || DEF_CONF; now = now == null ? Date.now() : now; news = normNews(news);
-  const byId = idSet(items || []), reqs = idSet(news.req), ev = [];
-  news.ok.forEach(o => { const it = byId[o.id]; if (!usable(it)) return; const rq = it.reqId && reqs[it.reqId];
-    ev.push({ t: ms(o.at), k: 0, ids: [o.id], from: it.kind, rep: rq && rq.edit ? s(rq.edit) : '' }); });
-  weeks(items).forEach(w => {
-    const L = candList(items, w), mon = atMs(w, conf.autoHm), pk = pickOf(news, w); /* 看這一週自己的勾選（v12.19.0 只看最後一次勾的那週，勾了下週這週就變沒勾） */
-    const ids = pk ? pk.ids.filter(id => L.some(x => x.id === id)) : L.slice(0, PICK_N).map(x => x.id);
-    if (ids.length) ev.push({ t: pk ? Math.max(mon, ms(pk.at)) : mon, k: 0, ids, from: 'cand', week: w, auto: !pk });
+  const byId = idSet(items || []), reqs = idSet(news.req), off = idSet(news.off);
+  const D = days(items, news).filter(d => atMs(d, conf.autoHm) <= now && dayPlan(items, news, d, now, conf).plan.length).pop();
+  const P = D ? dayPlan(items, news, D, now, conf) : null, from = P ? P.start : 0;
+  let S = P ? P.plan.map(x => Object.assign({ on: P.start, day: D }, x)) : [];
+  news.ok.filter(o => !DATE_RE.test(s(o.day)) && ms(o.at) >= from && ms(o.at) <= now && usable(byId[o.id])).sort((a, b) => ms(a.at) - ms(b.at)).forEach(o => {
+    const it = byId[o.id], rq = it.reqId && reqs[it.reqId], rep = rq && rq.edit ? s(rq.edit) : '', x = { id: o.id, on: ms(o.at), from: it.kind, auto: false, off: offAfter(off, o.id, ms(o.at)) };
+    S = S.filter(y => y.id !== o.id); const i = rep ? S.findIndex(y => y.id === rep) : -1;
+    if (i >= 0) S[i] = x; else { S.unshift(x); S = S.slice(0, SLOTS); } /* 重貼的換在原本那一格 */
   });
-  news.off.forEach(o => ev.push({ t: ms(o.at), k: 1, ids: [o.id] }));
-  ev.sort((a, b) => a.t - b.t || a.k - b.k);
-  let S = [];
-  ev.forEach(e => {
-    if (e.t > now) return;
-    if (e.k === 1) { S = S.filter(x => x.id !== e.ids[0]); return; }
-    if (e.ids.length === 1 && e.rep && S.some(x => x.id === e.rep)) { /* 重貼的換在原本那一格 */
-      S = S.filter(x => x.id !== e.ids[0]); S[S.findIndex(x => x.id === e.rep)] = { id: e.ids[0], on: e.t, from: e.from }; return; }
-    e.ids.slice().reverse().forEach(id => { S = S.filter(x => x.id !== id); S.unshift({ id, on: e.t, from: e.from, week: e.week, auto: e.auto }); });
-    S = S.slice(0, SLOTS);
-  });
-  return S.map(x => Object.assign({}, x, { item: byId[x.id] }));
+  return S.filter(x => !x.off).map(x => Object.assign({}, x, { item: byId[x.id] }));
 }
 
 /* ---------- 待核可 ---------- */
@@ -200,7 +216,7 @@ export function pending(items, news) {
   news = normNews(news);
   const ok = idSet(news.ok), off = idSet(news.off), done = {};
   (items || []).forEach(it => { if (it.reqId) done[it.reqId] = 1; });
-  const p = (items || []).filter(it => it.kind === 'paste' && !ok[it.id] && !off[it.id]);
+  const p = (items || []).filter(it => !it.old && it.kind === 'paste' && !ok[it.id] && !off[it.id]);
   return { ready: p.filter(usable), fail: p.filter(it => !usable(it)), queue: news.req.filter(r => !done[r.id] && !off[r.id]) };
 }
 

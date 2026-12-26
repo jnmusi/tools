@@ -8,6 +8,8 @@
 //   每格是雲端硬碟裡一個普通檔（建立者的資料夾，範圍 drive.file）；加一首＝把音樂蓋進第一個空格，刪一首＝把那格內容清空（0 位元組）。
 //   檔案的 mimeType 固定 application/octet-stream（檔案選擇器只要認一種），真正的音樂格式記在 appProperties.type，下載時照它還原。
 //   格數＝id 個數（最多 MAX_TRACKS）。沒填就照舊用應用程式資料區（同 v12.14.1）。介面不變：deps 多收 ids（這一組的格子）與 ids2（第二首那組）。
+// v12.25.0 主題曲：駕駛艙三個地方（c 走上山、a 山上的天文台、b 平穩航行）各一首，放在同一批格子裡，用 appProperties.place 認。
+//   有 place 的不算進歌單（tracks 不列）；placed() 列出來、setPlace(地方, 檔) 找空格放進去再清掉舊的、clearPlace(地方) 拿掉、placeUrl(id) 平板下載。
 import { APPDATA_SCOPE, FILE_SCOPE } from './sync.js';
 
 export const MUSIC_NAME = 'music.audio';
@@ -98,6 +100,11 @@ export function makeMusicFile(deps, name) {
   return api;
 }
 
+/** v12.25.0 駕駛艙的三個主題；週次的算法與順序要跟 ../cockpit/scene.js 的 BASE、ORDER 一樣（tests/checks/static.mjs 會比對） */
+export const PLACE_BASE = '2026-12-28', PLACE_ORDER = ['c', 'a', 'b'];
+export const PLACES = Object.freeze([['c', '走上山'], ['a', '山上的天文台'], ['b', '平穩航行']]);
+export function placeOf(date) { const n = Math.floor((Date.parse(date + 'T00:00:00Z') - Date.parse(PLACE_BASE + 'T00:00:00Z')) / 864e5 / 7); return PLACE_ORDER[((n % 3) + 3) % 3]; }
+
 export const SLOT_MIME = 'application/octet-stream';
 /** 6-4 固定格子的歌單（見檔頭）。介面同上。 */
 function makeSlots(deps, name) {
@@ -118,7 +125,7 @@ function makeSlots(deps, name) {
   const one = f => { const ap = f.appProperties || {}; types[f.id] = ap.type || ''; return { id: f.id, size: +f.size || 0, modifiedTime: f.modifiedTime || '', createdTime: ap.at || f.createdTime || '', mimeType: ap.type || f.mimeType || '', orig: ap.orig || '', legacy: false }; };
   /** 歌單：有內容的格子，照加入先後（appProperties.at） */
   async function tracks() {
-    const t = (await slots()).filter(x => full(x.file)).map(x => one(x.file));
+    const t = (await slots()).filter(x => full(x.file) && !(x.file.appProperties || {}).place).map(x => one(x.file));
     t.sort((a, b) => String(a.createdTime).localeCompare(String(b.createdTime)));
     return t;
   }
@@ -135,9 +142,9 @@ function makeSlots(deps, name) {
     return r.arrayBuffer();
   }
   /** 把音樂蓋進一格（可續傳上傳；內容與 appProperties 一起換） */
-  async function put(id, file) {
+  async function put(id, file, place) {
     const token = await deps.getToken(S), type = file.type || 'audio/mpeg';
-    const meta = { mimeType: SLOT_MIME, appProperties: { orig: String(file.name || '').slice(0, 100), type, at: new Date().toISOString() } };
+    const meta = { mimeType: SLOT_MIME, appProperties: { orig: String(file.name || '').slice(0, 100), type, at: new Date().toISOString(), place: place || null } };
     const r1 = await fetch(`${UPLOAD}/${enc(id)}?uploadType=resumable&fields=id`, { method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': SLOT_MIME, 'X-Upload-Content-Length': String(file.size) }, body: JSON.stringify(meta) });
     const loc = r1.ok ? r1.headers.get('Location') : null;
     if (!loc) throw new Error(`上傳開不了頭（${r1.status}）`);
@@ -147,7 +154,7 @@ function makeSlots(deps, name) {
   /** 清空一格（內容 0 位元組、appProperties 清掉） */
   async function clear(id) {
     const b = 'star' + Math.random().toString(36).slice(2);
-    const meta = { mimeType: SLOT_MIME, appProperties: { orig: null, type: null, at: null } };
+    const meta = { mimeType: SLOT_MIME, appProperties: { orig: null, type: null, at: null, place: null } };
     const payload = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: ${SLOT_MIME}\r\n\r\n\r\n--${b}--`;
     await gf(`${UPLOAD}/${enc(id)}?uploadType=multipart&fields=id`, S, { method: 'PATCH', headers: { 'Content-Type': `multipart/related; boundary=${b}` }, body: payload });
     delete types[id];
@@ -155,7 +162,7 @@ function makeSlots(deps, name) {
   async function addTrack(file) {
     check(file);
     const free = (await slots()).find(x => x.file && !full(x.file));
-    if (!free) throw new Error(`一組最多 ${IDS.length} 首，先刪一首再加`);
+    if (!free) throw new Error('沒有空的位置了，先刪一首再加');
     await put(free.id, file);
     return tracks();
   }
@@ -177,9 +184,25 @@ function makeSlots(deps, name) {
   async function remove() { for (const x of await slots()) if (full(x.file)) await clear(x.id); }
   async function loadUrl() { const f = await info(); return f ? trackUrl(f.id) : null; }
   const api = { name: NAME, listName: NAME, info, upload, remove, loadUrl, tracks, addTrack, removeTrack, trackUrl, trackBytes, maxTracks: IDS.length, mode: 'file', ids: IDS.slice() };
+  api._slot = { list: slots, free: x => x.file && !full(x.file), full: x => full(x.file), put, clear, one, check };
   if (NAME === MUSIC_NAME) {
     const d2 = Object.assign({}, deps, { ids: deps.ids2 || [] });
     api.song2 = makeMusicFile(d2, MUSIC2_NAME);
+    /* v12.25.0 主題曲：兩組格子一起看，先用第二組的空格 */
+    const G = [api.song2, api].filter(o => o && o._slot), own = {};
+    const every = async () => { const r = await Promise.all(G.map(o => o._slot.list().catch(e => { if (e && e.code === 'file_not_granted') return []; throw e; }))); return r.flatMap((l, i) => l.map(x => Object.assign({ g: G[i] }, x))); };
+    const placeOf = x => (x.g._slot.full(x) && (x.file.appProperties || {}).place) || '';
+    api.placed = async () => { const o = {}; (await every()).filter(placeOf).forEach(x => { const t = Object.assign(x.g._slot.one(x.file), { place: placeOf(x) }), c = o[t.place]; own[t.id] = x.g; if (!c || String(t.createdTime) > String(c.createdTime)) o[t.place] = t; }); return o; };
+    api.setPlace = async (place, file) => {
+      api._slot.check(file);
+      const all = await every(), old = all.filter(x => placeOf(x) === place), free = all.find(x => x.g._slot.free(x));
+      if (!free) throw new Error('沒有空的位置了，先到歌單刪一首再換');
+      await free.g._slot.put(free.id, file, place);
+      for (const x of old) await x.g._slot.clear(x.id);
+      return api.placed();
+    };
+    api.clearPlace = async place => { for (const x of (await every()).filter(y => placeOf(y) === place)) await x.g._slot.clear(x.id); return api.placed(); };
+    api.placeUrl = id => (own[id] || api).trackUrl(id);
   }
   return api;
 }

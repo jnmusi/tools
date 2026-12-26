@@ -3,8 +3,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src https://fonts.gstatic.com; frame-src https://accounts.google.com; connect-src https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com https://sheets.googleapis.com; img-src 'self' data:; media-src blob:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src https://fonts.gstatic.com; frame-src https://accounts.google.com; connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com https://sheets.googleapis.com; img-src 'self' data:; media-src blob:">
 <title>星星駕駛艙</title>
+<!-- v12.25.0：三個主題各一首背景音樂（內建原創曲，大人可換）；新聞改每天三則，週末與放假日等待畫面多「今天的新聞」 -->
 <!-- v12.24.2：放假日跟週末一樣，不顯示也不唸出門與聽故事倒數、過時提醒 -->
 <!-- v12.24.1：內建語音句子拿掉句尾語助詞 -->
 <!-- v12.24.0：每做完一步加小慶祝——到定點時照這一步的星數迸出金星、配一聲亮音，演完才講話；天文台的線與平穩航行的窗外、儀表燈動得更明顯；短音與收尾音效改放大人上傳的檔（設定 meta sfx_ids，管理室上傳），沒有檔的照舊用合成音；收尾開始講話時音效轉小聲、跳過時淡出。計時、星數、同步不變 -->
@@ -28,8 +29,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="星星駕駛艙">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="../star/style.css?v=12.24.2">
-<link rel="stylesheet" href="./kid.css?v=12.24.2">
+<link rel="stylesheet" href="../star/style.css?v=12.25.0">
+<link rel="stylesheet" href="./kid.css?v=12.25.0">
 </head><body class="kid">
 <section id="gate" data-st="first" aria-live="polite">
 <div class="gstar" aria-hidden="true">★</div><h1 data-zy="星星駕駛艙">星星駕駛艙</h1>
@@ -51,12 +52,12 @@
   <div class="tb-settle" id="tb-settle" hidden aria-live="polite"></div>
   <div class="tb-try" id="tb-try" hidden data-zy="試跑">試跑</div>
   <div class="tb-foot" id="tb-foot"></div>
-  <div class="kid-ver" id="kid-ver">v12.24.2</div>
+  <div class="kid-ver" id="kid-ver">v12.25.0</div>
   <button type="button" class="kid-mute" id="kid-mute" hidden aria-label="音樂開關">🔊</button>
   <button type="button" class="kid-out" id="btn-signout" aria-label="登出" data-zy="登出">登出</button>
   <button type="button" class="tb-cover" id="tb-cover" hidden aria-label="點一下繼續" data-zy="點一下繼續">點一下繼續</button>
 </section>
-<script src="../star/zhuyin.js?v=12.24.2"></script>
-<script src="../star/music.js?v=12.24.2"></script>
-<script type="module" src="./boot.js?v=12.24.2"></script>
+<script src="../star/zhuyin.js?v=12.25.0"></script>
+<script src="../star/music.js?v=12.25.0"></script>
+<script type="module" src="./boot.js?v=12.25.0"></script>
 </body></html>

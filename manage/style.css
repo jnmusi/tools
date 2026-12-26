@@ -1,4 +1,4 @@
-/* 星星管理室 新管理端樣式：大人風格、線條圖示、主色深青、警示琥珀、錯誤紅、數字等寬。手機直拿（S24+ 384×740）「現在」頁不用捲動。 */
+/* 成長管理室樣式：大人風格、線條圖示、主色深青、警示琥珀、錯誤紅、數字等寬。手機直拿（S24+ 384×740）「現在」頁不用捲動。 */
 :root{color-scheme:light;
   --bg:#f2f3f5;--card:#fff;--ink:#14161a;--sub:#5f6672;--faint:#9aa1ab;--line:#e3e5e8;
   --acc:#0b5d63;--accbg:#e6f1f1;--ok:#1f7a4d;--okbg:#eaf4ee;--warn:#b45309;--warnbg:#fbf1e3;
@@ -63,7 +63,6 @@ svg{display:block;flex:0 0 auto}
 .stat i{width:8px;height:8px;border-radius:50%;background:var(--ok);display:inline-block}
 .stat.warn{color:var(--warn);border-color:#f0d3a8;background:var(--warnbg)}.stat.warn i{background:var(--warn)}
 .stat.bad{color:var(--bad);border-color:#f2c4c0;background:var(--badbg)}.stat.bad i{background:var(--bad)}
-.ham{width:38px;height:38px;border-radius:var(--r);display:grid;place-items:center;flex:0 0 auto}
 #renewhost:empty{display:none}
 .trybar{background:var(--warn);color:#fff;font-size:13px;padding:5px 12px;display:flex;align-items:center;gap:8px;flex:0 0 auto}
 .trybar .tbtn{margin-left:auto;background:rgba(255,255,255,.2);padding:3px 10px;border-radius:6px;color:#fff}
@@ -319,3 +318,48 @@ svg.rate polyline{fill:none;stroke-width:2}svg.rate .lm{stroke:var(--acc);fill:v
 .mopass{display:grid;grid-template-columns:1fr 1.25fr;gap:2px 10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}.mopass span{font-weight:600}.mopass small{display:block;font-weight:400;color:var(--sub);font-size:13px}.mopass em{grid-column:1/-1;font-style:normal;color:var(--sub);font-size:13px}
 /* v13.13.2 理財儲蓄的音樂：一格一格的上傳位置 */
 .murow .grow{min-width:0}.murow .hsub{overflow-wrap:anywhere}.munm{font-weight:600}.murow .mini{flex:none;margin:0;min-height:36px;padding:0 12px;display:inline-flex;align-items:center}
+
+/* ---------- v14.0.0 三分頁、設定頁、新聞／獎勵／背景音樂／問題回報 ---------- */
+.tabs{grid-template-columns:repeat(3,1fr)}
+.subtabs{display:flex;gap:4px;padding:0 12px 6px;flex:0 0 auto}
+.subtabs button{flex:1;min-height:32px;border-radius:8px;font-weight:600;font-size:14px;color:var(--sub);background:#e7e9ec;position:relative}
+.subtabs button.on{background:var(--card);color:var(--acc);box-shadow:0 1px 2px rgba(0,0,0,.14)}
+.subtabs .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--bad);margin-left:5px;vertical-align:2px}
+.main.cfg{gap:8px;padding-top:2px;padding-bottom:20px}
+.main.cfg>*{flex:0 0 auto}
+.cfgt,.subhd h2{margin:0;font-size:20px;font-weight:700}
+.cfgt{padding:2px 2px 0}
+.subhd{display:flex;align-items:center;gap:12px;position:sticky;top:-2px;background:var(--bg);z-index:3;padding:0 2px 4px}
+.subhd .link{padding:9px 6px 9px 0}
+.grp.cg{display:flex;justify-content:space-between;margin:10px 2px 0;font-size:13px}.grp.cg .rv{font-weight:500}
+.pad{padding:0 2px}.py{padding:10px 0}.center{text-align:center}
+.libc{padding:2px 13px}.fold{padding:0 13px}.fold>.row{border-bottom:0}.foldin{padding:0 0 12px}.nocard>.card{border:0;padding:0}
+.song .t{font-size:16px}.playb{min-width:76px;min-height:44px;border-radius:999px;background:var(--accbg);color:var(--acc);font-weight:700;padding:0 14px}.playb.on{background:var(--acc);color:#fff}
+.librow.rw{padding:0;align-items:center}.rwb{display:flex;align-items:center;gap:10px;flex:1;text-align:left;min-height:54px;padding:8px 0}.rwb:disabled{opacity:1}
+.rwb .hsub,.rwb .rnm{display:block}.rnm{font-weight:600}.ric{font-size:22px;width:30px;text-align:center;flex:0 0 30px}
+.mini.shelf{min-height:36px;min-width:58px;font-size:13px}
+.zyprev{font-size:24px;padding:8px 0}
+.nwdays button{min-height:42px}
+.ncard,.nready{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:10px;display:flex;align-items:center;gap:8px}
+.ncard.on{border-color:var(--acc);background:var(--accbg)}.ncard.auto{border-style:dashed;border-color:var(--faint)}
+.nready{display:block;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:10px 0}.nready:last-child{border-bottom:0}
+.nmain{display:flex;align-items:center;gap:10px;flex:1;text-align:left;min-height:48px}.nmain .nct,.nmain .hsub{display:block}
+.ncard .bx,.tkr .bx{width:24px;height:24px;border-radius:7px;border:2px solid #b9bfc7;flex:0 0 24px;display:grid;place-items:center;font-size:14px;font-weight:700;color:#fff;background:#fff}
+.ncard.on .bx,.tkr.on .bx{background:var(--acc);border-color:var(--acc)}
+.ntags{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.nbtns{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.nbtns .mini,.ncard .mini{min-height:36px;font-size:13px}
+.badge.run{background:var(--warnbg);color:var(--warn)}
+.tkr{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:10px 0;border-bottom:1px solid var(--line)}.tkr:last-child{border-bottom:0}
+.tkh,.tkt{display:block}.tkh{font-size:13px;color:var(--sub)}.tkh b{color:var(--ink)}.tkt{font-size:15px;line-height:1.4}
+.tkbody{margin:8px 0;line-height:1.6;overflow-wrap:anywhere}
+.shots{display:flex;gap:8px;flex-wrap:wrap;margin:-2px 0 12px}
+.shot,.shotadd{width:72px;height:72px;border-radius:8px;border:1px solid var(--line);overflow:hidden;position:relative}
+.shot img{width:100%;height:100%;object-fit:cover;display:block}.shot span{position:absolute;top:2px;right:2px;width:22px;height:22px;border-radius:50%;background:rgba(20,22,26,.72);color:#fff;font-size:12px;display:grid;place-items:center}
+.shotadd{border-style:dashed;border-color:#b9bfc7;color:var(--sub);font-weight:600;font-size:13px}
+.repi+.repi{border-top:1px solid var(--line);padding-top:12px}
+.nmain .pa{width:64px;height:46px;border-radius:6px;flex:0 0 auto;object-fit:contain;background:#f1f2f4}
+.seg button.opt{border:0;background:none}.seg button.on{background:#fff}
+/* 「現在」頁放不下時收緊（不改字的大小順序，碼表與大按鈕各小一點） */
+.main:not(.scroll){overflow-y:auto}
+.main.tight{gap:6px;padding-bottom:5px}.main.tight .card{padding:9px 12px}.main.tight .hero{gap:6px}.main.tight .hname{font-size:21px}.main.tight .clock{font-size:42px}.main.tight .big{height:47px}.main.tight .next{padding:5px 12px}.main.tight .nbtn{padding:6px 14px}
+.main.tight .num{padding:6px 10px}.main.tight .num b{font-size:19px}.main.tight .strip{padding:6px 8px;gap:2px 3px}.main.tight .si{gap:1px}.main.tight .si .e{height:26px}.main.tight .latecard{padding:5px 12px}.main.tight .feed{min-height:16px}

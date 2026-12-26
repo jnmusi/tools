@@ -4,7 +4,7 @@
 // 欄位：id, tier, name, detail, who, screen, on_shelf, status, added_at, updated_at
 //   id：種子＝tier-no（例 home-3）；新增＝tier-<時間戳 36 進位>；status：空（庫存）、已兌換、刪除；on_shelf、screen：是／空
 // v12.18.0（選填欄）：J 欄右邊（K 欄起）可以加表頭 icon（一個表情符號，駕駛艙目標圓窗用）、zhuyin（名稱的注音，一字一音節、空白分隔）；
-//   照表頭名稱找欄，只讀不寫（寫入只改 A–J，右邊的欄不動）；沒有這兩欄就照舊。
+//   照表頭名稱找欄；沒有這兩欄就照舊。v12.25.0 起管理端可以編輯：這兩格有改才寫，其他欄不動。
 
 export const DRIVE_FILE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 export const LIB_TITLE = '星星管理室｜兌換庫';
@@ -103,6 +103,11 @@ export function makeLibrary(deps) {
     return state;
   }
   function need() { if (!state.exists || !state.fileId) throw new LibraryError('兌換庫還沒建立'); }
+  /** v12.25.0 選填欄（icon、zhuyin）有改的那幾格 */
+  function extRanges(old, it, rowNo) {
+    return ['icon', 'zhuyin'].filter(k => state.ext && state.ext[k] >= 0 && String(it[k] || '') !== String(old[k] || ''))
+      .map(k => ({ range: `${LIB_TAB}!${String.fromCharCode(65 + state.ext[k])}${rowNo}`, majorDimension: 'ROWS', values: [[String(it[k] || '')]] }));
+  }
   /** 依 id 找列：寫入前重讀整張表，只改這一列，避免蓋掉別處的修改。 */
   async function patchRow(id, fn) {
     need();
@@ -114,7 +119,9 @@ export function makeLibrary(deps) {
     next.updatedAt = taipeiMinute(now());
     const rowNo = idx + 2;
     const range = `${LIB_TAB}!A${rowNo}:${LAST_COL}${rowNo}`;
-    await gf(`${SHEETS}/${enc(state.fileId)}/values/${enc(range)}?valueInputOption=RAW`, S, json('PUT', { range, majorDimension: 'ROWS', values: [itemToRow(next)] }));
+    const ex = extRanges(fresh, next, rowNo);
+    if (ex.length) await gf(`${SHEETS}/${enc(state.fileId)}/values:batchUpdate`, S, json('POST', { valueInputOption: 'RAW', data: [{ range, majorDimension: 'ROWS', values: [itemToRow(next)] }].concat(ex) }));
+    else await gf(`${SHEETS}/${enc(state.fileId)}/values/${enc(range)}?valueInputOption=RAW`, S, json('PUT', { range, majorDimension: 'ROWS', values: [itemToRow(next)] }));
     const li = state.items.findIndex(x => x.id === id);
     if (li >= 0) state.items[li] = next; else state.items.push(next);
     return next;
@@ -125,9 +132,11 @@ export function makeLibrary(deps) {
     if (!item.name || !String(item.name).trim()) throw new LibraryError('名稱必填');
     if (item.id && state.items.some(x => x.id === item.id)) return patchRow(item.id, cur => Object.assign(cur, item, { id: cur.id }));
     const at = taipeiMinute(now());
-    const it = { id: item.id || newId(item.tier, now()), tier: item.tier, name: String(item.name).trim(), detail: item.detail || '', who: item.who || '', screen: !!item.screen, onShelf: !!item.onShelf, status: item.status || '', addedAt: at, updatedAt: at };
-    await gf(`${SHEETS}/${enc(state.fileId)}/values/${enc(LIB_TAB + '!A1:' + LAST_COL)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, S, json('POST', { majorDimension: 'ROWS', values: [itemToRow(it)] }));
+    const it = { id: item.id || newId(item.tier, now()), tier: item.tier, name: String(item.name).trim(), detail: item.detail || '', who: item.who || '', screen: !!item.screen, onShelf: !!item.onShelf, status: item.status || '', addedAt: at, updatedAt: at, icon: item.icon || '', zhuyin: item.zhuyin || '' };
+    const ar = await gf(`${SHEETS}/${enc(state.fileId)}/values/${enc(LIB_TAB + '!A1:' + LAST_COL)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, S, json('POST', { majorDimension: 'ROWS', values: [itemToRow(it)] }));
+    const mr = /![A-Z]+(\d+)/.exec(String((ar && ar.updates && ar.updates.updatedRange) || '')), ex = mr ? extRanges({}, it, +mr[1]) : [];
     state.items.push(it);
+    if (ex.length) { try { await gf(`${SHEETS}/${enc(state.fileId)}/values:batchUpdate`, S, json('POST', { valueInputOption: 'RAW', data: ex })); } catch (e) { const er = new LibraryError('項目加進去了，但圖示或注音沒寫成，請打開它再存一次'); er.saved = true; throw er; } }
     return it;
   }
   const setShelf = (id, on) => patchRow(id, it => Object.assign(it, { onShelf: !!on }));

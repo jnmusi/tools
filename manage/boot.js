@@ -1,4 +1,4 @@
-// 星星管理室（新管理端）的啟動：登入 → 讀設定試算表（驗 schema_version）→ 整理成 window.STAR（凍結，同現行管理室）
+// 成長管理室（v14.0.0 改名，原星星管理室新管理端）的啟動：登入 → 讀設定試算表（驗 schema_version）→ 整理成 window.STAR（凍結，同現行管理室）
 // → 接上日曆轉接層 window.GAPI、兩台同步 window.SYNC、讀平板 window.KIDFILE、兌換庫 window.LIBRARY、音樂 window.MUSICFILE → 才載入頁面程式。
 // 共用 ../star/ 的設定整理、引擎、同步、兌換庫、音樂檔模組，不改它們；新設定鍵（steps 的 short 欄、meta 的新鍵）在這裡從原始列讀。
 // 權杖只在 shared/auth.js 的記憶體裡；這裡與頁面程式都不把權杖寫進任何 storage。
@@ -21,10 +21,10 @@ import { makeGapi, CAL_SCOPE, SHEETS_SCOPE } from '../schedule/gapi.js';
 import * as SM from '../star/sync.js';
 const { makeSync, APPDATA_SCOPE, KID_NAME } = SM;
 import { makeLibrary, DRIVE_FILE_SCOPE } from '../star/library.js';
-import { makeMusicFile, makeSfx } from '../star/music-file.js';
+import { makeMusicFile, makeSfx, PLACES, placeOf } from '../star/music-file.js';
 import * as NEWS from '../star/news.js';
 
-export const VERSION = '13.13.6';
+export const VERSION = '14.0.0';
 const SCOPES = [CAL_SCOPE, SHEETS_SCOPE, APPDATA_SCOPE, DRIVE_FILE_SCOPE];
 const ONLY = { includeGrantedScopes: false };
 // v13.11.0「錢」分頁要寫試算表：這個帳號在「錢」分頁按過同意（MONEY_KEY 記帳號）之後，用記住的帳號繼續時一起要，就不用每次再按。沒按過的人不會多看到這項權限
@@ -43,7 +43,7 @@ const LAST_KEY = 'mg-last-account';
 /* v13.7.3 這幾種登入失敗不是帳號的問題，記住的帳號保留（不回「用 Google 登入」）：
    popup_closed／popup_failed_to_open／unknown＝GIS error_callback 的 err.type；popup＝shared/auth.js 在 err.type 空的時候給的；gis_load＝登入元件載不到 */
 const KEEP_ON = ['popup_closed', 'popup_failed_to_open', 'unknown', 'popup', 'gis_load'];
-const GATE_TXT = { first: ['星星管理室', '今晚的冒險，一眼看完'], back: ['歡迎回來', '點一下就接著看'], load: ['準備中', '大約兩三秒'], nosync: ['還差一步', '這支手機還沒連上平板的同步檔'] };
+const GATE_TXT = { first: ['成長管理室', '星星、存錢，一個地方看完'], back: ['歡迎回來', '點一下就接著看'], load: ['準備中', '大約兩三秒'], nosync: ['還差一步', '這支手機還沒連上平板的同步檔'] };
 function lastAccount() { try { const v = String(localStorage.getItem(LAST_KEY) || '').trim(); return /^[^@\s]+@[^@\s]+$/.test(v) ? v : ''; } catch (e) { return ''; } }
 function rememberAccount(em) { try { if (em) localStorage.setItem(LAST_KEY, String(em).trim()); } catch (e) { /* 存不了就下次再選 */ } }
 function forgetAccount() { try { localStorage.removeItem(LAST_KEY); } catch (e) { /* 無妨 */ } }
@@ -135,7 +135,7 @@ async function start(how) {
       if (!pr.ok) throw new GateError('這個帳號還不能使用同步檔（' + pr.missing.join('、') + '）', true);
     }
     window.STAR_NEWS = Object.freeze(Object.assign({}, NEWS, { conf: NEWS.cfg(S.meta), read: () => NEWS.readAll(googleFetch, STAR_SETTINGS_SHEET_ID, SHEETS_SCOPE) })); // v13.5.0 等候新聞
-    window.MANAGE_ENV = Object.freeze({ version: VERSION, starVersion: STAR_VERSION, specVersion: SPEC_VERSION, short: shortMap(raw.steps), googleFetch, DRIVE_FILE_SCOPE, email: em, signOut: () => { forgetAccount(); return signOut(); },
+    window.MANAGE_ENV = Object.freeze({ version: VERSION, starVersion: STAR_VERSION, specVersion: SPEC_VERSION, short: shortMap(raw.steps), googleFetch, DRIVE_FILE_SCOPE, email: em, getToken, owner: S.libraryOwner || '', places: PLACES, placeOf, signOut: () => { forgetAccount(); return signOut(); },
       ticketId: F.ticket || String((S.meta || {}).ticket_sheet_id || '').trim(), pick: (ids, title) => pickIds(S, ids, title), moneyOn: () => { try { if (em) localStorage.setItem(MONEY_KEY, em); } catch (e) { /* 下次再按一次 */ } } });
     window.GAPI = makeGapi({ googleFetch, tz: S.tz, onAuthLost: () => showRelogin('Google 登入已失效，按這裡重新登入') });
     window.SYNC = makeSync({ googleFetch, readFirst: true, fileId: F.live || undefined,
@@ -153,6 +153,7 @@ async function start(how) {
     await loadScript('./ticket.js' + V);
     await loadScript('./app.js' + V);
     await loadScript('../star/zhuyin.js' + V); // v13.5.0 等候新聞預覽的注音
+    await loadScript('./pages.js' + V); // v14.0.0「設定」分頁：背景音樂、獎勵、問題回報
     await loadScript('./news.js' + V); // v13.5.0 等候新聞
     appLoaded = true;
     loadScript('./money.js' + V).catch(e => console.error('理財儲蓄分頁沒載到', e)); // v13.9.1 不擋啟動
@@ -187,7 +188,7 @@ $('gate-switch').addEventListener('click', () => { forgetAccount(); setLoginHint
 $('gate-pick').addEventListener('click', gatePick);
 $('gate-retry').addEventListener('click', () => start('retry'));
 drawStars(); gateHome(); gisPatch().catch(() => { /* 按登入時再載一次 */ });
-$('gate-ver').textContent = '星星管理室 v' + VERSION;
+$('gate-ver').textContent = '成長管理室 v' + VERSION;
 $('relogin-btn').addEventListener('click', async () => {
   try { await signIn(SCOPES, ONLY); $('relogin').hidden = true; if (window.MG) window.MG.load(); if (window.STAR_ON_RENEWED) window.STAR_ON_RENEWED(); }
   catch (e) { showRelogin(e && e.message ? e.message : '重新登入沒有完成'); }

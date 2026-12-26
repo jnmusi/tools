@@ -1,4 +1,4 @@
-/* 星星管理室「理財儲蓄」分頁：投資模擬的大人這一邊（孩子那一邊是 ../money/，平板上用孩子帳號開）。v13.11.0 重做成三塊，v13.13.0 加上「看硬幣」：
+/* 成長管理室「理財儲蓄」分頁：投資模擬的大人這一邊（孩子那一邊是 ../money/，平板上用孩子帳號開）。v13.11.0 重做成三塊，v13.13.0 加上「看硬幣」：
    0. 看硬幣：他送出以後，照同一張清單打開筒子對一下，按「通過」或「請他重放」。忘了按不會擋住下個星期六。
    1. 這次給他多少錢：金額、拿哪幾個硬幣（加起來要等於金額）、這次不給。平常是設定表的 allowance，改了只算這一次。
    2. 四個存錢筒檢查：頁面上的數字對照實際數到的，不一樣就改成數到的（對帳）。
@@ -23,7 +23,7 @@ function load(){ if(D.busy)return; D.busy=true; D.err='';
   .catch(function(e){ console.error('理財儲蓄分頁',e); if(e&&(e.name==='AuthError'||e.status===401)){ D.auth=true; D.expired=!!D.live; return; } D.err=(e&&(e.status===403||e.status===404)?'這個帳號打不開投資模擬的資料表，可能還沒分享給它。':e&&e.name==='RulesError'?'設定表的規則有地方填錯。':'現在讀不到，可能是網路不穩。等一下再試一次；一直這樣就把下面的小字貼給 Claude。'); D.raw=(e&&e.status?e.status+'｜':'')+(e&&e.message?e.message:String(e)); })
   .then(function(){ D.busy=false; D.at=Date.now(); draw(); }); }
 /* 正在打字時不重畫，免得把字蓋掉；自己按了存，一定重畫 */
-function draw(force){ var a=document.activeElement, m=document.getElementById('main'); if(V.tab!=='money')return; if(!force&&a&&m&&m.contains(a)&&a.tagName==='INPUT'){ D.skip=true; return; } D.skip=false; APP.render(); }
+function draw(force){ var a=document.activeElement, m=document.getElementById('main'); if(V.tab!=='money'&&!(V.tab==='cfg'&&V.sub==='music'))return; if(!force&&a&&m&&m.contains(a)&&a.tagName==='INPUT'){ D.skip=true; return; } D.skip=false; APP.render(); }
 document.addEventListener('focusout',function(){ setTimeout(function(){ if(D.skip)draw(); },700); });   // 收鍵盤後把剛才沒畫的補上；等一下才畫，免得正要按的按鈕被換掉
 setInterval(function(){ if(V.tab==='money'&&document.visibilityState==='visible'&&D.live&&!D.saving&&!D.quiet&&!PEND.length&&!MU.busy&&Date.now()-D.at>EVERY)load(); },15000);
 /** 寫之前先讀兩張表最新的，只改要改的那一格。check(大人的表, 孩子的表) 回傳文字＝現在不能這樣改，不寫、告訴他原因。
@@ -62,7 +62,7 @@ function html(){
   var s=state(), h='';
   if(!s&&!D.live.updatedAt&&D.kid&&D.kid.state&&D.kid.state.run&&!D.force)return card('<div class="hname">大人的資料表是空的</div><div class="warnline">可是孩子頁有紀錄，資料可能不見了。先不要重新開始：到 Google 試算表「投資模擬｜資料｜大人寫的」，用「檔案 → 版本記錄」還原，或把這個畫面貼給 Claude。</div>'+btn('moreload','再看一次','opt wide')+'<div class="right">'+btn('moforce','我要重新開始','link sm')+'</div>');
   if(D.book!==ST.RULEBOOK)h+='<div class="warnline">設定表的規則書版次是 '+esc(D.book||'沒填')+'，這版程式照 '+ST.RULEBOOK+' 做的。規則書改過的話，請確認數字與頁面都跟上。</div>';
-  return h+(s?passCard(s)+giveCard(s)+jarCard(s)+moreHtml(s):setupHtml())+musicHtml()+(s?'<div class="right">'+btn('sheet','全部重來','link sm',dA({s:'moreset'}))+'</div>':''); }
+  return h+(s?passCard(s)+giveCard(s)+jarCard(s)+moreHtml(s):setupHtml())+'<div class="card rows">'+btn('gosub','孩子頁的音樂<span class="rv">在設定裡 ›</span>','row',dA({v:'music'}))+'</div>'+(s?'<div class="right">'+btn('sheet','全部重來','link sm',dA({s:'moreset'}))+'</div>':''); }
 
 /* ---------- 還沒開始：日期、第一次給多少、四個筒現在有多少，一頁填完 ---------- */
 function setupHtml(){ var sat=E.nextSaturday(today()), i, o='', L=[]; for(i=0;i<4;i++)L.push(E.addDays(sat,i*7));
@@ -217,6 +217,8 @@ A.mocheck=function(){ var s=state(), L=[], bad=false, at=new Date().toISOString(
   edit(function(o){ o.adjusts=o.adjusts.filter(function(x){ return String(x.id).indexOf(id)!==0; }).concat(L.map(function(x){ return {id:id+x.b,bucket:x.b,to:x.to,day:today(),by:ENV.email||'',at:at}; })); },'改好了，孩子頁下次更新就會跟著改').then(function(ok){ if(ok){ F={}; draw(true); } }); };
 A.moreset=function(){ var w=document.getElementById('mo-word'); if(!w||w.value.trim()!=='重來'){ toast('要輸入「重來」才會清掉',null,'bad'); return; } F={}; APP.closeSheet(); SET=null; ED=null; EDS={}; D.force=true; PICK=''; edit(function(L){ L.run=null; L.weeks={}; L.adjusts=[]; L.passes={}; },'已經清掉，可以重新設定',null,true); };
 ['mopass','muask','mudel','muall','muset','mocoin','moamt','mofit','mosave','mosame','musync','moskip','mocheck','moreset','mobegin','mostart'].forEach(function(a){ APP.LOCKED[a]=1; });
-window.MG_MONEY={html:html, _:{D:D,state:function(){ return state(); }}};
-if(V.tab==='money')APP.render();
+/* v14.0.0 孩子頁的音樂搬到「設定 → 背景音樂」：還沒連上時請他先到這一頁連 */
+function musicPart(){ if(!D.at&&!D.busy)load(); if(D.live&&!D.auth&&!D.err)return musicHtml(); if(D.busy||!D.at)return card('<div class="hname">孩子頁的音樂</div><div class="hsub">讀取中…</div>'); return card('<div class="hname">孩子頁的音樂</div><div class="hsub">要先到「理財儲蓄」連上資料才能改。</div>'+btn('gotab','去理財儲蓄 ›','opt wide mt',dA({v:'money'}))); }
+window.MG_MONEY={html:html, music:musicPart, _:{D:D,state:function(){ return state(); }}};
+if(V.tab==='money'||V.tab==='cfg')APP.render();
 })();

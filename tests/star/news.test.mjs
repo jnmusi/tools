@@ -1,0 +1,21 @@
+// 每天三則的算法（star/news.js v12.25.0）與兩台合併
+import test from 'node:test'; import assert from 'node:assert/strict';
+import fs from 'node:fs'; import { fileURLToPath } from 'node:url';
+const N = await import('data:text/javascript;base64,' + fs.readFileSync(fileURLToPath(new URL('../../star/news.js', import.meta.url))).toString('base64'));
+const C = N.DEF_CONF, at = (d, h) => Date.parse(`${d}T${h}:00+08:00`), iso = (d, h) => new Date(at(d, h)).toISOString();
+const cand = (id, week, rank, o) => ({ id, kind: 'cand', week, rank, text: id, ...o }), paste = (id, reqId) => ({ id, kind: 'paste', reqId, text: id });
+const D1 = '2030-01-05', D2 = '2030-01-06', D4 = '2030-01-08', items = [1, 2, 3, 4, 5, 6].flatMap(i => [cand('a' + i, D1, i), cand('b' + i, D2, i)]).concat(paste('p1', 'r1'), paste('p2', 'r2'));
+const show = (news, d, h) => N.timeline(items, news, at(d, h), C).map(x => x.id).join();
+const news = o => ({ v: 1, req: [], ok: [], off: [], picks: {}, ...o });
+test('沒挑：每天早上換成排在最前面的三則', () => { assert.equal(show(news(), D1, '07:00'), 'a1,a2,a3'); assert.equal(show(news(), D2, '05:59'), 'a1,a2,a3'); assert.equal(show(news(), D2, '06:00'), 'b1,b2,b3'); });
+test('那一天沒有新的：留著最近一批', () => assert.equal(show(news(), D4, '12:00'), 'b1,b2,b3'));
+test('挑一則：挑的在前，其他補滿', () => assert.equal(show(news({ picks: { [D2]: { ids: ['b5'], at: iso(D1, '21:00'), by: 'x' } } }), D2, '07:00'), 'b5,b1,b2'));
+test('有不適合類型的不自動上，大人挑了才上', () => { const L = items.map(x => x.id === 'b1' ? { ...x, warn: '意外' } : x); assert.equal(N.timeline(L, news(), at(D2, '07:00'), C).map(x => x.id).join(), 'b2,b3,b4'); });
+test('排給明天的貼文先占一格', () => { const n = news({ ok: [{ id: 'p1', at: iso(D1, '22:00'), by: 'x', day: D2 }] }); assert.equal(show(n, D1, '23:00'), 'a1,a2,a3'); assert.equal(show(n, D2, '07:00'), 'p1,b1,b2'); });
+test('現在就上：放第一，隔天跟著換掉', () => { const n = news({ ok: [{ id: 'p1', at: iso(D1, '10:00'), by: 'x' }] }); assert.equal(show(n, D1, '10:01'), 'p1,a1,a2'); assert.equal(show(n, D2, '07:00'), 'b1,b2,b3'); });
+test('重貼：換在原本那一格', () => { const n = news({ req: [{ id: 'r2', at: iso(D1, '09:00'), edit: 'a2' }], ok: [{ id: 'p2', at: iso(D1, '10:00'), by: 'x' }], off: [{ id: 'a2', at: iso(D1, '10:00'), by: 'x' }] }); assert.equal(show(n, D1, '10:01'), 'a1,p2,a3'); });
+test('上架後下架：少一則不補；上架前就不要：下一名補', () => { assert.equal(show(news({ off: [{ id: 'a1', at: iso(D1, '08:00'), by: 'x' }] }), D1, '08:01'), 'a2,a3'); assert.equal(show(news({ off: [{ id: 'b1', at: iso(D1, '22:00'), by: 'x' }] }), D2, '07:00'), 'b2,b3,b4'); });
+test('兩台合併：順序無關，同一天取後挑的', () => { const a = news({ picks: { [D2]: { ids: ['b5'], at: iso(D1, '21:00'), by: 'x' } } }), b = news({ picks: { [D2]: { ids: ['b6'], at: iso(D1, '21:05'), by: 'y' } } }); assert.deepEqual(N.mergeNews(a, b), N.mergeNews(b, a)); assert.equal(N.mergeNews(a, b).picks[D2].ids.join(), 'b6'); });
+test('讀很長的分頁：只讀最後幾列全文，舊的留編號', async () => { const head = ['id', 'kind', 'week', 'req_id', 'text'], rows = [head, ...Array.from({ length: 400 }, (_, i) => ['x' + i, i % 9 ? 'cand' : 'paste', i % 9 ? D1 : '', i % 9 ? '' : 'q' + i, 't' + i])], urls = [];
+  const gf = async u => { urls.push(u); const p = new URL(u); if (p.pathname.endsWith(':batchGet')) return { valueRanges: p.searchParams.getAll('ranges').map(r => { const m = /!(?:A(\d+):Z|1:1)$/.exec(r); return { values: m[1] ? rows.slice(+m[1] - 1) : [head] }; }) }; return { values: rows.map(r => r.slice(0, 4)) }; };
+  const L = await N.readNews(gf, 'S', 'scope'); assert.equal(L.length, 400); assert.equal(L.filter(x => !x.old).length, N.KEEP_ROWS); assert.equal(L.find(x => x.id === 'x399').text, 't399'); assert.equal(N.pending(L, news({ req: [{ id: 'q0', at: iso(D1, '09:00') }] })).queue.length, 0); });
