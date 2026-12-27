@@ -286,7 +286,7 @@ body.flying .jar .halo { display: none; }
 .wk { font-size: .8em; color: #8a5a16; margin-top: .3em; border-bottom: 1px solid #e4d2a8; padding-bottom: .15em; } .en { display: flex; align-items: center; justify-content: space-between; gap: .6em; font-size: .78em; } .pager { display: flex; justify-content: center; align-items: center; gap: .8em; font-size: .8em; } .lg { display: flex; align-items: center; gap: .4em; font-size: .75em; } .lg i { width: 1.4em; height: .3em; border-radius: 9px; }
 .sec .chart { display: block; width: min(100%, 24em); margin: 0 auto; }
 #toast { position: fixed; left: 50%; bottom: 4%; transform: translate(-50%, 1.5vh); z-index: 40; background: var(--paper); border: calc(5px * var(--u)) solid var(--line); border-radius: .9em; padding: .4em 1em; font-size: calc(48px * var(--u)); opacity: 0; pointer-events: none; transition: opacity .6s ease, transform .6s ease; box-shadow: 0 .4em 1em rgba(20, 10, 0, .4); max-width: 92vw; } #toast.on { opacity: 1; transform: translate(-50%, 0); }
-#demo { position: fixed; right: 2.2%; top: 3%; z-index: 9; font: calc(36px * var(--u))/1.3 system-ui, sans-serif; color: #fff; background: rgba(40, 22, 6, .72); border: 2px dashed rgba(255, 255, 255, .7); border-radius: 12px; padding: .5em .8em; transition: opacity .4s; } body.inroom #demo { opacity: 0; pointer-events: none; }
+#demo, #demoend { position: fixed; right: 2.2%; top: 3%; z-index: 9; font: calc(36px * var(--u))/1.3 system-ui, sans-serif; color: #fff; background: rgba(40, 22, 6, .72); border: 2px dashed rgba(255, 255, 255, .7); border-radius: 12px; padding: .5em .8em; transition: opacity .4s; } body.inroom :is(#demo, #demoend) { opacity: 0; pointer-events: none; }
 /* 沒連上時右上角的小牌子：點一下繼續 */
 #link { position: fixed; right: 2.2%; top: 3%; z-index: 41; background: #ffe9a8; border: calc(5px * var(--u)) solid #8a5a16; border-radius: .8em; padding: .3em .8em; font-size: calc(42px * var(--u)); box-shadow: 0 .3em .8em rgba(20, 10, 0, .35); }
 /* 進門（登入） */
@@ -294,7 +294,7 @@ body.flying .jar .halo { display: none; }
 #gate img { height: 34vh; filter: drop-shadow(0 1vh 1.6vh rgba(0, 0, 0, .45)); } #gate h1 { margin: 0; font-weight: 400; font-size: 1.7em; } #gate .who { font: 15px/1.4 system-ui, sans-serif; opacity: .85; } #gate .gb { display: flex; gap: .8em; flex-wrap: wrap; justify-content: center; color: var(--ink); } #gate .code { font: 13px system-ui, sans-serif; opacity: .8; } #gate .zp.zn { color: #ffd76a; }
 #gate .lnk { background: none; border: 0; box-shadow: none; color: #fff8e6; text-decoration: underline; } #gate .ver { position: absolute; bottom: 10px; font: 12px system-ui, sans-serif; opacity: .6; }
 #out { position: fixed; right: 8px; top: 8px; z-index: 8; font: 12px system-ui, sans-serif; color: #fff; background: rgba(0, 0, 0, .28); border-radius: 8px; padding: 6px 10px; } body.inroom #out { opacity: 0; pointer-events: none; }
-body.tall #shoppanel { left: 4%; right: 4%; top: 38%; font-size: 17px; justify-content: flex-start; overflow: auto; } body.tall #shopnpc { left: 50%; bottom: 63%; height: 30%; } body.tall #sheet { font-size: 17px; } body.tall #toast { font-size: 16px; } body.tall .cols { grid-template-columns: 1fr; } body.tall #demo, body.tall #link { font-size: 14px; } body.tall .note { left: 50%; bottom: 14%; white-space: normal; width: 80%; } body.tall .shopshade { background: linear-gradient(180deg, rgba(20, 10, 0, 0) 30%, rgba(20, 10, 0, .5) 55%); }
+body.tall #shoppanel { left: 4%; right: 4%; top: 38%; font-size: 17px; justify-content: flex-start; overflow: auto; } body.tall #shopnpc { left: 50%; bottom: 63%; height: 30%; } body.tall #sheet { font-size: 17px; } body.tall #toast { font-size: 16px; } body.tall .cols { grid-template-columns: 1fr; } body.tall #demo, body.tall #demoend, body.tall #link { font-size: 14px; } body.tall .note { left: 50%; bottom: 14%; white-space: normal; width: 80%; } body.tall .shopshade { background: linear-gradient(180deg, rgba(20, 10, 0, 0) 30%, rgba(20, 10, 0, .5) 55%); }
 .note { left: 47%; }
 .satnote b { font-weight: 400; font-size: 1.35em; color: #b2471f; margin: 0 .12em; line-height: 1; } .satnote .zrow { display: inline-flex; align-items: center; }
 .goals:has(.goal + .goal) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); max-width: none; } .goals:has(.goal + .goal) .goal { font-size: .88em; padding: .4em .6em; }
@@ -372,10 +372,14 @@ body.tall .ln { grid-template-columns: 2.4em 6.2em 3.8em 1fr 1.7em; } body.tall 
 
 /* v2.1.0 平板的顯示卡一次裝不下太多層畫面：裝不下時會先丟掉最上面那層，看起來就是「變暗了，紙卻出不來」。
    所以看不到的那一層就整層收掉：紙牌打開後收掉後面（紙牌自己墊一張模糊的底圖）、人在筒裡時收掉首頁、人在店裡時收掉市集 */
-body.solid :is(#view, #view *, #hud, #hud *, #room, #room *, #demo), body.away :is(#view, #view *), #room.deep :is(#roombg, #roombg *, #sat, #sat *) { visibility: hidden !important; }
+body.solid :is(#view, #view *, #hud, #hud *, #room, #room *, #demo, #demoend), body.away :is(#view, #view *), #room.deep :is(#roombg, #roombg *, #sat, #sat *) { visibility: hidden !important; }
 /* 店裡：店員旁邊的小泡泡，點它或點店員都會說明 */
 #shopnpc .bub { position: absolute; left: 62%; bottom: 97%; z-index: 2; background: #fffaf0; border: calc(5px * var(--u)) solid var(--line); border-radius: 1.1em; padding: .4em .75em .36em; font-size: .92em; white-space: nowrap; box-shadow: 0 .16em .4em rgba(20, 10, 0, .35); } #shopnpc .bub .zt { flex-wrap: nowrap; }
 #shopnpc .bub::after { content: ''; position: absolute; left: .55em; bottom: -.42em; width: .62em; height: .62em; background: #fffaf0; border: solid var(--line); border-width: 0 calc(5px * var(--u)) calc(5px * var(--u)) 0; transform: rotate(68deg) skewX(20deg); }
 #shopnpc .bub:active { transform: translateY(.08em); }
 /* 比較方的螢幕（4:3）：筒裡右邊那一欄縮小一點，最下面的按鈕才不會被切掉 */
 @media (max-aspect-ratio: 7/5) { #panel { font-size: .86em; } .board .face { padding: 0 .3em; } .satbox .board { font-size: .94em; } }
+#demoend { top: calc(3% + 92px * var(--u) + 14px); } body.tall #demoend { top: calc(3% + 46px); }
+.fund .paid { display: inline-flex; align-items: center; gap: .35em; margin-left: .7em; padding-left: .7em; border-left: 2px solid #d8c295; } .fund .pc { display: inline-flex; align-items: center; gap: .15em; } .fund .pc b { margin: 0; font-size: 1em; }
+.fund .pc .ci { width: 1.5em; height: .8em; background: url('a/coin_silver.webp') center / contain no-repeat; } .fund .pc.k1 .ci { width: 1.2em; background-image: url('a/coin_copper.webp'); } .fund .pc.k50 .ci { background-image: url('a/coin_gold.webp'); }
+.tray .cbtn.gone { visibility: hidden; } /* 用完或付出去的硬幣：看不見，但位置留著，連點時不會點到隔壁那顆 */
