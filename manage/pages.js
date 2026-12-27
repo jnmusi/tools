@@ -8,6 +8,7 @@
    步驟時間（v14.3.0 分平日、假日，列下一個平日／假日那天有效的步驟，點開看檢查清單）：長期的參考分鐘與平日離家、聽故事、熄燈三個時刻（live.json plan，./core.js setPlan），從下一個還沒開始的格起算；抽屜在 ./app.js（planmin、when）。
    獎勵：上架、編輯（名稱、內容、層級、誰陪、圖示、注音、螢幕類）、新增、刪除。價格跟著層級走，設定表才能改，這裡只顯示。
    問題回報：工單清單、進度與處理結果、補充、還沒好（退回）、一次回報好幾件、附截圖（資料在 ./ticket.js）。
+   v14.5.0 電腦版：步驟時間的早上、晚上左右並排，三個時刻放下面（timesPage 的 pc 那一段）；其他頁內容相同，只是直接開在設定的右邊。
    表單都在抽屜裡，內容即時記在 V（V.lf、V.rep、V.tn），畫面在背景重畫不會洗掉打到一半的字。 */
 (function(){
 'use strict';
@@ -108,12 +109,14 @@ function kindSteps(sl,kind,d){ var hol=kind==='holiday', w=MG.wd(d); return MG.E
 /* 不是每次都有的步驟，小字寫什麼時候才有 */
 function whenHas(o,kind){ var L=MG.E.dayListOf(o), a=[]; if(o.days==='wed')a.push('週三'); if(o.days==='weekend')a.push('週六日'); if(o.days==='home')a.push('在家吃'); if(L){ L=L.filter(function(x){ return kind==='holiday'||(x>0&&x<6); }); if(L.length<(kind==='holiday'?7:5))a.push('週'+L.map(function(x){ return MG.WD[x]; }).join('')); } if(o.arriveBy)a.push(o.arriveBy+' 前到家'); return a.join('，'); }
 function timesPage(){ var E=MG.E, kind=V.tmKind==='holiday'?'holiday':'school', other=kind==='holiday'?'school':'holiday', min=function(n){ return n<1?Math.round(n*60)+' 秒':n+' 分'; }, word={school:'平日',holiday:'假日'}[kind], tag='<small class="tagw">改過</small>', row=function(a,l,on,v,at,sub){ return btn(a,'<span class="grow">'+l+(on?' '+tag:'')+(sub?'<small class="dim"> '+esc(sub)+'</small>':'')+'</span><span class="rv">'+v+' ›</span>','row',at); };
-  var h='<div class="seg nwdays">'+btn('tmkind','平日',kind==='school'?'on':'',dA({v:'school'}))+btn('tmkind','假日',kind==='holiday'?'on':'',dA({v:'holiday'}))+'</div><div class="hsub pad">'+(kind==='holiday'?'假日＝週六、週日和國定假日。':'')+'這裡改的是以後都用的時間；只想改今天，到「現在」頁點那一步。點步驟可以看檢查清單。</div>';
-  h+=kind==='holiday'?'<div class="hsub pad">假日沒有固定的離家、聽故事和熄燈時刻，當天想要再到「現在」頁點中間那格選。</div>'
+  var pc=APP.PC(), G, C2=[], h='<div class="seg nwdays">'+btn('tmkind','平日',kind==='school'?'on':'',dA({v:'school'}))+btn('tmkind','假日',kind==='holiday'?'on':'',dA({v:'holiday'}))+'</div><div class="hsub pad">'+(kind==='holiday'?'假日＝週六、週日和國定假日。':'')+'這裡改的是以後都用的時間；只想改今天，到「現在」頁點那一步。點步驟可以看檢查清單。</div>';
+  G=kind==='holiday'?'<div class="hsub pad">假日沒有固定的離家、聽故事和熄燈時刻，當天想要再到「現在」頁點中間那格選。</div>'
     :'<div class="grp cg">平日的時刻</div><div class="card rows">'+['leave','story','sleep'].map(function(g){ if(g==='sleep'&&!ST.sleepAt)return '<div class="row dim">熄燈<span class="rv">設定表填了 sleep_n 才有</span></div>';
     var f=MG.planFrom(g==='leave'?'M':'N'), p=E.planVal(g,f), v=p||MG.sheetGoal(g); return row('when',esc(g==='leave'?MG.R_NEW.out:g==='story'?MG.R_NEW.story:'熄燈'),p,v?esc(v):'沒有',dA({g:g,ever:1})); }).join('')+'</div>';
+  if(!pc)h+=G;
   ['M','N'].forEach(function(sl){ var d=MG.nextDay(sl,kind), twin=kindSteps(sl,other,MG.nextDay(sl,other)).map(function(o){ return o.k; });
-    h+='<div class="grp cg">'+word+(sl==='M'?'早上':'晚上')+'<span class="rv">'+md(d)+' 週'+MG.WD[MG.wd(d)]+' 起的步驟</span></div><div class="card rows">'+kindSteps(sl,kind,d).map(function(o){ return row('planmin',esc(o.k),o.refBy==='plan',o.kind==='timed'?min(o.ref):'不計時',dA({k:sl+'|'+o.k,dt:d,both:twin.indexOf(o.k)>=0?1:null}),whenHas(o,kind)); }).join('')+'</div>'; });
+    C2.push('<div class="grp cg">'+word+(sl==='M'?'早上':'晚上')+'<span class="rv">'+md(d)+' 週'+MG.WD[MG.wd(d)]+' 起的步驟</span></div><div class="card rows">'+kindSteps(sl,kind,d).map(function(o){ return row('planmin',esc(o.k),o.refBy==='plan',o.kind==='timed'?min(o.ref):'不計時',dA({k:sl+'|'+o.k,dt:d,both:twin.indexOf(o.k)>=0?1:null}),whenHas(o,kind)); }).join('')+'</div>'); });
+  h+=pc?'<div class="tm2"><div>'+C2[0]+'</div><div>'+C2[1]+'</div></div><div class="tmg">'+G+'</div>':C2.join('');
   return h+'<div class="hint">平日和假日同名的步驟用同一個時間，改一邊，兩邊都變。已經開始的那一格不會變，從下一格起算；過去的紀錄照當時的時間算星。</div>'; }
 A.tmkind=function(el){ V.tmKind=el.dataset.v; APP.render(); };
 

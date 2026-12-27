@@ -12,6 +12,7 @@
 // v13.7.3 用記住的帳號繼續卻登入失敗時：只有帳號真的登不進去才忘掉；自己關掉登入視窗、視窗被擋、元件載不到（KEEP_ON）保留，下次仍是「歡迎回來」。
 // v13.7.4 晚歸找得到了（畫面在 app.js／core.js）：開始今晚時一起選晚歸、過了提問時刻先問「今天晚歸嗎？」、記錄中的今晚主卡下面有晚歸開關。
 // v13.9.1 「錢」分頁（投資模擬的大人這一邊，./money.js）：最後才載入，載不到不擋啟動；用到時才讀投資模擬的設定表與兩個檔。
+// v14.5.0 電腦版（視窗寬 1024 以上）：畫面在 ./pc.js、樣式 ./pc.css；字體 Noto Sans TC 從 Google Fonts 載入，只有電腦版寬度才下載，載不到就用原本的字體。
 import { isConfigured, STAR_SETTINGS_SHEET_ID } from '../shared/config.js';
 import { signIn, signOut, getState, onChange, googleFetch, getToken, AuthError, setLoginHint } from '../shared/auth.js';
 import { loadSettings, SettingsError, SHEETS_RW } from '../shared/settings.js';
@@ -24,7 +25,7 @@ import { makeLibrary, DRIVE_FILE_SCOPE } from '../star/library.js';
 import { makeMusicFile, makeSfx, PLACES, placeOf } from '../star/music-file.js';
 import * as NEWS from '../star/news.js';
 
-export const VERSION = '14.4.0';
+export const VERSION = '14.5.0';
 const SCOPES = [CAL_SCOPE, SHEETS_SCOPE, APPDATA_SCOPE, DRIVE_FILE_SCOPE];
 const ONLY = { includeGrantedScopes: false };
 // v13.11.0「錢」分頁要寫試算表：這個帳號在「錢」分頁按過同意（MONEY_KEY 記帳號）之後，用記住的帳號繼續時一起要，就不用每次再按。沒按過的人不會多看到這項權限
@@ -35,6 +36,16 @@ class GateError extends Error { constructor(m, pick, account) { super(m); this.n
 const V = '?v=' + VERSION;
 const $ = id => document.getElementById(id);
 let appLoaded = false;
+/* v14.5.0 電腦版的字體：手機連樣式檔都不抓（link 的 media 只管套不套用，不合條件還是會下載，所以寬度到了才放進頁面） */
+const WIDE = window.matchMedia('(min-width:1024px)');
+function pcFont() {
+  if (!WIDE.matches || document.getElementById('pc-font')) return;
+  const l = document.createElement('link'); l.id = 'pc-font'; l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap'; document.head.appendChild(l);
+}
+const DEV = () => (WIDE.matches ? '這台電腦' : '這支手機');
+function gateWords() { document.querySelectorAll('#gate [data-dev]').forEach(n => { n.textContent = n.dataset.dev.replace('{dev}', DEV()); }); if ($('gate').dataset.st === 'nosync') $('gate-tag').textContent = GATE_TXT.nosync[1].replace('這支手機', DEV()); }
+WIDE.addEventListener('change', () => { pcFont(); gateWords(); });
+pcFont();
 
 function gateMsg(text, isErr) { const m = $('gate-msg'); m.textContent = text || ''; m.className = 'gmsg' + (isErr ? ' gerr' : ''); }
 
@@ -48,7 +59,7 @@ function lastAccount() { try { const v = String(localStorage.getItem(LAST_KEY) |
 function rememberAccount(em) { try { if (em) localStorage.setItem(LAST_KEY, String(em).trim()); } catch (e) { /* 存不了就下次再選 */ } }
 function forgetAccount() { try { localStorage.removeItem(LAST_KEY); } catch (e) { /* 無妨 */ } }
 function gateState(st) {
-  const g = $('gate'); g.dataset.st = st; $('gate-title').textContent = GATE_TXT[st][0]; $('gate-tag').textContent = GATE_TXT[st][1];
+  const g = $('gate'); g.dataset.st = st; $('gate-title').textContent = GATE_TXT[st][0]; $('gate-tag').textContent = GATE_TXT[st][1]; gateWords();
   if (st === 'back') { const em = lastAccount(); $('gate-email').textContent = em; $('gate-av').textContent = (em.charAt(0) || '?').toUpperCase(); }
 }
 function gateHome() { gateState(lastAccount() ? 'back' : 'first'); }
@@ -143,6 +154,7 @@ async function start(how) {
     await loadScript('../star/engine.js' + V);
     await loadScript('./core.js' + V);
     await loadScript('./ticket.js' + V);
+    await loadScript('./pc.js' + V); // v14.5.0 電腦版排法（app.js 啟動時接上）
     await loadScript('./app.js' + V);
     await loadScript('../star/zhuyin.js' + V); // v13.5.0 等候新聞預覽的注音
     await loadScript('./pages.js' + V); // v14.0.0「設定」分頁：背景音樂、獎勵、問題回報

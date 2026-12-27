@@ -71,7 +71,7 @@ if (files.includes('day/version.js')) {
 }
 // 8. 成長管理室（manage/）：每顆按鈕接得到動作、每個抽屜存在；三個主題的週次算法和駕駛艙畫面一樣、內建主題曲都在；三處版本號相同
 {
-  const M = ['app.js', 'pages.js', 'news.js', 'money.js'].map(f => read('manage/' + f)).join('\n'), used = new Set(), sheets = new Set();
+  const M = ['app.js', 'pc.js', 'pages.js', 'news.js', 'money.js'].map(f => read('manage/' + f)).join('\n'), used = new Set(), sheets = new Set();
   for (const re of [/\bbtn\((?:[^'()]*\?)?'(\w+)'/g, /data-a="(\w+)"/g]) for (const m of M.matchAll(re)) used.add(m[1]);
   const at = M.indexOf('var A={'), body = M.slice(at, M.indexOf('\n};', at)), have = new Set([...body.matchAll(/^  (\w+):function/gm), ...M.matchAll(/\bA\.(\w+)=function/g)].map(m => m[1]));
   check('成長管理室每顆按鈕都接得到動作', used.size < 60 ? ['讀不到按鈕'] : [...used].filter(k => !have.has(k)));
