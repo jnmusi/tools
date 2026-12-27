@@ -11,8 +11,8 @@ import { signIn, signOut, getState, onChange, googleFetch, AuthError, setLoginHi
 import { loadSettings, SettingsError, SHEETS_RW } from '../shared/settings.js';
 import { parseAccess } from '../star/settings-map.js';
 import { accountEmail, accountAllowed, FILE_SCOPE } from '../star/sync.js';
-import { loadMoney, readJson, writeJson, newId, musicBox, VERSION } from './store.js?v=2.1.8';
-import { makePlayer, keepBox } from './music.js?v=2.1.8';
+import { loadMoney, readJson, writeJson, newId, musicBox, VERSION } from './store.js?v=2.1.9';
+import { makePlayer, keepBox } from './music.js?v=2.1.9';
 
 const E = window.Engine, ZY = window.ZY, Q = new URLSearchParams(location.search), DEMO = Q.get('demo') === '1';
 const SCOPES = [SHEETS_RW, FILE_SCOPE], ONLY = { includeGrantedScopes: false };
@@ -74,7 +74,7 @@ window.MONEY = {
   /** 大人核對硬幣了沒：'' 還沒看、'ok' 通過、'again' 請他重放（他按了「都放好了」就回到還沒看） */
   pass(w) { w = w || (state && state.week); const b = state && E.subOf(state, w), x = b && live && live.passes && live.passes[E.weekStart(state, w)]; return !x || x.id !== b.id ? '' : x.ok ? 'ok' : x.redo === b.redo ? 'again' : ''; },
   /** 示範沒有大人，按一下當作通過 */
-  demoPass() { const b = E.subOf(state, state.week); if (DEMO && b) { live.passes = live.passes || {}; live.passes[E.weekStart(state, state.week)] = { id: b.id, ok: true, redo: b.redo }; } },
+  demoPass() { if (DEMO) state.subs.forEach(b => { live.passes = live.passes || {}; live.passes[E.weekStart(state, b.week)] = { id: b.id, ok: true, redo: b.redo }; }); },
   demoNext() { demoDay = E.weekOf(state, demoDay) < 1 ? state.startYmd : E.addDays(E.weekStart(state, E.weekOf(state, demoDay)), 7); window.MONEY_APP.refresh(); }
 };
 

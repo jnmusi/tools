@@ -1,5 +1,5 @@
 /* 成長管理室「理財儲蓄」分頁：投資模擬的大人這一邊（孩子那一邊是 ../money/，平板上用孩子帳號開）。v13.11.0 重做成三塊，v13.13.0 加上「看硬幣」：
-   0. 看硬幣：他送出以後，硬幣在桌上分成幾堆，照同一張清單對一下，按「通過」他才放進筒裡，不對就「請他重分」（v14.2.2：沒送出、沒通過就是還沒成功，真的硬幣留在桌上）。忘了按不會擋住下個星期六，但會一直放在最上面提醒。
+   0. 看硬幣：他送出以後，硬幣在桌上分成幾堆，照同一張清單對一下，按「通過」他才放進筒裡，不對就「請他重分」（v14.2.2：沒送出、沒通過就是還沒成功，真的硬幣留在桌上）。忘了按，他下個星期六就不能分新的錢，這裡會一直放在最上面（v14.3.2）。
    1. 這次給他多少錢：金額、拿哪幾個硬幣（加起來要等於金額）、這次不給。平常是設定表的 allowance，改了只算這一次。
    2. 四個存錢筒檢查：頁面上的數字對照實際數到的，不一樣就改成數到的（對帳）。
    3. 其他：投資現況、前幾個星期、每 4 週多付的真錢、背景音樂、全部重來。
@@ -14,7 +14,7 @@ var esc=MG.esc, md=MG.md, btn=APP.btn, dA=APP.dA, toast=APP.toast, V=APP.V, A=AP
 var D={at:0,busy:false,err:'',auth:false,ids:null,book:'',start:'',live:null,kid:null,saving:false,quiet:false,skip:false,raw:'',expired:false,force:false}, SET=null, PICK='', ED=null, EDS={}, F={};
 var K=[50,10,5,1], PN={dep:'定存',fund:'基金',stock:'股票'};
 var JARS=[{k:'need',n:'需要筒',b:['need']},{k:'share',n:'分享筒',b:['home','give']},{k:'invest',n:'投資筒',b:['invest']},{k:'want',n:'想要筒',b:['want']}];
-var EVERY=60000, MAXAMT=1000, VER='2.1.8';
+var EVERY=60000, MAXAMT=1000, VER='2.1.9';
 function today(){ return MG.M?MG.M.today:E.toYmd(new Date()); }
 function loadEngine(){ if(window.Engine)return Promise.resolve(); return new Promise(function(res,rej){ var s=document.createElement('script'); s.src='../money/engine.js?v='+VER; s.onload=res; s.onerror=function(){ rej(new Error('載入 ../money/engine.js 失敗')); }; document.body.appendChild(s); }); }
 function load(){ if(D.busy)return; D.busy=true; D.err='';
@@ -102,8 +102,8 @@ function subRows(b){ var N=[['need','需要筒'],['home','分享筒（家裡用�
 function passCard(s){ var h='', cur=E.subOf(s,s.week), now=s.week>=1?E.weekStart(s,s.week):'';
   if(cur)h+=card(head('✓','看硬幣',md(now))+passBody(cur,now));
   else if(s.week>=1)h+=tableCard(s,now);
-  var old=s.subs.filter(function(b){ return b.week<s.week&&b.week>=s.week-4&&passOf(b,E.weekStart(s,b.week))!=='ok'; });
-  if(old.length)h=card(head('！','之前還沒看的硬幣',old.length+' 次')+'<div class="warnline">還沒通過就不能放進筒裡，那幾次的硬幣應該還在桌上。先看這裡，再給他這次的錢。</div>'+old.map(function(b){ var y=E.weekStart(s,b.week); return '<div class="lab mt">'+md(y)+'</div>'+passBody(b,y,1); }).join(''))+h;
+  var old=s.subs.filter(function(b){ return b.week<s.week&&passOf(b,E.weekStart(s,b.week))!=='ok'; });   // 不管隔多久都列出來：孩子那邊要等這裡按了才能分這次的錢
+  if(old.length)h=card(head('！','之前還沒看的硬幣',old.length+' 次')+'<div class="warnline">他要等你按「通過」，才能分這次的錢。那次的硬幣應該還在桌上，對過再按。</div>'+old.map(function(b){ var y=E.weekStart(s,b.week); return '<div class="lab mt">'+md(y)+'</div>'+passBody(b,y,1); }).join(''))+h;
   return h; }
 /* v14.2.2 還沒送出：列出桌上應該有哪些真的硬幣，大人數過就記下來。前面幾個星期沒送出的一起算，放最上面提醒。
    記在大人的表 table：{'週六日期':{sig 那時候應該有的硬幣,ok,by,at}}；金額或硬幣改了（sig 不同）就要重數。孩子頁不看這個。 */
