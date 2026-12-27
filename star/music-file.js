@@ -10,6 +10,7 @@
 //   格數＝id 個數（最多 MAX_TRACKS）。沒填就照舊用應用程式資料區（同 v12.14.1）。介面不變：deps 多收 ids（這一組的格子）與 ids2（第二首那組）。
 // v12.25.0 主題曲：駕駛艙三個地方（c 走上山、a 山上的天文台、b 平穩航行）各一首，放在同一批格子裡，用 appProperties.place 認。
 //   有 place 的不算進歌單（tracks 不列）；placed() 列出來、setPlace(地方, 檔) 找空格放進去再清掉舊的、clearPlace(地方) 拿掉、placeUrl(id) 平板下載。
+// v12.27.0 步驟專用音樂也放同一批格子：place＝'s|M或N|步驟名稱'，一步一首，用法同主題曲（格子要有空的；滿了就在設定表 meta music2_ids 多填檔案 id，每組最多 10 個）。
 import { APPDATA_SCOPE, FILE_SCOPE } from './sync.js';
 
 export const MUSIC_NAME = 'music.audio';
@@ -196,7 +197,7 @@ function makeSlots(deps, name) {
     api.setPlace = async (place, file) => {
       api._slot.check(file);
       const all = await every(), old = all.filter(x => placeOf(x) === place), free = all.find(x => x.g._slot.free(x));
-      if (!free) throw new Error('沒有空的位置了，先到歌單刪一首再換');
+      if (!free) throw new Error('沒有空的位置了，先拿掉一首或到歌單刪一首再換');
       await free.g._slot.put(free.id, file, place);
       for (const x of old) { try { await x.g._slot.clear(x.id); } catch (e) { console.warn('舊的那首還沒清掉，下次換歌時再清', e); } } /* placed() 取最新的，舊的留著不影響 */
       return api.placed();

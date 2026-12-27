@@ -33,17 +33,42 @@ export function deviceId() {
 
 export function emptyLive() { return { v: 1, updatedAt: '', device: '', drafts: {}, running: null, lastDone: null }; }
 
+// v12.27.0：草稿的當天調整 adj 按項目合併（每一步的分鐘、每一步的不要／加、三個時刻各算一項），改的時刻在 adjAt（{'ref|步驟': ms, 'off|步驟': ms, 'add|步驟': ms, leave: ms, …}）；同一項取後改的，拿掉的項目只留時刻。
 export const TOMB_KEEP_MS = 3 * 24 * 3600 * 1000;
 const clone = o => (o == null ? o : JSON.parse(JSON.stringify(o)));
 const stepKey = st => st.k + '|' + (st.rep ? +st.rep : 1);
 /** 跟 tomb 比的時刻：有內容用 at，開格子建的空草稿（at:0）用 seedAt */
 export function draftTime(d) { return (d && (d.at || d.seedAt)) || 0; }
+/** v12.27.0 當天調整攤成一項一項：{'ref|步驟': 分鐘, 'off|步驟': 1, 'add|步驟': 1, leave: 'HH:MM', …} */
+export function flatAdj(a) {
+  const o = {}; if (!a) return o;
+  Object.keys(a.ref || {}).forEach(k => { o['ref|' + k] = a.ref[k]; });
+  ['off', 'add'].forEach(f => (a[f] || []).forEach(k => { o[f + '|' + k] = 1; }));
+  ['leave', 'story', 'sleep'].forEach(g => { if (a[g]) o[g] = a[g]; });
+  return o;
+}
+/** 攤開的再收回 adj；一項都沒有回 null */
+export function packAdj(o) {
+  const a = {};
+  Object.keys(o).forEach(k => { const i = k.indexOf('|'), f = i < 0 ? k : k.slice(0, i), n = k.slice(i + 1);
+    if (i < 0) a[f] = o[k]; else if (f === 'ref') (a.ref = a.ref || {})[n] = o[k]; else (a[f] = a[f] || []).push(n); });
+  return Object.keys(a).length ? a : null;
+}
+/** base、other 兩份草稿的當天調整合進 out：同一項取 adjAt 新的，一樣新照 base。兩份都沒調整過就不動 */
+function mergeAdj(out, base, other) {
+  if (!base.adj && !base.adjAt && !other.adj && !other.adjAt) return;
+  const A = flatAdj(base.adj), B = flatAdj(other.adj), ta = base.adjAt || {}, tb = other.adjAt || {}, o = {}, at = {};
+  new Set([A, B, ta, tb].flatMap(Object.keys)).forEach(k => { const x = +ta[k] || 0, y = +tb[k] || 0, src = y > x ? B : A; if (k in src) o[k] = src[k]; if (x || y) at[k] = Math.max(x, y); });
+  const a = packAdj(o); if (a) out.adj = a; else delete out.adj;
+  if (Object.keys(at).length) out.adjAt = at;
+}
 /** 同一格兩份草稿合併：整格欄位取 at 新者；新制草稿的步驟按 k|rep 合併、同一步取 at 新者，sdel 記的刪除不比步驟舊就刪。 */
 export function mergeDraft(a, b) {
   if (!a) return b ? clone(b) : null;
   if (!b) return clone(a);
   const base = (b.at || 0) > (a.at || 0) ? b : a, other = base === a ? b : a, out = clone(base);
   out.at = Math.max(a.at || 0, b.at || 0);
+  mergeAdj(out, base, other);
   if (a.sys !== 12 || b.sys !== 12 || !Array.isArray(a.steps) || !Array.isArray(b.steps)) return out;
   const sdel = Object.assign({}, other.sdel || {});
   Object.keys(base.sdel || {}).forEach(k => { if (!(sdel[k] >= base.sdel[k])) sdel[k] = base.sdel[k]; });
@@ -171,7 +196,7 @@ export function makeSync(deps) {
   function now(getObj) { clearTimeout(timer); pending = null; return enqueue(getObj); }
   function flush() { if (pending) { const g = pending; pending = null; clearTimeout(timer); return enqueue(g); } return chain; }
 
-  return { name: NAME, read, write: writeNow, schedule, now, flush, mergeDrafts, mergeDraft, device: dev, mode: FIXED ? 'file' : 'appdata', get fileId() { return fileId; } };
+  return { name: NAME, read, write: writeNow, schedule, now, flush, mergeDrafts, mergeDraft, flatAdj, packAdj, device: dev, mode: FIXED ? 'file' : 'appdata', get fileId() { return fileId; } };
 }
 
 /** 固定 id 的檔讀不到：這個帳號沒在設定頁選過這個檔，或檔案沒分享給這個帳號。 */

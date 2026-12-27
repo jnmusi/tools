@@ -7,7 +7,8 @@
    大人頁上傳的第二首檔（setFile(url, 2)）優先；完成音效換成上升琶音＋「噹噹！」和弦＋拉炮＋歡呼「耶」＋拍手。
    v12.12.0：setLevel(倍數)＝背景音樂（合成與自己的檔、兩首都算）整體大小聲，1＝原本、0.5＝一半；正在放就慢慢調過去。嗶聲與完成音效不受影響。
             歌單：setFile(url, n, {loop:false}) 放完不循環，放完時 playing 變 false、ended＝那一組（tablet.js 接著放下一首）；
-            Playlist（純邏輯、可在 node 測）：每組洗牌後依序、整組放完重新洗牌，新一輪第一首不等於上一首（只有 1 首時例外），狀態存在給的 store（平板 localStorage）。 */
+            Playlist（純邏輯、可在 node 測）：每組洗牌後依序、整組放完重新洗牌，新一輪第一首不等於上一首（只有 1 首時例外），狀態存在給的 store（平板 localStorage）。
+   v12.27.0：第三組＝步驟專用音樂（start(3)）：只有檔、循環、沒有合成版；放不出來就停，ok(3) 變 false，由 tablet.js 改放原本的。 */
 (function (root) {
 'use strict';
 var blocked = false, ctx = null, master = null, comp = null, echo = null, noiseBuf = null, timer = null, playing = false, step = 0, nextT = 0, ducked = false;
@@ -132,9 +133,9 @@ var LEVEL = 1; /* v12.12.0 大小聲倍數 */
 function target() { return (ducked ? DUCK : VOL) * LEVEL; }
 function ftarget() { return (ducked ? FDUCK : FVOL) * LEVEL; }
 /* 自己的音樂檔：HTML audio、循環；音量用淡入淡出（HTML audio 的音量是線性的，所以另一組大小）。v12.8.0 每一首各一個檔（1＝等待音樂、2＝第二首） */
-var files = { 1: { el: null, ok: false }, 2: { el: null, ok: false } }, mode = '', FVOL = 0.2, FDUCK = 0.05; /* v12.8.0 音量減半（原 0.4／0.1） */
+var files = { 1: { el: null, ok: false }, 2: { el: null, ok: false }, 3: { el: null, ok: false } }, mode = '', FVOL = 0.2, FDUCK = 0.05; /* v12.8.0 音量減半（原 0.4／0.1） */
 var endedN = 0; /* v12.12.0 剛放完的是哪一組（歌單用；start 時清掉） */
-function setFile(url, n, opt) { var F = files[n === 2 ? 2 : 1]; try { var el = new Audio(); el.preload = 'auto'; el.loop = !(opt && opt.loop === false); el.volume = 0; el.src = url; F.el = el; F.ok = true; el.onerror = function () { if (F.el !== el) return; F.ok = false; if (mode === 'file' && files[song] === F) { playing = false; mode = ''; start(song); } };
+function setFile(url, n, opt) { var F = files[n === 2 || n === 3 ? n : 1]; try { var el = new Audio(); el.preload = 'auto'; el.loop = !(opt && opt.loop === false); el.volume = 0; el.src = url; F.el = el; F.ok = true; el.onerror = function () { if (F.el !== el) return; F.ok = false; if (mode === 'file' && files[song] === F) { playing = false; mode = ''; if (song !== 3) start(song); } };
   el.onended = function () { if (F.el !== el || mode !== 'file' || files[song] !== F || !playing) return; playing = false; mode = ''; endedN = song; }; } catch (e) { F.ok = false; } }
 /* ---------- v12.12.0 歌單洗牌（純邏輯）：order＝這一輪的順序、pos＝已經拿到第幾首、last＝上一次拿的那一首；store＝{get(key), set(key, 字串)} ---------- */
 function shuffle(ids, avoidFirst, rnd) { rnd = rnd || Math.random; var a = ids.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(rnd() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; }
@@ -164,11 +165,11 @@ function fadeTo(el, v, sec, done) { clearInterval(el._fade); var from = el.volum
   el._fade = setInterval(function () { i++; try { el.volume = Math.max(0, Math.min(1, from + (v - from) * i / n)); } catch (e) {} if (i >= n) { clearInterval(el._fade); if (done) done(); } }, 50); }
 /* n：1＝等待音樂（預設）、2＝第二首；正在放另一首就先停掉再換 */
 function start(n) {
-  n = n === 2 ? 2 : 1; endedN = 0;
+  n = n === 2 || n === 3 ? n : 1; if (n === 3 && !files[3].ok) return; endedN = 0;
   if (playing && song === n) return;
   if (playing) stop(true);
   song = n; var F = files[n];
-  if (F.ok && F.el) { var el = F.el; playing = true; mode = 'file'; blocked = false; var pr = el.play(); if (pr && pr.catch) pr.catch(function (e) { if (song !== n || mode !== 'file') return; playing = false; mode = ''; if (e && e.name === 'NotAllowedError') { blocked = true; return; } F.ok = false; start(n); }); fadeTo(el, ftarget(), 1.2); return; }
+  if (F.ok && F.el) { var el = F.el; playing = true; mode = 'file'; blocked = false; var pr = el.play(); if (pr && pr.catch) pr.catch(function (e) { if (song !== n || mode !== 'file') return; playing = false; mode = ''; if (e && e.name === 'NotAllowedError') { blocked = true; return; } F.ok = false; if (n !== 3) start(n); }); fadeTo(el, ftarget(), 1.2); return; }
   if (!unlock()) return; if (ctx.state === 'suspended') blocked = true; playing = true; mode = 'synth'; step = 0; nextT = ctx.currentTime + 0.1;
   master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setValueAtTime(0.0001, ctx.currentTime); master.gain.exponentialRampToValueAtTime(target(), ctx.currentTime + 1.2);
   sched(); clearInterval(timer); timer = setInterval(sched, 25);
@@ -222,5 +223,5 @@ function celebrate() { if (!unlock() || ctx.state !== 'running') return false; t
   return true; } catch (e) { return false; } }
 function diag() { var F = files[1], el = files[song].el; return { ctx: ctx ? ctx.state : 'none', mode: mode || (F.ok ? 'file-ready' : 'synth-ready'), file: F.el ? (F.ok ? (F.el.readyState >= 2 ? 'ok' : 'loading') : 'error') : 'none',
   song: song, file2: files[2].el ? (files[2].ok ? 'ok' : 'error') : 'none', gain: mode === 'file' && el ? el.volume : master ? master.gain.value : 0, target: mode === 'file' ? ftarget() : target(), level: LEVEL }; }
-root.KIDMUSIC = { unlock: function () { blocked = false; return unlock(); }, start: start, stop: stop, duck: duck, setLevel: setLevel, get level() { return LEVEL; }, setFile: setFile, beep: beep, celebrate: celebrate, diag: diag, get playing() { return playing; }, get ended() { return endedN; }, Playlist: Playlist, shuffle: shuffle, get source() { return mode; }, get song() { return song; }, get blocked() { return blocked || (mode === 'synth' && !!ctx && ctx.state === 'suspended'); } };
+root.KIDMUSIC = { unlock: function () { blocked = false; return unlock(); }, start: start, stop: stop, duck: duck, setLevel: setLevel, get level() { return LEVEL; }, setFile: setFile, beep: beep, celebrate: celebrate, diag: diag, ok: function (n) { return !!(files[n] && files[n].ok); }, get playing() { return playing; }, get ended() { return endedN; }, Playlist: Playlist, shuffle: shuffle, get source() { return mode; }, get song() { return song; }, get blocked() { return blocked || (mode === 'synth' && !!ctx && ctx.state === 'suspended'); } };
 })(this);

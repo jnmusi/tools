@@ -2,7 +2,7 @@
 // 純函式、不碰畫面與網路，可在 node 測試。缺鍵或格式錯一律丟出 SettingsMapError，列出全部問題，不默默用預設值。
 // 程式碼不含任何家庭資料：名字、日曆、步驟、價目、提醒文字與家規時刻全部來自擁有者私人的設定試算表。
 
-export const VERSION = '12.26.0';
+export const VERSION = '12.27.0';
 export const SPEC_VERSION = '1.37';
 export const TABS = ['steps', 'prices', 'library', 'old_prices', 'situations', 'texts'];
 export const TIERS = ['home', 'half', 'day'];
@@ -17,6 +17,9 @@ export const TEXT_KEYS = ['voice_start', 'voice_start_untimed', 'voice_half', 'v
 // voice_story_rule＝晚上故事步驟記了有聽時平板講的一句（空白＝不講）
 // kid_now_stars（選填，v12.26.0）：分級給星的日期，計時畫面「現在完成 {n} 顆星」那一行（沒填用內建通用說法）。
 //   語音 voice_over_zero_m／voice_over_zero_n（現在完成是 0 顆時的鼓勵，早上／晚上）、voice_done_nostar（不給星的步驟完成時）也是選填
+// v12.27.0（選填，沒填用內建通用說法）：voice_sleep_soon、voice_sleep_now＝平板熄燈前 5 分鐘與到點各唸一次（可用 {min}）；
+//   mgr_adj_forever＝手機長期改時間時的提醒；mgr_voice_overplan＝手機推估來不及時唸的一句（可用 {min}）
+//   meta overplan_say_min（選填，1 以上的整數，沒填＝1）＝會超過幾分以上手機才唸那一句；畫面變色與「會超過 N 分」照舊從 1 分起
 export const KID_TEXT_KEYS = ['kid_wait_title', 'tablet_idle', 'kid_pick_hint', 'kid_picked', 'pause_reasons', 'kid_pause_reasons', 'kid_leave_cap', 'kid_now_stars'];
 // v12.16.0（選填）：news_1–news_3＝等候步驟（steps news=1）時駕駛艙輪流顯示的新聞，每則一句話（text 欄；zhuyin 欄一字一音節）；
 // news_1_art–news_3_art＝那一則的插圖（text 欄放 SVG 原始碼，同 steps art 只當 data: 圖片顯示）
@@ -292,6 +295,8 @@ export function buildStar(raw) {
   // ---- v12.10.0 選填時刻：晚歸模式、截止型步驟 ----
   const optTime = k => { const t = String(meta[k] ?? '').trim(); if (!t) return null; const v = normTime(t); if (!v) P.push(`meta 分頁 ${k}「${t}」不是 H:MM 時刻`); return v; };
   const lateExtraUntil = optTime('late_extra_until');
+  // v12.27.0（選填）：sleep_n＝平日晚上熄燈睡覺的時刻（H:MM）；留白＝沒有熄燈這個功能（平板不唸、手機不顯示離熄燈幾分）
+  const sleepAt = optTime('sleep_n');
   const dl = { line3: optTime('dl_line3'), line2: optTime('dl_line2') || normTime(meta.leave_m), stop: optTime('dl_stop'), warn: optTime('dl_warn') };
   // v12.14.0（選填）：dl_judge＝留白或 1 照完成時刻給星（同 v12.10.0）；0＝截止型步驟完成一律 untimed_star（到了 dl_stop 也不降星），
   // dl_warn、dl_stop 的語音、自動暫停與收尾時刻照舊（駕駛艙收尾時刻改顯示 dl_stop）；這時 dl_line3、dl_line2 不必填
@@ -311,6 +316,8 @@ export function buildStar(raw) {
   const newsSec = optNum('news_sec', 15, v => v >= 5, '要是 5 以上的秒數，或留白');
   // v12.14.1（選填）：alert_repeat＝管理室提示音（他選了下一步、按了平板暫停、平板開始）一次響幾輪，每輪約 0.7 秒、震動跟著同樣輪數（1 到 10 的整數，留白＝4，約 2.8 秒）
   const alertRepeat = (() => { const t = String(meta.alert_repeat ?? '').trim(); if (!t) return 4; if (/^\d+$/.test(t) && +t >= 1 && +t <= 10) return +t; P.push(`meta 分頁 alert_repeat「${t}」要是 1 到 10 的整數，或留白`); return 4; })();
+  // v12.27.0（選填）：overplan_say_min＝推估會超過目標時刻幾分以上，手機才唸 mgr_voice_overplan（1 以上的整數，留白＝1）；畫面不受影響
+  const overSayMin = (() => { const t = String(meta.overplan_say_min ?? '').trim(); if (!t) return 1; if (/^\d+$/.test(t) && +t >= 1) return +t; P.push(`meta 分頁 overplan_say_min「${t}」要是 1 以上的整數，或留白`); return 1; })();
   // v12.13.0（選填）：leave_cap_m＝離家扣星的開關（v12.15.0 起：填 1 以上＝啟用，平日早上過了 leave_m 才完成的步驟照規則算完再扣一顆、最少留一顆；
   // 0 或留白＝不啟用；數值不再是上限，扣幾顆、最少留幾顆寫死在 engine.js。驗證照舊收 0 到 star_full 的整數）；
   // leave_cap_from＝從哪一天的格開始套用（YYYY-MM-DD；留白＝不限日期，已送出的格沒改過的步驟照說明寫的星數）
@@ -352,6 +359,7 @@ export function buildStar(raw) {
       const v = split(vs).filter(x => /^\d+$/.test(x)).map(Number); return { at, barMin: b || defBar, voiceMin: v.length ? v : defVs }; };
       const M = one(meta.leave_m, meta.leave_bar_min, meta.leave_voice_min, 30, [15, 20, 25, 27, 29, 30]), N = one(meta.leave_n, meta.leave_bar_min_n, meta.leave_voice_min_n, 15, [5, 10, 12, 14, 15]);
       return M || N ? { M, N } : null; })(),
+    sleepAt, // v12.27.0 熄燈時刻
     firstSettle: m.first_settle, flowTimeSince: m.flow_time_since,
     starFull: m.star_full, untimedStar: m.untimed_star, earlyStar: m.early_star, overTol: m.over_tolerance_min,
     screenPerWeek: m.screen_per_week, maxItems: m.max_items_per_settle, shelfPerTier: m.shelf_per_tier, priceTag: String(meta.price_tag ?? '').trim(), libraryOwner: String(meta.library_owner ?? '').trim(),
@@ -360,7 +368,7 @@ export function buildStar(raw) {
     lateExtraUntil, dl: dl.line3 || !dl.judge ? dl : null,
     // v12.11.0（選填）：搬平板的待命。move_wait_sec＝等幾秒沒按就自動開始（預設 30）、move_warn_sec＝待命第幾秒提醒一次（預設 15）、
     // move_lead_sec＝按下（或自動）到真正開始計時的固定秒數（預設 8，給語音與倒數）
-    move, managerPollSec, musicQuietRatio, leaveCap, alertRepeat, overBand,
+    move, managerPollSec, musicQuietRatio, leaveCap, alertRepeat, overSayMin, overBand,
     kidPause: { maxMin: m.kid_pause_max_min || 0, perStep: m.kid_pause_per_step || 0, reasons: split(texts.kid_pause_reasons), nocap, nocapFrom: nocap.length && nocapFrom ? nocapFrom : null },
     urls: { dashboard: m.url_dashboard, schedule: m.url_schedule, self: m.url_self },
     reportProject: m.report_project,

@@ -364,3 +364,29 @@ svg.rate polyline{fill:none;stroke-width:2}svg.rate .lm{stroke:var(--acc);fill:v
 .main.tight{gap:6px;padding-bottom:5px}.main.tight .card{padding:9px 12px}.main.tight .hero{gap:6px}.main.tight .hname{font-size:21px}.main.tight .clock{font-size:42px}.main.tight .big{height:47px}.main.tight .next{padding:5px 12px}.main.tight .nbtn{padding:6px 14px}
 .main.tight .num{padding:6px 10px}.main.tight .num b{font-size:19px}.main.tight .strip{padding:6px 8px;gap:2px 3px}.main.tight .si{gap:1px}.main.tight .si .e{height:26px}.main.tight .latecard{padding:5px 12px}.main.tight .feed{min-height:16px}
 .tabs button:not(.on){color:var(--sub)}
+/* ---------- v14.2.0 手機直接調步驟與時間 ---------- */
+/* 三個數字格：大字、小字各固定行高，底線一定對齊；中間那格可以點 */
+.num{display:flex;flex-direction:column;justify-content:flex-start;gap:2px;text-align:left;overflow:hidden}
+.num b{height:28px;line-height:28px}.num b small{line-height:1}.num span{height:17px;line-height:17px}
+.main.tight .num b{height:25px;line-height:25px}
+.num.tap{position:relative}.num.tap::after{content:"";position:absolute;right:9px;top:12px;width:6px;height:6px;border-right:1.8px solid var(--faint);border-bottom:1.8px solid var(--faint);transform:rotate(45deg)}
+.num.ov{background:var(--warnbg);border-color:#e5b375}.num.ov b,.num.ov span,.num.ov b small{color:var(--warn)}.num.ov span{font-weight:700}
+.si.off .e{background:#f6f7f8;color:#b4b9c1;border:1.5px dashed #d3d7dc}.si.off i{color:var(--faint)}
+.si.plus .e{background:#fff;color:var(--acc);border:1.5px dashed #9cc3c5;font-size:16px}
+.si.adj:not(.done):not(.run):not(.pause) i{color:var(--warn);font-weight:700}
+.adjb{border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;margin-top:10px}.adjb .link{padding:8px 0 0;display:block}
+.stp{display:flex;align-items:center;gap:6px}.stp .opt.sq{width:44px;padding:0;font-size:20px}.stp input{width:64px!important;text-align:center;font-weight:700;font-size:18px!important;padding:8px 4px!important}.stp span{font-size:14px;color:var(--sub)}
+.irow.center .stp input{width:88px!important;font-size:26px!important}.irow.center .stp .opt.sq{width:52px;min-height:52px}
+.opt.two.tall small{font-weight:500}
+/* 時鐘面板：直徑最多 292，數字鈕 46（手指按得準），384 寬放得下 */
+.ck{display:flex;flex-direction:column;align-items:center;gap:8px}.ck>.g3{width:100%}
+.ckd{position:relative;width:292px;max-width:100%;aspect-ratio:1;border-radius:50%;background:#eef1f3;flex:0 0 auto}
+.ckn{position:absolute;width:46px;height:46px;margin:-23px 0 0 -23px;border-radius:50%;display:grid;place-items:center;font-size:18px;font-weight:600;font-variant-numeric:tabular-nums}
+.ckn.on{background:var(--acc);color:#fff}
+.ckc{position:absolute;inset:0;margin:auto;width:170px;height:84px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.ckt{display:flex;align-items:center;font-size:42px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}.ckt button{min-width:68px;height:52px;border-radius:10px;font-weight:700;color:var(--sub)}.ckt button.on{background:#fff;color:var(--acc);box-shadow:0 1px 2px rgba(0,0,0,.14)}.ckt b{padding:0 2px;color:var(--sub)}
+.ckc>span{font-size:12px;color:var(--sub);margin-top:6px}
+.ck button:focus-visible{outline:3px solid #e0a040;outline-offset:1px}
+/* 矮的手機（740 高）：晚上選「以後」多一行提醒也放得下 */
+@media (max-height:780px){.ckd{width:256px}.ck{gap:6px}.sheet:has(.ck){padding-top:10px;padding-bottom:calc(12px + env(safe-area-inset-bottom))}.sheet:has(.ck) .sh{margin-bottom:6px}.sheet:has(.ck) .meta{margin-bottom:6px}.sheet:has(.ck) .hint{margin-top:5px}.sheet:has(.ck) .mt{margin-top:7px}.sheet:has(.ck) .primary{height:46px}}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
