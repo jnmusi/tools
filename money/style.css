@@ -389,3 +389,6 @@ body.solid :is(#view, #view *, #hud, #hud *, #room, #room *, #demo, #demoend), b
 .board { top: calc(50% - 50vh + 15vh); } /* 照螢幕的高度排，寬螢幕才不會跟上面的「回家」「可以投資」疊在一起 */
 #room { overflow: clip; }
 @media (max-aspect-ratio: 7/5) { #shoppanel .ownr.row2 .zt { flex-wrap: wrap; } }
+/* 還不能送出時，灰的「送出」跟在那句話後面 */
+.note.two { display: flex; align-items: center; gap: .6em; padding: .3em .45em .3em 1em; } .note .cbtn.wait { pointer-events: auto; font-size: .82em; min-width: 0; padding: .3em .7em .25em; background: linear-gradient(#e9e4d8, #cfc7b4); border-color: #a39a86; box-shadow: 0 .16em 0 #a39a86; color: #6f6757; }
+body.inroom .note .cbtn { pointer-events: none; }

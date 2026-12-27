@@ -1,6 +1,6 @@
 /* 投資模擬 小孩頁：筒裡的小世界。
    畫面：家（四個玻璃筒）→ 走進需要筒、分享筒（丟硬幣）、想要筒（目標）；投資筒一走進去就是三家店的市集。星期六先在市集看結果。
-   口袋：這個星期要分的錢。分到哪個筒、買賣幾份，送出以前都可以改；按「送出」後照清單把真的硬幣放好，再請大人核對。
+   口袋：這個星期要分的錢。分到哪個筒、買賣幾份，送出以前都可以改；按「送出」後照清單把真的硬幣在桌上分成幾堆，大人看過、按「通過」，才放進筒裡（v2.1.8：沒送出、沒看過就是還沒成功）。
    只管畫面與動作；帳都在 ./engine.js 算，登入、讀寫檔在 ./boot.js（window.MONEY）。設定表的數字由 boot.js 蓋進 Engine.RULES。
    畫面上每個中文字都有注音（./zhuyin.js）；例外：輸入框裡正在打的字、數字。
    背景音樂掛點：document 上的事件 money:home、money:enter、money:arrive、money:market、money:shop、money:leave（detail 帶筒或店的代號），之後從管理室配樂時接這裡。
@@ -78,24 +78,39 @@ function buildJars() {
 var was = {};
 function put(id, html) { if (was[id] === html) return; was[id] = html; $(id).innerHTML = html; }   /* 內容沒變就不重寫，畫面才不會閃 */
 function tags() { JARS.forEach(function (j) { put('#tag-' + j.k, Z(j.name) + '<span class="amt"><b>' + showOf(j) + '</b>' + Z('元') + '</span>'); }); }
+/** 通過以後，他按過「都放好了」沒有：只記在這台，不影響帳 */
+var putMem = {};
+function putDone(b) { var k = 'money-put-' + S.run + '-' + b.id; if (putMem[k]) return true; try { return !M.demo && localStorage.getItem('money-put') === k; } catch (e) { return false; } }
+function putMark(b) { var k = 'money-put-' + S.run + '-' + b.id; putMem[k] = 1; try { if (!M.demo) localStorage.setItem('money-put', k); } catch (e) { /* 記不住就再問一次 */ } }
+/** 還要放哪幾顆才能送出（engine.js fillPlan）；草稿沒變就用上次算好的 */
+var planMemo = {};
+function planOf(b) { var k = S.week + '|' + b + '|' + JSON.stringify([S.draft, S.bags, S.buckets]); if (planMemo.k !== k) planMemo = { k: k, p: E.fillPlan(S, b) }; return planMemo.p; }
+/** 送出還不能按時，點了告訴他還差哪一步 */
+function notYet() {
+  var w = E.whyNot(S), b = w === 'share' || w === 'order2' ? 'home' : 'need', n = b === 'home' ? '分享筒' : '需要筒', p;
+  if (w === 'min') return '投資要留 ' + E.pocket(S).min + ' 元，才可以送出。';
+  p = planOf(b); return n + '再放 ' + p.sum + ' 元，' + (p.next ? '再放' + (b === 'need' ? '分享筒' : '需要筒') + '。' : '就可以送出。');
+}
 /** 家裡下面那句話：只說現在要做的一件事 */
 function hintText() {
   if (S.week < 1) return '星期六開始！' + md(S.startYmd) + '見。';
   if (satNow()) return '星期六到了！點投資筒。';
   var b = subNow(), o, w, m;
-  if (b) { m = M.pass(); return m === 'again' ? '硬幣放錯了，再看清單。' : m === 'ok' ? '這個星期完成了！' : '請爸爸媽媽來看硬幣。'; }
+  if (b) { m = M.pass(); return m === 'again' ? '硬幣分錯了，再看清單。' : m === 'ok' ? putDone(b) ? '這個星期完成了！' : '通過了！放進筒裡吧。' : '硬幣先放桌上，等爸媽看。'; }
   w = E.whyNot(S); o = E.pocket(S); m = o.min;
   if (w === 'empty') return '這個星期沒有新的零用錢。';
   if (w === 'need') return '先點需要筒放錢。'; if (w === 'share') return '再點分享筒放錢。';
-  if (w === 'order') return '需要筒還差 ' + o.toNeed + ' 元。'; if (w === 'order2') return '分享筒還差 ' + o.toShare + ' 元。';
+  if (w === 'order') return '需要筒再放 ' + planOf('need').sum + ' 元。'; if (w === 'order2') return '分享筒再放 ' + planOf('home').sum + ' 元。';
   return w ? '投資要留 ' + m + ' 元。' : '';
 }
 function hud() {
   if (!S) return;
-  tags(); var h = hintText(), ready = openNow() && !E.whyNot(S), again = !!subNow() && M.pass() === 'again', left = openNow() ? E.shown(S).bag : 0, pre = !M.demo && S.week < 1;   // pre＝還沒到開始那天：只能等，所以給他試玩的入口
-  put('#hint', h ? Z(h) : ''); $('#jar-invest').classList.toggle('call', satNow());
+  tags(); var h = hintText(), ready = openNow() && !E.whyNot(S), ps = subNow() ? M.pass() : '', again = ps === 'again' || ps === 'ok' && !putDone(subNow()), left = openNow() ? E.shown(S).bag : 0, pre = !M.demo && S.week < 1;   // pre＝還沒到開始那天：只能等，所以給他試玩的入口
+  var wait = h && !pre && !ready && openNow() && E.whyNot(S) !== 'empty';   // 還不能送出：灰的「送出」跟在那句話後面，一直看得到
+  put('#hint', h ? '<div class="hl">' + Z(h) + '</div>' + (wait ? btn('notyet', Z('送出'), 'wait') : '') : ''); $('#hint').classList.toggle('two', !!wait); $('#jar-invest').classList.toggle('call', satNow());
   $('#go').hidden = !(ready || again || pre); $('#go').setAttribute('data-act', pre ? 'trydemo' : again ? 'again' : 'go'); put('#go', Z(pre ? '先玩玩看' : again ? '看清單' : '送出')); document.body.classList.toggle('ready', ready && !again); $('#go').classList.toggle('side', pre || again);
   $('#pouch').hidden = !left; if (left) put('#pouch', '<div class="left">' + Z('口袋有') + '<b>' + left + '</b>' + Z('元') + '</div>');
+  if (M.demo) $('#demo').textContent = subNow() && !M.pass() ? '示範：當作爸媽看過了' : '示範：跳到下一個星期六';
   put('#bookbtn', '<i class="bk"></i>' + Z('小帳本'));
 }
 
@@ -130,7 +145,8 @@ function panelHtml() {
   if (j.k === 'share') h += '<div class="slots">' + [['home', '家裡用的'], ['give', '給別人的']].map(function (x) { return '<button type="button" class="slot' + (slot === x[0] ? ' on' : '') + '" data-act="slot" data-s="' + x[0] + '">' + Z(x[1]) + '<span class="n"><b>' + (S.buckets[x[0]] + E.putSum(S, [x[0]])) + '</b>' + Z('元') + '</span></button>'; }).join('') + '</div>';
   h += '<div class="card say' + (warnTxt ? ' warn' : '') + '">' + Z(warnTxt || line) + '<div class="bar2"><i style="width:' + Math.min(100, Math.round(n / R.needLine * 100)) + '%"></i></div></div>';
   if (op && (o.left > 0 || E.canTakeBack(S, j.bk))) h += '<div class="left2">' + Z([p.bag ? '口袋有 ' + p.bag + ' 元' : '', idle ? '投資筒可以拿 ' + idle + ' 元' : ''].filter(Boolean).join('，') || '口袋有 0 元') + '</div><div class="tray">' + KINDS.filter(function (v) { return c[v] || E.canTakeBack(S, j.bk) && S.draft.put.some(function (p) { return p.v === v; }); }).map(function (v) { return btn('drop', '<i class="ci"></i>' + Z(v + ' 元') + '<span class="cnt">' + c[v] + '</span>', 'k' + v + (c[v] ? '' : ' gone'), { v: v }, !c[v]); }).join('') + btn('back', Z('拿回來'), 'ghost', null, !E.canTakeBack(S, j.bk)) + '</div>';
-  return h + '<div class="tray low">' + btn('spend', Z('拿錢出來用'), 'ghost', null, !freeOf(j)) + '</div>';
+  var w = op ? E.whyNot(S) : '', all = (j.k === 'need' && w === 'order') || (j.k === 'share' && w === 'order2');
+  return h + '<div class="tray low">' + (all ? btn('fillall', Z('剩下的都放進來'), 'gold') : '') + btn('spend', Z('拿錢出來用'), 'ghost', null, !freeOf(j)) + '</div>';
 }
 function goalsHtml() {
   var gp = E.goalProgress(S, wantMore()), h = (gp.length ? '' : '<div class="card say">' + Z('你想存錢買什麼？') + '</div>') + '<div class="goals">';
@@ -421,10 +437,10 @@ function rowsOf(p) {
   return out;
 }
 function listSheet(p, again) {
-  var L = rowsOf(p), top = []; ticks = {}; listKey = again ? '' : JSON.stringify(p.jars); if (again) top.push('照這張清單，把放錯的換過來。');
+  var L = rowsOf(p), top = []; ticks = {}; listKey = again ? '' : JSON.stringify(p.jars); top.push(again === 'put' ? '照清單，把桌上的硬幣放進筒裡。' : again ? '照這張清單，在桌上重新分。' : '先在桌上分成幾堆，還不要放進筒裡。');
   if (p.win) top.push('爸爸媽媽給你賺的 ' + p.win + ' 元。'); if (p.lose) top.push('賠的 ' + p.lose + ' 元，還給爸爸媽媽。'); if (E.BUCKETS.some(function (b) { var c = p.jars[b].c, v = KINDS.map(function (k) { return c[k]; }); return Math.min.apply(0, v) < 0 && Math.max.apply(0, v) > 0; })) top.push('要換零錢，請爸爸媽媽幫忙。'); if (p.harvest) top.push('投資筒滿 ' + R.treeMax + ' 元了！' + p.harvest + ' 元搬到想要筒。');
   sheet((top.length ? '<div class="ltop">' + top.map(function (t) { return Z(t); }).join('') + '</div>' : '') + '<div class="list">' + (L.length ? L.map(function (x, i) { return '<button type="button" class="ln' + (x.g < 0 ? ' outc' : '') + '" data-act="tick" data-i="' + i + '"><img src="a/jar' + x.n + '_c.webp" alt=""><span class="nm">' + Z(x.g < 0 ? '從' + x.name + '拿出' : x.name) + '</span><span class="am"><b>' + x.amt + '</b>' + Z('元') + '</span><span class="cn">' + x.c.map(function (y) { return '<span><i class="c k' + y[0] + '"><em>' + y[0] + '</em></i>×' + y[1] + '</span>'; }).join('') + '</span><i class="ck"></i></button>'; }).join('') : '<div class="lead">' + Z('硬幣不用動。') + '</div>') + '</div>' +
-    '<div class="tray mid">' + (again ? '' : btn('close', Z('回去改'), 'ghost') + (E.winNow(S) ? btn('earnagain', Z('賺的改放哪裡'), 'ghost') : '')) + btn(again ? 'againok' : 'sent', Z('都放好了'), 'gold', null, L.length > 0) + '</div>', 'wide');
+    '<div class="tray mid">' + (again ? '' : btn('close', Z('回去改'), 'ghost') + (E.winNow(S) ? btn('earnagain', Z('賺的改放哪裡'), 'ghost') : '')) + btn(again === 'put' ? 'putok' : again ? 'againok' : 'sent', Z(again === 'put' ? '都放好了' : '都分好了'), 'gold', null, L.length > 0) + '</div>', 'wide');
 }
 /* 價格可以打字或整段貼上：認得「NT$1,299」「299.00」「２９９元」，小數四捨五入；超過 99999 或沒有數字就請他看一下 */
 function readPrice(t) { t = String(t).replace(/[０-９．，]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 65248); }).replace(/,/g, ''); var m = /\d+(\.\d+)?/.exec(t), v = m ? Math.round(+m[0]) : 0; return v >= 1 && v <= 99999 ? v : 0; }
@@ -499,8 +515,8 @@ var ACT = {
   dreamn: function (d) { draft.n += +d.d; snd.tick(700, .04); dreamSheet(); }, dreamok: function () { var r = E.setDream(S, draft.n); closeSheet(); if (!r.ok) return; save(); snd.chime(); panelSoft(); bump(); },
   go: function () { if (cur || busy) return; var w = E.whyNot(S); if (w) { hud(); return; } if (E.winNow(S) && asked !== winKey()) { after = 'go'; earnSheet(); return; } snd.chime(); listSheet(E.preview(S)); },
   earnagain: function () { after = 'go'; earnSheet(); },
-  again: function () { var b = subNow(); if (!cur && !busy && b) listSheet(b, true); },
-  tick: function (d) { ticks[d.i] = !ticks[d.i]; snd.tick(ticks[d.i] ? 900 : 500, .05); var L = document.querySelectorAll('#sheet .ln'), all = true; L[+d.i].classList.toggle('on', !!ticks[d.i]); [].forEach.call(L, function (x, i) { if (!ticks[i]) all = false; }); $('#sheet [data-act=sent], #sheet [data-act=againok]').disabled = !all; },
+  again: function () { var b = subNow(); if (!cur && !busy && b) listSheet(b, M.pass() === 'ok' ? 'put' : true); }, putok: function () { var b = subNow(); closeSheet(); if (b) putMark(b); snd.chime(); hud(); },
+  tick: function (d) { ticks[d.i] = !ticks[d.i]; snd.tick(ticks[d.i] ? 900 : 500, .05); var L = document.querySelectorAll('#sheet .ln'), all = true; L[+d.i].classList.toggle('on', !!ticks[d.i]); [].forEach.call(L, function (x, i) { if (!ticks[i]) all = false; }); $('#sheet [data-act=sent], #sheet [data-act=putok], #sheet [data-act=againok]').disabled = !all; },
   sent: function () { if (listStale()) return; var r = E.submit(S); closeSheet(); if (!r.ok) { hud(); return; } save(); snd.chime(); hud(); }, againok: function () { var b = subNow(); closeSheet(); if (b && E.putAgain(S, b.id).ok) save(); snd.chime(); hud(); },
   undo: function (d) { var r = E.undo(S, +d.id); if (!r.ok) return; save(); snd.tick(500, .05); if ($('#sheet').classList.contains('on')) bookSheet(); if (cur && mode === 'jar') { rePile(); panelSoft(); } else hud(); },
   goalnew: function () { draft = { icon: 0, name: GOAL_ICONS[0][1], price: 20 }; goalSheet(); }, gicon: function (d) { pick(GOAL_ICONS, +d.i); goalSheet(); },
@@ -516,7 +532,9 @@ var ACT = {
   close: closeSheet, book: function () { if (cur || busy || S.week < 1) return; book = { t: E.closedWeeks(S) ? 'week' : 'log', i: 0 }; bookSheet(); },   // 還沒有週報時先翻到記帳，不會是一張空白的紙
   welcomeok: function () { greeted = true; if (S.week === 1 && E.markSeen(S, 1).ok) save(); closeSheet(); snd.chime(); hud(); },
   booktab: function (d) { book = { t: d.t, i: 0 }; snd.tick(700, .03); bookSheet(); }, page: function (d) { book.i += +d.d; bookSheet(); },
-  demonext: function () { if (cur || busy) return; closeSheet(); M.demoNext(); },
+  notyet: function () { if (!cur && !busy) { snd.tick(330, .05); toast(notYet()); } },
+  fillall: function () { var b = cur.k === 'share' ? slot : 'need', L = E.fillPlan(S, b).v; if (!L.length) return; L.forEach(function (v) { E.drop(S, b, v); }); warnTxt = ''; save(); snd.clink(10); rePile(); panelSoft(); bump(); },
+  demonext: function () { if (cur || busy) return; if (subNow() && !M.pass()) { M.demoPass(); hud(); return; } if (E.open(S) && E.pocket(S).all) { confirmSheet('這個星期還沒有送出，要跳過嗎？', '跳過', 'demoskip'); return; } ACT.demoskip(); }, demoskip: function () { closeSheet(); M.demoNext(); },
   trydemo: function () { if (cur || busy) return; location.href = './?demo=1'; }, demoend: function () { if (cur || busy) return; location.href = './'; }
 };
 function hopShop() { var n = $('#shopnpc'); n.classList.remove('hop2'); void n.offsetWidth; n.classList.add('hop2'); }
@@ -610,7 +628,12 @@ var resized = false, later = false, started = false, greeted = false;
 function refresh() { if (!started) return;
   if (cur && !busy) { later = true; var a0 = E.pocket(S).all, r0 = S.reset || 0; if (!M.sync()) return;   // 人在筒裡、店裡：大人剛改的也馬上算進來（換週的除外，回到家才換）
     if (a0 !== E.pocket(S).all || r0 !== (S.reset || 0)) { closeSheet(); toast(r0 !== (S.reset || 0) ? '爸爸媽媽改了，這次的錢再分一次。' : '爸爸媽媽改了這次的錢。'); } redraw(); return; }
-  if (cur || busy) { later = true; return; } S = M.state(); if (!S) { location.reload(); return; } if (S.week !== shown && $('#sheet').classList.contains('on') && $('#sheet .list')) closeSheet(); if (S.week === shown && (S.reset || 0) !== resetN) toast('爸爸媽媽改了，這次的錢再分一次。'); resetN = S.reset || 0; shown = S.week; hud(); listStale(); if (S.week >= 1 && S.seen === 0 && !greeted && !$('#sheet').classList.contains('on')) welcome(); }
+  if (cur || busy) { later = true; return; } S = M.state(); if (!S) { location.reload(); return; } if (S.week !== shown && $('#sheet').classList.contains('on') && $('#sheet .list')) closeSheet(); if (S.week === shown && (S.reset || 0) !== resetN) toast('爸爸媽媽改了，這次的錢再分一次。'); resetN = S.reset || 0; shown = S.week; hud(); listStale(); if (S.week >= 1 && S.seen === 0 && !greeted && !$('#sheet').classList.contains('on')) welcome(); else if (toldW !== S.week && satNow() && !$('#sheet').classList.contains('on')) { if (E.unsent(S).n) { toldW = S.week; unsentSheet(); } else if (E.subOf(S, S.week - 1) && M.pass(S.week - 1) !== 'ok') { toldW = S.week; unseenSheet(); } } }
+var toldW = 0;
+/** 上個星期送出了，可是大人還沒看：硬幣應該還在桌上，先請大人看，才不會跟這次的混在一起 */
+function unseenSheet() { sheet('<div class="lead">' + Z('上個星期的硬幣，爸爸媽媽還沒看。') + '</div><div class="lead">' + Z('先請他們看，再分這次的。') + '</div><div class="tray mid">' + btn('close', Z('知道了'), 'gold') + '</div>', 'ask'); }
+/** 上個星期沒按送出：一打開就說，不要讓他自己猜口袋的錢為什麼變多 */
+function unsentSheet() { var u = E.unsent(S); sheet('<div class="lead">' + Z((u.n > 1 ? '前 ' + u.n + ' 個星期' : '上個星期') + '沒有送出。') + '</div><div class="lead">' + Z(u.sum + ' 元還在口袋，這次一起分。') + '</div><div class="cap mid">' + Z('價錢換了，想買的要重新選。') + '</div><div class="tray mid">' + btn('close', Z('知道了'), 'gold') + '</div>', 'ask'); }
 var shown = 0;
 /** 清單開著時大人改了錢：清單已經不對了，收起來請他重看 */
 function listStale() { if (!$('#sheet').classList.contains('on') || !$('#sheet .list') || !listKey) return false; var p = E.preview(S); if (p && JSON.stringify(p.jars) === listKey) return false; closeSheet(); hud(); toast('爸爸媽媽改了這次的錢，再看一次清單。'); return true; }
@@ -626,7 +649,7 @@ function swapped(failed) {
 function start() {
   S = M.state(); started = true; fit(); buildJars(); was = {}; glints(); birds(); dust(); parallax(); hud();
   addEventListener('resize', function () { if (!cur) fit(); else resized = true; });
-  $('#demo').hidden = !M.demo; if (M.demo) $('#demo').textContent = '示範：跳到下一個星期六'; $('#demoend').hidden = !M.demo;
+  $('#demo').hidden = !M.demo; $('#demoend').hidden = !M.demo;
   /* 其他畫面的大圖：等首頁安靜下來，一張一張先下載（不先解開，免得一開頁就卡） */
   var q = ['a/glass.webp', 'a/cork.webp', 'a/glass_mask.webp', 'a/scene1.jpg', 'a/scene2.jpg', 'a/scene3.jpg', 'a/scene4.jpg', 'a/sat.jpg', 'a/npc_owl.webp', 'a/npc_fox.webp', 'a/npc_rabbit.webp', 'a/shop_dep.jpg', 'a/shop_stock.jpg', 'a/shop_fund.jpg', 'a/scene1_blur.jpg', 'a/scene2_blur.jpg', 'a/scene3_blur.jpg', 'a/scene4_blur.jpg', 'a/table.webp', 'a/sat_blur.jpg', 'a/shop_dep_blur.jpg', 'a/shop_stock_blur.jpg', 'a/shop_fund_blur.jpg'];
   function next() { var u = q.shift(); if (!u) return; if (busy) { q.unshift(u); setTimeout(next, 500); return; } var im = pic(u); if (im.complete) { setTimeout(next, 0); return; } im.addEventListener('load', next); im.addEventListener('error', next); }

@@ -1,5 +1,5 @@
 /* 成長管理室「理財儲蓄」分頁：投資模擬的大人這一邊（孩子那一邊是 ../money/，平板上用孩子帳號開）。v13.11.0 重做成三塊，v13.13.0 加上「看硬幣」：
-   0. 看硬幣：他送出以後，照同一張清單打開筒子對一下，按「通過」或「請他重放」。忘了按不會擋住下個星期六。
+   0. 看硬幣：他送出以後，硬幣在桌上分成幾堆，照同一張清單對一下，按「通過」他才放進筒裡，不對就「請他重分」（v14.2.2：沒送出、沒通過就是還沒成功，真的硬幣留在桌上）。忘了按不會擋住下個星期六，但會一直放在最上面提醒。
    1. 這次給他多少錢：金額、拿哪幾個硬幣（加起來要等於金額）、這次不給。平常是設定表的 allowance，改了只算這一次。
    2. 四個存錢筒檢查：頁面上的數字對照實際數到的，不一樣就改成數到的（對帳）。
    3. 其他：投資現況、前幾個星期、每 4 週多付的真錢、背景音樂、全部重來。
@@ -14,7 +14,7 @@ var esc=MG.esc, md=MG.md, btn=APP.btn, dA=APP.dA, toast=APP.toast, V=APP.V, A=AP
 var D={at:0,busy:false,err:'',auth:false,ids:null,book:'',start:'',live:null,kid:null,saving:false,quiet:false,skip:false,raw:'',expired:false,force:false}, SET=null, PICK='', ED=null, EDS={}, F={};
 var K=[50,10,5,1], PN={dep:'定存',fund:'基金',stock:'股票'};
 var JARS=[{k:'need',n:'需要筒',b:['need']},{k:'share',n:'分享筒',b:['home','give']},{k:'invest',n:'投資筒',b:['invest']},{k:'want',n:'想要筒',b:['want']}];
-var EVERY=60000, MAXAMT=1000, VER='2.1.6';
+var EVERY=60000, MAXAMT=1000, VER='2.1.8';
 function today(){ return MG.M?MG.M.today:E.toYmd(new Date()); }
 function loadEngine(){ if(window.Engine)return Promise.resolve(); return new Promise(function(res,rej){ var s=document.createElement('script'); s.src='../money/engine.js?v='+VER; s.onload=res; s.onerror=function(){ rej(new Error('載入 ../money/engine.js 失敗')); }; document.body.appendChild(s); }); }
 function load(){ if(D.busy)return; D.busy=true; D.err='';
@@ -101,14 +101,24 @@ function subRows(b){ var N=[['need','需要筒'],['home','分享筒（家裡用�
   return h||'<div class="hsub">這次硬幣都不用動。</div>'; }
 function passCard(s){ var h='', cur=E.subOf(s,s.week), now=s.week>=1?E.weekStart(s,s.week):'';
   if(cur)h+=card(head('✓','看硬幣',md(now))+passBody(cur,now));
-  else if(s.week>=1)h+=card(head('✓','看硬幣',md(now))+'<div class="hsub">他這個星期還沒送出。送出以前，硬幣都還在桌上，不算在筒裡。</div>');
+  else if(s.week>=1)h+=tableCard(s,now);
   var old=s.subs.filter(function(b){ return b.week<s.week&&b.week>=s.week-4&&passOf(b,E.weekStart(s,b.week))!=='ok'; });
-  if(old.length)h+=card('<details class="prev"><summary>之前還沒核對的（'+old.length+' 次）</summary>'+old.map(function(b){ var y=E.weekStart(s,b.week); return '<div class="lab mt">'+md(y)+'</div>'+passBody(b,y,1); }).join('')+'</details>');
+  if(old.length)h=card(head('！','之前還沒看的硬幣',old.length+' 次')+'<div class="warnline">還沒通過就不能放進筒裡，那幾次的硬幣應該還在桌上。先看這裡，再給他這次的錢。</div>'+old.map(function(b){ var y=E.weekStart(s,b.week); return '<div class="lab mt">'+md(y)+'</div>'+passBody(b,y,1); }).join(''))+h;
   return h; }
+/* v14.2.2 還沒送出：列出桌上應該有哪些真的硬幣，大人數過就記下來。前面幾個星期沒送出的一起算，放最上面提醒。
+   記在大人的表 table：{'週六日期':{sig 那時候應該有的硬幣,ok,by,at}}；金額或硬幣改了（sig 不同）就要重數。孩子頁不看這個。 */
+function tableSig(c){ return K.map(function(k){ return c[k]; }).join(','); }
+function tableOf(c,y){ var x=(D.live.table||{})[y]; return x&&x.sig===tableSig(c)?x:null; }
+function tableCard(s,y){ var c=E.onTable(s), t=E.sumCoins(c), u=E.unsent(s), x=tableOf(c,y), h=head('！','他還沒送出',md(y));
+  if(u.n)h+='<div class="warnline">前面有 '+u.n+' 個星期沒送出，'+u.sum+' 元還留在口袋，會跟這次的一起分。那幾次想買的沒有買成。</div>';
+  if(!t)return card(h+'<div class="hsub">這個星期沒有零用錢要分。</div>');
+  h+='<div class="hsub">送出以前，真的硬幣都還在桌上，不能先放進筒裡，也不能先花掉。</div><div class="mopass"><b>桌上應該有</b><span>'+t+' 元<small>'+coinTxt(c,1)+'</small></span></div>';
+  h+=x?x.ok?'<div class="mook">數過了，一樣（'+esc(when(x.at))+'）。</div>':'<div class="warnline">你數到的不一樣（'+esc(when(x.at))+'）。先跟他一起找，找不到就在下面第 1 塊改這次的金額和硬幣；前面星期的不算了，就按「那次不給」。改完再數一次。</div>':'<div class="hint">拿桌上的硬幣對一下。</div>';
+  return card(h+'<div class="g2 mt">'+btn('motable','不一樣','opt'+(D.saving||x&&!x.ok?' dis':''),dA({v:y,n:0}))+btn('motable',D.saving?'存檔中…':'數過了，一樣','opt pri'+(D.saving||x&&x.ok?' dis':''),dA({v:y,n:1}))+'</div>'); }
 function passBody(b,y,old){ var st=passOf(b,y), T=[]; if(b.win)T.push('你要給他賺的 '+b.win+' 元'); if(b.lose)T.push('他要還你賠的 '+b.lose+' 元');
   b.sold.forEach(function(x){ T.push('賣'+PN[x.prod]+' '+x.units+' 份'); }); b.bought.forEach(function(x){ T.push('買'+PN[x.prod]+' '+x.units+' 份（'+x.cost+' 元）'); }); if(b.dream)T.push('從投資筒拿 '+b.dream+' 元到想要筒'); if(b.harvest)T.push('投資筒滿 '+E.RULES.treeMax+' 元，搬 '+b.harvest+' 元到想要筒');
-  return (st==='ok'?'<div class="mook">已經通過。</div>':st==='again'?'<div class="warnline">已經請他重放，等他放好再看一次。</div>':b.redo?'<div class="warnline">他重放好了，再看一次。</div>':'')+subRows(b)+(T.length?'<div class="hint">'+T.join('。')+'。</div>':'')+
-    (st==='ok'?'':old?btn('mopass',D.saving?'存檔中…':'通過','opt pri wide mt'+(D.saving?' dis':''),dA({v:y,i:b.id,r:b.redo,n:1}))+'<div class="hint">隔了一個星期，不能再請他照清單重放。筒裡數字不對的話，用下面的檢查改。</div>':'<div class="g2 mt">'+btn('mopass','請他重放','opt'+(st==='again'||D.saving?' dis':''),dA({v:y,i:b.id,r:b.redo,n:0}))+btn('mopass',D.saving?'存檔中…':'通過','opt pri'+(D.saving?' dis':''),dA({v:y,i:b.id,r:b.redo,n:1}))+'</div>'); }
+  return (st==='ok'?'<div class="mook">已經通過，他可以把硬幣放進筒裡了。</div>':st==='again'?'<div class="warnline">已經請他重分，等他分好再看一次。</div>':b.redo?'<div class="warnline">他重分好了，再看一次。</div>':'<div class="hsub">硬幣還在桌上，他照清單分成幾堆。對過、按「通過」，他才能放進筒裡。</div>')+subRows(b)+(T.length?'<div class="hint">'+T.join('。')+'。</div>':'')+
+    (st==='ok'?'':old?btn('mopass',D.saving?'存檔中…':'通過','opt pri wide mt'+(D.saving?' dis':''),dA({v:y,i:b.id,r:b.redo,n:1}))+'<div class="hint">隔了一個星期，不能再請他重分。桌上的硬幣對不上的話，先按「通過」，再用下面的檢查改。</div>':'<div class="g2 mt">'+btn('mopass','請他重分','opt'+(st==='again'||D.saving?' dis':''),dA({v:y,i:b.id,r:b.redo,n:0}))+btn('mopass',D.saving?'存檔中…':'通過','opt pri'+(D.saving?' dis':''),dA({v:y,i:b.id,r:b.redo,n:1}))+'</div>'); }
 function giveCard(s){ var h=head(1,'這次給他多少錢',s?'':md(SET.start)+'（星期六）'), W, P, done, all, own;
   if(!s){ ensure(null,SET.start); return card(h+amtRow()+'<div id="mo-coins">'+coinBlock()+'</div>'); }
   P=pickWeek(s); ensure(s,PICK); W=weekState(s,PICK); done=!!(W.bag&&W.bag.done);
@@ -132,7 +142,7 @@ function jarCard(s){ var h=head(2,s?'四個存錢筒檢查':'四個存錢筒現�
     return '<div class="mojar"><span><b>'+j.n+'</b>'+(t?'<small>'+t+'</small>':'')+'</span><span class="mjn">'+(s?n+' 元':'')+'</span><span class="mji"><input type="number" inputmode="numeric" min="0" max="99999" id="'+id+'" aria-label="'+j.n+(s?'我數到幾元':'現在有幾元')+'" placeholder="'+(s?'':'0')+'" value="'+esc(F[id]||'')+'"><i id="'+id+'-d">'+esc(diffTxt(s,j))+'</i></span></div>'; }).join('')+'</div>';
   if(!s)return card(h);
   var kid=D.kid&&D.kid.state, on=kid&&kid.run===s.run&&D.kid.updatedAt;
-  return card(h+btn('mocheck',D.saving?'存檔中…':'改成我數到的','opt pri wide mt'+(D.saving||!JARS.some(function(j){ return F['mo-j-'+j.k]; })?' dis':''))+'<div class="hint">'+(on?'頁面上的數字是孩子頁 '+esc(when(D.kid.updatedAt))+' 存的。':'孩子頁還沒存過，數字是從開始那天算的。')+'他送出、放好硬幣以後再數；還沒送出的硬幣在桌上，不要算進來。只改你有填的筒，他的小帳本會留一筆「爸爸媽媽對帳」。分享筒多或少的，算在「家裡用的」。</div>'); }
+  return card(h+btn('mocheck',D.saving?'存檔中…':'改成我數到的','opt pri wide mt'+(D.saving||!JARS.some(function(j){ return F['mo-j-'+j.k]; })?' dis':''))+'<div class="hint">'+(on?'頁面上的數字是孩子頁 '+esc(when(D.kid.updatedAt))+' 存的。':'孩子頁還沒存過，數字是從開始那天算的。')+'他送出以後再數；還沒送出的硬幣在桌上，不要算進來；送出了、還沒通過的也在桌上，要一起算。只改你有填的筒，他的小帳本會留一筆「爸爸媽媽對帳」。分享筒多或少的，算在「家裡用的」。</div>'); }
 
 /* ---------- 3. 其他 ---------- */
 function moreHtml(s){ var R=E.RULES, w=s.week, cur=w>=1?E.weekStart(s,w):null, h='', old='', i, k, pm;
@@ -203,7 +213,8 @@ A.mostart=function(el){ SET={start:el.dataset.v}; if(ED){ ED.ymd=SET.start; EDS=
 A.moforce=function(){ D.force=true; APP.render(); };
 A.mopickw=function(el){ PICK=el.dataset.v; APP.render(); };
 /** 通過只代表硬幣對了；孩子重放過（redo 變了）就要重新看 */
-A.mopass=function(el){ if(D.saving)return; var y=el.dataset.v, id=+el.dataset.i, r=+el.dataset.r, ok=el.dataset.n==='1'; edit(function(L){ var P=L.passes=L.passes||{}, k; P[y]={id:id,ok:ok,redo:r,by:ENV.email||'',at:new Date().toISOString()}; k=Object.keys(P).sort(); while(k.length>12)delete P[k.shift()]; },ok?'通過了':'請他重放了，孩子頁會跳出清單',function(L,kid){ var s=state(L,kid), b=s&&s.subs.filter(function(x){ return x.id===id; })[0]; return !b?'找不到這一次，請重新整理':b.redo!==r?'他剛剛又放了一次，請再看一次清單':''; }); };
+A.mopass=function(el){ if(D.saving)return; var y=el.dataset.v, id=+el.dataset.i, r=+el.dataset.r, ok=el.dataset.n==='1'; edit(function(L){ var P=L.passes=L.passes||{}, k; P[y]={id:id,ok:ok,redo:r,by:ENV.email||'',at:new Date().toISOString()}; k=Object.keys(P).sort(); while(k.length>12)delete P[k.shift()]; },ok?'通過了，他可以把硬幣放進筒裡了':'請他重分了，孩子頁會跳出清單',function(L,kid){ var s=state(L,kid), b=s&&s.subs.filter(function(x){ return x.id===id; })[0]; return !b?'找不到這一次，請重新整理':b.redo!==r?'他剛剛又分了一次，請再看一次清單':''; }); };
+A.motable=function(el){ if(D.saving)return; var y=el.dataset.v, ok=el.dataset.n==='1', s=state(), g; if(!s)return; g=tableSig(E.onTable(s)); edit(function(L){ var T=L.table=L.table||{}, k; T[y]={sig:g,ok:ok,by:ENV.email||'',at:new Date().toISOString()}; k=Object.keys(T).sort(); while(k.length>12)delete T[k.shift()]; },ok?'記下來了':'記下來了，先跟他一起找找看',function(L,kid){ var n=state(L,kid); return !n?'另一支手機按了「全部重來」，請重新整理':E.subOf(n,n.week)?'他剛剛送出了，請看「看硬幣」':tableSig(E.onTable(n))!==g?'桌上該有的錢剛剛改了，請再數一次':''; }); };
 A.mosame=function(el){ var y=el.dataset.v, s=state(), b=s&&E.bagOf(s,E.dayDiff(s.startYmd,y)/7+1); if(!b)return; edit(function(L){ L.weeks[y]={c:E.cloneCoins(b.c),by:ENV.email||'',at:new Date().toISOString()}; },'改好了'); };
 /** 存之前拿最新的孩子存檔看：那一次他是不是已經分完了 */
 function doneCheck(y){ return function(L,kid){ var s=state(L,kid), b; if(!s)return '另一支手機按了「全部重來」，請重新整理'; b=E.bagOf(s,E.dayDiff(s.startYmd,y)/7+1); if(b&&b.done)return '他剛剛已經送出 '+E.sumCoins(b.c)+' 元了，這次沒有改'; return ''; }; }
@@ -213,13 +224,13 @@ A.mofit=function(){ if(!ED)return; var c=ED.amt>MAXAMT?null:E.coinsFit(ED.amt||0
 A.mosave=function(){ if(!ED||giveBad()||D.saving)return; var y=ED.ymd, c=E.cloneCoins(ED.c), was=ED; edit(function(L){ L.weeks[y]={c:c,by:ENV.email||'',at:new Date().toISOString()}; },'存好了，'+md(y)+' 給 '+E.sumCoins(c)+' 元',doneCheck(y),false,function(L){ var x=(L.weeks||{})[y], n=x&&x.skip?0:x&&x.c?E.sumCoins(x.c):null; return n!=null&&n!==E.sumCoins(c)?'另一支手機把 '+md(y)+' 改成'+(n?' '+n+' 元':'不給')+'了，現在照那邊的':''; }).then(function(ok){ if(!ok)return; if(EDS[y]===was){ delete EDS[y]; ED=null; } draw(true); }); };
 A.moskip=function(el){ var y=el.dataset.v||PICK, on=el.dataset.n==='1'; if(!y)return; delete EDS[y]; ED=null; edit(function(L){ var o=L.weeks[y]||{}, n={by:ENV.email||'',at:new Date().toISOString()}; if(o.c)n.c=o.c; if(on){ n.skip=true; L.weeks[y]=n; } else if(o.c)L.weeks[y]=n; else delete L.weeks[y]; },on?md(y)+(el.dataset.v?' 沒分的不給了':' 不給'):md(y)+' 改回要給',doneCheck(y)); };
 A.mobegin=function(){ if(!SET||!ED||giveBad()||D.saving)return; var v={}, bad=false, st=SET.start, c=E.cloneCoins(ED.c); JARS.forEach(function(j){ v[j.k]=num('mo-j-'+j.k)||0; if(isNaN(num('mo-j-'+j.k)))bad=true; }); if(bad){ toast('筒裡的金額要填 0 到 99999 的整數',null,'bad'); return; }
-  var rid=ST.newId(), seed=E.randomSeed(); edit(function(L){ L.run={id:rid,seed:seed,startYmd:st,by:ENV.email||'',at:new Date().toISOString(),need:v.need,home:v.share,give:0,invest:v.invest,want:v.want}; L.weeks={}; L.weeks[st]={c:c,by:ENV.email||'',at:new Date().toISOString()}; L.adjusts=[]; L.passes={}; },'開始了，孩子頁會自己打開',function(L){ return L.run&&L.run.id?'另一支手機已經按過開始，照那邊的':''; },true).then(function(ok){ if(ok){ F={}; EDS={}; ED=null; PICK=''; } else D.at=0; draw(true); }); };
+  var rid=ST.newId(), seed=E.randomSeed(); edit(function(L){ L.run={id:rid,seed:seed,startYmd:st,by:ENV.email||'',at:new Date().toISOString(),need:v.need,home:v.share,give:0,invest:v.invest,want:v.want}; L.weeks={}; L.weeks[st]={c:c,by:ENV.email||'',at:new Date().toISOString()}; L.adjusts=[]; L.passes={}; L.table={}; },'開始了，孩子頁會自己打開',function(L){ return L.run&&L.run.id?'另一支手機已經按過開始，照那邊的':''; },true).then(function(ok){ if(ok){ F={}; EDS={}; ED=null; PICK=''; } else D.at=0; draw(true); }); };
 A.mocheck=function(){ var s=state(), L=[], bad=false, at=new Date().toISOString(), id=ST.newId(); if(!s||D.saving)return;
   JARS.forEach(function(j){ var v=num('mo-j-'+j.k), g; if(v==null)return; if(isNaN(v)){ bad=true; return; } if(j.k!=='share'){ L.push({b:j.b[0],to:v}); return; } g=Math.min(E.jarTotal(s,'give'),v); L.push({b:'home',to:v-g},{b:'give',to:g}); });   // 分享筒是一個筒：差額算在家裡用的，不夠才動給別人的
   if(bad){ toast('金額要填 0 到 99999 的整數',null,'bad'); return; } if(!L.length)return; if(num('mo-j-invest')!=null&&num('mo-j-invest')<E.custody(s)){ toast('他買東西用掉 '+E.custody(s)+' 元，這些硬幣都在投資筒裡，至少要有這麼多',null,'bad'); return; }
   edit(function(o){ o.adjusts=o.adjusts.filter(function(x){ return String(x.id).indexOf(id)!==0; }).concat(L.map(function(x){ return {id:id+x.b,bucket:x.b,to:x.to,day:today(),by:ENV.email||'',at:at}; })); },'改好了，孩子頁下次更新就會跟著改').then(function(ok){ if(ok){ F={}; draw(true); } }); };
-A.moreset=function(){ var w=document.getElementById('mo-word'); if(!w||w.value.trim()!=='重來'){ toast('要輸入「重來」才會清掉',null,'bad'); return; } F={}; APP.closeSheet(); SET=null; ED=null; EDS={}; D.force=true; PICK=''; edit(function(L){ L.run=null; L.weeks={}; L.adjusts=[]; L.passes={}; },'已經清掉，可以重新設定',null,true); };
-['mopass','muask','mudel','muall','muset','mocoin','moamt','mofit','mosave','mosame','musync','moskip','mocheck','moreset','mobegin','mostart'].forEach(function(a){ APP.LOCKED[a]=1; });
+A.moreset=function(){ var w=document.getElementById('mo-word'); if(!w||w.value.trim()!=='重來'){ toast('要輸入「重來」才會清掉',null,'bad'); return; } F={}; APP.closeSheet(); SET=null; ED=null; EDS={}; D.force=true; PICK=''; edit(function(L){ L.run=null; L.weeks={}; L.adjusts=[]; L.passes={}; L.table={}; },'已經清掉，可以重新設定',null,true); };
+['mopass','motable','muask','mudel','muall','muset','mocoin','moamt','mofit','mosave','mosame','musync','moskip','mocheck','moreset','mobegin','mostart'].forEach(function(a){ APP.LOCKED[a]=1; });
 /* v14.0.1 小小理財家的音樂：整頁在「設定 → 背景音樂」，沒連上、讀不到時也在那裡直接連、再試一次 */
 function musicPart(){ return gate()||musicHtml(); }
 window.MG_MONEY={html:html, music:musicPart, _:{D:D,state:function(){ return state(); }}};

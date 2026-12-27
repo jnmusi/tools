@@ -428,6 +428,16 @@ function whyNot(s) {
   if (o.toShare && excess(my, o.bagSum, m)) return 'order2';
   return '';
 }
+/** 還要再放哪幾顆到這個筒，才輪到下一步（v2.1.8）：回傳 {v: [一顆一顆的面額], sum: 幾元, next: 放完以後 whyNot 的答案，'' 就是可以送出} */
+function fillPlan(s, bucket) {
+  var c = JSON.parse(JSON.stringify(s)), need = bucket === 'need', out = [], y = whyNot(c), k, i;
+  while ((need ? y === 'need' || y === 'order' : y === 'share' || y === 'order2') && out.length < 400) { for (k = 0, i = 0; i < 4 && !k; i++) if (drop(c, bucket, [10, 5, 1, 50][i]).ok) k = [10, 5, 1, 50][i]; if (!k) break; out.push(k); y = whyNot(c); }
+  return { v: out, sum: out.reduce(function (a, b) { return a + b; }, 0), next: y };
+}
+/** 前面幾個星期沒送出、還留在口袋裡的：{n: 幾個星期, sum: 幾元} */
+function unsent(s) { var L = s.bags.filter(function (b) { return !b.done && b.week < s.week; }); return { n: L.length, sum: L.reduce(function (a, b) { return a + sumCoins(b.c); }, 0) }; }
+/** 送出以前，桌上應該有哪些真的硬幣（還沒送出的每一個星期加起來）；大人數錢用 */
+function onTable(s) { var o = noCoins(); s.bags.forEach(function (b) { if (!b.done && b.week <= s.week) addCoins(o, b.c); }); return o; }
 /** 從一個筒搬到另一個筒，搬真的那幾顆；湊不剛好就換零錢 */
 function carry(s, from, to, amt) { var ex = pickExact(s.coins[from], amt); take(s, from, amt); put(s, to, amt, ex || change(amt)); }
 /** 賣掉：當場算。本金留在投資筒，賠的還給爸媽，賺的回傳 */
@@ -674,7 +684,7 @@ return {
   setRules: setRules, KINDS: KINDS, DEF_COINS: DEF_COINS, noCoins: noCoins, cloneCoins: cloneCoins, sumCoins: sumCoins, countCoins: countCoins, change: change, pickExact: pickExact, splitOk: splitOk, parseCoins: parseCoins,
   coinsFor: coinsFor, coinsProblem: coinsProblem, coinsFit: coinsFit, syncBags: syncBags, applyAdjusts: applyAdjusts, applyLive: applyLive, markSeen: markSeen, OPS: Object.keys(OPS), doOp: doOp, replay: replay, setClock: function (f) { CLOCK = f; }, fromRun: fromRun, bagOf: bagOf,
   open: open, pocket: pocket, shown: shown, tray: tray, paidOf: paidOf, putSum: putSum, drop: drop, canTakeBack: canTakeBack, takeBack: takeBack, maxCart: maxCart, helpBuy: helpBuy, setCart: setCart, sellInfo: sellInfo, setSell: setSell, winNow: winNow, setKeep: setKeep, maxDream: maxDream, setDream: setDream,
-  whyNot: whyNot, preview: preview, submit: submit, putAgain: putAgain, subOf: subOf, treeValue: treeValue, treeNext: treeNext, priceLine: priceLine,
+  whyNot: whyNot, fillPlan: fillPlan, unsent: unsent, onTable: onTable, preview: preview, submit: submit, putAgain: putAgain, subOf: subOf, treeValue: treeValue, treeNext: treeNext, priceLine: priceLine,
   priceNow: priceNow, held: held, spend: spend,
   addGoal: addGoal, removeGoal: removeGoal, swapGoals: swapGoals, goalProgress: goalProgress, buyGoal: buyGoal,
   canUndo: canUndo, undo: undo, adjust: adjust, custody: custody, jarTotal: jarTotal, sellCost: sellCost, nextEarn: nextEarn, checkState: checkState, MAX_MONEY: MAX_MONEY,
