@@ -14,6 +14,9 @@
    v12.15.0：離家規則從「上限」改成「扣一顆」：過了離家時刻才照規則完成的步驟，照規則算完（超時、沒來叫、star_max）再扣 1 顆、最少留 1 顆
             （leaveCut；扣幾顆、最少留幾顆寫死在 LEAVE_MINUS、LEAVE_FLOOR），可與超時疊加；meta leave_cap_m 只當開關（1 以上＝啟用）。
    v12.17.0：steps days 可填星期幾清單（daySteps 照真正的星期篩；dayListOf）。
+   v12.26.0：steps from／until（同一步可以有好幾版，照格的日期用哪一版）：stepsOn、defOf、nameTable、parseStepLine、parseCell 都要帶日期；
+            steps arrive_by（起點晚於這個時刻，這一格就沒有這一步，tooLate）；meta over_band_* 分級給星（bandOf、bandStars；那天起取代 over_tolerance_min，也不看有沒有來叫）；
+            star_max＝0 的步驟本來就不給星（r.noStar，不算超時、不算進「給星幾步」）；他在平板的暫停有的原因不限時（kidCapMs）。
    步驟名稱、參考分鐘、星數規則的數字全部來自設定（STAR），這裡只有通用邏輯。 */
 (function (root) {
   'use strict';
@@ -28,13 +31,23 @@
 
   /** 已記（有時刻、狀態或有聽）。 */
   function recorded(st) { return !!st && !!(st.s || st.e || st.st || st.heard); }
+  /** v12.26.0 這一天有效的步驟列（steps from／until，兩頭都算在內；沒填＝不限）。date 沒給＝全部（只用在找起點、故事、終點，那幾種不分版本） */
+  function stepsOn(STAR, slot, date) { return STAR.steps['new'][slot].filter(function (o) { return !date || ((!o.from || date >= o.from) && (!o.until || date <= o.until)); }); }
+  /** v12.26.0 steps arrive_by：這一格的起點記得比它晚（同一分鐘不算晚；晚上的 0–4 點算過了午夜），這一步就不適用；沒記起點照常有 */
+  function tooLate(STAR, slot, o, draft) {
+    if (!o.arriveBy || !draft) return false;
+    var anc = STAR.steps['new'][slot].filter(function (x) { return x.kind === 'anchor'; })[0], st = anc && firstOf(draft, anc.k);
+    var n = function (hm) { var m = hm2m(normHM(hm)); return m != null && slot === 'N' && m < 300 ? m + 1440 : m; }, at = st ? n(st.e || st.s) : null;
+    return at != null && at > n(o.arriveBy);
+  }
   /** 當天這一格的步驟（週三才有 days=wed，試跑可「當作週三」；外食沒有 days=home）。
       v12.10.0：days=off 的步驟在新制停用，不出現；有給 draft 時，草稿（舊紀錄）裡已經記了的停用步驟照舊算進來（舊紀錄照常顯示、重送不掉行）。
-      v12.17.0：days 是星期幾清單時，照真正的星期篩（「當作週三」不換算），不在清單的那天不出現；已記過的照 off 一樣算進來。 */
+      v12.17.0：days 是星期幾清單時，照真正的星期篩（「當作週三」不換算），不在清單的那天不出現；已記過的照 off 一樣算進來。
+      v12.26.0：日期不在 from～until 的列一律不出現（記過的也不帶回來，才不會跟新的那一版並排）；arrive_by 要有 draft 才判斷，記過的留著。 */
   function daySteps(STAR, slot, date, mode, asWed, draft) {
     var w = asWed ? 3 : wdOf(date), real = wdOf(date);
-    return STAR.steps['new'][slot].filter(function (o) { var L = dayListOf(o), had = !!draft && recorded(firstOf(draft, o.k));
-      return (o.days !== 'off' || had) && (!L || L.indexOf(real) >= 0 || had) && (o.days !== 'wed' || w === 3) && (o.days !== 'home' || mode !== '外食') && (o.days !== 'weekend' || w === 0 || w === 6); });
+    return stepsOn(STAR, slot, date).filter(function (o) { var L = dayListOf(o), had = !!draft && recorded(firstOf(draft, o.k));
+      return (had || (o.days !== 'off' && !tooLate(STAR, slot, o, draft))) && (!L || L.indexOf(real) >= 0 || had) && (o.days !== 'wed' || w === 3) && (o.days !== 'home' || mode !== '外食') && (o.days !== 'weekend' || w === 0 || w === 6); });
   }
   /** v12.17.0 steps days 填星期幾清單（0＝週日…6＝週六）：回數字陣列，其他值回 null。設定整理時已放在 def.dayList，沒有就從 days 字串解析 */
   function dayListOf(o) {
@@ -74,7 +87,8 @@
   function dlStars(STAR, e) { var L = STAR.dl, m = hm2m(normHM(e)); if (!L || m == null || !dlJudge(STAR)) return STAR.untimedStar; if (L.stop && m >= hm2m(L.stop)) return 1; return m < hm2m(L.line3) ? STAR.starFull : m < hm2m(L.line2) ? 2 : 1; }
   /** v12.10.0 晚歸模式過了 late_extra_until（HH:MM）：駕駛艙只顯示 late=1 的步驟 */
   function lateCut(STAR, draft, hm) { return !!(draft && draft.late && STAR.lateExtraUntil && hm && hm >= STAR.lateExtraUntil); }
-  function defOf(STAR, slot, k) { var a = STAR.steps['new'][slot]; for (var i = 0; i < a.length; i++) if (a[i].k === k) return a[i]; return null; }
+  /** 這一步在這一天的設定（v12.26.0 要帶格的日期；那天沒有這一步回 null） */
+  function defOf(STAR, slot, k, date) { var a = stepsOn(STAR, slot, date); for (var i = 0; i < a.length; i++) if (a[i].k === k) return a[i]; return null; }
   function refOf(def, step) { return step && step['var'] === 'alt' && def.refAlt != null ? def.refAlt : def.ref; }
   /** 暫停合計（分，四捨五入）。 */
   function pauseMin(step) { return step ? Math.round((+step.pausedMs || 0) / 60000) : 0; }
@@ -94,11 +108,19 @@
     for (var i = 0; i < all.length; i++) { var g = all[i]; if (!isNum(g.sAt) || !isNum(g.eAt) || hmOfMs(g.sAt) !== g.s || hmOfMs(g.eAt) !== g.e || +g.eAt < +g.sAt) return null; sum += +g.eAt - +g.sAt; }
     return Math.max(0, sum - (+step.pausedMs || 0));
   }
-  /** 超過參考＋容許：有精確時間算到秒（實際毫秒 > (參考＋容許) × 60000），否則照整分鐘。 */
-  function overOf(STAR, step, dur, ref) {
+  /** v12.26.0 分級給星（meta over_band_*）：這一天有啟用回 {from, ratio, min, max}，沒有回 null */
+  function bandOf(STAR, date) { var b = STAR.overBand; return b && date && date >= b.from ? b : null; }
+  /** 超過參考＋容許：有精確時間算到秒（實際毫秒 > (參考＋容許) × 60000），否則照整分鐘。v12.26.0 分級給星的日期容許是 0。 */
+  function overOf(STAR, step, dur, ref, date) {
     if (dur == null || ref == null) return false;
-    var ms = exactMs(step);
-    return ms != null ? ms > (ref + STAR.overTol) * 60000 : dur > ref + STAR.overTol;
+    var ms = exactMs(step), tol = bandOf(STAR, date) ? 0 : STAR.overTol;
+    return ms != null ? ms > (ref + tol) * 60000 : dur > ref + tol;
+  }
+  /** v12.26.0 分級給星：一級的寬限＝參考 × ratio（min～max 分）；參考內滿分、多一級寬限內 2、兩級內 1、再久 0。star_max 1 以下的步驟不因時間扣 */
+  function bandStars(STAR, b, def, step, r) {
+    if (!r.over || (capOf(def) != null && capOf(def) <= 1)) return STAR.starFull;
+    var ms = exactMs(step), t = ms != null ? ms : r.dur * 60000, g = Math.min(b.max, Math.max(b.min, r.ref * b.ratio)), end = function (n) { return Math.round((r.ref + n * g) * 60000); };
+    return t <= end(1) ? Math.min(2, STAR.starFull) : t <= end(2) ? 1 : 0;
   }
   function repOf(step) { return step && step.rep ? +step.rep : 1; }
   /** 影響星數的欄位指紋（時刻、狀態、沒來叫、有漏補回、參考版本、暫停分鐘）。 */
@@ -113,12 +135,14 @@
    * 一步的星數。final=true 是送出時：缺時刻、沒狀態的記成「忘了記」0 顆。
    * 回傳 {stars:null|n, counts:是否算進滿分, state, dur, ref, over, overridden}
    * state：na（起點／終點／故事）、rep、prev、adult、skip、early、done、running（開始了還沒完成）、forgot、empty
-   * v12.13.0 at＝{slot, date}（選填）：有給才套用離家規則；被它降星時 r.leaveCap＝true（v12.15.0 規則改成照規則算完再扣一顆、最少留一顆）
+   * v12.26.0 at 一定要給：date 決定分級給星，slot 決定離家規則（只給 date＝還不算離家扣星）；r.noStar＝這一步本來就不給星（star_max 0，沒有被大人改過星數）
+   * v12.13.0 at＝{slot, date}：有給才套用離家規則；被它降星時 r.leaveCap＝true（v12.15.0 規則改成照規則算完再扣一顆、最少留一顆）
    */
   function stepStars(STAR, def, step, final, at) {
-    var r = { stars: null, counts: false, state: 'na', dur: durOf(step), ref: def ? refOf(def, step) : null, over: false, overridden: false };
+    var r = { stars: null, counts: false, state: 'na', dur: durOf(step), ref: def ? refOf(def, step) : null, over: false, overridden: false, noStar: false };
     if (!def || def.kind === 'anchor' || def.kind === 'point' || def.kind === 'story' || def.kind === 'wait') return r; /* v12.10.0 等候步驟不計星 */
-    if (step && repOf(step) >= 2) { r.state = 'rep'; r.over = overOf(STAR, step, r.dur, r.ref); return r; }
+    var date = at && at.date, band = bandOf(STAR, date), isOver = function () { return capOf(def) !== 0 && overOf(STAR, step, r.dur, r.ref, date); };
+    if (step && repOf(step) >= 2) { r.state = 'rep'; r.over = isOver(); return r; }
     var st = step ? step.st : null;
     if (st === 'prev' || st === 'adult') { r.state = st; return r; }
     r.counts = true;
@@ -126,8 +150,8 @@
     else if (st === 'early') { r.state = 'early'; r.stars = STAR.earlyStar; }
     else if (def.kind === 'timed') {
       if (step && step.s && step.e) {
-        r.state = 'done'; r.over = overOf(STAR, step, r.dur, r.ref);
-        r.stars = step.came === 'no' ? 1 : r.over ? 2 : STAR.starFull; /* v12.10.0「有漏補回」不再影響星數（舊紀錄的星數由 starsFixed 保留） */
+        r.state = 'done'; r.over = isOver();
+        r.stars = band ? bandStars(STAR, band, def, step, r) : step.came === 'no' ? 1 : r.over ? 2 : STAR.starFull; /* v12.10.0「有漏補回」不再影響星數（舊紀錄的星數由 starsFixed 保留） */
       } else if (step && step.s && !final) { r.state = 'running'; }
       else { r.state = final ? 'forgot' : 'empty'; r.stars = final ? 0 : null; }
     } else { /* untimed */
@@ -146,10 +170,11 @@
       var computed = r.stars; /* v12.15.0 改成說明的星數之前算出的星數（判斷扣星標記用） */
       r.stars = +step.starsFixed; r.fixed = true;
       /* v12.13.0 超時照說明的星數判斷；v12.15.0 過了離家時刻的已扣過一顆：1＝超時、2＝準時（滿分少一顆才算超時） */
-      if (def.kind === 'timed' && r.state === 'done' && step.came !== 'no' && !step.redo && capOf(def) == null) r.over = r.stars < (late ? STAR.starFull - 1 : STAR.starFull);
+      if (def.kind === 'timed' && r.state === 'done' && (band || step.came !== 'no') && !step.redo && capOf(def) == null) r.over = r.stars < (late ? STAR.starFull - 1 : STAR.starFull);
       if (r.leaveCap && r.stars !== computed) r.leaveCap = false;
     }
     if (step && step.starsOverride != null && step.starsOverride !== '' && r.stars != null) { r.stars = +step.starsOverride; r.overridden = true; r.leaveCap = false; }
+    r.noStar = capOf(def) === 0 && !r.overridden;
     return r;
   }
 
@@ -168,7 +193,7 @@
       if (r.counts) { n++; full += fullOf(STAR, d); if (r.stars != null) total += r.stars; }
     });
     var cnt = { star: 0, skip: 0, forgot: 0, empty: 0, prev: 0, adult: 0, early: 0, running: 0 };
-    per.forEach(function (x) { var s = x.r.state; if (x.r.extra && x.r.stars == null) return; if (s === 'done' || s === 'early') cnt.star++; if (cnt[s] != null) cnt[s]++; });
+    per.forEach(function (x) { var s = x.r.state; if (x.r.extra && x.r.stars == null) return; if ((s === 'done' || s === 'early') && !x.r.noStar) cnt.star++; if (cnt[s] != null) cnt[s]++; });
     return { total: total, full: full, steps: n, per: per, cnt: cnt };
   }
 
@@ -223,7 +248,7 @@
     var any = ((draft && draft.steps) || []).length > 0;
     if (!any) return lines;
     lineOrder(STAR, slot, date, draft).forEach(function (s) {
-      var d = defOf(STAR, slot, s.k); if (!d) return;
+      var d = defOf(STAR, slot, s.k, date); if (!d) return;
       if (s._empty && draft && draft.late && !d.late) return; /* 晚歸：不算的步驟沒做就不寫 */
       var r = stepStars(STAR, d, s._empty ? null : s, true, { slot: slot, date: date });
       lines.push(stepLine(STAR, d, s._empty ? { k: s.k, rep: 1 } : s, r));
@@ -231,20 +256,20 @@
     return lines;
   }
 
-  /** 認得的步驟名稱（含別名），長的先比。 */
-  function nameTable(STAR, slot) {
+  /** 認得的步驟名稱（含別名），長的先比。v12.26.0 只認那一天有效的（parseStepLine、parseCell 也要帶日期）。 */
+  function nameTable(STAR, slot, date) {
     var t = [];
-    STAR.steps['new'][slot].forEach(function (d) { t.push([d.k, d.k]); (d.aliases || []).forEach(function (a) { t.push([a, d.k]); }); });
+    stepsOn(STAR, slot, date).forEach(function (d) { t.push([d.k, d.k]); (d.aliases || []).forEach(function (a) { t.push([a, d.k]); }); });
     return t.sort(function (a, b) { return b[0].length - a[0].length; });
   }
   /** 一行 → 步驟資料；認不得回 null（由呼叫端保留成 legacy）。 */
-  function parseStepLine(STAR, slot, line, table) {
+  function parseStepLine(STAR, slot, line, table, date) {
     var t = String(line || '').trim(); if (!t) return null;
-    table = table || nameTable(STAR, slot);
+    table = table || nameTable(STAR, slot, date);
     var hit = null;
     for (var i = 0; i < table.length; i++) { var nm = table[i][0]; if (t.indexOf(nm) === 0 && (t.length === nm.length || /^[\s（]/.test(t.slice(nm.length)))) { hit = table[i]; break; } }
     if (!hit) return null;
-    var def = defOf(STAR, slot, hit[1]), rest = t.slice(hit[0].length), m;
+    var def = defOf(STAR, slot, hit[1], date), rest = t.slice(hit[0].length), m;
     var o = { k: def.k, rep: 1, s: null, e: null, came: 'yes', redo: false, busy: false, who: null, 'var': null, st: null, starsOverride: null, note: '' };
     if ((m = rest.match(/^（第(\d+)次）/))) { o.rep = +m[1]; rest = rest.slice(m[0].length); }
     rest = rest.trim();
@@ -276,14 +301,14 @@
    * 解析新制格的說明行（已排除 情況／觀測／備註／卡關／時間／流程 行）：回傳 {steps 草稿步驟, legacy 認不得的行, mode}
    * 「忘了記」的步驟不放進草稿（重開面板時顯示在還沒記）。
    */
-  function parseCell(STAR, slot, lines) {
-    var table = nameTable(STAR, slot), steps = [], legacy = [], seen = {}, late = false, asWed = false;
+  function parseCell(STAR, slot, lines, date) {
+    var table = nameTable(STAR, slot, date), steps = [], legacy = [], seen = {}, late = false, asWed = false;
     (lines || []).forEach(function (l) {
       var t = String(l).trim(); if (!t) return;
       if (/^制度[：:]/.test(t)) return;
       if (t === LATE_LINE) { late = true; return; }
       if (t === WED_LINE) { asWed = true; return; }
-      var o = parseStepLine(STAR, slot, t, table);
+      var o = parseStepLine(STAR, slot, t, table, date);
       if (!o) { legacy.push(l); return; }
       seen[o.k] = 1;
       if (o.forgot) return;
@@ -292,7 +317,7 @@
     });
     var mode = '';
     if (slot === 'N' && Object.keys(seen).length) {
-      var home = STAR.steps['new'].N.filter(function (d) { return d.days === 'home'; });
+      var home = stepsOn(STAR, slot, date).filter(function (d) { return d.days === 'home' && !tooLate(STAR, slot, d, { steps: steps }); });
       mode = home.length && home.every(function (d) { return !seen[d.k]; }) ? '外食' : '在家';
     }
     var out = { steps: steps, legacy: legacy, mode: mode, late: late };
@@ -307,10 +332,10 @@
   /** after 規則：after 清單裡當天有、而且還沒好的步驟名稱（照清單順序；當天沒有的略過）；都好了回空陣列。 */
   function blockedAll(STAR, slot, date, draft, def) {
     var list = aftersOf(def); if (!list.length) return [];
-    var day = daySteps(STAR, slot, date, draft && draft.mode, draft && draft.asWed);
+    var day = daySteps(STAR, slot, date, draft && draft.mode, draft && draft.asWed, draft);
     return list.filter(function (k) {
       if (!day.some(function (d) { return d.k === k; })) return false;
-      var a = firstOf(draft, k), ad = defOf(STAR, slot, k);
+      var a = firstOf(draft, k), ad = defOf(STAR, slot, k, date);
       if (ad && ad.kind === 'wait' && a && a.s) return false; /* v12.10.0 等候步驟開始了就不擋 */
       return !settled(a);
     });
@@ -321,7 +346,7 @@
   /* v12.10.0：hm 有給、晚歸模式過了 late_extra_until 就只留 late=1 的步驟；截止型被別的步驟暫停（hold）時回到可選（held 列出） */
   function kidTiles(STAR, slot, date, draft, hm) {
     var cut = lateCut(STAR, draft, hm);
-    var defs = daySteps(STAR, slot, date, draft && draft.mode, draft && draft.asWed).filter(function (d) { return (d.kind === 'timed' || d.kind === 'untimed') && (!cut || d.late); });
+    var defs = daySteps(STAR, slot, date, draft && draft.mode, draft && draft.asWed, draft).filter(function (d) { return (d.kind === 'timed' || d.kind === 'untimed') && (!cut || d.late); });
     var out = { pick: [], locked: [], done: [], running: null, held: [] };
     defs.forEach(function (d) {
       var st = firstOf(draft, d.k);
@@ -331,7 +356,7 @@
       var b = blockedAll(STAR, slot, date, draft, d);
       if (b.length) out.locked.push({ def: d, after: b[0], afters: b }); else out.pick.push(d);
     });
-    var all = daySteps(STAR, slot, date, draft && draft.mode, draft && draft.asWed).filter(function (d) { return d.kind === 'timed' || d.kind === 'untimed'; });
+    var all = daySteps(STAR, slot, date, draft && draft.mode, draft && draft.asWed, draft).filter(function (d) { return d.kind === 'timed' || d.kind === 'untimed'; });
     ((draft && draft.steps) || []).forEach(function (st) {
       if (repOf(st) !== 1 || !settled(st)) return;
       var d = all.filter(function (x) { return x.k === st.k; })[0]; if (!d) return;
@@ -339,7 +364,12 @@
     });
     return out;
   }
-  var api = { dayListOf: dayListOf, SYS_LINE: SYS_LINE, LATE_LINE: LATE_LINE, WED_LINE: WED_LINE, recorded: recorded, capOf: capOf, fullOf: fullOf, maxOf: maxOf, dlStars: dlStars, lateCut: lateCut, segsOf: segsOf, pauseMin: pauseMin, rawDur: rawDur, exactMs: exactMs, hmOfMs: hmOfMs, fixSig: fixSig, fixedOk: fixedOk, overOf: overOf, settled: settled, blockedBy: blockedBy, blockedAll: blockedAll, aftersOf: aftersOf, kidTiles: kidTiles, setOffDays: setOffDays, leaveCapOf: leaveCapOf, leaveCapDef: leaveCapDef, pastLeave: pastLeave, leaveCut: leaveCut, WHO: WHO, isNew: isNew, daySteps: daySteps, defOf: defOf, refOf: refOf, durOf: durOf, nameOf: nameOf, repOf: repOf,
+  /** v12.26.0 他在平板的暫停最長幾毫秒：meta kid_pause_nocap 列的原因（去掉表情符號比），從 kid_pause_nocap_from 那天的格起不限時（Infinity）；其他照 kid_pause_max_min */
+  function kidCapMs(STAR, date, reason) { var p = STAR.kidPause || {}, w = String(reason || ''), k = w.replace(/[^\p{Script=Han}]/gu, '') || w;
+    return p.nocapFrom && date >= p.nocapFrom && p.nocap.indexOf(k) >= 0 ? Infinity : (+p.maxMin || 0) * 60000; }
+  /** 這一天的這一格有沒有晚歸也要做的步驟（steps late=1） */
+  function hasLate(STAR, slot, date) { return stepsOn(STAR, slot, date).some(function (o) { return o.late; }); }
+  var api = { stepsOn: stepsOn, bandOf: bandOf, kidCapMs: kidCapMs, hasLate: hasLate, dayListOf: dayListOf, SYS_LINE: SYS_LINE, LATE_LINE: LATE_LINE, WED_LINE: WED_LINE, recorded: recorded, capOf: capOf, fullOf: fullOf, maxOf: maxOf, dlStars: dlStars, lateCut: lateCut, segsOf: segsOf, pauseMin: pauseMin, rawDur: rawDur, exactMs: exactMs, hmOfMs: hmOfMs, fixSig: fixSig, fixedOk: fixedOk, overOf: overOf, settled: settled, blockedBy: blockedBy, blockedAll: blockedAll, aftersOf: aftersOf, kidTiles: kidTiles, setOffDays: setOffDays, leaveCapOf: leaveCapOf, leaveCapDef: leaveCapDef, pastLeave: pastLeave, leaveCut: leaveCut, WHO: WHO, isNew: isNew, daySteps: daySteps, defOf: defOf, refOf: refOf, durOf: durOf, nameOf: nameOf, repOf: repOf,
     stepStars: stepStars, cellScore: cellScore, firstOf: firstOf, lineOrder: lineOrder, stepLine: stepLine, cellLines: cellLines, parseStepLine: parseStepLine, parseCell: parseCell, hm2m: hm2m, wdOf: wdOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.STAR_ENGINE = api;
 })(this);

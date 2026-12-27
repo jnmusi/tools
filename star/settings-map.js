@@ -2,8 +2,8 @@
 // 純函式、不碰畫面與網路，可在 node 測試。缺鍵或格式錯一律丟出 SettingsMapError，列出全部問題，不默默用預設值。
 // 程式碼不含任何家庭資料：名字、日曆、步驟、價目、提醒文字與家規時刻全部來自擁有者私人的設定試算表。
 
-export const VERSION = '12.25.0';
-export const SPEC_VERSION = '1.36';
+export const VERSION = '12.26.0';
+export const SPEC_VERSION = '1.37';
 export const TABS = ['steps', 'prices', 'library', 'old_prices', 'situations', 'texts'];
 export const TIERS = ['home', 'half', 'day'];
 export const KINDS = { new: ['anchor', 'point', 'story', 'timed', 'untimed', 'wait'], old: ['anchor', 'point', 'story', 'step', 'legacy'] };
@@ -15,7 +15,9 @@ export const TEXT_KEYS = ['voice_start', 'voice_start_untimed', 'voice_half', 'v
 // kid_leave_cap（選填，v12.13.0）：早上過了離家時刻、計時畫面的「最多 {n} 顆星」那一行（沒填用內建通用說法）
 // v12.14.0（選填）：label_today_old＝今天還沒到 effective_date 時管理室今天卡片上面的小標（{md}＝生效日 M/D，沒填用內建通用說法）；
 // voice_story_rule＝晚上故事步驟記了有聽時平板講的一句（空白＝不講）
-export const KID_TEXT_KEYS = ['kid_wait_title', 'tablet_idle', 'kid_pick_hint', 'kid_picked', 'pause_reasons', 'kid_pause_reasons', 'kid_leave_cap'];
+// kid_now_stars（選填，v12.26.0）：分級給星的日期，計時畫面「現在完成 {n} 顆星」那一行（沒填用內建通用說法）。
+//   語音 voice_over_zero_m／voice_over_zero_n（現在完成是 0 顆時的鼓勵，早上／晚上）、voice_done_nostar（不給星的步驟完成時）也是選填
+export const KID_TEXT_KEYS = ['kid_wait_title', 'tablet_idle', 'kid_pick_hint', 'kid_picked', 'pause_reasons', 'kid_pause_reasons', 'kid_leave_cap', 'kid_now_stars'];
 // v12.16.0（選填）：news_1–news_3＝等候步驟（steps news=1）時駕駛艙輪流顯示的新聞，每則一句話（text 欄；zhuyin 欄一字一音節）；
 // news_1_art–news_3_art＝那一則的插圖（text 欄放 SVG 原始碼，同 steps art 只當 data: 圖片顯示）
 export const NEWS_KEYS = ['news_1', 'news_2', 'news_3'];
@@ -161,6 +163,14 @@ function mapStep(r, P) {
   o.repeatText = String(r.repeat_text ?? '').split(/[|｜]/).map(x => x.trim()).filter(Boolean);
   // v12.21.0（選填）：done_text＝這一步完成時，駕駛艙在完成語音（texts voice_done）之後接著唸的句子（「|」分隔多句、輪流，可用 {step}）；留白＝照舊只唸完成語音
   o.doneText = String(r.done_text ?? '').split(/[|｜]/).map(x => x.trim()).filter(Boolean);
+  // v12.26.0（選填）：pick_text＝他在平板選這一步時，接在 texts voice_picked 後面唸的句子（「|」分隔多句、輪流，可用 {step}）；他沒選、大人直接開始就接在開始語音後面唸一次
+  o.pickText = String(r.pick_text ?? '').split(/[|｜]/).map(x => x.trim()).filter(Boolean);
+  // v12.26.0（選填）：from、until＝這一列從哪天到哪天有效（YYYY-MM-DD，兩頭都算在內；留白＝不限）。同一步要改設定時，舊的一列填 until、另加一列填 from，舊日期的紀錄照舊的算；
+  // arrive_by＝起點時刻（H:MM）晚於它的那一格沒有這一步（剛好那一分鐘算在內）。都只能用在新制、起點／終點／故事以外的步驟
+  { const only = (k, v) => { if (v && (mode !== 'new' || kind === 'anchor' || kind === 'point' || kind === 'story')) { P.push(`${where} ${k} 只能用在新制的 timed、untimed、wait 步驟`); return null; } return v || null; };
+    const day = k => { const t = String(r[k] ?? '').trim(); if (t && !validDate(t)) { P.push(`${where} ${k}「${t}」不是 YYYY-MM-DD 日期，或留白`); return null; } return only(k, t); };
+    o.from = day('from'); o.until = day('until'); if (o.from && o.until && o.from > o.until) P.push(`${where} from「${o.from}」晚於 until「${o.until}」`);
+    const t = String(r.arrive_by ?? '').trim(), v = normTime(t); if (t && !v) P.push(`${where} arrive_by「${t}」不是 H:MM 時刻，或留白`); o.arriveBy = only('arrive_by', v); }
   // v12.16.0（選填）：quiet＝1 表示安靜模式（只能用在新制 timed 或 untimed）：這一步計時中駕駛艙不唸計時進度類的提醒（過一半、快到、到參考時間、超時鼓勵、
   // 定時重複提醒、分段引導、問一句），也不放這一步的計時音樂；開始、暫停、繼續、完成與離家倒數照講，畫面與星數不變；留白或 0＝照舊
   { const t = String(r.quiet ?? '').trim(); o.quiet = t === '1'; if (t && t !== '1' && t !== '0') P.push(`${where} quiet「${t}」只能留白、0 或 1`);
@@ -174,8 +184,11 @@ function mapStep(r, P) {
   o.last = o.point; o.noskip = o.point; o.wed = days === 'wed'; o.home = days === 'home';
   o.legacy = kind === 'legacy';
   o.min = mode === 'old' ? o.ref : null; // 舊制「牆上標準分鐘」
+  o.short = String(r.short || '').trim(); // 管理端步驟格的兩字短名（選填；v12.26.0 起放在這裡，跟著這一列的日期走）
   return o;
 }
+/** v12.26.0 兩列的有效日期（from～until）有沒有重疊 */
+const overlap = (a, b) => (!a.until || !b.from || b.from <= a.until) && (!b.until || !a.from || a.from <= b.until);
 
 /**
  * @param {object} raw { meta:{key:value}, steps:[...], prices:[...], library:[...], old_prices:[...], situations:[...], texts:[...] }
@@ -203,7 +216,7 @@ export function buildStar(raw) {
     if (o.legacy) steps.old['legacy' + o.slot].push(o);
     else {
       const list = steps[o.mode][o.slot];
-      if (list.some(x => x.k === o.k)) P.push(`steps 分頁 ${o.mode}/${o.slot} 的「${o.k}」重複`);
+      if (list.some(x => x.k === o.k && overlap(x, o))) P.push(`steps 分頁 ${o.mode}/${o.slot} 的「${o.k}」重複${o.from || o.until || list.some(x => x.k === o.k && (x.from || x.until)) ? '（from、until 的日期不能重疊）' : ''}`);
       list.push(o);
     }
     o.aliases.forEach(a => { aliases[o.mode][o.slot][a] = o.k; });
@@ -219,6 +232,7 @@ export function buildStar(raw) {
     if (sts.length > 1) P.push(`steps 分頁 ${md}/${sl} 最多一個 story`);
     if (sl === 'M' && list.some(o => o.home)) P.push(`steps 分頁 ${md}/M 不能有 days=home（只有晚上分在家／外食）`);
     if (sl === 'N' && list.some(o => o.wed)) P.push(`steps 分頁 ${md}/N 不能有 days=wed`);
+    // after、ends_on 只要名稱在這一格的步驟表裡；那一天沒有那一步（days、from／until、arrive_by）就不擋（engine blockedAll）
     list.forEach(o => o.afters.forEach(a => { if (a === o.k || !list.some(x => x.k === a)) P.push(`steps 分頁 ${md}/${sl} 的「${o.k}」after「${a}」不是同一格的步驟`); }));
     list.forEach(o => { if (o.endsOn && (o.endsOn === o.k || !list.some(x => x.k === o.endsOn))) P.push(`steps 分頁 ${md}/${sl} 的「${o.k}」ends_on「${o.endsOn}」不是同一格的步驟`); });
   }));
@@ -268,7 +282,7 @@ export function buildStar(raw) {
 
   // ---- 駕駛艙注音檢查（v12.4.0）：圖卡與計時畫面會出現的步驟名稱、駕駛艙提示；不擋載入 ----
   const zyMissing = [];
-  ['M', 'N'].forEach(sl => steps.new[sl].forEach(o => { if ((o.kind === 'timed' || o.kind === 'untimed' || o.kind === 'wait') && o.days !== 'off' && sylCount(o.zhuyin) !== hanCount(o.k)) zyMissing.push(`steps「${o.k}」`); }));
+  ['M', 'N'].forEach(sl => steps.new[sl].forEach(o => { if ((o.kind === 'timed' || o.kind === 'untimed' || o.kind === 'wait') && o.days !== 'off' && sylCount(o.zhuyin) !== hanCount(o.k)) zyMissing.push(`steps「${o.k}」`); })); // 同一步有好幾版時會重複，回傳時去掉
   KID_TEXT_KEYS.concat(SETTLE_TEXT_KEYS).forEach(k => { if (texts[k] && sylCount(textsZy[k]) !== hanCount(texts[k])) zyMissing.push(`texts「${k}」`); });
   // v12.16.0 等候步驟的新聞（texts news_1–news_3，選填）：有字才算一則，zhuyin 對不上也列進來
   NEWS_KEYS.forEach(k => { if (String(texts[k] ?? '').trim() && sylCount(textsZy[k]) !== hanCount(texts[k])) zyMissing.push(`texts「${k}」`); });
@@ -307,6 +321,18 @@ export function buildStar(raw) {
     if (!normTime(meta.leave_m)) { P.push('meta 分頁有 leave_cap_m，也要有 leave_m（H:MM）'); return null; }
     return { cap: +t, from: f && validDate(f) ? f : null }; })();
 
+  // v12.26.0（選填）：分級給星。over_band_from＝從哪一天的格開始（YYYY-MM-DD；留白＝不啟用），啟用時另外三個都要填：
+  // 一級的寬限＝參考分鐘 × over_band_ratio，最少 over_band_min 分、最多 over_band_max 分（算法在 engine bandStars）。那天起不看 over_tolerance_min、也不看有沒有來叫
+  const overBand = (() => { const f = String(meta.over_band_from ?? '').trim(); if (!f) return null;
+    if (!validDate(f)) P.push(`meta 分頁 over_band_from「${f}」不是 YYYY-MM-DD 日期，或留白`);
+    const num = k => { const t = String(meta[k] ?? '').trim(); if (/^\d+(\.\d+)?$/.test(t)) return +t; P.push(`meta 分頁有 over_band_from，${k}「${t}」要是數字`); return NaN; };
+    const o = { from: f, ratio: num('over_band_ratio'), min: num('over_band_min'), max: num('over_band_max') };
+    if (o.ratio === 0 && o.min === 0 || o.max === 0) P.push('meta 分頁 over_band_ratio、over_band_min 不能都是 0，over_band_max 要大於 0'); else if (o.min > o.max) P.push('meta 分頁 over_band_min 不能大於 over_band_max');
+    return o; })();
+  // v12.26.0（選填）：他在平板暫停、原因在 kid_pause_nocap（「、」分隔，去掉表情符號比）裡的，從 kid_pause_nocap_from 那天的格起不限時、不自動繼續；兩個都填才啟用
+  const nocap = split(meta.kid_pause_nocap).map(x => x.replace(/[^\p{Script=Han}]/gu, '') || x), nocapFrom = String(meta.kid_pause_nocap_from ?? '').trim();
+  if (nocapFrom && !validDate(nocapFrom)) P.push(`meta 分頁 kid_pause_nocap_from「${nocapFrom}」不是 YYYY-MM-DD 日期，或留白`);
+
   // 6-4（選填）：帳號與同步檔，見 parseAccess
   const access = parseAccess(meta, P);
 
@@ -334,12 +360,12 @@ export function buildStar(raw) {
     lateExtraUntil, dl: dl.line3 || !dl.judge ? dl : null,
     // v12.11.0（選填）：搬平板的待命。move_wait_sec＝等幾秒沒按就自動開始（預設 30）、move_warn_sec＝待命第幾秒提醒一次（預設 15）、
     // move_lead_sec＝按下（或自動）到真正開始計時的固定秒數（預設 8，給語音與倒數）
-    move, managerPollSec, musicQuietRatio, leaveCap, alertRepeat,
-    kidPause: { maxMin: m.kid_pause_max_min || 0, perStep: m.kid_pause_per_step || 0, reasons: split(texts.kid_pause_reasons) },
+    move, managerPollSec, musicQuietRatio, leaveCap, alertRepeat, overBand,
+    kidPause: { maxMin: m.kid_pause_max_min || 0, perStep: m.kid_pause_per_step || 0, reasons: split(texts.kid_pause_reasons), nocap, nocapFrom: nocap.length && nocapFrom ? nocapFrom : null },
     urls: { dashboard: m.url_dashboard, schedule: m.url_schedule, self: m.url_self },
     reportProject: m.report_project,
     files: access.files, accounts: access.accounts, picker: access.picker,
-    steps, aliases, tiers: TIERS.slice(), prices, library, oldPrices, situations, texts, textsZy, zyMissing,
+    steps, aliases, tiers: TIERS.slice(), prices, library, oldPrices, situations, texts, textsZy, zyMissing: [...new Set(zyMissing)],
     news, newsSec, // v12.16.0 等候步驟的新聞
     meta,
   };

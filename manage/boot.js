@@ -1,6 +1,6 @@
 // 成長管理室（v14.0.0 改名，原星星管理室新管理端）的啟動：登入 → 讀設定試算表（驗 schema_version）→ 整理成 window.STAR（凍結，同現行管理室）
 // → 接上日曆轉接層 window.GAPI、兩台同步 window.SYNC、讀平板 window.KIDFILE、兌換庫 window.LIBRARY、音樂 window.MUSICFILE → 才載入頁面程式。
-// 共用 ../star/ 的設定整理、引擎、同步、兌換庫、音樂檔模組，不改它們；新設定鍵（steps 的 short 欄、meta 的新鍵）在這裡從原始列讀。
+// 共用 ../star/ 的設定整理、引擎、同步、兌換庫、音樂檔模組，不改它們；meta 的新鍵在頁面程式從 STAR.meta 讀（steps 的 short 欄 v14.1.0 起在 ../star/settings-map.js 讀，跟著那一列的日期走）。
 // 權杖只在 shared/auth.js 的記憶體裡；這裡與頁面程式都不把權杖寫進任何 storage。
 // v13.2.0 登入頁：第一次登入（first）→ 三步準備（load：確認帳號＝登入與讀帳號 email、讀取設定＝設定試算表與 allowed_admins 比對、連上平板同步＝檢查兩台同步檔與載入頁面）
 //          → 讀不到同步檔時「還差一步」（nosync：去選檔、已經選過了再試一次）。整個啟動成功後只把帳號 email 記在這台（localStorage mg-last-account，不存權杖），
@@ -24,7 +24,7 @@ import { makeLibrary, DRIVE_FILE_SCOPE } from '../star/library.js';
 import { makeMusicFile, makeSfx, PLACES, placeOf } from '../star/music-file.js';
 import * as NEWS from '../star/news.js';
 
-export const VERSION = '14.0.1';
+export const VERSION = '14.1.0';
 const SCOPES = [CAL_SCOPE, SHEETS_SCOPE, APPDATA_SCOPE, DRIVE_FILE_SCOPE];
 const ONLY = { includeGrantedScopes: false };
 // v13.11.0「錢」分頁要寫試算表：這個帳號在「錢」分頁按過同意（MONEY_KEY 記帳號）之後，用記住的帳號繼續時一起要，就不用每次再按。沒按過的人不會多看到這項權限
@@ -93,14 +93,6 @@ function loadScript(src) {
 function showRelogin(text) { $('relogin-msg').textContent = text; $('relogin').hidden = false; }
 const isAuthLost = e => !!e && (e.name === 'AuthError' || e.status === 401 || e.code === 'needs_reauth' || e.code === 'not_signed_in');
 
-/** steps 分頁的 short 欄（選填，兩字短名）：{M:{名稱:短名}, N:{...}}；沒填的由畫面取名稱前兩字。只看新制。 */
-function shortMap(rows) {
-  const out = { M: {}, N: {} };
-  (rows || []).forEach(r => { const sl = String(r.slot || '').trim().toUpperCase(), nm = String(r.name || '').trim(), sh = String(r.short || '').trim();
-    if (String(r.mode || '').trim() === 'new' && out[sl] && nm && sh) out[sl][nm] = sh; });
-  return out;
-}
-
 /* 檔案授權（drive.file）：方案 A 的同步檔、工單表等，每個帳號第一次要用 Google Picker 選一次（../shared/picker.js，由 6-4 同步那邊提供）。
    只在使用者按下時才載入選擇器；設定表沒有 picker_api_key／picker_app_id 時回 null。 */
 async function pickIds(S, ids, title) {
@@ -135,7 +127,7 @@ async function start(how) {
       if (!pr.ok) throw new GateError('這個帳號還不能使用同步檔（' + pr.missing.join('、') + '）', true);
     }
     window.STAR_NEWS = Object.freeze(Object.assign({}, NEWS, { conf: NEWS.cfg(S.meta), read: () => NEWS.readAll(googleFetch, STAR_SETTINGS_SHEET_ID, SHEETS_SCOPE) })); // v13.5.0 等候新聞
-    window.MANAGE_ENV = Object.freeze({ version: VERSION, starVersion: STAR_VERSION, specVersion: SPEC_VERSION, short: shortMap(raw.steps), googleFetch, DRIVE_FILE_SCOPE, email: em, getToken, owner: S.libraryOwner || '', places: PLACES, placeOf, signOut: () => { forgetAccount(); return signOut(); },
+    window.MANAGE_ENV = Object.freeze({ version: VERSION, starVersion: STAR_VERSION, specVersion: SPEC_VERSION, googleFetch, DRIVE_FILE_SCOPE, email: em, getToken, owner: S.libraryOwner || '', places: PLACES, placeOf, signOut: () => { forgetAccount(); return signOut(); },
       ticketId: F.ticket || String((S.meta || {}).ticket_sheet_id || '').trim(), pick: (ids, title) => pickIds(S, ids, title), moneyOn: () => { try { if (em) localStorage.setItem(MONEY_KEY, em); } catch (e) { /* 下次再按一次 */ } } });
     window.GAPI = makeGapi({ googleFetch, tz: S.tz, onAuthLost: () => showRelogin('Google 登入已失效，按這裡重新登入') });
     window.SYNC = makeSync({ googleFetch, readFirst: true, fileId: F.live || undefined,

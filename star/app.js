@@ -13,7 +13,9 @@
    v12.16.1：管理室不變（版本字樣）；駕駛艙挑格先看 live.json 的 cur，見 tablet.js 開頭。
    v12.17.0：steps days 可填星期幾清單（engine daySteps 照真正的星期篩），這個檔不變（版本字樣）。
    v12.18.0：寫 live.json 改成合併寫入（liveObj 從剛讀到的檔案出發，只蓋這一頁管的欄位），新管理端與駕駛艙加的欄位不會被洗掉；其他不變。
-   v12.22.1：⋯ 選單拿掉舊的「回報問題（複製）」與它的處理程式（已由新管理端 manage/ 的工單取代）；只為它存在的 VER、SPEC_VER、SPEC_URL 一起拿掉（ST.reportProject 管理端工單還在用，留著）。 */
+   v12.22.1：⋯ 選單拿掉舊的「回報問題（複製）」與它的處理程式（已由新管理端 manage/ 的工單取代）；只為它存在的 VER、SPEC_VER、SPEC_URL 一起拿掉（ST.reportProject 管理端工單還在用，留著）。
+   v12.26.0：步驟設定都照那一格的日期拿（steps from／until；kindOf、runningOf、markOf、askRun 改收那一格 {slot, date}）；不給星的步驟（star_max 0）不顯示 0 顆、不算超時與沒拿滿；
+            平板暫停有的原因不限時（meta kid_pause_nocap），時間到不自動繼續。分級給星（meta over_band_*）全在 engine。 */
 (function(){
 'use strict';
 var ST=window.STAR, GA=window.GAPI, SY=window.SYNC, LIB=window.LIBRARY, AUTH=window.STAR_AUTH, E=window.STAR_ENGINE, fillT=window.STAR_TEXT;
@@ -28,7 +30,7 @@ var REHEARSAL={}; ST.rehearsal.forEach(function(d){REHEARSAL[d]=1});
 var OFFD={}; E.setOffDays(function(d){ return !!OFFD[d]; });
 var LCAP_TAG=ST.texts.leave_cap_tag||'過離家時刻';
 /* v12.13.0 一步的星數（帶這一格的 slot、date，才套離家上限） */
-function sStars(x,df,st,final){ return E.stepStars(ST,df,st,final,{slot:x.slot,date:x.date}); }
+function sStars(x,df,st,final){ var r=E.stepStars(ST,df,st,final,{slot:x.slot,date:x.date}); if(r.noStar)r.stars=null; return r; } /* v12.26.0 本來就不給星的步驟（star_max 0）：畫面與平板都當成沒有星數，不寫 0 顆（日曆行照引擎寫，舊頁面讀得懂） */
 function capTxt(r){ return r&&r.leaveCap?' '+LCAP_TAG:''; }
 function capBadge(r){ return r&&r.leaveCap?' <span class="badge lcap">'+esc(LCAP_TAG)+'</span>':''; }
 
@@ -47,7 +49,6 @@ function roleOf(md,sl,kind){ var a=ST.steps[md][sl].filter(function(o){return o.
 var R_OLD={wake:roleOf('old','M','anchor'),out:roleOf('old','M','point'),arrive:roleOf('old','N','anchor'),sleep:roleOf('old','N','point'),story:roleOf('old','N','story')};
 var R_NEW={wake:roleOf('new','M','anchor'),out:roleOf('new','M','point'),arrive:roleOf('new','N','anchor'),sleep:roleOf('new','N','point'),story:roleOf('new','N','story')};
 /* v12.10.0 有 late=1 的步驟才顯示晚歸切換 */
-var HAS_LATE={M:ST.steps['new'].M.some(function(o){return o.late}),N:ST.steps['new'].N.some(function(o){return o.late})};
 var WEDK=(STEPS.M.filter(function(o){return o.wed})[0]||{}).k||'';
 var HWL=WEDK.replace(/[（(].*$/,'')||'週三步驟'; /* 時間行的週三分鐘標籤＝週三步驟名去掉括號 */
 var TIME_LBL={}; TIME_LBL[R_OLD.arrive]='arrive'; TIME_LBL['完成']='done'; TIME_LBL[R_OLD.wake]='wake'; TIME_LBL['開始'+HWL]='hw'; TIME_LBL['準備好']='ready'; TIME_LBL[R_OLD.out]='out';
@@ -204,7 +205,7 @@ function parseNote(desc,slot,date){ var o={tags:[],tmin:{},situ:[],note:'',time:
     else if((m=t.match(/^備註[：:]\s*(.*)$/)))o.note=m[1];
     else if((m=t.match(/^選任務[：:]\s*(\d+)\s*分\s*(\d+)\s*秒$/)))o.pickMs=(+m[1]*60+(+m[2]))*1000; /* v12.10.0 選任務時間 */
     else rest.push(l); });
-  if(slot&&date&&isNewCell(date,desc)){ var pc=E.parseCell(ST,slot,rest); o.isNew=true; o.nsteps=pc.steps; o.legacy=pc.legacy; if(pc.mode)o.time.mode=pc.mode; o.late=!!pc.late; if(pc.asWed)o.asWed=true; }
+  if(slot&&date&&isNewCell(date,desc)){ var pc=E.parseCell(ST,slot,rest,date); o.isNew=true; o.nsteps=pc.steps; o.legacy=pc.legacy; if(pc.mode)o.time.mode=pc.mode; o.late=!!pc.late; if(pc.asWed)o.asWed=true; }
   else o.legacy=rest;
   if(o.flow)o.time.skip=o.flow.filter(function(x){return x.skip}).map(function(x){return x.k});
   o.obs=obsMerge(o.obsL,obsFromNote(o.note));
@@ -255,8 +256,6 @@ function stepStats(stars,skipDate,exSitu){ var o={M:{},N:{}}; stars.forEach(func
 function median(a){ var b=a.slice().sort(function(x,y){return x-y}), n=b.length; return n?(n%2?b[(n-1)/2]:(b[n/2-1]+b[n/2])/2):null; }
 function stdFor(slot,k,stat){ var d=STEPS[slot].filter(function(o){return o.k===k})[0]; if(d&&d.min)return {min:d.min,src:'標準',line:d.min};
   var a=(stat&&stat[slot]&&stat[slot][k])||[]; if(a.length>=MED_N){ var md0=Math.round(median(a)); return {min:md0,src:'平常',line:md0+MED_OVER}; } return null; }
-/* 趨勢⑤的比較基準：新制步驟用參考分鐘（ref_min），其餘照舊制 */
-function baseFor(slot,k,stat){ var nd=E.defOf(ST,slot,k); if(nd&&nd.ref!=null)return {min:nd.ref,src:'參考',line:nd.ref+ST.overTol}; return stdFor(slot,k,stat); }
 function overList(slot,dur,stat){ var out=[]; Object.keys(dur).forEach(function(k){ if(AFTER[k])return; var sd=stdFor(slot,k,stat); if(sd&&dur[k]>sd.line)out.push({k:k,over:dur[k]-sd.min,dur:dur[k],sd:sd}); }); return out; }
 function fdFromStar(s){ var d={st:{},mn:{},who:{},whoDef:null,order:null,mode:(s&&s.time.mode)||'在家',n:null,tags:[],tmin:{},situ:[],note:'',sugOff:{},call:{},bz:{},obs:{},from:'event'};
   if(s){ (s.flow||[]).forEach(function(f){ if(f.skip)d.st[f.k]='略'; else if(f.heard)d.st[f.k]='聽'; else if(f.forgot)d.st[f.k]='忘'; else { if(f.t)d.st[f.k]=f.t; if(f.mn!=null)d.mn[f.k]=f.mn; } if(f.who)d.who[f.k]=f.who; if(f.call!=null)d.call[f.k]=f.call; if(f.busy)d.bz[f.k]=true; }); d.obs=Object.assign({},s.obsL||{}); if(s.flow&&s.flow.length)d.order=s.flow.map(function(f){return f.k}); d.tags=s.tags.slice(); d.tmin=Object.assign({},s.tmin); d.situ=s.situ.slice(); d.note=s.note||''; } return d; }
@@ -358,7 +357,7 @@ function model(){
     OLDL:OLDL,NEWL:NEWL,LG:LG,ledgerFor:ledgerFor,keep:keep,keepOpen:keepOpen,oldLeft:oldLeft,oldUntil:OLDU,availAt:function(d,sat,book){ return (book==='old'?OLDL:ledgerFor(sat||d)).availAt(d); },bonusFor:function(sat,book){ return (book==='old'?OLDL:ledgerFor(sat)).bonus; }};
 }
 
-function obsSteps(s){ var r={n:0,yes:0,no:0,bz:0}; if(s.isNew){ (s.nsteps||[]).forEach(function(st){ var d=E.defOf(ST,s.slot,st.k); if(!d||(d.kind!=='timed')||!(st.s&&st.e))return; r.n++; if(st.came==='no')r.no++; else r.yes++; if(st.busy)r.bz++; }); return r; }
+function obsSteps(s){ var r={n:0,yes:0,no:0,bz:0}; if(s.isNew){ (s.nsteps||[]).forEach(function(st){ var d=E.defOf(ST,s.slot,st.k,s.date); if(!d||(d.kind!=='timed')||!(st.s&&st.e))return; r.n++; if(st.came==='no')r.no++; else r.yes++; if(st.busy)r.bz++; }); return r; }
   (s.flow||[]).forEach(function(f){ if(f.call===true){r.n++;r.yes++;} else if(f.call===false){r.n++;r.no++;} if(f.busy)r.bz++; }); return r; }
 /* ---------- 帳本（今天 >= new_ledger_start 只顯示新帳本）：一個大數字「可用 N 顆」＋一行本月與已換；結轉、補回有才顯示 ---------- */
 function ledgerNow(L){ return L.months[L.lastMk]||{earned:0,carryIn:0,used:0,expired:0,open:false,carryLeft:0,redeemed:0,remain:0}; }
@@ -375,10 +374,10 @@ function tagText(s){ return s.tags.map(function(t){return '<span class="tag">'+e
 function newSlotSummary(s,slot){ var R=R_NEW, f=function(k){ return (s.nsteps||[]).filter(function(x){return x.k===k&&E.repOf(x)===1})[0]||null; }, sm=[];
   var a=f(slot==='M'?R.wake:R.arrive), z=f(slot==='M'?R.out:R.sleep);
   sm.push('滿分 '+s.full); if(slot==='N'&&s.time.mode)sm.push(s.time.mode); if(s.late)sm.push('晚歸');
-  var zk=slot==='M'?R.out:R.sleep, zd=E.defOf(ST,slot,zk); /* v12.10.0 終點停用（days=off）又沒記：摘要不列 */
+  var zk=slot==='M'?R.out:R.sleep, zd=E.defOf(ST,slot,zk,s.date); /* v12.10.0 終點停用（days=off）又沒記：摘要不列 */
   sm.push((slot==='M'?R.wake:R.arrive)+' '+(a&&(a.e||a.s)||'未記')); if(z||!(zd&&zd.days==='off'))sm.push(zk+' '+(z&&(z.e||z.s)||'未記'));
   var c=s.score.cnt; var det=[]; det.push('<div class="timeline">給星 '+c.star+' 步｜沒做 '+c.skip+'｜忘了記 '+c.forgot+(c.prev||c.adult?'｜前晚做好／大人代做 '+(c.prev+c.adult):'')+'</div>');
-  det.push('<div class="timeline">'+s.score.per.filter(function(x){return x.r.counts}).map(function(x){ return esc(x.def.k)+' '+(x.r.stars==null?'—':x.r.stars)+(x.r.overridden?'（改過）':''); }).join('｜')+'</div>');
+  det.push('<div class="timeline">'+s.score.per.filter(function(x){return x.r.counts}).map(function(x){ return esc(x.def.k)+' '+(x.r.stars==null?'—':x.r.noStar?'不計':x.r.stars)+(x.r.overridden?'（改過）':''); }).join('｜')+'</div>');
   return {line:sm,det:det}; }
 /* 免登編輯列（紀錄頁與今天頁的「還有 N 格沒登記」共用） */
 function exEditorHtml(x,slot){ var key=x.date+'|'+slot, label=slot==='M'?'早上 M':'晚上 N', h=''; var exO=x['ex'+(slot==='M'?'N':'M')], exLock=!!(exO&&!exO.whole); if(exLock&&UI.exDraft)UI.exDraft.scope='slot'; var ed2=UI.exDraft||{}; h+='<div class="editor" data-exkey="'+key+'"><div class="row"><span class="lbl">原因</span>'+EX_REASONS.map(function(r){return '<button type="button" class="chipt situ" data-act="exr" data-v="'+esc(r)+'" aria-pressed="'+(ed2.reason===r?'true':'false')+'">'+esc(r)+'</button>'}).join('')+'<input type="text" class="obsin" data-act="exfree" maxlength="20" placeholder="自填原因" value="'+esc(EX_REASONS.indexOf(ed2.reason)<0?ed2.reason||'':'')+'" aria-label="自填免登原因"></div><div class="row"><span class="lbl">範圍</span>'+(exLock?'':'<button type="button" class="chipt" data-act="exs" data-v="day" aria-pressed="'+(ed2.scope!=='slot'?'true':'false')+'">整天</button>')+'<button type="button" class="chipt" data-act="exs" data-v="slot" aria-pressed="'+(ed2.scope==='slot'?'true':'false')+'">只這格（'+label+'）</button>'+(exLock?'<span class="hint">'+(slot==='M'?'晚上':'早上')+'已免登，只能記這格</span>':'')+'</div><div class="row"><button class="btn primary" type="button" data-act="exsave">寫入免登</button><button class="btn" type="button" data-act="excancel">取消</button></div><div class="confirm" data-role="confirm" hidden></div></div>'; return h; }
@@ -577,21 +576,21 @@ function curND(){ var d=fdGet(UI.fkey); if(!d||d.sys!==12)d=ndFromStar(fkParts(U
 function saveND(d,now,soon){ d.from='local'; fdSet(UI.fkey,d,now); if(soon)renderRegSoon(); else renderReg(); }
 function findSt(d,sk){ for(var i=0;i<d.steps.length;i++)if(skey(d.steps[i])===sk)return d.steps[i]; return null; }
 function ensureSt(d,k,rep){ var st=findSt(d,k+'|'+(rep||1)); if(!st){ st=newStep(k,rep); d.steps.push(st); } return st; }
-function kindOf(slot,k){ var df=E.defOf(ST,slot,k); return df?df.kind:''; }
-function runningOf(d,slot){ for(var i=0;i<d.steps.length;i++){ var st=d.steps[i], kd=kindOf(slot,st.k); if((kd==='timed'||kd==='untimed')&&st.s&&!st.e&&!st.st&&!st.hold)return st; } return null; }
+function kindOf(x,k){ var df=E.defOf(ST,x.slot,k,x.date); return df?df.kind:''; }
+function runningOf(d,x){ for(var i=0;i<d.steps.length;i++){ var st=d.steps[i], kd=kindOf(x,st.k); if((kd==='timed'||kd==='untimed')&&st.s&&!st.e&&!st.st&&!st.hold)return st; } return null; }
 /* v12.10.0 截止型步驟（steps deadline=1）在計時中時，開始別的步驟不問「先完成再開始」，改成自動暫停它（hold） */
-function isDl(slot,k){ var df=E.defOf(ST,slot,k); return !!(df&&df.deadline); }
-function askRun(d,slot,sk){ var ru=runningOf(d,slot); return ru&&skey(ru)!==sk&&!isDl(slot,ru.k)?ru:null; }
+function isDl(x,k){ var df=E.defOf(ST,x.slot,k,x.date); return !!(df&&df.deadline); }
+function askRun(d,x,sk){ var ru=runningOf(d,x); return ru&&skey(ru)!==sk&&!isDl(x,ru.k)?ru:null; }
 /* 開始一步時：等候步驟（kind wait）照 ends_on 自動結束（留白＝計時步驟或截止型步驟開始就結束，一般不計時步驟不算）；計時中的截止型步驟自動暫停 */
-function autoYield(x,d,df,t0){ d.steps.forEach(function(q){ var qd=E.defOf(ST,x.slot,q.k); if(!qd||q.k===df.k||!q.s||q.e||q.st)return;
+function autoYield(x,d,df,t0){ d.steps.forEach(function(q){ var qd=E.defOf(ST,x.slot,q.k,x.date); if(!qd||q.k===df.k||!q.s||q.e||q.st)return;
   if(qd.kind==='wait'&&(qd.endsOn?qd.endsOn===df.k:(df.kind==='timed'||df.deadline))){ q.e=nowTP(t0).hm; q.eAt=t0; clearRunIf(x,q); }
   else if(qd.deadline&&!q.hold){ q.hold=t0; clearRunIf(x,q); } }); }
 /* v12.10.0 選任務時間：上一個步驟完成（或起點記下、截止型暫停）的時刻 → 他在平板選定這一步（kid.json 的 at）；沒選就算到大人按開始。
    有等候步驟在等、或截止型正在計時時不算（他不是在選）。回傳毫秒，或 null（不算） */
-function markOf(d,slot){ var m=0, busy=false; d.steps.forEach(function(q){ var qd=E.defOf(ST,slot,q.k); if(!qd)return;
+function markOf(d,x){ var m=0, busy=false; d.steps.forEach(function(q){ var qd=E.defOf(ST,x.slot,q.k,x.date); if(!qd)return;
   [q.mAt,q.eAt,q.hold].forEach(function(v){ if(v&&+v>m)m=+v; }); E.segsOf(q).forEach(function(g){ if(g.eAt&&+g.eAt>m)m=+g.eAt; });
   if(q.s&&!q.e&&!q.st&&(qd.kind==='wait'||(qd.deadline&&!q.hold)))busy=true; }); return busy?null:(m||null); }
-function pickMsOf(x,d,k,t0){ if(!x.live)return null; var b=markOf(d,x.slot); if(!b||b>t0)return null; var at=(UI.kidPick===k&&UI.kidPickAt&&UI.kidPickAt>b&&UI.kidPickAt<=t0)?UI.kidPickAt:t0; return Math.max(0,at-b); }
+function pickMsOf(x,d,k,t0){ if(!x.live)return null; var b=markOf(d,x); if(!b||b>t0)return null; var at=(UI.kidPick===k&&UI.kidPickAt&&UI.kidPickAt>b&&UI.kidPickAt<=t0)?UI.kidPickAt:t0; return Math.max(0,at-b); }
 function pickTotal(d){ var n=0, any=false; (d.steps||[]).forEach(function(q){ if(q.pkMs!=null){ any=true; n+=+q.pkMs||0; } }); return any?n:(d.pickFix!=null?+d.pickFix:null); }
 function pickText(ms){ var t=Math.round(ms/1000); return Math.floor(t/60)+'分'+(t%60)+'秒'; }
 /* v12.10.0 補做的各段：前面各段的淨毫秒（扣各段的暫停）與各段暫停合計；碼表與平板照「現在這段的開始 − 前面淨時間」顯示總時間 */
@@ -609,41 +608,41 @@ function nctx(){ var kp=fkParts(UI.fkey), date=kp.date, slot=kp.slot, d=curND(),
   return {date:date,slot:slot,isTry:kp.isTry,s:kp.isTry?null:M.byKey[UI.fkey],d:d,sc:sc,scF:scF,defs:E.daySteps(ST,slot,date,d.mode,d.asWed,d),live:kp.isTry?true:liveNow(date,slot),local:!!fdGet(UI.fkey)}; }
 function ncur(){ return ((UI.ncur||{})[UI.fkey])||null; }
 function setNcur(v){ (UI.ncur=UI.ncur||{})[UI.fkey]=v; }
-function stStatus(x,st){ var df=E.defOf(ST,x.slot,st.k); if(!df)return ''; var r=sStars(x,df,st,false), kd=df.kind;
+function stStatus(x,st){ var df=E.defOf(ST,x.slot,st.k,x.date); if(!df)return ''; var r=sStars(x,df,st,false), kd=df.kind;
   if(kd==='anchor'||kd==='point')return st.e||st.s||'';
   if(kd==='story')return st.heard?'有聽':st.st==='skip'?'沒聽':'';
   var stt={skip:'沒做',prev:'前晚做好',adult:'大人代做',early:'早醒先做'}[st.st]||'';
   var t=stt||(st.s&&st.e?rangeText(st)+'（'+E.durOf(st)+' 分）':st.s?st.s+(st.hold?' 起，暫停中（等別的步驟）':kd==='wait'?' 起，等候中':st.pausedAt?' 起，暫停中':' 起，計時中'):kd==='untimed'&&st.e?'完成':'');
   return t+(r.stars!=null?' ★'+r.stars+capTxt(r):'')+(r.overridden?' 改過':''); }
-function runClock(st){ return st.sAt?'<span class="runclk'+(st.pausedAt?' paused':'')+'" data-s0="'+(+st.sAt-segNet(st))+'" data-pms="'+runPms(st)+'" data-pat="'+(st.pausedAt||'')+'" data-ref="'+(E.refOf(E.defOf(ST,fkParts(UI.fkey).slot,st.k),st)||0)+'">0:00</span>':''; }
+function runClock(st){ var kp=fkParts(UI.fkey); return st.sAt?'<span class="runclk'+(st.pausedAt?' paused':'')+'" data-s0="'+(+st.sAt-segNet(st))+'" data-pms="'+runPms(st)+'" data-pat="'+(st.pausedAt||'')+'" data-ref="'+(E.refOf(E.defOf(ST,kp.slot,st.k,kp.date),st)||0)+'">0:00</span>':''; }
 /* 剛做完的那一步：面板回到選下一步，上方留一行結果與「改這步」 */
 function nFlash(){ var f=(UI.nflash||{})[UI.fkey], u=UI.nundoF, canU=f&&u&&u.fkey===UI.fkey&&u.sk===f.sk&&Date.now()-u.at<UNDO_MS;
   if(canU&&!UI.nundoT)UI.nundoT=setTimeout(function(){ UI.nundoT=null; renderReg(); },UNDO_MS-(Date.now()-u.at)+50);
   return f?'<div class="nflash" role="status"><span>'+esc(f.text)+'</span>'+(canU?'<button class="btn primary" type="button" data-act="nunfin" data-k="'+esc(f.sk)+'">撤銷完成</button>':'')+(f.sk?'<button class="btn" type="button" data-act="ncur" data-k="'+esc(f.sk)+'">改這步</button>':'')+'</div>':''; }
 /* v12.5.0 驗收勾選：steps 的 checks；全部打勾（只看正在進行的時段）才按得下完成 */
 var UNDO_MS=10000;
-function checksOf(x,st){ var df=E.defOf(ST,x.slot,st.k); return x.live&&df&&df.checks&&df.checks.length&&E.repOf(st)<2?df.checks:[]; }
+function checksOf(x,st){ var df=E.defOf(ST,x.slot,st.k,x.date); return x.live&&df&&df.checks&&df.checks.length&&E.repOf(st)<2?df.checks:[]; }
 function checksOk(x,st){ var c=checksOf(x,st); return !c.length||(st.chk||[]).length>=c.length&&c.every(function(_,i){ return (st.chk||[]).indexOf(i)>=0; }); }
 function checksHtml(x,st,sk){ var c=checksOf(x,st); if(!c.length)return ''; var on=st.chk||[];
   return '<div class="nchk" role="group" aria-label="驗收">'+c.map(function(t,i){ var y=on.indexOf(i)>=0; return '<button type="button" class="chkb'+(y?' on':'')+'" data-act="nchk" data-k="'+sk+'" data-i="'+i+'" aria-pressed="'+y+'"><span class="cb" aria-hidden="true">'+(y?'☑':'☐')+'</span>'+esc(t)+'</button>'; }).join('')+'</div>'; }
 function finBtn(x,st,sk){ var ok=checksOk(x,st); return '<button class="btn primary huge" type="button" data-act="nfinish" data-k="'+sk+'"'+(ok?'':' disabled title="驗收項目全部打勾才能按"')+'>完成</button>'; }
 /* 撤銷完成：把完成時刻清掉、回到計時（暫停的累計照舊），駕駛艙回到計時畫面 */
-function runOfSt(x,st){ var df=E.defOf(ST,x.slot,st.k); var r={date:x.date,slot:x.slot,k:st.k,rep:E.repOf(st),s:new Date(+st.sAt-segNet(st)).toISOString(),ref:df.kind==='timed'?E.refOf(df,st):null,untimed:df.kind==='untimed',paused:false,pausedAt:null,pausedMs:runPms(st),reason:'',kpd:(st.kpd||[]).slice()}; if(df.deadline)r.dl={stop:(ST.dl||{}).stop||null,warn:(ST.dl||{}).warn||null}; if(x.isTry)r['try']=true; return r; }
-function canUnfin(x,st){ var ru=runningOf(x.d,x.slot); return x.live&&!!st&&!!st.e&&!!st.sAt&&!st.st&&(!ru||ru===st); }
+function runOfSt(x,st){ var df=E.defOf(ST,x.slot,st.k,x.date); var r={date:x.date,slot:x.slot,k:st.k,rep:E.repOf(st),s:new Date(+st.sAt-segNet(st)).toISOString(),ref:df.kind==='timed'?E.refOf(df,st):null,untimed:df.kind==='untimed',paused:false,pausedAt:null,pausedMs:runPms(st),reason:'',kpd:(st.kpd||[]).slice()}; if(df.deadline)r.dl={stop:(ST.dl||{}).stop||null,warn:(ST.dl||{}).warn||null}; if(x.isTry)r['try']=true; return r; }
+function canUnfin(x,st){ var ru=runningOf(x.d,x); return x.live&&!!st&&!!st.e&&!!st.sAt&&!st.st&&(!ru||ru===st); }
 function setFlash(text,sk){ (UI.nflash=UI.nflash||{})[UI.fkey]={text:text,sk:sk||null}; }
 /* v12.1：計時步驟只露出大鈕「開始／完成」與三個切換（沒來叫、有漏補回、大人沒空）；別的都收在這一步的「更多」
    v12.9.0 單一操作台：「現在這一步」卡放在面板最上面，一張卡裡依序是名稱、參考時間、開始時刻、碼表；驗收勾選在完成鈕上方；
    第一排完成（或開始）、暫停／繼續、改步驟；第二排三個切換與「這一步的更多」（復原、備註都只在這裡）。
    沒挑步驟但有一步在計時（含暫停中）就顯示那一步；都沒有時寫「點下一步開始」，剛完成的那步留一行結果與 10 秒撤銷。 */
-function ncurEff(x){ var c=ncur(); if(!c){ var r=runningOf(x.d,x.slot)||standbyOf(x.d); if(r)c=skey(r); } return c; }
+function ncurEff(x){ var c=ncur(); if(!c){ var r=runningOf(x.d,x)||standbyOf(x.d); if(r)c=skey(r); } return c; }
 function nRecBox(x){ var cur=ncurEff(x), h='<div class="recbox" id="nowcard">', fin=function(){ return h+'</div>'; };
-  if(UI.nask&&UI.nask.key===UI.fkey){ var ra=runningOf(x.d,x.slot); if(ra){ h+='<div class="ask"><span>「'+esc(E.nameOf(ra))+'」還在計時。要先按完成再開始「'+esc(UI.nask.k)+'」，還是直接改記成「'+esc(UI.nask.k)+'」（「'+esc(E.nameOf(ra))+'」回到未做）？</span><button class="btn primary" type="button" data-act="naskyes">先完成再開始</button><button class="btn" type="button" data-act="nswitch" data-k="'+esc(UI.nask.k+'|'+(UI.nask.rep||1))+'">直接改記</button><button class="btn" type="button" data-act="naskno">取消</button></div>'; } else UI.nask=null; }
+  if(UI.nask&&UI.nask.key===UI.fkey){ var ra=runningOf(x.d,x); if(ra){ h+='<div class="ask"><span>「'+esc(E.nameOf(ra))+'」還在計時。要先按完成再開始「'+esc(UI.nask.k)+'」，還是直接改記成「'+esc(UI.nask.k)+'」（「'+esc(E.nameOf(ra))+'」回到未做）？</span><button class="btn primary" type="button" data-act="naskyes">先完成再開始</button><button class="btn" type="button" data-act="nswitch" data-k="'+esc(UI.nask.k+'|'+(UI.nask.rep||1))+'">直接改記</button><button class="btn" type="button" data-act="naskno">取消</button></div>'; } else UI.nask=null; }
   if(UI.nafter&&UI.nafter.key===UI.fkey)h+='<div class="ask"><span>「'+esc(UI.nafter.k)+'」要在「'+esc(UI.nafter.by)+'」之後，確定先做？</span><button class="btn primary" type="button" data-act="naftergo">確定先做</button><button class="btn" type="button" data-act="nafterx">取消</button></div>';
   if(cur==='__send'){ h+=nSendInner(x); return fin(); }
   if(cur==='__early'){ h+=nEarlyInner(x); return fin(); }
   if(UI.kidErr)h+='<div class="warnline" id="kiderr">平板 '+esc(UI.kidErr.hm)+' 出問題：'+esc(UI.kidErr.msg)+'</div>';
-  if(!cur){ h+=nFlash()+(UI.kidPick&&!runningOf(x.d,x.slot)?'<div class="kidnote">他選了「'+esc(UI.kidPick)+'」</div>':'')+'<div class="recempty">點下一步開始</div>'; return fin(); }
-  var pp=cur.split('|'), k=pp[0], rep=+pp[1]||1, df=E.defOf(ST,x.slot,k); if(!df)return fin();
+  if(!cur){ h+=nFlash()+(UI.kidPick&&!runningOf(x.d,x)?'<div class="kidnote">他選了「'+esc(UI.kidPick)+'」</div>':'')+'<div class="recempty">點下一步開始</div>'; return fin(); }
+  var pp=cur.split('|'), k=pp[0], rep=+pp[1]||1, df=E.defOf(ST,x.slot,k,x.date); if(!df)return fin();
   var st=findSt(x.d,cur)||newStep(k,rep), kd=df.kind, r=sStars(x,df,st,false), ref=E.refOf(df,st), pick=(UI.npick||{})[UI.fkey]||{}, live=x.live, sk=esc(cur), step=kd==='timed'||kd==='untimed', mine=!!findSt(x.d,cur);
   var mvp=step&&mvPending(st), going=step&&!st.st&&!!st.s&&!st.e, run=live&&going&&!!st.sAt&&!st.hold&&!mvp; /* run＝正在計時（含暫停中），才有暫停與改步驟；v12.10.0 截止型被暫停（hold）時不算；v12.11.0 搬平板待命與倒數中不算 */
   var sgn=E.segsOf(st).length;
@@ -662,12 +661,12 @@ function nRecBox(x){ var cur=ncurEff(x), h='<div class="recbox" id="nowcard">', 
   } else if(kd==='timed'){
     if(!st.s)h+='<div class="recbig nops"><button class="btn primary huge" type="button" data-act="nstart" data-k="'+sk+'">開始</button>'+(live?'':'<span class="hint">補記：點了選開始時刻</span>')+'</div>'+pk;
     else if(!st.e){ h+=checksHtml(x,st,sk)+'<div class="recbig nops">'+finBtn(x,st,sk)+(run?(st.pausedAt?'<button class="btn big" type="button" data-act="nresume" data-k="'+sk+'">繼續</button>':'<button class="btn big" type="button" data-act="npause" data-k="'+sk+'">暫停</button>'):'')+swb+'</div>'+pk;
-      if(st.pausedAt)h+='<div class="pzrow"><span class="pzlbl">暫停中（'+esc(st.pzReason||'')+'）'+(st.kpb&&st.kpo===st.kpb.id?'｜平板的暫停，最多 '+KPA_MIN+' 分':'')+'</span></div>';
+      if(st.pausedAt)h+='<div class="pzrow"><span class="pzlbl">暫停中（'+esc(st.pzReason||'')+'）'+(st.kpb&&st.kpo===st.kpb.id?'｜平板的暫停，'+kpbNote(st):'')+'</span></div>';
       if((UI.npz||{})[UI.fkey]===cur&&!st.pausedAt)h+='<div class="ask pzask"><span>為什麼暫停？</span>'+PAUSE_REASONS.map(function(r){return '<button class="btn" type="button" data-act="npausego" data-k="'+sk+'" data-v="'+esc(r)+'">'+esc(r)+'</button>'}).join('')
-        +(KPA?'<span class="pzkl">平板的暫停（平板同步顯示，'+KPA_MIN+' 分後自動繼續）</span>'+KPA.map(function(o){return '<button class="btn kpb" type="button" data-act="nkpause" data-k="'+sk+'" data-v="'+esc(o.v)+'">'+esc(o.t)+'</button>'}).join(''):'')
+        +(KPA?'<span class="pzkl">平板的暫停（'+esc(kpaNote(x.date))+'）</span>'+KPA.map(function(o){return '<button class="btn kpb" type="button" data-act="nkpause" data-k="'+sk+'" data-v="'+esc(o.v)+'">'+esc(o.t)+'</button>'}).join(''):'')
         +'<button class="btn ghost" type="button" data-act="npausex">取消</button></div>';
       h+=nSwAsk(x,st,cur); }
-    else h+='<div class="recbig"><span class="runclk">'+esc(rangeText(st))+'</span><span class="hint">'+(E.pauseMin(st)?'暫停 '+E.pauseMin(st)+' 分，實際 ':'')+E.durOf(st)+' 分'+(r.over?'，超過參考':'')+'</span>'+(E.repOf(st)<2?'<span class="stars">這步 '+r.stars+' 顆'+capBadge(r)+'</span>':'<span class="hint">第 '+E.repOf(st)+' 次只記時間</span>')+'</div>'+pk;
+    else h+='<div class="recbig"><span class="runclk">'+esc(rangeText(st))+'</span><span class="hint">'+(E.pauseMin(st)?'暫停 '+E.pauseMin(st)+' 分，實際 ':'')+E.durOf(st)+' 分'+(r.over?'，超過參考':'')+'</span>'+(r.noStar?'':E.repOf(st)<2?'<span class="stars">這步 '+r.stars+' 顆'+capBadge(r)+'</span>':'<span class="hint">第 '+E.repOf(st)+' 次只記時間</span>')+'</div>'+pk;
   } else if(kd==='wait'){ /* v12.10.0 等候步驟：開始記時刻；按下一個計時步驟開始時自動結束；不計星 */
     if(!st.s)h+='<div class="recbig nops"><button class="btn primary huge" type="button" data-act="nstart" data-k="'+sk+'">開始等候</button>'+(live?'':'<span class="hint">補記：點了選開始時刻</span>')+'</div>'+pk;
     else if(!st.e)h+='<div class="recbig nops"><span class="hint">等候中'+(df.endsOn?'，「'+esc(df.endsOn)+'」開始時自動結束':'，下一個計時或截止型步驟開始時自動結束')+'</span><button class="btn big" type="button" data-act="nfinish" data-k="'+sk+'">結束等候</button></div>'+pk;
@@ -675,7 +674,7 @@ function nRecBox(x){ var cur=ncurEff(x), h='<div class="recbox" id="nowcard">', 
   } else {
     if(!st.e&&st.hold)h+='<div class="pzrow"><span class="pzlbl">暫停中（等別的步驟做完再繼續）</span></div><div class="recbig nops"><button class="btn primary big" type="button" data-act="ndlgo" data-k="'+sk+'">繼續</button>'+finBtn(x,st,sk)+'</div>'+pk;
     else if(!st.e)h+=(st.sAt?checksHtml(x,st,sk):'')+'<div class="recbig nops">'+finBtn(x,st,sk)+swb+'</div>'+pk+nSwAsk(x,st,cur);
-    else h+='<div class="recbig">'+(df.deadline&&st.e!=='—'?'<span class="runclk">'+esc(st.e)+'</span>':'')+'<span class="stars">完成，這步 '+r.stars+' 顆'+capBadge(r)+'</span></div>'+pk;
+    else h+='<div class="recbig">'+(df.deadline&&st.e!=='—'?'<span class="runclk">'+esc(st.e)+'</span>':'')+'<span class="stars">完成'+(r.noStar?'':'，這步 '+r.stars+' 顆'+capBadge(r))+'</span></div>'+pk;
   }
   var tg=kd==='timed'&&!st.st&&E.repOf(st)<2?'<button type="button" class="chipt big calln" data-act="ncame" data-k="'+sk+'" data-v="'+(st.came==='no'?'yes':'no')+'" aria-pressed="'+(st.came==='no'?'true':'false')+'">沒來叫</button><button type="button" class="chipt big bzb" data-act="nbusy" data-k="'+sk+'" aria-pressed="'+(st.busy?'true':'false')+'">大人沒空</button>':'';
   var canMore=step||mine||kd==='wait', open=canMore&&!!(UI.nmore||{})[UI.fkey];
@@ -709,7 +708,7 @@ function nNoteJoin(d){ var a=[]; if(d.note&&d.note.trim())a.push(d.note.trim());
 /* v12.6.0 整格送出時給駕駛艙的總結：總星／滿分、超時的步驟、準時的步數、連續達標天數（達標＝得星率 >= 八成；連續只算新制格、跳過週末假日免登） */
 var MEET=0.8;
 function slotSummary(x,d){ var sc=E.cellScore(ST,x.slot,x.date,d,true), over=[], ontime=0;
-  sc.per.forEach(function(p){ if(p.r.state!=='done'||p.def.kind!=='timed')return; if(p.r.over)over.push(p.def.k); else ontime++; });
+  sc.per.forEach(function(p){ if(p.r.state!=='done'||p.def.kind!=='timed'||p.r.noStar)return; if(p.r.over)over.push(p.def.k); else ontime++; });
   var met=sc.full>0&&sc.total/sc.full>=MEET, streak=0;
   if(met){ streak=1; for(var i=1;i<90;i++){ var dd=addDays(x.date,-i); if(dd<EFF)break; var w=wd(dd); if(w===0||w===6||(M&&M.off[dd]))continue; if(M&&M.exempt&&(M.exempt[dd+'|'+x.slot]||M.exempt[dd]))continue;
     var s0=M&&M.byKey[dd+'|'+x.slot]; if(!s0||!s0.isNew||!s0.full||s0.n/s0.full<MEET)break; streak++; } }
@@ -760,7 +759,7 @@ function nWakeLine(x,df,cur){ var wk=df.k+'|1', st=findSt(x.d,wk), ob=x.d.obs, s
   if(sw)h+='<div class="wzrow"><span class="wzl">自己醒來幾點（選填）</span>'+wakePick(ob.wake,'nwh','nwm')+'</div>';
   return h; }
 /* v12.9.0 已記收成一行摘要（例：起點時刻・某步 ★3）；計時中、暫停中照實寫 */
-function doneShort(x,st){ var df=E.defOf(ST,x.slot,st.k), kd=df?df.kind:'', r=df?sStars(x,df,st,false):{}, nm=E.nameOf(st), stt={skip:'沒做',prev:'前晚做好',adult:'大人代做',early:'早醒先做'}[st.st]||'';
+function doneShort(x,st){ var df=E.defOf(ST,x.slot,st.k,x.date), kd=df?df.kind:'', r=df?sStars(x,df,st,false):{}, nm=E.nameOf(st), stt={skip:'沒做',prev:'前晚做好',adult:'大人代做',early:'早醒先做'}[st.st]||'';
   if(kd==='anchor'||kd==='point')return nm+' '+(st.e||st.s||'');
   if(kd==='story')return nm+' '+(st.heard?'有聽':st.st==='skip'?'沒聽':'');
   if(!stt&&st.s&&!st.e)return nm+' '+(st.hold||st.pausedAt?'暫停中':kd==='wait'?'等候中':'計時中');
@@ -769,7 +768,7 @@ function doneShort(x,st){ var df=E.defOf(ST,x.slot,st.k), kd=df?df.kind:'', r=df
   if(stt)return nm+' '+stt;
   var du=E.durOf(st); return nm+(du!=null?' '+du+' 分':st.e?' 完成':''); }
 /* v12.9.0 面板最下面獨立一顆「送出這一格」；還有步驟在計時（含暫停中）就先問：先完成再送／仍要送出／取消 */
-function nSendBar(x){ var ru=runningOf(x.d,x.slot), h='<div class="sendbar" id="sendbar">';
+function nSendBar(x){ var ru=runningOf(x.d,x), h='<div class="sendbar" id="sendbar">';
   if(ru&&(UI.nsendAsk||{})[UI.fkey])h+='<div class="ask sendask"><span>還有「'+esc(E.nameOf(ru))+'」在計時</span><button class="btn primary" type="button" data-act="nsendfin" data-k="'+esc(skey(ru))+'">先完成再送</button><button class="btn" type="button" data-act="nsendgo">仍要送出</button><button class="btn ghost" type="button" data-act="nsendx">取消</button></div>';
   return h+'<button type="button" class="btn primary big sendb" data-act="nsend" aria-pressed="'+(ncur()==='__send')+'">送出這一格</button></div>'; }
 /* v12.9.0 單一操作台：（晚上的在家／外食）→ 早上的起點行 →「現在這一步」卡 → 下一步 → 已記一行摘要 → 這一格的更多 → 送出這一格。
@@ -777,7 +776,7 @@ function nSendBar(x){ var ru=runningOf(x.d,x.slot), h='<div class="sendbar" id="
 function nFlowHtml(){ var x=nctx(), cur=ncurEff(x);
   var h='<div class="card flow pk" id="flow" data-new="1"'+(x.isTry?' data-try="1"':'')+'>';
   if(!x.isTry)h+='<div class="wzbar"><h3>'+md(x.date)+' 週'+WD[wd(x.date)]+' '+(x.slot==='M'?'早上':'晚上')+(x.d.asWed?'（當作週三）':'')+'<small>'+(x.local?'草稿，還沒送出':x.s?'日曆上的紀錄':'')+'｜目前 ★ '+x.sc.total+'</small></h3><button class="btn ghost" type="button" data-act="fclose" title="關掉面板，草稿會留著">關閉</button></div>';
-  if(x.slot==='N'){ var mr=modeRow(x.d.mode,'nmode'); if(HAS_LATE.N)mr=mr.replace(/<\/div>$/,'<button type="button" class="chipt latechip" data-act="nlate" aria-pressed="'+(x.d.late?'true':'false')+'" title="晚歸：只有設定 late=1 的步驟算滿分">🌙 晚歸</button></div>'); h+=mr; }
+  if(x.slot==='N'){ var mr=modeRow(x.d.mode,'nmode'); if(E.hasLate(ST,'N',x.date))mr=mr.replace(/<\/div>$/,'<button type="button" class="chipt latechip" data-act="nlate" aria-pressed="'+(x.d.late?'true':'false')+'" title="晚歸：只有設定 late=1 的步驟算滿分">🌙 晚歸</button></div>'); h+=mr; }
   h+=wedChip(x); /* v12.11.0 明早／今天照週三；v12.12.0 試跑中也顯示 */
   var wk=x.slot==='M'?x.defs.filter(function(df){return df.kind==='anchor'})[0]||null:null;
   if(wk)h+=nWakeLine(x,wk,cur);
@@ -785,17 +784,17 @@ function nFlowHtml(){ var x=nctx(), cur=ncurEff(x);
   var after=function(df){ return df.kind==='story'||df.kind==='point'; };
   var todo=x.defs.filter(function(df){ var st=findSt(x.d,df.k+'|1'); return df!==wk&&!isRecorded(st,x.slot)&&cur!==df.k+'|1'; });
   todo=todo.filter(function(df){return !after(df)}).concat(todo.filter(after));
-  var kp=UI.kidPick&&!runningOf(x.d,x.slot)?todo.filter(function(df){return df.k===UI.kidPick})[0]:null; if(kp)todo=[kp].concat(todo.filter(function(df){return df!==kp}));
+  var kp=UI.kidPick&&!runningOf(x.d,x)?todo.filter(function(df){return df.k===UI.kidPick})[0]:null; if(kp)todo=[kp].concat(todo.filter(function(df){return df!==kp}));
   var nxt=kp||todo.filter(function(df){return !after(df)})[0];
   /* v12.12.0 他選的步驟 X 有等候步驟 W（kind wait、ends_on＝X、今天還沒開始）：下一步先帶 W（標「他選的：X」），旁邊一顆「直接開始 X」 */
   var kw=kp?kidWaitFor(x,kp,todo):null; if(kw){ todo=[kw].concat(todo.filter(function(df){ return df!==kw&&df!==kp; })); nxt=kw; }
   /* v12.10.0 被暫停的截止型步驟放在下一步最前面（點了到它的卡按繼續） */
-  var held=x.d.steps.filter(function(st){ return st.hold&&!st.e&&!st.st&&cur!==skey(st); }), hk=UI.kidPick&&!runningOf(x.d,x.slot)?UI.kidPick:null;
+  var held=x.d.steps.filter(function(st){ return st.hold&&!st.e&&!st.st&&cur!==skey(st); }), hk=UI.kidPick&&!runningOf(x.d,x)?UI.kidPick:null;
   var heldH=held.map(function(st){ return '<button type="button" class="pkopt held'+(st.k===hk?' kidp':'')+'" data-act="ncur" data-k="'+esc(skey(st))+'">'+esc(E.nameOf(st))+'（繼續）'+(st.k===hk?'<span class="kbadge">他選的</span>':'')+'</button>'; }).join('');
   h+='<div class="pksec" id="nextsec"><div class="pkl">下一步（'+(todo.length+held.length+(kw?1:0))+'）</div>'+(todo.length||held.length?'<div class="pkgrid">'+heldH+todo.map(function(df){
       if(df===kw)return '<button type="button" class="pkopt nxt kidp kidw" data-act="nrec" data-k="'+esc(df.k)+'">'+esc(df.k)+'<span class="kbadge wfor">他選的：'+esc(kp.k)+'</span></button><button type="button" class="pkopt kidgo" data-act="nkidgo" data-k="'+esc(kp.k)+'|1">直接開始'+esc(kp.k)+'</button>';
       return '<button type="button" class="pkopt'+(df===nxt?' nxt':'')+(df===kp?' kidp':'')+'" data-act="nrec" data-k="'+esc(df.k)+'">'+esc(df.k)+(df===kp?'<span class="kbadge">他選的</span>':'')+'</button>'; }).join('')+'</div>':'<div class="hint">都記了，按最下面「送出這一格」</div>')+'</div>';
-  var dn=x.d.steps.filter(function(st){ return isRecorded(st,x.slot)&&E.defOf(ST,x.slot,st.k)&&x.defs.indexOf(E.defOf(ST,x.slot,st.k))>=0; });
+  var dn=x.d.steps.filter(function(st){ return isRecorded(st,x.slot)&&E.defOf(ST,x.slot,st.k,x.date)&&x.defs.indexOf(E.defOf(ST,x.slot,st.k,x.date))>=0; });
   if(dn.length){ var dop=!!(UI.ndone||{})[UI.fkey];
     h+='<div class="pksec donesec" id="donesec"><button type="button" class="donesum" data-act="ndonetog" aria-expanded="'+dop+'"><span class="pkl">已記（'+dn.length+'）</span><span class="dsum">'+esc(dn.map(function(st){ return doneShort(x,st); }).join('・'))+'</span><span class="dtog" aria-hidden="true">'+(dop?'▾':'▸')+'</span></button>'
       +(dop?'<div class="pkdone">'+dn.map(function(st){ var k=skey(st); return '<button type="button" class="pkdn'+(st.st==='skip'?' sk':'')+(k===cur?' on':'')+'" data-act="ncur" data-k="'+esc(k)+'"><b>'+esc(E.nameOf(st))+'</b><span>'+esc(stStatus(x,st))+(st.note?'｜✎':'')+'</span></button>'; }).join('')+'</div>':'')+'</div>'; }
@@ -811,7 +810,7 @@ function wedChip(x){ var on, lb, act;
   if(x.slot==='N'){ var nd=addDays(x.date,1); if(wd(nd)===3||wd(nd)===0||wd(nd)===6||nd<M.today)return ''; /* 隔天週三或週末不顯示 */ var w=RUN.wedNext; on=x.isTry?!!x.d.tryWedNext:!!(w&&w.date===nd&&w.on); lb=ST.texts.label_next_wed||'明早照週三排'; act='nwednext'; }
   else { if(wd(x.date)===3||x.date!==M.today)return ''; on=!!x.d.asWed; lb=ST.texts.label_today_wed||'今天照週三排'; act='nwedtoday'; }
   return '<div class="row2 wedrow"><button type="button" class="chipt wedchip" data-act="'+act+'" aria-pressed="'+on+'">'+(on?'☑ ':'☐ ')+esc(lb)+'</button></div>'; }
-function wedRecorded(x,d){ return d.steps.some(function(q){ var df=E.defOf(ST,x.slot,q.k); return df&&df.days==='wed'&&isRecorded(q,x.slot); }); }
+function wedRecorded(x,d){ return d.steps.some(function(q){ var df=E.defOf(ST,x.slot,q.k,x.date); return df&&df.days==='wed'&&isRecorded(q,x.slot); }); }
 /* v12.9.0 換到送出畫面等：把「現在這一步」卡捲到頁首下面 */
 function nowcardTop(){ var el=$('nowcard'); if(el&&el.scrollIntoView)el.scrollIntoView({block:'start'}); }
 /* 計時中的 mm:ss 每秒更新 */
@@ -835,21 +834,21 @@ function mvRun(x,st,df){ var r={date:x.date,slot:x.slot,k:st.k,rep:E.repOf(st),s
 /* 別的步驟開始、送出時：還在待命（沒有 s）的步驟取消；沒記別的就整筆拿掉 */
 function mvCancel(x,d,st){ delete st.mv; clearRunIf(x,st); if(!isRecorded(st,x.slot)&&!st.note){ var i=d.steps.indexOf(st); if(i>=0)d.steps.splice(i,1); } }
 function mvDrop(x,d,sk){ d.steps.slice().forEach(function(q){ if(q.mv&&!q.s&&!q.e&&!q.st&&skey(q)!==sk)mvCancel(x,d,q); }); }
-function nMoveWait(x,d,k,rep){ mvDrop(x,d,k+'|'+(rep||1)); var st=ensureSt(d,k,rep), df=E.defOf(ST,x.slot,k), t0=Date.now(); unfix(st);
+function nMoveWait(x,d,k,rep){ mvDrop(x,d,k+'|'+(rep||1)); var st=ensureSt(d,k,rep), df=E.defOf(ST,x.slot,k,x.date), t0=Date.now(); unfix(st);
   var pk=pickMsOf(x,d,k,t0); autoYield(x,d,df,t0);
   st.s=null; delete st.sAt; st.e=null; delete st.eAt; st.st=null; st.pausedMs=0; st.pausedAt=null; st.reasons=[]; delete st.segs; delete st.hold; if(pk!=null)st.pkMs=pk; else delete st.pkMs; d.lastStartAt=t0; UI.kidPick=null; UI.kidPickAt=null;
   st.mv={at:t0,go:null}; RUN.running=mvRun(x,st,df); }
 /* go 定了：真正開始＝go＋lead；src＝kid（平板按的）、adult（這裡按的）、auto（時間到） */
-function mvApply(x,d,st,go,src){ var df=E.defOf(ST,x.slot,st.k), start=go+MV.leadSec*1000; st.mv=Object.assign({},st.mv,{go:go,src:src}); st.sAt=start; st.s=nowTP(start).hm;
+function mvApply(x,d,st,go,src){ var df=E.defOf(ST,x.slot,st.k,x.date), start=go+MV.leadSec*1000; st.mv=Object.assign({},st.mv,{go:go,src:src}); st.sAt=start; st.s=nowTP(start).hm;
   if(!RUN.running||isRunOf(x,st))RUN.running=mvRun(x,st,df); }
 /* 開始一步：move=1 而且正在進行的時段 → 待命；否則照舊 */
-function startStep(x,d,k,rep){ var df=E.defOf(ST,x.slot,k); if(df&&df.move&&x.live&&(df.kind==='timed'||df.kind==='untimed'))nMoveWait(x,d,k,rep); else nDoStart(x,d,k,rep); }
+function startStep(x,d,k,rep){ var df=E.defOf(ST,x.slot,k,x.date); if(df&&df.move&&x.live&&(df.kind==='timed'||df.kind==='untimed'))nMoveWait(x,d,k,rep); else nDoStart(x,d,k,rep); }
 /* 開始：記 s（正在進行的時段才直接記現在）；同時寫 live.json 的 running */
-function nDoStart(x,d,k,rep){ mvDrop(x,d,''); var st=ensureSt(d,k,rep), df=E.defOf(ST,x.slot,k); unfix(st); delete st.mv; /* v12.11.0 待命中的步驟取消 */
+function nDoStart(x,d,k,rep){ mvDrop(x,d,''); var st=ensureSt(d,k,rep), df=E.defOf(ST,x.slot,k,x.date); unfix(st); delete st.mv; /* v12.11.0 待命中的步驟取消 */
   var t0=Date.now(), pk=df.kind==='wait'?null:pickMsOf(x,d,k,t0); /* v12.10.0 選任務時間（等候步驟不算） */
   if(df.kind!=='wait')autoYield(x,d,df,t0); /* v12.10.0 等候自動結束、截止型自動暫停 */
   st.s=nowTP(t0).hm; st.sAt=t0; st.e=null; delete st.eAt; st.st=null; st.pausedMs=0; st.pausedAt=null; st.reasons=[]; delete st.segs; delete st.hold; if(pk!=null)st.pkMs=pk; else delete st.pkMs; d.lastStartAt=Date.now(); UI.kidPick=null; UI.kidPickAt=null;
-  if(df.kind==='wait'){ if(!runningOf(d,x.slot))RUN.running=waitRun(x,st); return; } /* 等候：平板顯示等候畫面（有別的步驟在計時就不換） */
+  if(df.kind==='wait'){ if(!runningOf(d,x))RUN.running=waitRun(x,st); return; } /* 等候：平板顯示等候畫面（有別的步驟在計時就不換） */
   RUN.running={date:x.date,slot:x.slot,k:k,rep:rep||1,s:nowIso(),ref:df.kind==='timed'?E.refOf(df,st):null,untimed:df.kind==='untimed',paused:false,pausedAt:null,pausedMs:0,reason:''}; if(df.deadline)RUN.running.dl={stop:(ST.dl||{}).stop||null,warn:(ST.dl||{}).warn||null}; if(x.isTry)RUN.running['try']=true; }
 /* 暫停（只有計時步驟、正在進行的時段）：原因必選；可以多次暫停、繼續；算星用的分鐘扣掉暫停 */
 function nPause(x,st,reason){ st.pausedAt=Date.now(); st.reasons=st.reasons||[]; if(st.reasons.indexOf(reason)<0)st.reasons.push(reason); st.pzReason=reason; if(isRunOf(x,st)){ RUN.running.paused=true; RUN.running.pausedAt=st.pausedAt; RUN.running.pausedMs=runPms(st); RUN.running.reason=reason; } }
@@ -862,7 +861,7 @@ function nKidPause(x,st,v){ var now=Date.now(), id='a'+now.toString(36)+Math.ran
   if(isRunOf(x,st)){ RUN.running.paused=true; RUN.running.pausedAt=now; RUN.running.pausedMs=runPms(st); RUN.running.reason=v; RUN.running.kpo=id; RUN.running.kpb={id:id,reason:v,s:now}; } }
 /* v12.4.1 他自己在駕駛艙暫停（kid.json 的 kpause）：還在暫停就照他按的時刻開始暫停，結束了（他按繼續或到 kid_pause_max_min）就把那段扣掉；
    每一段只套一次（st.kpd 記已扣完的 id，st.kpo 是套用中的）；大人已經按了暫停時不重複扣。原因記「自己＋原因」。回傳有沒有改。 */
-function kidPauseApply(x,d,kz){ var st=runningOf(d,x.slot), cap=(+(ST.kidPause||{}).maxMin||0)*60000; if(!kz||!st||!cap||!st.sAt)return false;
+function kidPauseApply(x,d,kz){ var st=runningOf(d,x), cap=kz?E.kidCapMs(ST,x.date,kz.reason):0; if(!kz||!st||!cap||!st.sAt)return false;
   if(kz.date!==x.date||kz.slot!==x.slot||!!kz['try']!==!!x.isTry||kz.k!==st.k||(kz.rep||1)!==E.repOf(st)||!(kz.s>=st.sAt))return false;
   st.kpd=st.kpd||[]; if(st.kpd.indexOf(kz.id)>=0)return false;
   var now=Date.now(), end=kz.e||(now>=kz.s+cap?kz.s+cap:null), why='自己'+String(kz.reason||'').replace(/[\s、]/g,'');
@@ -879,21 +878,26 @@ function kidPauseApply(x,d,kz){ var st=runningOf(d,x.slot), cap=(+(ST.kidPause||
 function unfix(st){ if(st){ delete st.starsFixed; delete st.starsFixedSig; } }
 function isRunOf(x,st){ return !!(RUN.running&&RUN.running.date===x.date&&RUN.running.slot===x.slot&&RUN.running.k===st.k&&(RUN.running.rep||1)===E.repOf(st)); }
 /* 完成：記 e（時:分）與 eAt（同一刻的毫秒）。v12.8.2 起 sAt、eAt 都在而且對得上 s、e 時，給星的超時判斷算到秒（engine exactMs）；手動改時刻會清掉 eAt，改回整分鐘 */
-function nDoFinish(x,d,st){ var df=E.defOf(ST,x.slot,st.k); unfix(st); if(st.pausedAt)nResume(x,st); delete st.hold; var t1=Date.now(); st.e=nowTP(t1).hm; st.eAt=t1; if(x.live&&st.sAt)UI.nundoF={fkey:UI.fkey,sk:skey(st),at:Date.now()};
+function nDoFinish(x,d,st){ var df=E.defOf(ST,x.slot,st.k,x.date); unfix(st); if(st.pausedAt)nResume(x,st); delete st.hold; var t1=Date.now(); st.e=nowTP(t1).hm; st.eAt=t1; if(x.live&&st.sAt)UI.nundoF={fkey:UI.fkey,sk:skey(st),at:Date.now()};
   var r=sStars(x,df,st,false);
   if(RUN.running&&RUN.running.date===x.date&&RUN.running.slot===x.slot&&RUN.running.k===st.k&&(RUN.running.rep||1)===E.repOf(st))RUN.running=null;
   RUN.lastDone={date:x.date,slot:x.slot,k:E.nameOf(st),stars:r.stars,at:nowIso(),rs:st.sAt?new Date(+st.sAt).toISOString():null}; if(x.isTry)RUN.lastDone['try']=true; }
-function doneFlash(x,st){ var r=sStars(x,E.defOf(ST,x.slot,st.k),st,false); setFlash(E.nameOf(st)+' 完成'+(r.stars!=null?'，'+r.stars+' 顆'+capTxt(r):''),skey(st)); }
+function doneFlash(x,st){ var r=sStars(x,E.defOf(ST,x.slot,st.k,x.date),st,false); setFlash(E.nameOf(st)+' 完成'+(r.stars!=null?'，'+r.stars+' 顆'+capTxt(r):''),skey(st)); }
 function clearRunIf(x,st){ if(RUN.running&&RUN.running.date===x.date&&RUN.running.slot===x.slot&&RUN.running.k===st.k&&(RUN.running.rep||1)===E.repOf(st))RUN.running=null; }
 var PAUSE_REASONS=String(ST.texts.pause_reasons||'').split(/[、,，]/).map(function(x){return x.trim()}).filter(Boolean);
 /* v12.8.2 管理室幫他按「平板的暫停」：原因就是 texts kid_pause_reasons（他在平板上自己能選的那幾個）；meta kid_pause_max_min 沒填或沒有原因就不出現。
    t＝按鈕字（可帶表情符號），v＝只留中文字（同平板寫進 kid.json 的原因） */
 var KPA_MIN=+((ST.kidPause||{}).maxMin)||0, KPA=KPA_MIN>0?((ST.kidPause||{}).reasons||[]).map(function(t){ return {t:t,v:t.replace(/[^\p{Script=Han}]/gu,'')||t}; }):null; if(KPA&&!KPA.length)KPA=null;
+/* v12.26.0 「平板的暫停」說明：有的原因不限時（engine kidCapMs），不說會自動繼續 */
+function kpaFree(date,v){ return E.kidCapMs(ST,date,v)===Infinity; }
+function kpaNote(date){ var fr=KPA.filter(function(o){ return kpaFree(date,o.v); }).map(function(o){ return o.v; }), tail='不限時，按繼續才會繼續';
+  return '平板同步顯示，'+(fr.length===KPA.length?tail:KPA_MIN+' 分後自動繼續'+(fr.length?'；'+fr.join('、')+tail:'')); }
+function kpbNote(st){ return kpaFree(st.kpb.date,st.kpb.reason)?'不限時，按繼續才會繼續':'最多 '+KPA_MIN+' 分'; }
 function nClick(a,t){ var x=nctx(), d=x.d, sk=t.dataset.k||'', st=sk?findSt(d,sk):null, pp=sk.split('|'), k=pp[0], rep=+pp[1]||1, now=false;
   UI.npick=UI.npick||{};
   if(d.submitted&&['ntrysubmit','nback','nsend','nsendgo','nsendx','ndonetog','ncur'].indexOf(a)<0)d.submitted=false;
   /* after 規則：還沒輪到也可以做，但先問一次 */
-  var afterAsk=function(act,kk,rr){ var df0=E.defOf(ST,x.slot,kk), by=E.blockedAll(ST,x.slot,x.date,d,df0).join('、'); /* v12.12.0 after 兩步以上：列出還沒好的全部 */ if(by&&!(UI.afterOk||{})[UI.fkey+'|'+kk]){ UI.nafter={key:UI.fkey,act:act,k:kk,rep:rr,by:by}; renderReg(); return true; } return false; };
+  var afterAsk=function(act,kk,rr){ var df0=E.defOf(ST,x.slot,kk,x.date), by=E.blockedAll(ST,x.slot,x.date,d,df0).join('、'); /* v12.12.0 after 兩步以上：列出還沒好的全部 */ if(by&&!(UI.afterOk||{})[UI.fkey+'|'+kk]){ UI.nafter={key:UI.fkey,act:act,k:kk,rep:rr,by:by}; renderReg(); return true; } return false; };
   if(a==='naftergo'){ var q0=UI.nafter; UI.nafter=null; if(!q0)return; (UI.afterOk=UI.afterOk||{})[UI.fkey+'|'+q0.k]=true; nClick(q0.act,{dataset:{k:q0.act==='nrec'?q0.k:q0.k+'|'+q0.rep}}); return; }
   if(a==='nafterx'){ UI.nafter=null; renderReg(); return; }
   if(a==='npause'){ (UI.npz=UI.npz||{})[UI.fkey]=sk; renderReg(); return; }
@@ -903,22 +907,22 @@ function nClick(a,t){ var x=nctx(), d=x.d, sk=t.dataset.k||'', st=sk?findSt(d,sk
   if(a==='nkpause'){ if(st&&!st.pausedAt&&KPA&&x.live&&st.sAt&&!st.e)nKidPause(x,st,t.dataset.v); (UI.npz||{})[UI.fkey]=null; saveND(d,true); return; }
   if(a==='nswopen'){ UI.nsw=UI.nsw||{}; UI.nsw[UI.fkey]=UI.nsw[UI.fkey]===sk?null:sk; (UI.npz||{})[UI.fkey]=null; renderReg(); return; }
   if(a==='nswx'){ (UI.nsw||{})[UI.fkey]=null; renderReg(); return; }
-  if(a==='nswitch'){ var dfw=E.defOf(ST,x.slot,k); UI.nask=null; (UI.nsw||{})[UI.fkey]=null; if(!x.live||!dfw||(dfw.kind!=='timed'&&dfw.kind!=='untimed')){ renderReg(); return; } if(afterAsk('nswitch',k,rep))return;
-    var rw=runningOf(d,x.slot), was=rw?E.nameOf(rw):'', pk0=rw&&rw.pkMs!=null?rw.pkMs:null; if(rw&&skey(rw)!==k+'|'+rep){ clearRunIf(x,rw); d.steps.splice(d.steps.indexOf(rw),1); }
+  if(a==='nswitch'){ var dfw=E.defOf(ST,x.slot,k,x.date); UI.nask=null; (UI.nsw||{})[UI.fkey]=null; if(!x.live||!dfw||(dfw.kind!=='timed'&&dfw.kind!=='untimed')){ renderReg(); return; } if(afterAsk('nswitch',k,rep))return;
+    var rw=runningOf(d,x), was=rw?E.nameOf(rw):'', pk0=rw&&rw.pkMs!=null?rw.pkMs:null; if(rw&&skey(rw)!==k+'|'+rep){ clearRunIf(x,rw); d.steps.splice(d.steps.indexOf(rw),1); }
     nDoStart(x,d,k,rep); if(pk0!=null)findSt(d,k+'|'+rep).pkMs=pk0; /* v12.10.0 改記：選任務時間跟著原本那步 */ setNcur(k+'|'+rep); UI.npick[UI.fkey]=null; if(UI.nflash)UI.nflash[UI.fkey]=null; saveND(d,true);
     toast('<span class="ok">改記成「'+esc(k)+'」</span>'+(was?'<span>「'+esc(was)+'」回到未做</span>':'')); return; }
   if(a==='ntrysubmit'){ if(!x.isTry)return; d.submitted=true; RUN.lastSlotDone={date:x.date,slot:x.slot,'try':true,at:nowIso(),sum:slotSummary(x,d)}; saveND(d,true); toast('<span class="ok">試跑送出</span><span>沒有寫進日曆</span>'); return; }
-  if(a==='nrec'){ var df=E.defOf(ST,x.slot,k); setNcur(k+'|1'); UI.npick[UI.fkey]=null; if(UI.nflash)UI.nflash[UI.fkey]=null;
+  if(a==='nrec'){ var df=E.defOf(ST,x.slot,k,x.date); setNcur(k+'|1'); UI.npick[UI.fkey]=null; if(UI.nflash)UI.nflash[UI.fkey]=null;
     if(df.kind==='anchor'||df.kind==='point'){ var s0=ensureSt(d,k,1); if(x.live&&!s0.e){ s0.mAt=Date.now(); s0.e=nowTP(s0.mAt).hm; setFlash(k+' '+s0.e,k+'|1'); setNcur(null); } else if(!s0.e)UI.npick[UI.fkey]={sk:k+'|1',field:'e'}; }
     else if(df.kind==='wait'){ if(x.live){ nDoStart(x,d,k,1); now=true; } else UI.npick[UI.fkey]={sk:k+'|1',field:'s'}; }
     else if(df.kind==='story'){ ensureSt(d,k,1).heard=true; setFlash(k+' 有聽',k+'|1'); setNcur(null); }
-    else if(df.kind==='untimed'&&x.live){ if(afterAsk('nrec',k,1))return; var ru=askRun(d,x.slot,k+'|1'); if(ru){ UI.nask={key:UI.fkey,k:k,rep:1}; saveND(d); return; } startStep(x,d,k,1); now=true; }
+    else if(df.kind==='untimed'&&x.live){ if(afterAsk('nrec',k,1))return; var ru=askRun(d,x,k+'|1'); if(ru){ UI.nask={key:UI.fkey,k:k,rep:1}; saveND(d); return; } startStep(x,d,k,1); now=true; }
     saveND(d,now); return; }
   if(a==='nkidgo'){ setNcur(k+'|1'); if(UI.nflash)UI.nflash[UI.fkey]=null; UI.npick[UI.fkey]=null; nClick('nstart',{dataset:{k:k+'|1'}}); return; } /* v12.12.0 直接開始他選的那一步（不先等候） */
   if(a==='ncur'){ setNcur(sk); if(UI.nflash)UI.nflash[UI.fkey]=null; UI.npick[UI.fkey]=null; renderReg(); return; }
-  if(a==='nstart'){ var dfs=E.defOf(ST,x.slot,k); if(dfs&&dfs.kind!=='wait'&&afterAsk('nstart',k,rep))return; if(!x.live){ ensureSt(d,k,rep); UI.npick[UI.fkey]={sk:sk,field:'s'}; saveND(d); return; }
+  if(a==='nstart'){ var dfs=E.defOf(ST,x.slot,k,x.date); if(dfs&&dfs.kind!=='wait'&&afterAsk('nstart',k,rep))return; if(!x.live){ ensureSt(d,k,rep); UI.npick[UI.fkey]={sk:sk,field:'s'}; saveND(d); return; }
     if(dfs&&dfs.kind==='wait'){ nDoStart(x,d,k,rep); saveND(d,true); return; }
-    var ru2=askRun(d,x.slot,sk); if(ru2){ UI.nask={key:UI.fkey,k:k,rep:rep}; renderReg(); return; }
+    var ru2=askRun(d,x,sk); if(ru2){ UI.nask={key:UI.fkey,k:k,rep:rep}; renderReg(); return; }
     startStep(x,d,k,rep); saveND(d,true); return; }
   if(a==='nmvgo'){ if(st&&st.mv&&!st.mv.go&&!st.s&&x.live)mvApply(x,d,st,Date.now(),'adult'); saveND(d,true); return; }
   if(a==='nmvx'){ if(st&&st.mv&&mvPending(st)){ var cx=E.nameOf(st); if(st.s){ st.s=null; delete st.sAt; if(isRunOf(x,st))RUN.running=null; } mvCancel(x,d,st); setNcur(null); toast('<span>「'+esc(cx)+'」取消開始</span>'); } saveND(d,true); return; }
@@ -929,20 +933,20 @@ function nClick(a,t){ var x=nctx(), d=x.d, sk=t.dataset.k||'', st=sk?findSt(d,sk
     st.segs=(st.segs||[]).concat([{s:st.s,e:st.e,sAt:st.sAt,eAt:st.eAt!=null?st.eAt:null,pms:runPms(st)}]); st.s=nowTP(tm).hm; st.sAt=tm; st.e=null; delete st.eAt; st.pausedAt=null; st.pzReason='';
     RUN.running=runOfSt(x,st); if(RUN.lastDone&&RUN.lastDone.k===E.nameOf(st)&&RUN.lastDone.date===x.date&&RUN.lastDone.slot===x.slot)RUN.lastDone=null; UI.nundoF=null; if(UI.nflash)UI.nflash[UI.fkey]=null; setNcur(skey(st)); UI.nmore&&(UI.nmore[UI.fkey]=false); saveND(d,true); return; }
   /* v12.10.0 截止型被暫停後按繼續（要等別的步驟做完） */
-  if(a==='ndlgo'){ if(!st||!st.hold||st.e)return; var rdl=runningOf(d,x.slot); if(rdl){ toast('<span>先完成「'+esc(E.nameOf(rdl))+'」再繼續</span>'); return; } delete st.hold; if(x.live&&st.sAt)RUN.running=dlRun(x,st); UI.kidPick=null; saveND(d,true); return; }
+  if(a==='ndlgo'){ if(!st||!st.hold||st.e)return; var rdl=runningOf(d,x); if(rdl){ toast('<span>先完成「'+esc(E.nameOf(rdl))+'」再繼續</span>'); return; } delete st.hold; if(x.live&&st.sAt)RUN.running=dlRun(x,st); UI.kidPick=null; saveND(d,true); return; }
   if(a==='nlate'){ d.late=!d.late; saveND(d,true); return; }
   if(a==='nwednext'&&x.isTry){ if(x.slot!=='N')return; if(d.tryWedNext)delete d.tryWedNext; else d.tryWedNext=true; saveND(d,true); return; } /* v12.12.0 試跑：只記在試跑草稿 */
   if(a==='nwednext'){ if(x.isTry||x.slot!=='N')return; var nd=addDays(x.date,1), w0=RUN.wedNext, on=!(w0&&w0.date===nd&&w0.on), mk=nd+'|M', md0=fdGet(mk);
     RUN.wedNext=on?{date:nd,on:true,at:Date.now()}:null;
-    if(md0&&md0.sys===12&&!md0.submitted&&!(md0.asWed&&!on&&wedRecorded({slot:'M'},md0))){ md0.asWed=on; fdSet(mk,md0,true); } else syncNow('_wed'); /* 隔天早上的草稿已經開了就一起改 */
+    if(md0&&md0.sys===12&&!md0.submitted&&!(md0.asWed&&!on&&wedRecorded({slot:'M',date:nd},md0))){ md0.asWed=on; fdSet(mk,md0,true); } else syncNow('_wed'); /* 隔天早上的草稿已經開了就一起改 */
     renderReg(); return; }
   if(a==='nwedtoday'){ if(x.slot!=='M'||wd(x.date)===3)return; if(d.asWed&&wedRecorded(x,d)){ toast('<span>已經記了週三才有的步驟，先取消那一筆再改</span>'); renderReg(); return; }
     d.asWed=!d.asWed; if(x.isTry)UI.tryWed=d.asWed; else RUN.wedNext={date:x.date,on:d.asWed,at:Date.now()}; saveND(d,true); return; } /* v12.12.0 試跑：同試跑的「當作週三」，不寫 wedNext */
-  if(a==='naskyes'){ var q=UI.nask; UI.nask=null; var ru3=runningOf(d,x.slot); if(ru3&&!checksOk(x,ru3)){ setNcur(skey(ru3)); toast('<span>「'+esc(E.nameOf(ru3))+'」的驗收還沒勾完</span>'); renderReg(); return; } if(ru3){ nDoFinish(x,d,ru3); doneFlash(x,ru3); } if(q){ startStep(x,d,q.k,q.rep); setNcur(q.k+'|'+q.rep); } saveND(d,true); return; }
+  if(a==='naskyes'){ var q=UI.nask; UI.nask=null; var ru3=runningOf(d,x); if(ru3&&!checksOk(x,ru3)){ setNcur(skey(ru3)); toast('<span>「'+esc(E.nameOf(ru3))+'」的驗收還沒勾完</span>'); renderReg(); return; } if(ru3){ nDoFinish(x,d,ru3); doneFlash(x,ru3); } if(q){ startStep(x,d,q.k,q.rep); setNcur(q.k+'|'+q.rep); } saveND(d,true); return; }
   if(a==='naskno'){ UI.nask=null; renderReg(); return; }
-  if(a==='nfinish'&&kindOf(x.slot,k)==='wait'){ st=st||ensureSt(d,k,rep); if(!x.live){ UI.npick[UI.fkey]={sk:sk,field:'e'}; saveND(d); return; } var tw=Date.now(); st.e=nowTP(tw).hm; st.eAt=tw; clearRunIf(x,st); setNcur(null); saveND(d,true); return; }
+  if(a==='nfinish'&&kindOf(x,k)==='wait'){ st=st||ensureSt(d,k,rep); if(!x.live){ UI.npick[UI.fkey]={sk:sk,field:'e'}; saveND(d); return; } var tw=Date.now(); st.e=nowTP(tw).hm; st.eAt=tw; clearRunIf(x,st); setNcur(null); saveND(d,true); return; }
   if(a==='nfinish'){ st=st||ensureSt(d,k,rep); if(x.live&&!checksOk(x,st)){ renderReg(); return; } if(!x.live){ UI.npick[UI.fkey]={sk:sk,field:'e'}; saveND(d); return; } nDoFinish(x,d,st); doneFlash(x,st); setNcur(null); UI.nmore&&(UI.nmore[UI.fkey]=false); saveND(d,true); return; }
-  if(a==='nnow'){ st=st||ensureSt(d,k,rep); unfix(st); var tn=Date.now(); st[t.dataset.f]=nowTP(tn).hm; if(t.dataset.f==='e'){ var dfn=E.defOf(ST,x.slot,k); if(dfn.kind==='timed'||dfn.kind==='untimed'){ nDoFinish(x,d,st); now=true; } else if(dfn.kind==='anchor'||dfn.kind==='point')st.mAt=tn; } UI.npick[UI.fkey]=null; saveND(d,now); return; }
+  if(a==='nnow'){ st=st||ensureSt(d,k,rep); unfix(st); var tn=Date.now(); st[t.dataset.f]=nowTP(tn).hm; if(t.dataset.f==='e'){ var dfn=E.defOf(ST,x.slot,k,x.date); if(dfn.kind==='timed'||dfn.kind==='untimed'){ nDoFinish(x,d,st); now=true; } else if(dfn.kind==='anchor'||dfn.kind==='point')st.mAt=tn; } UI.npick[UI.fkey]=null; saveND(d,now); return; }
   if(a==='nedit'){ ensureSt(d,k,rep); UI.npick[UI.fkey]={sk:sk,field:t.dataset.f}; renderReg(); return; }
   if(a==='npickx'){ UI.npick[UI.fkey]=null; renderReg(); return; }
   if(!st&&['ncame','nbusy','nstat','nwho','nvar','nstar','nheard'].indexOf(a)>=0)st=ensureSt(d,k,rep);
@@ -968,10 +972,10 @@ function nClick(a,t){ var x=nctx(), d=x.d, sk=t.dataset.k||'', st=sk?findSt(d,sk
   if(a==='nearly'){ setNcur('__early'); renderReg(); return; }
   /* v12.9.0 送出這一格：還有步驟在計時就先問；「先完成再送」＝對那一步做原本的完成，再進送出畫面 */
   if(a==='nsend'){ var sb0=standbyOf(d); if(sb0){ mvCancel(x,d,sb0); d.from='local'; fdSet(UI.fkey,d,true); } /* v12.11.0 送出前取消還在待命的步驟 */
-    if(runningOf(d,x.slot)&&ncur()!=='__send'){ (UI.nsendAsk=UI.nsendAsk||{})[UI.fkey]=true; renderReg(); return; } setNcur('__send'); renderReg(); nowcardTop(); return; }
+    if(runningOf(d,x)&&ncur()!=='__send'){ (UI.nsendAsk=UI.nsendAsk||{})[UI.fkey]=true; renderReg(); return; } setNcur('__send'); renderReg(); nowcardTop(); return; }
   if(a==='nsendx'){ (UI.nsendAsk||{})[UI.fkey]=false; renderReg(); return; }
   if(a==='nsendgo'){ (UI.nsendAsk||{})[UI.fkey]=false; setNcur('__send'); renderReg(); nowcardTop(); return; }
-  if(a==='nsendfin'){ (UI.nsendAsk||{})[UI.fkey]=false; var rf=runningOf(d,x.slot); if(!rf){ setNcur('__send'); renderReg(); nowcardTop(); return; }
+  if(a==='nsendfin'){ (UI.nsendAsk||{})[UI.fkey]=false; var rf=runningOf(d,x); if(!rf){ setNcur('__send'); renderReg(); nowcardTop(); return; }
     if(x.live&&!checksOk(x,rf)){ setNcur(skey(rf)); toast('<span>「'+esc(E.nameOf(rf))+'」的驗收還沒勾完</span>'); renderReg(); nowcardTop(); return; }
     if(!x.live){ setNcur(skey(rf)); UI.npick[UI.fkey]={sk:skey(rf),field:'e'}; saveND(d); nowcardTop(); return; }
     nDoFinish(x,d,rf); doneFlash(x,rf); setNcur('__send'); UI.nmore&&(UI.nmore[UI.fkey]=false); saveND(d,true); nowcardTop(); return; }
@@ -979,7 +983,7 @@ function nClick(a,t){ var x=nctx(), d=x.d, sk=t.dataset.k||'', st=sk?findSt(d,sk
   if(a==='nsitu'){ var v3=t.dataset.v, si=d.situ.indexOf(v3); if(si>=0)d.situ.splice(si,1); else d.situ.push(v3); }
   if(a==='nsubmit'){ if(busy||x.isTry)return; var key=UI.fkey, sc=E.cellScore(ST,x.slot,x.date,d,true), saved=JSON.parse(JSON.stringify(d));
     if(x.date===M.today)RUN.lastSlotDone={date:x.date,slot:x.slot,'try':false,at:nowIso(),sum:slotSummary(x,d)}; /* 駕駛艙說「今天早上（晚上）全部完成」 */
-    var rs=runningOf(d,x.slot); if(rs)clearRunIf(x,rs);
+    var rs=runningOf(d,x); if(rs)clearRunIf(x,rs);
     writeCell(key,sc.total,nLines(x.slot,x.date,d),saved,true); return; }
   saveND(d,now); }
 function nChange(a,t){ var d=curND();
@@ -1080,7 +1084,7 @@ function chime(kind,key,at){ UI.chimeSeen=UI.chimeSeen||{}; if(UI.chimeSeen[key]
 var RM_OPTS=[['', '照設定表'],['0','關'],['30','30 秒'],['60','1 分'],['120','2 分']], RM_DAYS=14, RM_HOT=2;
 function remindKey(slot,k){ return slot+'|'+k; }
 function remindStats(){ var from=addDays(M.today,-(RM_DAYS-1)), o={}; (M.stars||[]).forEach(function(s){ if(!s.isNew||!s.score||s.date<from||s.date>M.today)return;
-  s.score.per.forEach(function(p){ if(!p.def||p.def.kind!=='timed'||p.r.state!=='done'||p.r.stars==null)return; var k=remindKey(s.slot,p.def.k), q=o[k]||(o[k]={done:0,miss:0}); q.done++; if(+p.r.stars<E.fullOf(ST,p.def))q.miss++; }); });
+  s.score.per.forEach(function(p){ if(!p.def||p.def.kind!=='timed'||p.r.state!=='done'||p.r.stars==null||p.r.noStar)return; var k=remindKey(s.slot,p.def.k), q=o[k]||(o[k]={done:0,miss:0}); q.done++; if(+p.r.stars<E.fullOf(ST,p.def))q.miss++; }); });
   return o; }
 function remindSteps(slot){ var asWed=slot==='M'&&(wedFlag(M.today+'|M')||!!((fdGet(M.today+'|M')||{}).asWed)); return E.daySteps(ST,slot,M.today,'',asWed).filter(function(df){ return df.kind==='timed'; }); }
 function secTxt(v){ return +v===0?'不提醒':+v%60===0?(+v/60)+' 分':v+' 秒'; }
@@ -1541,15 +1545,15 @@ function kidPoll(){ clearTimeout(kidPollT); kidPollT=setTimeout(kidPoll,Math.max
     var kme=function(o){ return !!o&&o.date===kp.date&&o.slot===kp.slot&&!!o['try']===kp.isTry; };
     if(f&&kme(f.kpause)&&f.kpause.id&&!f.kpause.e)chime('kpause','k|'+f.kpause.id,+f.kpause.s||0); /* v12.12.0 他按了平板暫停 */
     if(f&&kme(f.kmove)&&+f.kmove.at>0)chime('move','m|'+f.kmove.at,+f.kmove.go||0); /* 他按了平板的開始鈕 */
-    var kx={date:kp.date,slot:kp.slot,isTry:kp.isTry}, kch=!!(f&&f.kpause&&kidPauseApply(kx,d,f.kpause)), rk=runningOf(d,kp.slot);
-    if(rk&&rk.kpb&&rk.kpo===rk.kpb.id&&Date.now()>=rk.kpb.s+KPA_MIN*60000&&kidPauseApply(kx,d,rk.kpb))kch=true; /* v12.8.2 管理室按的平板暫停：時間到自動繼續（平板沒寫 kid.json 也收） */
+    var kx={date:kp.date,slot:kp.slot,isTry:kp.isTry}, kch=!!(f&&f.kpause&&kidPauseApply(kx,d,f.kpause)), rk=runningOf(d,kp);
+    if(rk&&rk.kpb&&rk.kpo===rk.kpb.id&&Date.now()>=rk.kpb.s+E.kidCapMs(ST,kp.date,rk.kpb.reason)&&kidPauseApply(kx,d,rk.kpb))kch=true; /* v12.8.2 管理室按的平板暫停：時間到自動繼續（平板沒寫 kid.json 也收） */
     if(kx.isTry||liveNow(kp.date,kp.slot)){ var sb=d.steps.filter(function(q){ return q.mv&&!q.e&&!q.st&&(!q.mv.go||q.mv.src==='auto'); })[0], km=f&&f.kmove; /* v12.11.0 搬平板：套用平板按的開始或時間到自動開始 */
       if(sb){ var au=mvAuto(sb), kgo=km&&km.date===kp.date&&km.slot===kp.slot&&!!km['try']===kp.isTry&&km.k===sb.k&&(km.rep||1)===E.repOf(sb)&&+km.at===+sb.mv.at&&+km.go>=+sb.mv.at?Math.min(+km.go,au):null;
         if(!sb.mv.go){ if(kgo){ mvApply(kx,d,sb,kgo,'kid'); kch=true; } else if(Date.now()>=au+MV_GRACE){ mvApply(kx,d,sb,au,'auto'); kch=true; chime('move','m|'+sb.mv.at,au); } }
         else if(kgo&&kgo<+sb.mv.go&&!sb.pausedAt&&!(+sb.pausedMs>0)){ mvApply(kx,d,sb,kgo,'kid'); kch=true; } } } /* 自動之後才讀到平板按的：改照平板按的 */
     d.steps.forEach(function(q){ if(q.mv&&q.mv.go&&(q.mv.src==='kid'||q.mv.src==='auto'))chime('move','m|'+q.mv.at,+q.mv.go); }); /* 另一台手機套用的開始（草稿同步過來的）也響一次 */
     if(kch)saveND(d,true);
-    var pat=null; if(f&&f.pick&&f.date===kp.date&&f.slot===kp.slot&&!!f['try']===kp.isTry&&(Date.parse(f.at)||0)>(d.lastStartAt||0)&&!runningOf(d,kp.slot)){ var fs0=findSt(d,f.pick+'|1'); if(!isRecorded(fs0,kp.slot)||(fs0.hold&&!fs0.e)){ pick=f.pick; pat=Date.parse(f.at)||null; } }
+    var pat=null; if(f&&f.pick&&f.date===kp.date&&f.slot===kp.slot&&!!f['try']===kp.isTry&&(Date.parse(f.at)||0)>(d.lastStartAt||0)&&!runningOf(d,kp)){ var fs0=findSt(d,f.pick+'|1'); if(!isRecorded(fs0,kp.slot)||(fs0.hold&&!fs0.e)){ pick=f.pick; pat=Date.parse(f.at)||null; } }
     UI.kidPickAt=pick?pat:null; /* v12.10.0 他在平板選定的時刻（選任務時間用） */
     if(pick)chime('pick','p|'+kp.date+'|'+kp.slot+'|'+(kp.isTry?1:0)+'|'+f.at+'|'+pick,pat||0); /* v12.12.0 他選了下一步 */
     var ke=null, ea=f&&f.err?Date.parse(f.errAt)||0:0; if(ea&&Date.now()-ea<15*60000)ke={msg:String(f.err),hm:new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Taipei',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(ea))};
