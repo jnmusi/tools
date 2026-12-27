@@ -383,3 +383,9 @@ body.solid :is(#view, #view *, #hud, #hud *, #room, #room *, #demo, #demoend), b
 .fund .paid { display: inline-flex; align-items: center; gap: .35em; margin-left: .7em; padding-left: .7em; border-left: 2px solid #d8c295; } .fund .pc { display: inline-flex; align-items: center; gap: .15em; } .fund .pc b { margin: 0; font-size: 1em; }
 .fund .pc .ci { width: 1.5em; height: .8em; background: url('a/coin_silver.webp') center / contain no-repeat; } .fund .pc.k1 .ci { width: 1.2em; background-image: url('a/coin_copper.webp'); } .fund .pc.k50 .ci { background-image: url('a/coin_gold.webp'); }
 .tray .cbtn.gone { visibility: hidden; } /* 用完或付出去的硬幣：看不見，但位置留著，連點時不會點到隔壁那顆 */
+#go.side { left: auto; right: 2.2%; bottom: 4%; transform: none; animation: none; font-size: .86em; padding: .4em .8em .35em; } #go.side:active { transform: translateY(.1em); } /* 開始日之前的「先玩玩看」、請他重放時的「看清單」：放在口袋的位置（那時候口袋是空的），不擋中間那句話和筒的牌子 */
+.paper.ask { width: min(24em, 94vw); max-width: none; } .paper.ask .tray { flex-wrap: nowrap; }
+#shoppanel .ownr.row2 .zt { justify-content: flex-start; flex-wrap: nowrap; } #shoppanel .ownr.row2 > div { display: flex; flex-direction: column; align-items: flex-start; } #shoppanel .ownr .cbtn { flex: none; font-size: .9em; } #shoppanel .ownr .cbtn .zt { flex-wrap: nowrap; }
+.board { top: calc(50% - 50vh + 15vh); } /* 照螢幕的高度排，寬螢幕才不會跟上面的「回家」「可以投資」疊在一起 */
+#room { overflow: clip; }
+@media (max-aspect-ratio: 7/5) { #shoppanel .ownr.row2 .zt { flex-wrap: wrap; } }

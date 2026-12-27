@@ -83,7 +83,7 @@ function hintText() {
   if (S.week < 1) return '星期六開始！' + md(S.startYmd) + '見。';
   if (satNow()) return '星期六到了！點投資筒。';
   var b = subNow(), o, w, m;
-  if (b) { m = M.pass(); return m === 'again' ? '有硬幣放錯了，再看一次清單。' : m === 'ok' ? '這個星期完成了！' : '請爸爸媽媽來看硬幣。'; }
+  if (b) { m = M.pass(); return m === 'again' ? '硬幣放錯了，再看清單。' : m === 'ok' ? '這個星期完成了！' : '請爸爸媽媽來看硬幣。'; }
   w = E.whyNot(S); o = E.pocket(S); m = o.min;
   if (w === 'empty') return '這個星期沒有新的零用錢。';
   if (w === 'need') return '先點需要筒放錢。'; if (w === 'share') return '再點分享筒放錢。';
@@ -94,7 +94,7 @@ function hud() {
   if (!S) return;
   tags(); var h = hintText(), ready = openNow() && !E.whyNot(S), again = !!subNow() && M.pass() === 'again', left = openNow() ? E.shown(S).bag : 0, pre = !M.demo && S.week < 1;   // pre＝還沒到開始那天：只能等，所以給他試玩的入口
   put('#hint', h ? Z(h) : ''); $('#jar-invest').classList.toggle('call', satNow());
-  $('#go').hidden = !(ready || again || pre); $('#go').setAttribute('data-act', pre ? 'trydemo' : again ? 'again' : 'go'); put('#go', Z(pre ? '先玩玩看' : again ? '看清單' : '送出')); document.body.classList.toggle('ready', ready || again || pre);
+  $('#go').hidden = !(ready || again || pre); $('#go').setAttribute('data-act', pre ? 'trydemo' : again ? 'again' : 'go'); put('#go', Z(pre ? '先玩玩看' : again ? '看清單' : '送出')); document.body.classList.toggle('ready', ready && !again); $('#go').classList.toggle('side', pre || again);
   $('#pouch').hidden = !left; if (left) put('#pouch', '<div class="left">' + Z('口袋有') + '<b>' + left + '</b>' + Z('元') + '</div>');
   put('#bookbtn', '<i class="bk"></i>' + Z('小帳本'));
 }
@@ -201,7 +201,9 @@ function marketNote() {
   var op = openNow(), any = SHOPS.some(function (h) { return !cantBuy(h.k); }), n = $('#satnote'), o = E.pocket(S);
   SHOPS.forEach(function (h) { $('#board-' + h.k).classList.toggle('off', !op || cantBuy(h.k)); });
   $('#fund').hidden = !op; if (op) $('#fund').innerHTML = fundHtml(o);
-  n.innerHTML = '<div>' + Z(!op ? '這個星期送出了，下個星期六再來。' : any ? '' : o.room < R.dep.price ? '投資筒滿 ' + R.treeMax + ' 元了，多的會放進想要筒。' : '錢不夠買一份，先放在投資筒等下次。') + '</div>'; n.classList.toggle('none', op && any);
+  var L = ['stock', 'fund'].map(ownOf).filter(Boolean), v = L.reduce(function (a, x) { return a + x.now; }, 0), dv = L.reduce(function (a, x) { return a + x.d; }, 0), own1 = L.length ? '你買的現在值 ' + v + ' 元，' + diffTxt(dv) + '。' + (dv > 0 ? '賣掉才拿得到。' : dv < 0 ? '賣掉才算賠。' : '') : '';
+  var t1 = !op ? '這個星期送出了，下個星期六再來。' : any ? '' : o.room < R.dep.price ? '投資筒滿 ' + R.treeMax + ' 元了，多的會放進想要筒。' : '錢不夠買一份，先放在投資筒等下次。';
+  n.innerHTML = [own1, t1].filter(Boolean).map(function (t) { return '<div>' + Z(t) + '</div>'; }).join(''); n.classList.toggle('none', op && any && !own1);
 }
 function buildMarket() {
   var D = since(); seen = {}; slipOn = false;
@@ -259,8 +261,17 @@ function shelf(k) {
   for (var m = 0; m < c && i < max; m++, i++) o += '<span class="toy new">' + (d ? sprout(0) : icon(k)) + '</span>';
   return '<div class="shelf"><div class="toys">' + o + (n + c > max ? '<b>×' + (n + c) + '</b>' : '') + '</div><i></i></div>';
 }
+/** 手上的基金、股票：幾份、買的時候幾元、現在值幾元（還沒賣，所以只是「值」） */
+function ownOf(k) { var u = S[k].units - (S.draft.sell[k] || 0); if (u <= 0) return null; var x = E.sellInfo(S, k, u); return { u: u, cost: x.cost, now: x.got, d: x.got - x.cost }; }
+function diffTxt(d) { return d > 0 ? '多 ' + d + ' 元' : d < 0 ? '少 ' + -d + ' 元' : '沒有變'; }
+/** 店裡那一列：有幾份、值多少，和「賣出」；定存不能提早賣，寫還要等多久 */
+function ownRow(k, op) {
+  if (k === 'dep') return S.dep.length ? '<div class="card say ownr">' + Z('你有 ' + S.dep.length + ' 份，最快的再等 ' + depNext() + ' 個星期，會變成 ' + R.dep.back + ' 元。') + '</div>' : '';
+  var o = ownOf(k); return o ? '<div class="card say row2 ownr">' + '<div>' + Z('你有 ' + o.u + ' 份，現在值 ' + o.now + ' 元') + Z(diffTxt(o.d)) + '</div>' + (op && !S.draft.sell[k] ? btn('sell', Z('賣出'), 'sm gold') : '') + '</div>' : '';
+}
 function shopHtml() {
   var k = shop.k, op = openNow(), c = S.draft.cart[k], sl = S.draft.sell[k] || 0, max = E.maxCart(S, k), h = '<div class="top"><div class="card tagp">' + Z(shop.prod) + '<b>' + E.priceNow(S, k) + '</b>' + Z('元') + '</div></div>' + shelf(k), full = k === 'stock' && (E.held(S, k) + 1) * E.priceNow(S, k) > R.stock.most;
+  h += ownRow(k, op);
   if (!op) return h + '<div class="card say">' + Z('下個星期六再來買賣。') + '</div>';
   if (sl) h += '<div class="card say row2">' + Z('這次賣 ' + sl + ' 份') + btn('unsell', Z('不賣了'), 'sm ghost') + '</div>';
   else h += '<div class="buy">' + btn('qty', '−', 'pm', { d: -1 }, !c) + '<div class="card num"><b>' + c + '</b>' + Z('份') + '</div>' + btn('qty', '＋', 'pm', { d: 1 }, c >= max) + '</div>';
@@ -378,11 +389,22 @@ function earnSheet() {
   sheet('<div class="lead">' + Z('賺了 ' + win + ' 元，要放哪裡？') + '</div><div class="earn">' + J(4, '想要筒', win - k) + '<div class="ar">' + (big ? B(big) : '') + B(1) + B(-1) + (big ? B(-big) : '') + '</div>' + J(3, '種回投資筒', k) + '</div><div class="tray mid">' + btn('keepok', Z('好了'), 'gold') + '</div>');
 }
 /* 賣掉：本金留在投資筒，可以再買別的；賺的等一下選放哪裡 */
+/* 星期六看完結果：手上有的一樣一樣問，要賣掉還是繼續放著（賺的、賠的問法一樣，不催他選哪一個） */
+var askK = '', askDone = {};
+function askNext() {
+  askK = ['stock', 'fund'].filter(function (k) { return openNow() && askDone[k] !== S.week && !S.draft.sell[k] && ownOf(k); })[0] || '';
+  if (askK) askSheet(); else { closeSheet(); toMarket(); }
+}
+function askSheet() {
+  var o = ownOf(askK);
+  sheet('<div class="lead">' + Z('你有 ' + o.u + ' 份' + PN[askK] + '。') + '</div><div class="flow">' + Z('買的時候') + '<b>' + o.cost + '</b><i>→</i>' + Z('現在值') + '<b>' + o.now + '</b>' + Z('元') + '</div><div class="lead">' + Z(diffTxt(o.d) + '。') + '</div><div class="lead">' + Z('要賣掉，還是繼續放著？') + '</div>' +
+    '<div class="cap mid">' + Z('下個星期可能漲，也可能跌。') + '</div><div class="tray mid">' + btn('askkeep', Z('繼續放著'), 'gold') + btn('asksell', Z('賣掉'), 'gold') + '</div>', 'ask');
+}
 function sellSheet() {
   var k = draft.k, x = E.sellInfo(S, k, draft.n), u = S[k].units;
   sheet('<div class="lead">' + Z('要賣幾份？') + '</div>' + (u > 1 ? '<div class="pricepad">' + btn('selln', '−', 'rd', { d: -1 }, draft.n <= 1) + '<b>' + draft.n + '</b>' + Z('份') + btn('selln', '＋', 'rd', { d: 1 }, draft.n >= u) + '</div>' : '') +
     '<div class="flow"><b>' + x.back + '</b><i>→</i>' + Z('投資筒') + '</div>' + (x.win ? '<div class="flow"><b>' + x.win + '</b><i>→</i>' + Z('賺的') + '</div>' : x.lose ? '<div class="flow lo">' + Z('賠') + '<b>' + x.lose + '</b>' + Z('元') + '</div><div class="cap">' + Z(SAY.loss) + '</div>' : '') +
-    '<div class="tray mid">' + btn('close', Z('先不要'), 'ghost') + btn('sellok', Z('賣掉'), 'gold') + '</div>', 'small');
+    '<div class="tray mid">' + btn(askK ? 'askback' : 'close', Z('先不要'), 'ghost') + btn('sellok', Z('賣掉'), 'gold') + '</div>', 'small');
 }
 /* 用投資筒的錢圓夢：先看到樹會變多小 */
 function dreamSheet() {
@@ -462,13 +484,14 @@ function welcome() { sheet('<h3>' + Z('小小理財家') + '</h3><div class="lea
 var ACT = {
   home: function () { if (shop) closeShop(); else leave(); },
   drop: function (d) { drop(+d.v); }, back: takeBack, slot: function (d) { slot = d.s; warnTxt = ''; snd.tick(700, .04); panelSoft(); },
-  slip: satSlip, marketgo: toMarket, earn: function () { after = 'market'; earnSheet(); },
+  slip: satSlip, marketgo: askNext, askkeep: function () { askDone[askK] = S.week; snd.tick(700, .04); askNext(); }, asksell: function () { draft = { k: askK, n: 1 }; sellSheet(); }, askback: askSheet,
+  sell: function () { ACT.toy({}); }, earn: function () { after = 'market'; earnSheet(); },
   keep: function (d) { if (E.setKeep(S, S.draft.keep + +d.d).ok) { save(); snd.clink(1); } else toast('這些錢拿去買東西了。先去店裡少買一點。'); earnSheet(); },
-  keepok: function () { var a = after; after = ''; asked = winKey(); closeSheet(); snd.chime(); if (a === 'market') toMarket(); else if (a === 'go') ACT.go(); else if (shop) shopPanel(); },
+  keepok: function () { var a = after; after = ''; asked = winKey(); closeSheet(); snd.chime(); if (a === 'market') askNext(); else if (a === 'go') ACT.go(); else if (shop) shopPanel(); },
   qty: function (d) { if (!E.setCart(S, shop.k, S.draft.cart[shop.k] + +d.d).ok) return; save(); if (+d.d > 0) { snd.pop(); hopShop(); } else snd.tick(700, .04); shopPanel(); },
   toy: function (d) { var k = shop.k, x; if (k === 'dep') { x = S.dep.slice().sort(function (a, b) { return a.due - b.due; })[+d.i]; toast('再等 ' + (x.due - S.week) + ' 個星期，會變成 ' + R.dep.back + ' 元。'); return; } if (S.draft.cart[k]) { toast('這次要買，就先不要賣。'); return; } draft = { k: k, n: 1 }; sellSheet(); },
   selln: function (d) { draft.n = Math.max(1, Math.min(S[draft.k].units, draft.n + +d.d)); snd.tick(700, .04); sellSheet(); },
-  sellok: function () { var k = draft.k, n = draft.n, r = E.setSell(S, k, n); closeSheet(); if (!r.ok) return; save(); snd.chime(); hopShop(); shopPanel(); if (E.sellInfo(S, k, n).win) { after = ''; earnSheet(); } },
+  sellok: function () { var k = draft.k, n = draft.n, r = E.setSell(S, k, n); closeSheet(); if (!r.ok) return; save(); snd.chime(); if (shop) { hopShop(); shopPanel(); } var ask = !!askK; if (ask) askDone[k] = S.week; askK = ''; if (E.sellInfo(S, k, n).win) { after = ask ? 'market' : ''; earnSheet(); } else if (ask) askNext(); },
   fetch: function () { var hp = E.helpBuy(S, shop.k), i; if (!hp) return; for (i = 0; i < hp.n; i++) E.takeBack(S, jarOf(hp.b).bk); save(); snd.tick(900, .05); shopPanel(); },
   unsell: function () { if (!E.setSell(S, shop.k, 0).ok) { toast('賣掉的錢拿去買東西了。先去店裡少買一點。'); return; } save(); snd.tick(500, .05); shopPanel(); },
   talk: function () { var k = shop.k, ser = {}; if (k !== 'dep') ser[k] = E.priceLine(S, k, Math.max(1, S.week - 12), Math.max(1, S.week)); sheet('<div class="lead zl2">' + Z(sayOf(k), 'zl') + '</div>' + (k !== 'dep' && ser[k].length > 1 ? chart(ser, true) : '') + (k === 'dep' ? '' : '<div class="cap">' + Z(SAY.loss, 'zl') + '</div>') + '<div class="tray mid">' + btn('close', Z('知道了'), 'gold') + '</div>', 'talks'); },
