@@ -1,4 +1,4 @@
-/* 投資模擬｜規則引擎（照「投資模擬｜規則書」v0.8）
+/* 投資模擬｜規則引擎（照「投資模擬｜規則書」v0.9.6）
    只算帳、不碰畫面：瀏覽器掛在 window.Engine，Node 用 require 做測試。小孩頁（./）與星星管理室的「理財儲蓄」分頁共用。
    規則的數字預設寫在下面 RULES，登入後用設定表 rules、moves 分頁的值蓋過（setRules）；設定表寫錯就丟錯，不默默用舊的。
    v4（規則書 v0.8）：
@@ -17,7 +17,8 @@
 var RULES = {
   allowance: 50,          // 每週六零用錢（規則書一.1）
   minEach: 10,            // 需要、分享、投資每筒至少（二.1）
-  minFull: 5,             // 需要筒和分享筒都滿 needLine 以後，每筒至少（二.1）
+  minFull: 0,             // 需要筒和分享筒都滿 needLine 以後，每筒至少（二.1）：0 就是可以全部拿去投資
+  offerPct: 10,           // 奉獻：每一次零用錢的百分之幾（二.8），放在分享筒的「奉獻」格，不算進 needLine
   needLine: 100,          // 需要筒的緊急預備金線（二.5）
   maxGoals: 2,            // 想要筒目標數（二.6）
   treeMax: 2000,          // 投資筒最多值幾元（七）
@@ -30,7 +31,7 @@ var RULES = {
   monthWeeks: 4, quarterWeeks: 13,                                          // 九
   budgetMonth: 200                                                          // 七.1
 };
-var BUCKETS = ['need', 'home', 'give', 'invest', 'want'];
+var BUCKETS = ['need', 'home', 'give', 'invest', 'want', 'offer'];   // offer 是分享筒裡的「奉獻」格；加在最後，舊存檔的順序才不會亂（upgrade）
 var KINDS = [50, 10, 5, 1];                                 // 硬幣，大到小
 var DEF_COINS = { 50: 0, 10: 2, 5: 4, 1: 10 };              // 還沒有任何一週填過硬幣時用這一組（設定表 coins_default）
 
@@ -39,7 +40,7 @@ var DEF_COINS = { 50: 0, 10: 2, 5: 4, 1: 10 };              // 還沒有任何�
 function setRules(kv, moves) {
   var bad = [], n = JSON.parse(JSON.stringify(RULES)), dc = null;
   function num(key, lo, hi, set) { var v = String(kv[key] == null ? '' : kv[key]).trim(); if (!v) { bad.push(key + ' 沒有填'); return; } if (!/^\d+$/.test(v) || +v < lo || +v > hi) { bad.push(key + '「' + v + '」要是 ' + lo + ' 到 ' + hi + ' 的整數'); return; } set(+v); }
-  num('allowance', 1, 9999, function (v) { n.allowance = v; }); num('min_each', 1, 999, function (v) { n.minEach = v; }); num('min_full', 1, 999, function (v) { n.minFull = v; });
+  num('allowance', 1, 9999, function (v) { n.allowance = v; }); num('min_each', 1, 999, function (v) { n.minEach = v; }); num('min_full', 0, 999, function (v) { n.minFull = v; }); if (String(kv.offer_pct == null ? '' : kv.offer_pct).trim()) num('offer_pct', 0, 50, function (v) { n.offerPct = v; });
   num('need_line', 1, 99999, function (v) { n.needLine = v; }); num('max_goals', 1, 5, function (v) { n.maxGoals = v; });
   num('dep_price', 1, 9999, function (v) { n.dep.price = v; }); num('dep_back', 1, 9999, function (v) { n.dep.back = v; }); num('dep_weeks', 1, 52, function (v) { n.dep.weeks = v; });
   num('tree_max', 1, 99999, function (v) { n.treeMax = v; }); num('stock_most', 1, 99999, function (v) { n.stock.most = v; }); num('solo_limit', 1, 99999, function (v) { n.soloLimit = v; }); num('split_at', 2, 9999, function (v) { n.fund.split = n.stock.split = v; });
@@ -53,7 +54,7 @@ function setRules(kv, moves) {
   if (n.minFull > n.minEach) bad.push('min_full 不能比 min_each 大');
   if (n.dep.back < n.dep.price) bad.push('dep_back 不能比 dep_price 小');
   dc = parseCoins(kv.coins_default);
-  if (!bad.length && (!dc || sumCoins(dc) !== n.allowance || !splitOk(dc, [n.minEach, n.minEach, n.minEach]))) bad.push('coins_default 要剛好 ' + n.allowance + ' 元，而且分得出三個筒各 ' + n.minEach + ' 元');
+  if (!bad.length && (!dc || sumCoins(dc) !== n.allowance || !fitsAll(dc, Math.floor(n.allowance * n.offerPct / 100), coinNeeds(n.allowance, n)))) bad.push('coins_default 要剛好 ' + n.allowance + ' 元，而且分得出奉獻和三個筒各 ' + n.minEach + ' 元');
   if (bad.length) { var e = new Error('設定表的規則有問題：' + bad.join('；')); e.name = 'RulesError'; throw e; }
   Object.keys(n).forEach(function (k) { RULES[k] = n[k]; }); KINDS.forEach(function (k) { DEF_COINS[k] = dc[k]; });
   return RULES;
@@ -87,6 +88,12 @@ function splitOk(c, needs) {
   }
   return go(cloneCoins(c), 0, 0);
 }
+/** 一次零用錢要奉獻幾元（不滿 1 元的不算） */
+function offerOf(sum, R) { return Math.floor(sum * (R || RULES).offerPct / 100); }
+/** 奉獻以外，三個筒各至少幾元；奉獻在分享筒裡，算進分享筒的 minEach */
+function coinNeeds(sum, R) { R = R || RULES; return [R.minEach, R.minEach, Math.max(0, R.minEach - offerOf(sum, R))]; }
+/** 先拿出剛好 off 元奉獻，剩下的（加上 extra）分不分得出每一格至少 needs[i] 元。奉獻從大的硬幣拿，剩下的才最好分 */
+function fitsAll(c, off, needs, extra) { c = cloneCoins(c); if (off) { var x = pickExact(c, off); if (!x) return false; c = minus(c, x); } return splitOk(extra ? addCoins(c, extra) : c, needs); }
 /** 分不分得出剛好 a 元和剛好 b 元兩堆。硬幣大的都是小的的倍數，所以從大的開始用滿就好，哪一堆拿哪一顆不影響 */
 function twoPiles(c, a, b) { var used = 0; for (var i = 0; i < KINDS.length; i++) { var k = KINDS[i], room = Math.floor(a / k) + Math.floor(b / k) - used / k; used += k * Math.min(c[k], room); } return used === a + b; }
 /** 分兩堆各至少 a 元、b 元，最少要用掉幾元（只有 10 元硬幣時，放 5 元也要用掉 10 元）；湊不出來回 -1 */
@@ -165,22 +172,34 @@ function newState(o) {
   var s = {
     v: 4, rev: 0, run: String(o.run || ''), seed: o.seed || randomSeed(), startYmd: o.startYmd, kid: o.kid || '',
     week: 0, seen: 0, nextId: 1,
-    buckets: { need: money0(o.need), home: money0(o.home), give: money0(o.give), invest: money0(o.invest), want: money0(o.want) },
+    buckets: { need: money0(o.need), home: money0(o.home), give: money0(o.give), invest: money0(o.invest), want: money0(o.want), offer: money0(o.offer) },
     coins: {}, bags: [], adj: [], hist: [],
     prices: { fund: [null, RULES.fund.start], stock: [null, RULES.stock.start] },
     split: { fund: {}, stock: {} },
     dep: [], fund: { units: 0, cost: 0 }, stock: { units: 0, cost: 0 },
-    earn: 0, draft: newDraft(), subs: [], goals: [], ledger: [], weeks: {}
+    earn: 0, back: 0, offerN: 0, draft: newDraft(), subs: [], goals: [], ledger: [], weeks: {}
   };
   BUCKETS.forEach(function (b) { s.coins[b] = change(s.buckets[b]); });
   return s;
 }
 function nid(s) { return s.nextId++; }
+/** 投資筒裡沒拿去買的錢，有幾元是買過東西、賣掉或到期以後拿回來的（含賺了種回去的）：只有這些可以搬去想要筒。買東西、搬去別的筒時，先用還沒買過東西的 */
+function backOf(s) { return Math.max(0, Math.min(s.back || 0, s.buckets.invest)); }
 var MAX_MONEY = 99999;
+/** v2.2.0 以前的存檔沒有「奉獻」格：補成 0，其他不動 */
+function upgrade(o) {
+  if (!o || typeof o !== 'object' || o.v !== 4 || !o.buckets || !o.coins) return o;
+  if (o.buckets.offer == null) o.buckets.offer = 0; if (!o.coins.offer) o.coins.offer = noCoins(); if (o.offerN == null) o.offerN = 0;
+  (Array.isArray(o.hist) ? o.hist : []).forEach(function (h) { if (h && Array.isArray(h.v)) while (h.v.length < BUCKETS.length) h.v.push(0); });
+  Object.keys(o.weeks || {}).forEach(function (w) { var p = (o.weeks[w] || {}).snap; if (p && p.offer == null) p.offer = 0; });
+  (Array.isArray(o.subs) ? o.subs : []).forEach(function (b) { if (b && b.jars && !b.jars.offer) b.jars.offer = { amt: 0, c: noCoins(), sum: 0 }; });
+  return o;
+}
 /** 從雲端讀回來的存檔看起來對不對（形狀、整數、硬幣加總等於金額） */
 function checkState(o) {
+  upgrade(o);
   if (!o || typeof o !== 'object' || o.v !== 4 || typeof o.seed !== 'string' || !o.seed || !/^\d{4}-\d{2}-\d{2}$/.test(o.startYmd || '') || !isSaturday(o.startYmd)) return false;
-  if (![o.bags, o.dep, o.subs, o.goals, o.ledger, o.adj].every(Array.isArray) || !o.draft || !Array.isArray(o.draft.put) || !o.draft.cart || !o.draft.sell || !o.split || !(o.earn >= 0) || Math.floor(o.earn) !== o.earn || !o.buckets || !o.coins || !o.prices || !o.fund || !o.stock || !o.weeks) return false;
+  if (![o.bags, o.dep, o.subs, o.goals, o.ledger, o.adj].every(Array.isArray) || !o.draft || !Array.isArray(o.draft.put) || !o.draft.cart || !o.draft.sell || !o.split || !(o.earn >= 0) || Math.floor(o.earn) !== o.earn || !((o.back || 0) >= 0) || Math.floor(o.back || 0) !== (o.back || 0) || !o.buckets || !o.coins || !o.prices || !o.fund || !o.stock || !o.weeks) return false;
   if (!(o.week >= 0) || Math.floor(o.week) !== o.week || !(o.nextId > 0)) return false;
   var w = Math.max(1, o.week);
   if (typeof (o.prices.fund || [])[w] !== 'number' || typeof (o.prices.stock || [])[w] !== 'number') return false;
@@ -188,7 +207,7 @@ function checkState(o) {
 }
 var NOW = 0;   // 重做一遍（replay）時用當初按下的時間
 function log(s, e) { e.id = nid(s); e.week = s.week; e.t = e.t || nowMs(); s.ledger.push(e); return e; }
-function copyBuckets(b) { return { need: b.need, home: b.home, give: b.give, invest: b.invest, want: b.want }; }
+function copyBuckets(b) { return { need: b.need, home: b.home, give: b.give, invest: b.invest, want: b.want, offer: b.offer }; }
 function ok(extra) { var r = { ok: true }, k; if (extra) for (k in extra) r[k] = extra[k]; return r; }
 function fail(code, extra) { var r = { ok: false, err: code }, k; if (extra) for (k in extra) r[k] = extra[k]; return r; }
 
@@ -210,7 +229,7 @@ function closeWeek(s, w) {
   s.dep = keep;
   if (due) {   // 到期的本金一直在投資筒裡，變回還沒拿去買的；多的由爸媽給
     var D = RULES.dep, interest = (D.back - D.price) * due;
-    s.buckets.invest += D.price * due; s.earn += interest; rec.pl.dep = interest; rec.extra += interest;
+    s.back = backOf(s) + D.price * due; s.buckets.invest += D.price * due; s.earn += interest; rec.pl.dep = interest; rec.extra += interest;
     rec.payouts.push({ kind: 'dep', prod: 'dep', units: due, back: D.price * due, win: interest });
   }
   s.draft = newDraft();   // 價錢換了，上一週沒送出的草稿不算；硬幣還在桌上，口袋裡都還在
@@ -249,11 +268,13 @@ function coinsFit(amount) {
   var a = Math.floor(+amount), m = RULES.minEach, o, r, f; if (!(a >= 3 * m) || a > 9999) return null;
   if (a >= RULES.allowance) { o = cloneCoins(DEF_COINS); r = a - RULES.allowance; } else { o = change(m); KINDS.forEach(function (k) { o[k] *= 3; }); r = a - 3 * m; }
   if (r >= 100) { f = Math.floor((r - 50) / 50); o[50] += f; r -= f * 50; }
-  o[10] += Math.floor(r / 10); r %= 10; o[5] += Math.floor(r / 5); o[1] += r % 5; return o;
+  o[10] += Math.floor(r / 10); r %= 10; o[5] += Math.floor(r / 5); o[1] += r % 5; if (!coinsProblem(o, a)) return o;
+  var p = [offerOf(a)].concat(coinNeeds(a)), t = p.reduce(function (x, y) { return x + y; }, 0); if (t > a) return o;   // 平常那一組分不出奉獻：照每一格要的一份一份配
+  o = noCoins(); p.concat([a - t]).forEach(function (x) { addCoins(o, change(x)); }); return o;
 }
 function minus(a, b) { var o = noCoins(); KINDS.forEach(function (k) { o[k] = a[k] - b[k]; }); return o; }
-/** 大人填的這一組能不能存：加起來等於這次要給的 amount（沒給就不查），而且分得出三個筒各至少 minEach 元 */
-function coinsProblem(c, amount) { c = cloneCoins(c); if (amount != null && sumCoins(c) !== +amount) return 'sum'; if (sumCoins(c) < 3 * RULES.minEach) return 'small'; return splitOk(c, [RULES.minEach, RULES.minEach, RULES.minEach]) ? '' : 'split'; }
+/** 大人填的這一組能不能存：加起來等於這次要給的 amount（沒給就不查），而且分得出奉獻、三個筒各至少 minEach 元 */
+function coinsProblem(c, amount) { c = cloneCoins(c); if (amount != null && sumCoins(c) !== +amount) return 'sum'; if (sumCoins(c) < 3 * RULES.minEach) return 'small'; return fitsAll(c, offerOf(sumCoins(c)), coinNeeds(sumCoins(c))) ? '' : 'split'; }
 function bagOf(s, w) { return s.bags.filter(function (b) { return b.week === w; })[0] || null; }
 /** 照大人填的硬幣放好口袋：還沒送出的每一週各一份。送出過的那一週不再動；大人改了就換成新的（草稿湊不起來時 applyLive 會重來） */
 function syncBags(s, weeks) {
@@ -286,23 +307,26 @@ function sellInfo(s, prod, units) { var p = priceNow(s, prod), cost = units ? se
 function winNow(s) { return s.earn + sellInfo(s, 'fund', s.draft.sell.fund).win + sellInfo(s, 'stock', s.draft.sell.stock).win; }
 /** 口袋：bag 是零用錢還沒分的硬幣，free 是投資筒裡沒拿去買的（含這次賣掉的本金、賺了要種回去的），cost 是這次要買的，left 是還能動的錢 */
 function calc(s) {
-  var d = s.draft, o = { bag: noCoins(), all: 0, has: false, free: s.buckets.invest + d.keep, cost: 0 };
+  var d = s.draft, o = { bag: noCoins(), all: 0, has: false, free: s.buckets.invest + d.keep, back: backOf(s) + d.keep, cost: 0 };   // back：可以搬去想要筒的
   openBags(s).forEach(function (b) { addCoins(o.bag, b.c); o.has = true; }); o.all = sumCoins(o.bag);
-  ['fund', 'stock'].forEach(function (p) { o.free += sellInfo(s, p, d.sell[p]).back; o.cost += d.cart[p] * priceNow(s, p); }); o.cost += d.cart.dep * RULES.dep.price;
+  ['fund', 'stock'].forEach(function (p) { var b = sellInfo(s, p, d.sell[p]).back; o.free += b; o.back += b; o.cost += d.cart[p] * priceNow(s, p); }); o.cost += d.cart.dep * RULES.dep.price;
   o.free -= d.dream; d.put.forEach(function (p) { if (p.i) o.free -= p.v; else o.bag[p.v]--; });
   o.bagSum = sumCoins(o.bag); o.left = o.bagSum + o.free - o.cost;
   o.needPut = putSum(s, ['need']); o.sharePut = putSum(s, ['home', 'give']);
   var base = s.week && s.weeks[s.week].base || [0, 0], full = Math.min(Math.max(s.buckets.need, base[0]), Math.max(s.buckets.home + s.buckets.give, base[1])) >= RULES.needLine;
   o.min = full ? RULES.minFull : RULES.minEach;   // 每個筒這次至少幾元：兩個筒都滿 100 元以後比較少，多的拿去投資（照這個星期開始時算，中途花錢不會變）
-  o.lackNeed = o.has ? Math.max(0, o.min - o.needPut) : 0; o.lackShare = o.has ? Math.max(0, o.min - o.sharePut) : 0;
+  o.offerPut = putSum(s, ['offer']); o.offerDue = openBags(s).reduce(function (a, b) { return a + offerOf(sumCoins(b.c)); }, 0); o.lackOffer = Math.max(0, o.offerDue - o.offerPut);   // 奉獻：每一次零用錢的一成，最先放
+  o.minShare = Math.max(0, o.min - o.offerDue);   // 奉獻也在分享筒裡，另外兩格合起來至少放剩下的
+  o.lackNeed = o.has ? Math.max(0, o.min - o.needPut) : 0; o.lackShare = o.has ? Math.max(0, o.minShare - o.sharePut) : 0;
   o.toNeed = Math.max(0, RULES.needLine - Math.max(s.buckets.need, base[0]) - o.needPut); o.toShare = Math.max(0, RULES.needLine - Math.max(s.buckets.home + s.buckets.give, base[1]) - o.sharePut);   // 離 100 元還差多少
   /* 這次一定要放進需要筒和分享筒的錢：先補到 100 元，已經滿的也要放 min 元，但零用錢要留 min 元投資。
      照手上真的有的硬幣算（差 14 元、只有 10 元硬幣時要放 20 元），不然「可以投資」會多算，買滿就放不進去、送不出去 */
-  o.must = 0;
-  if (o.bagSum) { o.must = cover(o.bag, Math.max(o.toNeed, o.lackNeed), Math.max(o.toShare, o.lackShare)); if (o.must < 0 || o.bagSum - o.must < o.min) o.must = o.bagSum >= o.min ? o.bagSum - cover(o.bag, o.min, 0) : 0; }
-  var cv = 0; if (o.lackNeed + o.lackShare) { cv = cover(o.bag, o.lackNeed, o.lackShare); if (cv < 0) cv = cover(addCoins(cloneCoins(o.bag), idleCoins(s, o.free)), o.lackNeed, o.lackShare); o.must = Math.max(o.must, cv, o.lackNeed + o.lackShare); }
+  o.must = 0; var ox = o.lackOffer ? pickExact(o.bag, o.lackOffer) : null, rb = ox ? minus(o.bag, ox) : o.bag, rs = sumCoins(rb);   // rb：拿出奉獻以後剩下的
+  if (rs) { o.must = cover(rb, Math.max(o.toNeed, o.lackNeed), Math.max(o.toShare, o.lackShare)); if (o.must < 0 || rs - o.must < o.min) o.must = rs >= o.min ? rs - cover(rb, o.min, 0) : 0; }
+  var cv = 0; if (o.lackNeed + o.lackShare) { cv = cover(rb, o.lackNeed, o.lackShare); if (cv < 0) cv = cover(addCoins(cloneCoins(rb), idleCoins(s, o.free)), o.lackNeed, o.lackShare); o.must = Math.max(o.must, cv, o.lackNeed + o.lackShare); }
+  o.must += o.lackOffer; cv = Math.max(0, cv) + o.lackOffer; o.lack = o.lackNeed + o.lackShare + o.lackOffer;
   /* v2.1.5 漲價了、照上面留的錢買不起一份：這次可以為了一份股票或基金少放一點，剛好夠買就好；各筒至少要放的不變 */
-  if (d.cart.fund + d.cart.stock === 1 && !d.cart.dep && o.left < o.must) o.must = Math.min(o.must, Math.max(o.left, cv, o.lackNeed + o.lackShare));
+  if (d.cart.fund + d.cart.stock === 1 && !d.cart.dep && o.left < o.must) o.must = Math.min(o.must, Math.max(o.left, cv, o.lack));
   o.spare = Math.max(0, o.left - o.must);
   o.hold = (s.dep.length + d.cart.dep) * RULES.dep.price + (s.fund.units - d.sell.fund + d.cart.fund) * priceNow(s, 'fund') + (s.stock.units - d.sell.stock + d.cart.stock) * priceNow(s, 'stock');   // 送出後手上的份值多少
   o.room = Math.max(0, RULES.treeMax - o.hold); o.buy = Math.min(o.spare, o.room);   // 投資筒最多值 treeMax：買到滿為止，買不了的那些送出時放進想要筒
@@ -312,9 +336,11 @@ function calc(s) {
     口袋加上各個筒，永遠等於原來有的加上賺的、減掉賠的；送出以後，投資筒就是 invest＋bag */
 function shown(s) {
   var o = calc(s), d = s.draft, used = sumCoins(paidOf(s, o) || change(usedOf(o))), lose = sellInfo(s, 'fund', d.sell.fund).lose + sellInfo(s, 'stock', d.sell.stock).lose;
-  return { bag: o.bagSum - used, idle: idleLeft(o), tight: o.cost > 0 && o.cost >= o.bagSum - o.must, need: s.buckets.need + o.needPut, share: s.buckets.home + s.buckets.give + o.sharePut,
+  return { bag: o.bagSum - used, idle: idleLeft(o), tight: o.cost > 0 && o.cost >= o.bagSum - o.must, need: s.buckets.need + o.needPut, share: s.buckets.home + s.buckets.give + s.buckets.offer + o.sharePut + o.offerPut,
     invest: jarTotal(s, 'invest') + used + d.keep - d.dream - lose - d.put.reduce(function (a, p) { return a + (p.i ? p.v : 0); }, 0), want: s.buckets.want + d.dream + winNow(s) - d.keep };
 }
+/** 投資筒裡的錢分三種（照現在的草稿）：held 買了東西的、back 賣掉或到期拿回來，可以搬去想要筒的、rest 還沒買的；加起來等於畫面上的投資筒 */
+function investParts(s) { var o = calc(s), d = s.draft, all = shown(s).invest, held = Math.min(all, custody(s) - sellInfo(s, 'fund', d.sell.fund).cost - sellInfo(s, 'stock', d.sell.stock).cost + o.cost), back = Math.max(0, Math.min(o.back - d.dream, all - held)); return { all: all, held: held, back: back, rest: all - held - back }; }
 /** 投資筒裡沒拿去買的那些錢是哪幾顆；硬幣湊不剛好時當作跟爸媽換零錢 */
 function idleCoins(s, free) {
   if (free <= 0) return noCoins(); var c = addCoins(cloneCoins(s.coins.invest), change(s.draft.keep));
@@ -331,7 +357,7 @@ function idleLeft(o) { return Math.max(0, o.free - (o.cost - usedOf(o))); }
 function paidOf(s, o, leave) {
   o = o || calc(s); var used = usedOf(o), was = s.draft.paid, ks = [50, 10, 5, 1], best = null, bs = null, ic, i, j, k, c, q, sum, sc; if (!used) return noCoins();
   ic = idleCoins(s, idleLeft(o));
-  var fits = function (x, t) { var rest = cloneCoins(o.bag); KINDS.forEach(function (v) { rest[v] -= x[v]; }); return splitOk(addCoins(rest, ic), [o.lackNeed, o.lackShare, o.has ? Math.max(0, o.min - t - (o.cost - used)) : 0]); };
+  var fits = function (x, t) { var rest = cloneCoins(o.bag); KINDS.forEach(function (v) { rest[v] -= x[v]; }); return fitsAll(rest, o.lackOffer, [o.lackNeed, o.lackShare, o.has ? Math.max(0, o.min - t - (o.cost - used)) : 0], ic); };
   if (!leave && was && KINDS.every(function (v) { return was[v] >= 0 && Math.floor(was[v]) === was[v] && was[v] <= o.bag[v]; })) { sum = sumCoins(was); if (sum >= used && KINDS.every(function (v) { return !was[v] || sum - v < o.cost; }) && fits(was, sum)) return cloneCoins(was); }
   for (i = 0; i <= o.bag[50]; i++) for (j = 0; j <= o.bag[10]; j++) for (k = 0; k <= o.bag[5]; k++) {
     c = noCoins(); c[50] = i; c[10] = j; c[5] = k; q = used - (i * 50 + j * 10 + k * 5); if (q > o.bag[1]) continue; c[1] = Math.max(0, q); sum = sumCoins(c); if (leave && c[leave] >= o.bag[leave]) continue;
@@ -351,15 +377,15 @@ function excess(c, sum, min) { return KINDS.some(function (k) { return c[k] > 0 
 function draftOk(s) {
   var d = s.draft, o; if (!open(s)) return !d.put.length && !d.keep && !d.dream && !d.cart.dep && !d.cart.fund && !d.cart.stock && !d.sell.fund && !d.sell.stock;
   if (d.sell.fund > s.fund.units || d.sell.stock > s.stock.units || d.keep > winNow(s) || (d.sell.fund && d.cart.fund) || (d.sell.stock && d.cart.stock)) return false;
-  o = calc(s); if (o.free < 0 || KINDS.some(function (k) { return o.bag[k] < 0; }) || o.left < o.lackNeed + o.lackShare || (o.cost && (o.left < o.must || o.hold > RULES.treeMax))) return false;
+  o = calc(s); if (o.free < 0 || d.dream > o.back || KINDS.some(function (k) { return o.bag[k] < 0; }) || o.left < o.lack || (o.cost && (o.left < o.must || o.hold > RULES.treeMax))) return false;
   if (d.cart.stock && (s.stock.units + d.cart.stock) * priceNow(s, 'stock') > RULES.stock.most) return false;
-  return !o.has || splitOk(addCoins(cloneCoins(o.bag), idleCoins(s, o.free)), [o.lackNeed, o.lackShare, o.min]) && !!paidOf(s, o);
+  return !o.has || fitsAll(o.bag, o.lackOffer, [o.lackNeed, o.lackShare, o.min], idleCoins(s, o.free)) && !!paidOf(s, o);
 }
 /** 改一下草稿；湊不起來就改回去 */
 function tryDraft(s, code, fn) { if (!open(s)) return fail('closed'); var old = JSON.stringify(s.draft); fn(s.draft); if (draftOk(s)) { fixPaid(s); return ok(); } s.draft = JSON.parse(old); return fail(code); }
 /** 記下付出去的是哪幾顆。剩下的硬幣要是一顆都放不進現在該放的筒，就換一組付，免得送不出去 */
 function fixPaid(s) {
-  var d = s.draft, y, b, p0, i, ks = [10, 5, 1, 50]; d.paid = p0 = paidOf(s); if (!p0 || !sumCoins(p0)) return; y = whyNot(s); b = y === 'need' || y === 'order' ? 'need' : y === 'share' || y === 'order2' ? 'home' : ''; if (!b || ks.some(function (v) { return canDrop(s, b, v); })) return;
+  var d = s.draft, y, b, p0, i, ks = [10, 5, 1, 50]; d.paid = p0 = paidOf(s); if (!p0 || !sumCoins(p0)) return; y = whyNot(s); b = y === 'offer' ? 'offer' : y === 'need' || y === 'order' ? 'need' : y === 'share' || y === 'order2' ? 'home' : ''; if (!b || ks.some(function (v) { return canDrop(s, b, v); })) return;
   for (i = 0; i < ks.length; i++) { d.paid = paidOf(s, null, ks[i]); if (d.paid && canDrop(s, b, ks[i])) return; } d.paid = p0;
 }
 function canDrop(s, bucket, v) { var c = dropOne(s, bucket, v), y; if (!c.ok) return false; s.draft.put.push(c.p); y = draftOk(s); s.draft.put.pop(); return y; }
@@ -368,14 +394,16 @@ function couldPut(s, bucket, v) { s.draft.put.push({ b: bucket, v: v }); var y =
 /** 丟一顆到需要筒或分享筒的一格（先用零用錢的，再用投資筒裡沒拿去買的） */
 function drop(s, bucket, v) { var c = dropOne(s, bucket, v); return c.ok ? tryDraft(s, 'min', function (d) { d.put.push(c.p); }) : c; }
 function dropOne(s, bucket, v) {
-  v = +v; if (['need', 'home', 'give'].indexOf(bucket) < 0) return fail('bucket'); if (!open(s)) return fail('closed');
+  v = +v; if (['need', 'home', 'give', 'offer'].indexOf(bucket) < 0) return fail('bucket'); if (!open(s)) return fail('closed');
   var o = calc(s), my = hand(s, o), idle = !(my[v] > 0);
   if (idle && !(tray(s)[v] > 0)) return fail('coin');
+  if (o.lackOffer && bucket !== 'offer') return fail('offer');                             // 奉獻最先放
+  if (bucket === 'offer' && o.lackOffer && v > o.lackOffer) return fail('small');          // 要剛好；放夠以後想多奉獻可以再放
   if (o.left < v) return fail('cart');                                                     // 錢已經說好要拿去買東西了
   var small = KINDS.reduce(function (a, k) { return a + (k < v ? k * Math.max(0, my[k]) : 0); }, 0);
-  if (bucket !== 'need' && o.toNeed) {   // 先把需要筒放到 100 元，分享筒這次先放 minEach 元就好
-    if (o.sharePut >= o.min) return fail('order');
-    if (o.sharePut + v > o.min && small >= o.min - o.sharePut && KINDS.some(function (k) { return k < v && my[k] > 0 && couldPut(s, bucket, k); })) return fail('small');   // 小一點的硬幣夠放滿、而且現在真的放得進去，才不用大的
+  if (bucket !== 'need' && bucket !== 'offer' && o.toNeed) {   // 先把需要筒放到 100 元，分享筒這次先放 minEach 元就好
+    if (o.sharePut >= o.minShare) return fail('order');
+    if (o.sharePut + v > o.minShare && small >= o.minShare - o.sharePut && KINDS.some(function (k) { return k < v && my[k] > 0 && couldPut(s, bucket, k); })) return fail('small');   // 小一點的硬幣夠放滿、而且現在真的放得進去，才不用大的
   }
   return ok({ p: idle ? { b: bucket, v: v, i: 1 } : { b: bucket, v: v } });
 }
@@ -411,18 +439,18 @@ function setSell(s, prod, units) {
 }
 /** 賺的裡面有幾元要種回投資筒，其他放進想要筒 */
 function setKeep(s, n) { n = int(n); return n > winNow(s) ? fail('win') : tryDraft(s, 'cart', function (d) { d.keep = n; }); }
-/** 從投資筒拿幾元去想要筒（圓夢）；只能用沒拿去買的 */
-function maxDream(s) { if (!open(s)) return 0; var o = calc(s), old = s.draft.dream, n = Math.max(0, Math.min(o.free + old, o.spare + old)); for (; n > 0; n--) { s.draft.dream = n; if (draftOk(s)) break; } s.draft.dream = old; return n; }
+/** 從投資筒拿幾元去想要筒（圓夢）；要先買過東西，賣掉或到期拿回來的才可以 */
+function maxDream(s) { if (!open(s)) return 0; var o = calc(s), old = s.draft.dream, n = Math.max(0, Math.min(o.free + old, o.spare + old, o.back)); for (; n > 0; n--) { s.draft.dream = n; if (draftOk(s)) break; } s.draft.dream = old; return n; }
 function setDream(s, n) { n = int(n); return n > maxDream(s) ? fail('cash') : tryDraft(s, 'cash', function (d) { d.dream = n; }); }
 /** 投資筒現在值多少：還沒拿去買的加上手上的份 */
 function treeValue(s) { return s.buckets.invest + s.dep.length * RULES.dep.price + s.fund.units * priceNow(s, 'fund') + s.stock.units * priceNow(s, 'stock'); }
 /** 照現在的草稿送出以後會值多少 */
 function treeNext(s) { var o = calc(s), d = s.draft; return treeValue(s) + o.bagSum + d.keep - d.dream - d.put.reduce(function (a, p) { return a + (p.i ? p.v : 0); }, 0) - sellInfo(s, 'fund', d.sell.fund).win - sellInfo(s, 'stock', d.sell.stock).win; }
-/** 還不能送出的原因：'' 可以；closed 送過了；empty 沒有東西要送；need、share 還沒放 minEach 元；order 先把需要筒（或分享筒）放到 100 元；min 投資要留 minEach 元 */
+/** 還不能送出的原因：'' 可以；closed 送過了；empty 沒有東西要送；offer 還沒放奉獻；need、share 還沒放 minEach 元；order 先把需要筒（或分享筒）放到 100 元；min 投資要留 minEach 元 */
 function whyNot(s) {
   if (!open(s)) return 'closed'; var d = s.draft, o = calc(s), m = o.min;
   if (!o.has && !s.earn && !d.put.length && !d.dream && !d.cart.dep && !d.cart.fund && !d.cart.stock && !d.sell.fund && !d.sell.stock) return 'empty';
-  if (!draftOk(s)) return 'draft'; var my = hand(s, o); if (o.lackNeed) return 'need'; if (o.lackShare) return 'share';
+  if (!draftOk(s)) return 'draft'; var my = hand(s, o); if (o.lackOffer) return 'offer'; if (o.lackShare && o.offerDue) return 'share'; if (o.lackNeed) return 'need'; if (o.lackShare) return 'share';   // 奉獻在分享筒裡：有奉獻時先把分享筒放完，不用走兩趟
   if (o.has && o.bagSum + o.free < m) return 'min';
   if (o.toNeed && excess(my, o.bagSum, m)) return 'order';
   if (o.toShare && excess(my, o.bagSum, m)) return 'order2';
@@ -431,7 +459,7 @@ function whyNot(s) {
 /** 還要再放哪幾顆到這個筒，才輪到下一步（v2.1.8）：回傳 {v: [一顆一顆的面額], sum: 幾元, next: 放完以後 whyNot 的答案，'' 就是可以送出} */
 function fillPlan(s, bucket) {
   var c = JSON.parse(JSON.stringify(s)), need = bucket === 'need', out = [], y = whyNot(c), k, i;
-  while ((need ? y === 'need' || y === 'order' : y === 'share' || y === 'order2') && out.length < 400) { for (k = 0, i = 0; i < 4 && !k; i++) if (drop(c, bucket, [10, 5, 1, 50][i]).ok) k = [10, 5, 1, 50][i]; if (!k) break; out.push(k); y = whyNot(c); }
+  while ((bucket === 'offer' ? y === 'offer' : need ? y === 'need' || y === 'order' : y === 'share' || y === 'order2') && out.length < 400) { for (k = 0, i = 0; i < 4 && !k; i++) if (drop(c, bucket, [10, 5, 1, 50][i]).ok) k = [10, 5, 1, 50][i]; if (!k) break; out.push(k); y = whyNot(c); }
   return { v: out, sum: out.reduce(function (a, b) { return a + b; }, 0), next: y };
 }
 /** 前面幾個星期沒送出、還留在口袋裡的：{n: 幾個星期, sum: 幾元} */
@@ -441,7 +469,7 @@ function onTable(s) { var o = noCoins(); s.bags.forEach(function (b) { if (!b.do
 /** 從一個筒搬到另一個筒，搬真的那幾顆；湊不剛好就換零錢 */
 function carry(s, from, to, amt) { var ex = pickExact(s.coins[from], amt); take(s, from, amt); put(s, to, amt, ex || change(amt)); }
 /** 賣掉：當場算。本金留在投資筒，賠的還給爸媽，賺的回傳 */
-function settle(s, prod, units) { var x = sellInfo(s, prod, units), rec = s.weeks[s.week]; s[prod].units -= units; s[prod].cost -= x.cost; s.buckets.invest += x.back; if (x.lose) takeCoins(s, 'invest', x.lose); rec.extra += x.win - x.lose; return x; }
+function settle(s, prod, units) { var x = sellInfo(s, prod, units), rec = s.weeks[s.week]; s[prod].units -= units; s[prod].cost -= x.cost; s.back = backOf(s) + x.back; s.buckets.invest += x.back; if (x.lose) takeCoins(s, 'invest', x.lose); rec.extra += x.win - x.lose; return x; }
 /** 樹長滿了：超過 treeMax 的放進想要筒。先搬沒拿去買的，不夠再賣（先賣合起來值比較多的那一樣） */
 function harvest(s) {
   var over = treeValue(s) - RULES.treeMax, out = { amt: 0, win: 0, lose: 0, sold: { fund: 0, stock: 0 } }, a, x, n; if (over <= 0) return out;
@@ -465,17 +493,17 @@ function submit(s, snap) {
   var d = s.draft, o = calc(s), rec = s.weeks[s.week], was = {}, amt = {}, sub, sold = [], win = s.earn, lose = 0, bought = [], h, id = nid(s);
   BUCKETS.forEach(function (b) { was[b] = cloneCoins(s.coins[b]); amt[b] = jarTotal(s, b); });
   ['fund', 'stock'].forEach(function (p) { if (!d.sell[p]) return; var x = settle(s, p, d.sell[p]); win += x.win; lose += x.lose; sold.push({ prod: p, units: x.units, price: x.price, win: x.win, lose: x.lose }); log(s, { type: 'sell', prod: p, units: x.units, price: x.price, cost: x.cost, win: x.win, lose: x.lose }); });
-  put(s, 'invest', d.keep); put(s, 'want', win - d.keep); s.earn = 0; if (win) log(s, { type: 'earn', want: win - d.keep, invest: d.keep });
+  s.back = backOf(s) + d.keep; put(s, 'invest', d.keep); put(s, 'want', win - d.keep); s.earn = 0; if (win) log(s, { type: 'earn', want: win - d.keep, invest: d.keep });
   d.put.forEach(function (p) { if (p.i) take(s, 'invest', p.v); var one = noCoins(); one[p.v] = 1; put(s, p.b, p.v, one); });
   put(s, 'invest', o.bagSum, o.bag); rec.investIn += o.bagSum;
-  if (d.dream) { carry(s, 'invest', 'want', d.dream); log(s, { type: 'dream', amount: d.dream }); }
-  if (o.has || d.put.length) log(s, { type: 'alloc', all: o.all, need: putSum(s, ['need']), home: putSum(s, ['home']), give: putSum(s, ['give']), invest: o.bagSum });
+  if (d.dream) { s.back -= d.dream; carry(s, 'invest', 'want', d.dream); log(s, { type: 'dream', amount: d.dream }); }
+  if (o.has || d.put.length) log(s, { type: 'alloc', all: o.all, need: putSum(s, ['need']), home: putSum(s, ['home']), give: putSum(s, ['give']), offer: o.offerPut, invest: o.bagSum }); s.offerN += o.offerDue ? openBags(s).filter(function (b) { return offerOf(sumCoins(b.c)); }).length : 0;
   ['dep', 'fund', 'stock'].forEach(function (p) {
     var n = d.cart[p], price = priceNow(s, p), cost = n * price, i; if (!n) return; s.buckets.invest -= cost; bought.push({ prod: p, units: n, cost: cost });
     if (p === 'dep') for (i = 0; i < n; i++) s.dep.push({ id: nid(s), buyWeek: s.week, due: s.week + RULES.dep.weeks }); else { s[p].units += n; s[p].cost += cost; }
     log(s, { type: 'buy', prod: p, units: n, price: price, cost: cost });
   });
-  h = harvest(s); if (h.amt) log(s, { type: 'harvest', amount: h.amt });
+  h = harvest(s); s.back = backOf(s); if (h.amt) log(s, { type: 'harvest', amount: h.amt });
   openBags(s).forEach(function (b) { b.done = true; s.weeks[b.week].paid = true; s.weeks[b.week].given = sumCoins(b.c); }); s.bags = s.bags.concat(rest).sort(function (a, b) { return a.week - b.week; });
   sub = { id: id, week: s.week, t: nowMs(), jars: {}, allow: o.all, win: win + h.win, lose: lose + h.lose, keep: d.keep, dream: d.dream, moved: d.put.reduce(function (a, p) { return a + (p.i ? p.v : 0); }, 0), sold: sold, bought: bought, idle: s.buckets.invest, harvest: h.amt, redo: 0 };
   BUCKETS.forEach(function (b) { sub.jars[b] = { amt: jarTotal(s, b) - amt[b], c: minus(s.coins[b], was[b]), sum: jarTotal(s, b) }; });
@@ -489,11 +517,18 @@ function subOf(s, w) { return s.subs.filter(function (x) { return x.week === w; 
 function putAgain(s, id) { var x = s.subs.filter(function (q) { return q.id === id; })[0]; if (!x) return fail('id'); x.redo++; return ok(); }
 /** 從需要、分享、想要筒拿錢出來用，記一筆（規則書二.7） */
 function spend(s, bucket, amount, what, icon) {
-  if (BUCKETS.indexOf(bucket) < 0 || bucket === 'invest') return fail('bucket');
+  if (BUCKETS.indexOf(bucket) < 0 || bucket === 'invest' || bucket === 'offer') return fail('bucket');   // 奉獻的錢只能拿去奉獻（giveOffer）
   amount = int(amount); if (!amount) return fail('amount');
   if (s.buckets[bucket] < amount) return fail('cash');
   var cd = take(s, bucket, amount);
   return ok({ entry: log(s, { type: 'spend', cd: cd, bucket: bucket, amount: amount, what: String(what || '').slice(0, 30), icon: icon || '' }) });
+}
+/** 奉獻存滿 monthWeeks 次了：可以帶去教會幾元；還沒滿回 0 */
+function offerReady(s) { return s.offerN >= RULES.monthWeeks ? s.buckets.offer : 0; }
+/** 奉獻了：把奉獻格的錢全部拿出來，從頭再存。amt 是他按的時候畫面上的數字 */
+function giveOffer(s, amt) {
+  if (!offerReady(s) || int(amt) !== s.buckets.offer) return fail('offer'); amt = int(amt);
+  var n = s.offerN, cd = take(s, 'offer', amt); s.offerN = 0; return ok({ entry: log(s, { type: 'offer', cd: cd, bucket: 'offer', amount: amt, n: n }) });
 }
 /* 目標（想要筒，最多 2 個，順序就是第一、第二） */
 function addGoal(s, g) {
@@ -520,11 +555,11 @@ function buyGoal(s, id) {
 
 /* ---------- 復原（只限這一週、而且復原後帳對得起來） ---------- */
 function findEntry(s, id) { for (var i = s.ledger.length - 1; i >= 0; i--) if (s.ledger[i].id === id) return i; return -1; }
-function canUndo(s, id) { var e = s.ledger[findEntry(s, id)]; return !!e && !e.undone && e.week === s.week && (e.type === 'spend' || e.type === 'goal' && s.goals.length < RULES.maxGoals); }   // 分錢、買賣在送出以前都能改，送出後不能復原
+function canUndo(s, id) { var e = s.ledger[findEntry(s, id)]; return !!e && !e.undone && e.week === s.week && (e.type === 'spend' || e.type === 'offer' || e.type === 'goal' && s.goals.length < RULES.maxGoals); }   // 分錢、買賣在送出以前都能改，送出後不能復原
 function undo(s, id) {
   if (!canUndo(s, id)) return fail('undo');
   var e = s.ledger[findEntry(s, id)];
-  if (e.type === 'spend') untake(s, e.bucket, e.amount, e.cd);
+  if (e.type === 'spend' || e.type === 'offer') { untake(s, e.bucket, e.amount, e.cd); if (e.type === 'offer') s.offerN += e.n; }
   else { untake(s, 'want', e.amount, e.cd); s.goals.push(e.goal); }
   e.undone = true;
   return ok({ entry: e });
@@ -586,7 +621,7 @@ function applyLive(s, live, todayYmd, until) {
 
 /* ---------- 寫進雲端的回應斷掉、或同一個帳號開了兩台時：以雲端那份為底，把這台還沒寫進去的動作重做一遍 ---------- */
 function markSeen(s, w) { w = Math.min(s.week, int(w)); if (!(w > s.seen)) return fail('seen'); s.seenFrom = s.seen; s.seen = w; return ok(); }   // seenFrom：上一次看到第幾週，大人頁算現金要跟他看到的紙條一樣
-var OPS = { drop: drop, takeBack: takeBack, setCart: setCart, setSell: setSell, setKeep: setKeep, setDream: setDream, submit: submit, putAgain: putAgain, spend: spend, addGoal: addGoal, removeGoal: removeGoal, swapGoals: swapGoals, buyGoal: buyGoal, undo: undo, markSeen: markSeen },
+var OPS = { drop: drop, takeBack: takeBack, setCart: setCart, setSell: setSell, setKeep: setKeep, setDream: setDream, submit: submit, putAgain: putAgain, spend: spend, giveOffer: giveOffer, addGoal: addGoal, removeGoal: removeGoal, swapGoals: swapGoals, buyGoal: buyGoal, undo: undo, markSeen: markSeen },
   BY_ID = { removeGoal: 1, buyGoal: 1, undo: 1, putAgain: 1 }, DRAFT = { drop: 1, takeBack: 1, setCart: 1, setSell: 1, setKeep: 1, setDream: 1 };
 function markDone(s, dev, n) { var o = s.ops || (s.ops = {}), k; o[dev] = n; k = Object.keys(o); while (k.length > 30) delete o[k.shift()]; }
 /** 做一個動作並記下來：op = {d 哪一次開頁, n 第幾個, w 哪一週, f 動作, a 參數, i/j 用掉的編號, t 時間} */
@@ -614,7 +649,7 @@ function replay(base, ops, live, todayYmd) {
   return { state: s, redo: redo, failed: failed };
 }
 /** 大人按「開始」時寫的 run：{id, seed, startYmd, need, home, give, invest, want} */
-function fromRun(run) { return newState({ run: run.id, seed: run.seed, startYmd: run.startYmd, need: run.need, home: run.home, give: run.give, invest: run.invest, want: run.want }); }
+function fromRun(run) { return newState({ run: run.id, seed: run.seed, startYmd: run.startYmd, need: run.need, home: run.home, give: run.give, offer: run.offer, invest: run.invest, want: run.want }); }
 /** 把某一筒的金額改成實際數到的（對帳用） */
 function adjust(s, bucket, to, note, raw) {
   if (BUCKETS.indexOf(bucket) < 0) return fail('bucket');
@@ -683,9 +718,9 @@ return {
   newState: newState, advanceTo: advanceTo, advanceToDate: advanceToDate,
   setRules: setRules, KINDS: KINDS, DEF_COINS: DEF_COINS, noCoins: noCoins, cloneCoins: cloneCoins, sumCoins: sumCoins, countCoins: countCoins, change: change, pickExact: pickExact, splitOk: splitOk, parseCoins: parseCoins,
   coinsFor: coinsFor, coinsProblem: coinsProblem, coinsFit: coinsFit, syncBags: syncBags, applyAdjusts: applyAdjusts, applyLive: applyLive, markSeen: markSeen, OPS: Object.keys(OPS), doOp: doOp, replay: replay, setClock: function (f) { CLOCK = f; }, fromRun: fromRun, bagOf: bagOf,
-  open: open, pocket: pocket, shown: shown, tray: tray, paidOf: paidOf, putSum: putSum, drop: drop, canTakeBack: canTakeBack, takeBack: takeBack, maxCart: maxCart, helpBuy: helpBuy, setCart: setCart, sellInfo: sellInfo, setSell: setSell, winNow: winNow, setKeep: setKeep, maxDream: maxDream, setDream: setDream,
+  open: open, pocket: pocket, shown: shown, investParts: investParts, tray: tray, paidOf: paidOf, putSum: putSum, drop: drop, canTakeBack: canTakeBack, takeBack: takeBack, maxCart: maxCart, helpBuy: helpBuy, setCart: setCart, sellInfo: sellInfo, setSell: setSell, winNow: winNow, setKeep: setKeep, maxDream: maxDream, setDream: setDream,
   whyNot: whyNot, fillPlan: fillPlan, unsent: unsent, onTable: onTable, preview: preview, submit: submit, putAgain: putAgain, subOf: subOf, treeValue: treeValue, treeNext: treeNext, priceLine: priceLine,
-  priceNow: priceNow, held: held, spend: spend,
+  priceNow: priceNow, held: held, spend: spend, offerOf: offerOf, offerReady: offerReady, giveOffer: giveOffer, upgrade: upgrade,
   addGoal: addGoal, removeGoal: removeGoal, swapGoals: swapGoals, goalProgress: goalProgress, buyGoal: buyGoal,
   canUndo: canUndo, undo: undo, adjust: adjust, custody: custody, jarTotal: jarTotal, sellCost: sellCost, nextEarn: nextEarn, checkState: checkState, MAX_MONEY: MAX_MONEY,
   weekReport: weekReport, closedWeeks: closedWeeks, monthsReady: monthsReady, quartersReady: quartersReady,

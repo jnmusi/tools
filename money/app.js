@@ -1,5 +1,5 @@
 /* 投資模擬 小孩頁：筒裡的小世界。
-   畫面：家（四個玻璃筒）→ 走進需要筒、分享筒（丟硬幣）、想要筒（目標）；投資筒一走進去就是三家店的市集。星期六先在市集看結果。
+   畫面：家（四個玻璃筒）→ 走進需要筒、分享筒（丟硬幣）、想要筒（目標）；投資筒先看玻璃罐裡的三種錢，再走去三家店的市集；星期六先在市集看結果。
    口袋：這個星期要分的錢。分到哪個筒、買賣幾份，送出以前都可以改；按「送出」後照清單把真的硬幣在桌上分成幾堆，大人看過、按「通過」，才放進筒裡（v2.1.8：沒送出、沒看過就是還沒成功）。
    只管畫面與動作；帳都在 ./engine.js 算，登入、讀寫檔在 ./boot.js（window.MONEY）。設定表的數字由 boot.js 蓋進 Engine.RULES。
    畫面上每個中文字都有注音（./zhuyin.js）；例外：輸入框裡正在打的字、數字。
@@ -15,7 +15,7 @@ function emit(n, d) { try { document.dispatchEvent(new CustomEvent('money:' + n,
 var W = 2720, H = 1530, FOCUS = 1515;
 var JARS = [
   { k: 'need', n: 1, bk: ['need'], amb: 'dust', name: '需要筒', x: 960, gx: '64%', gy: '33%', gc: 'rgba(255,205,120,.85)', rc: 'rgba(255,185,95,.6)' },
-  { k: 'share', n: 2, bk: ['home', 'give'], amb: 'petal', name: '分享筒', x: 1330, gx: '50%', gy: '24%', gc: 'rgba(255,248,200,.55)', rc: 'rgba(150,215,130,.5)' },
+  { k: 'share', n: 2, bk: ['offer', 'home', 'give'], amb: 'petal', name: '分享筒', x: 1330, gx: '50%', gy: '24%', gc: 'rgba(255,248,200,.55)', rc: 'rgba(150,215,130,.5)' },
   { k: 'invest', n: 3, bk: ['invest'], amb: 'bokeh', name: '投資筒', x: 1700, gx: '70%', gy: '50%', gc: 'rgba(255,205,120,.75)', rc: 'rgba(255,165,105,.55)' },
   { k: 'want', n: 4, bk: ['want'], amb: 'star', name: '想要筒', x: 2070, gx: '50%', gy: '62%', gc: 'rgba(150,175,255,.6)', rc: 'rgba(110,130,255,.55)', stars: true }
 ];
@@ -25,19 +25,24 @@ var SHOPS = [
   { k: 'fund', npc: 'rabbit', x: 80.4, nx: 80.4, name: '兔子合作社', prod: '基金', amb: 'petal', rc: 'rgba(190,215,255,.5)' }
 ];
 var PN = { dep: '定存', fund: '基金', stock: '股票' };
-var BN = { need: '需要筒', home: '分享筒「家裡用的」', give: '分享筒「給別人的」', invest: '投資筒', want: '想要筒' };
+var BN = { need: '需要筒', home: '分享筒「家裡用的」', give: '分享筒「祝福別人」', offer: '分享筒「獻給神的」', invest: '投資筒', want: '想要筒' };
 var SAY = {
-  alloc: '每個星期六你有 {a} 元。先放需要筒，再放分享筒，剩下的拿去投資。',
+  alloc: '每個星期六你有 {a} 元。先放獻給神的，再放祝福別人的和需要筒，剩下的拿去投資。',
   dep: '把 {p} 元借給銀行 {w} 個星期，會變成 {b} 元。這 {w} 個星期不能拿回來。',
   stock: '買一份，你就是玩具工坊的小老闆。新玩具大賣，價錢漲很多；沒人買，價錢跌很多。',
   fund: '買一份，整條街的店你都有一點點。價錢每個星期動一點點，常常漲、有時候跌。',
   loss: '投資的錢有時候會變少。變少的只會是投資筒裡的錢，其他三個筒不會被拿走。'
 };
 var GOAL_ICONS = [['🧸', '玩具'], ['📚', '書'], ['🌀', '陀螺'], ['⚽', '球'], ['🧱', '積木'], ['🖍️', '畫筆'], ['🚲', '腳踏車'], ['🎵', '樂器'], ['🎮', '遊戲'], ['🎁', '禮物'], ['⭐', '別的']];
-var SPEND_ICONS = [['✏️', '文具'], ['🍙', '吃的'], ['🧸', '玩具'], ['📚', '書'], ['🎁', '禮物'], ['⛪', '奉獻'], ['🚌', '車錢'], ['⭐', '別的']];
+/* 拿錢出來：一次只問一件事，先問幾元，再點一張圖就記好了（v2.2.0） */
+var SPENDS = {
+  give: { ask: '要拿多少元祝福別人？', how: '要怎麼祝福別人？', list: [['🎁', '送禮物'], ['🍙', '請吃東西'], ['💝', '捐出去'], ['⭐', '別的']] },
+  need: { ask: '要拿多少元出來用？', how: '要用在哪裡？', list: [['✏️', '文具'], ['🍙', '吃的'], ['🚌', '車錢'], ['⭐', '別的']] },
+  want: { ask: '要拿多少元出來用？', how: '要用在哪裡？', list: [['🧸', '玩具'], ['📚', '書'], ['🎁', '禮物'], ['⭐', '別的']] }
+};
 var QUESTIONS = ['這一季，你最喜歡哪一樣商品？為什麼？', '有沒有哪一次價錢跌了？那時候你心裡在想什麼？', '如果重來一次，你會怎麼分 50 元？', '你的目標離你還有多遠？想不想換一個？'];
 var JW = 330, KINDS = [1, 5, 10, 50];
-var cur = null, base = .47, tall = false, busy = false, mode = 'jar', shop = null, slot = 'home', cid = 0, warnT = 0, warnTxt = '', asked = '', ticks = {};
+var cur = null, base = .47, tall = false, busy = false, mode = 'jar', shop = null, slot = 'give', cid = 0, warnT = 0, warnTxt = '', asked = '', ticks = {};
 
 function fill(t, o) { return t.replace(/\{(\w)\}/g, function (_, k) { return o[k]; }); }
 function sayOf(k) { return k === 'alloc' ? fill(SAY.alloc, { a: R.allowance, m: R.minEach }) : k === 'dep' ? fill(SAY.dep, { p: R.dep.price, w: R.dep.weeks, b: R.dep.back }) : SAY[k]; }
@@ -89,21 +94,23 @@ var planMemo = {};
 function planOf(b) { var k = S.week + '|' + b + '|' + JSON.stringify([S.draft, S.bags, S.buckets]); if (planMemo.k !== k) planMemo = { k: k, p: E.fillPlan(S, b) }; return planMemo.p; }
 /** 送出還不能按時，點了告訴他還差哪一步 */
 function notYet() {
-  var w = E.whyNot(S), b = w === 'share' || w === 'order2' ? 'home' : 'need', n = b === 'home' ? '分享筒' : '需要筒', p;
+  var w = E.whyNot(S), b = w === 'offer' ? 'offer' : w === 'share' || w === 'order2' ? 'give' : 'need', n = b === 'need' ? '需要筒' : '分享筒', p;
   if (w === 'min') return '投資要留 ' + E.pocket(S).min + ' 元，才可以送出。';
-  p = planOf(b); return n + '再放 ' + p.sum + ' 元，' + (p.next ? '再放' + (b === 'need' ? '分享筒' : '需要筒') + '。' : '就可以送出。');
+  p = planOf(b); if (b === 'offer') return '先到分享筒，放獻給神的 ' + p.sum + ' 元。'; return n + '再放 ' + p.sum + ' 元，' + (p.next ? '再放' + (b === 'need' ? '分享筒' : '需要筒') + '。' : '就可以送出。');
 }
+/** 奉獻存滿了、硬幣也真的在筒裡：可以帶去教會幾元 */
+function giveNow() { return subNow() && M.pass() !== 'ok' || E.open(S) && unseen() ? 0 : E.offerReady(S); }
 /** 家裡下面那句話：只說現在要做的一件事 */
 function hintText() {
   if (S.week < 1) return '星期六開始！' + md(S.startYmd) + '見。';
   if (satNow()) return '星期六到了！點投資筒。';
   if (E.open(S) && unseen()) return '上次的硬幣，等爸媽看。';
   var b = subNow(), o, w, m;
-  if (b) { m = M.pass(); return m === 'again' ? '硬幣分錯了，再看清單。' : m === 'ok' ? putDone(b) ? '這個星期完成了！' : '通過了！放進筒裡吧。' : '硬幣先放桌上，等爸媽看。'; }
+  if (b) { m = M.pass(); return m === 'again' ? '硬幣分錯了，再看清單。' : m === 'ok' ? putDone(b) ? giveNow() ? '奉獻 ' + giveNow() + ' 元，帶去教會吧。' : '這個星期完成了！' : '通過了！放進筒裡吧。' : '硬幣先放桌上，等爸媽看。'; }
   w = E.whyNot(S); o = E.pocket(S); m = o.min;
   if (w === 'empty') return '這個星期沒有新的零用錢。';
-  if (w === 'need') return '先點需要筒放錢。'; if (w === 'share') return '再點分享筒放錢。';
-  if (w === 'order') return '需要筒再放 ' + planOf('need').sum + ' 元。'; if (w === 'order2') return '分享筒再放 ' + planOf('home').sum + ' 元。';
+  if (w === 'offer') return '先點分享筒，放獻給神的。'; if (w === 'need') return (o.offerDue ? '再' : '先') + '點需要筒放錢。'; if (w === 'share') return '再點分享筒放錢。';
+  if (w === 'order') return '需要筒再放 ' + planOf('need').sum + ' 元。'; if (w === 'order2') return '分享筒再放 ' + planOf('give').sum + ' 元。';
   return w ? '投資要留 ' + m + ' 元。' : '';
 }
 function hud() {
@@ -120,7 +127,7 @@ function hud() {
 /* ---------- 筒裡的硬幣：自動疊成一疊一疊 ---------- */
 /* 每種硬幣有自己固定的位置，由左到右是 50、10、5、1，越小的越靠前；一疊滿了多出來的排到後面 */
 var PRIMARY = { 50: [28.5, 80.8, 2], 10: [47, 82.2, 3], 5: [63.5, 83.6, 4], 1: [76, 85, 5] }, EXTRA = [[38, 76.4, 1], [58, 76.6, 1], [72, 77.2, 1], [24, 77, 1]], STEP = 2.7, SHOWMAX = 60;
-function coinCount(j) { var o = {}; KINDS.forEach(function (v) { o[v] = Math.min(SHOWMAX, j.bk.reduce(function (a, b) { return a + S.coins[b][v]; }, 0) + S.draft.put.reduce(function (a, p) { return a + (p.v === v && j.bk.indexOf(p.b) >= 0 ? 1 : 0); }, 0)); }); return o; }
+function coinCount(j) { var o = {}, paid = j.k === 'invest' && openNow() ? E.paidOf(S) : null;   /* 投資筒：這次買東西付的也畫進去 */ KINDS.forEach(function (v) { o[v] = Math.min(SHOWMAX, j.bk.reduce(function (a, b) { return a + S.coins[b][v]; }, 0) + S.draft.put.reduce(function (a, p) { return a + (p.v === v && j.bk.indexOf(p.b) >= 0 ? 1 : 0); }, 0) + (paid ? paid[v] : 0)); }); return o; }
 /** 畫面上的硬幣（有編號，動畫要認得是哪一顆）對齊存檔裡的顆數 */
 function syncCoins(j) {
   var want = coinCount(j); j.coins = j.coins || [];
@@ -144,12 +151,30 @@ function btn(act, label, cls, data, dis) { var d = '', k; for (k in data || {}) 
 function panelHtml() {
   var j = cur, op = openNow(), o = E.pocket(S), c = E.tray(S), c0 = E.sumCoins(c), p = E.shown(S), idle = p.tight || c0 > p.bag ? p.idle : 0, n = showOf(j), line = '', h = '<h2>' + Z(j.name) + '</h2><div class="card amount">' + Z('裡面有') + '<b id="amt">' + n + '</b>' + Z('元') + '</div>';
   if (j.k === 'want') return h + goalsHtml();
+  if (j.k === 'invest') return h + investHtml();
+  var due = op ? o.lackOffer : 0, gn = j.k === 'share' ? giveNow() : 0; if (due && j.k === 'share' && slot !== 'offer') slot = 'offer'; if (j.k === 'share') n -= S.buckets.offer + E.putSum(S, ['offer']);   // 奉獻不算進 100 元
   line = n >= R.needLine ? '滿 ' + R.needLine + ' 元了。' : '放到 ' + R.needLine + ' 元，還差 ' + (R.needLine - n) + ' 元。';
-  if (j.k === 'share') h += '<div class="slots">' + [['home', '家裡用的'], ['give', '給別人的']].map(function (x) { return '<button type="button" class="slot' + (slot === x[0] ? ' on' : '') + '" data-act="slot" data-s="' + x[0] + '">' + Z(x[1]) + '<span class="n"><b>' + (S.buckets[x[0]] + E.putSum(S, [x[0]])) + '</b>' + Z('元') + '</span></button>'; }).join('') + '</div>';
-  h += '<div class="card say' + (warnTxt ? ' warn' : '') + '">' + Z(warnTxt || line) + '<div class="bar2"><i style="width:' + Math.min(100, Math.round(n / R.needLine * 100)) + '%"></i></div></div>';
+  if (due) line = '先去分享筒放獻給神的。';
+  if (j.k === 'share') h += giftsHtml(op && (o.left > 0 || E.canTakeBack(S, j.bk)), n, gn, o);
+  if (j.k === 'share') { line = due ? '先放獻給神的 ' + due + ' 元。' : op && o.lackShare ? '再放祝福別人 ' + o.lackShare + ' 元。' : ''; if (warnTxt || line) h += '<div class="card say' + (warnTxt ? ' warn' : '') + '">' + Z(warnTxt || line) + '</div>'; }
+  else h += '<div class="card say' + (warnTxt ? ' warn' : '') + '">' + Z(warnTxt || line) + '<div class="bar2"><i style="width:' + Math.min(100, Math.round(n / R.needLine * 100)) + '%"></i></div></div>';
   if (op && (o.left > 0 || E.canTakeBack(S, j.bk))) h += '<div class="left2">' + Z([p.bag ? '口袋有 ' + p.bag + ' 元' : '', idle ? '投資筒可以拿 ' + idle + ' 元' : ''].filter(Boolean).join('，') || '口袋有 0 元') + '</div><div class="tray">' + KINDS.filter(function (v) { return c[v] || E.canTakeBack(S, j.bk) && S.draft.put.some(function (p) { return p.v === v; }); }).map(function (v) { return btn('drop', '<i class="ci"></i>' + Z(v + ' 元') + '<span class="cnt">' + c[v] + '</span>', 'k' + v + (c[v] ? '' : ' gone'), { v: v }, !c[v]); }).join('') + btn('back', Z('拿回來'), 'ghost', null, !E.canTakeBack(S, j.bk)) + '</div>';
   var w = op ? E.whyNot(S) : '', all = (j.k === 'need' && w === 'order') || (j.k === 'share' && w === 'order2');
-  return h + '<div class="tray low">' + (all ? btn('fillall', Z('剩下的都放進來'), 'gold') : '') + btn('spend', Z('拿錢出來用'), 'ghost', null, !freeOf(j)) + '</div>';
+  return h + '<div class="tray low">' + (all ? btn('fillall', Z('剩下的都放進來'), 'gold') : '') + (j.k === 'share' ? '' : btn('spend', Z('拿錢出來用'), 'ghost', null, !freeOf(j))) + '</div>';
+}
+/** 分享筒的兩張牌子：獻給神的、祝福別人。分錢時點牌子選要放哪一格；要拿出去的按鈕就在自己的牌子裡 */
+function giftsHtml(pickable, n, gn, o) {
+  var god = S.buckets.offer + E.putSum(S, ['offer']), times = Math.min(R.monthWeeks, S.offerN + (openNow() && o.offerDue && !o.lackOffer ? 1 : 0)), dots = '', i, give = S.buckets.give;
+  for (i = 0; i < R.monthWeeks; i++) dots += '<i class="' + (i < times ? 'on' : '') + '"></i>';
+  var one = function (k, name, amt, mid, foot) { return '<div class="gift' + (pickable ? ' can' : '') + (pickable && slot === k ? ' on' : '') + '"' + (pickable ? ' role="button" data-act="slot" data-s="' + k + '"' : '') + '><div class="gn">' + Z(name) + '</div><div class="ga"><b>' + amt + '</b>' + Z('元') + '</div>' + mid + (pickable ? '' : '<div class="gf">' + foot + '</div>') + '</div>'; };
+  return '<div class="gifts">' + one('offer', '獻給神的', god, '<div class="dots">' + dots + '</div>', gn ? btn('offer', Z('帶去奉獻'), 'gold') : Z(times >= R.monthWeeks ? '通過後就能奉獻' : '再放 ' + (R.monthWeeks - times) + ' 次')) +
+    one('give', '祝福別人', n, '<div class="bar2"><i style="width:' + Math.min(100, Math.round(n / R.needLine * 100)) + '%"></i></div>', give && !pickable ? btn('spend', Z('拿去祝福'), 'gold') : Z(n >= R.needLine ? '滿 ' + R.needLine + ' 元了' : '還差 ' + (R.needLine - n) + ' 元')) + '</div>';
+}
+/** 投資筒的玻璃罐：先看到裡面有哪三種錢，再走去市集（v2.2.0） */
+function investHtml() {
+  var p = E.investParts(S), op = openNow(), bag = op && !E.whyNot(S) ? E.shown(S).bag : 0, row = function (t, v) { return '<div class="ir">' + Z(t) + '<span class="amt"><b>' + v + '</b>' + Z('元') + '</span></div>'; };
+  return '<div class="card parts">' + row('買了東西的', p.held) + row('還沒買的', p.rest) + row('可以搬走的', p.back) + '</div>' + (bag ? '<div class="card say">' + Z('口袋剩 ' + bag + ' 元，送出後放進這裡，下次再買。') + '</div>' : '') +
+    '<div class="tray low">' + btn('tomarket', Z('去市集'), 'gold') + (op && E.maxDream(S) ? btn('dream', Z('搬去想要筒'), 'ghost') : '') + '</div>';
 }
 function goalsHtml() {
   var gp = E.goalProgress(S, wantMore()), h = (gp.length ? '' : '<div class="card say">' + Z('你想存錢買什麼？') + '</div>') + '<div class="goals">';
@@ -165,8 +190,8 @@ function warn(t) { warnTxt = t; clearTimeout(warnT); warnT = setTimeout(function
 function bump() { var b = $('#amt'); if (!b) return; b.classList.remove('pop'); void b.offsetWidth; b.classList.add('pop'); }
 function drop(v) {
   var j = cur, r = E.drop(S, j.k === 'share' ? slot : 'need', v);
-  if (!r.ok) { if (r.err === 'min') warn('每個筒至少放 ' + E.pocket(S).min + ' 元，留一點。'); else if (r.err === 'small') warn('這裡先放 ' + E.pocket(S).min + ' 元就好。'); else if (r.err === 'order') warn('先把需要筒放到 ' + R.needLine + ' 元。'); else if (r.err === 'cart') warn('錢拿去買東西了。先去店裡少買一點。'); else return; panelSoft(); return; }
-  warnTxt = ''; save(); syncCoins(j);
+  if (!r.ok) { if (r.err === 'offer') warn('先去分享筒放獻給神的。'); else if (r.err === 'small' && slot === 'offer' && j.k === 'share') warn('獻給神的還差 ' + E.pocket(S).lackOffer + ' 元，換小一點的硬幣。'); else if (r.err === 'min') warn(E.pocket(S).cost ? '買剩的錢留在投資筒，下次再買。' : '每個筒至少放 ' + E.pocket(S).min + ' 元，留一點。'); else if (r.err === 'small') warn('這裡先放 ' + E.pocket(S).minShare + ' 元就好。'); else if (r.err === 'order') warn('先把需要筒放到 ' + R.needLine + ' 元。'); else if (r.err === 'cart') warn('錢拿去買東西了。先去店裡少買一點。'); else return; panelSoft(); return; }
+  warnTxt = ''; if (j.k === 'share' && slot === 'offer' && !E.pocket(S).lackOffer && E.pocket(S).lackShare) slot = 'give'; save(); syncCoins(j);   // 奉獻放夠了，換到下一格
   var pile = $('#pile'), L = settle(j), c = j.coins.filter(function (x) { return x.v === v; }).pop();
   if (c && !pile.querySelector('[data-id="' + c.id + '"]')) {
     pile.insertAdjacentHTML('beforeend', coinHtml(c, L[c.id], 'drop')); var el = pile.lastElementChild;
@@ -249,8 +274,18 @@ function satSlip() {
   note(L, e ? 'earn' : 'marketgo', e ? '賺的放哪裡？' : '逛逛市集');
 }
 function toMarket() {   /* 看完結果，牌子翻回來變成市集 */
-  if (busy || mode !== 'sat') return; mode = 'market'; [].forEach.call(document.querySelectorAll('.board.done'), function (b) { b.classList.remove('done'); }); emit('market');
+  if (busy || mode !== 'sat') return; mode = 'market'; homeLabel(); [].forEach.call(document.querySelectorAll('.board.done'), function (b) { b.classList.remove('done'); }); emit('market');
   $('#satnote').classList.add('swap'); setTimeout(function () { if (mode === 'market' && !shop) buildMarket(); $('#satnote').classList.remove('swap'); }, 1100);
+}
+/** 投資筒的玻璃罐 ↔ 市集：畫面淡掉、換一張再亮起來 */
+function swapRoom(toMk) {
+  if (busy) return; busy = true; var room = $('#room'), bg = $('#roombg'), u = toMk ? 'a/sat.jpg' : 'a/scene3.jpg'; warnTxt = ''; room.classList.remove('arrived', 'open'); snd.whoosh(toMk, 1.4); if (toMk) emit('market');
+  anims.push(bg.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: toMk ? 'scale(1.12)' : 'scale(.98)' }], { duration: 700, easing: 'ease-in', fill: 'both' }));
+  Promise.all([readyPics([u], 2500), new Promise(function (r) { setTimeout(r, 760); })]).then(function () {
+    mode = toMk ? 'market' : 'jar'; room.classList.toggle('satmode', toMk); setBg(u); if (toMk) buildMarket(); else { refract(3); rePile(); panel(); emit('enter', 'invest'); } homeLabel(); Amb.start(toMk ? 'dust' : cur.amb);
+    stopAnims(); anims.push(bg.animate([{ opacity: 0, transform: 'scale(1.04)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 900, easing: 'ease-out', fill: 'both' }));
+    setTimeout(function () { room.classList.add('arrived'); if (!toMk) { room.classList.add('open'); emit('arrive', 'invest'); } snd.chime(); }, 450); setTimeout(function () { busy = false; if (later && !toMk) M.sync(); }, 950);
+  });
 }
 /* 大張的畫：平常只先下載，要用之前才解開；解好才換上去，畫面不會先空一塊再補上 */
 var pics = {};
@@ -261,7 +296,7 @@ function setBg(u) { setPic($('#roombg'), u); }
 /* 筒是半透明的：用同一張畫的模糊小圖對準位置當底，不用平板每一格都重新算模糊 */
 function refract(n) { var r = $('#big'), vw = innerWidth, vh = innerHeight, w = Math.max(vw, vh * 16 / 9), h = w * 9 / 16, x = 0, y = 0, e = r; while (e && e.id !== 'room') { x += e.offsetLeft; y += e.offsetTop; e = e.offsetParent; }
   r.style.setProperty('--rb', 'url(a/scene' + n + '_blur.jpg)'); r.style.setProperty('--rs', w.toFixed(0) + 'px ' + h.toFixed(0) + 'px'); r.style.setProperty('--rp', ((vw - w) / 2 - x).toFixed(0) + 'px ' + ((vh - h) / 2 - y).toFixed(0) + 'px'); }
-function homeLabel() { var b = $('#room .home'); if (!b) return; var t = shop ? '回市集' : '回家'; b.innerHTML = Z(t); }
+function homeLabel() { var b = $('#room .home'); if (!b) return; var t = shop ? '回市集' : mode === 'market' ? '回投資筒' : '回家'; b.innerHTML = Z(t); }
 
 /* ---------- 走進店裡：買、賣 ---------- */
 function sprout(age) { var a = Math.max(0, Math.min(1, age / R.dep.weeks)), h = 6 + a * 22, lf = 3 + a * 8; return '<svg viewBox="0 0 40 52" aria-hidden="true"><path d="M9 34h22l-3 16H12z" fill="#b8683a" stroke="#6b3a1b" stroke-width="1.6"/><path d="M7 30h26v5H7z" fill="#cf7d49" stroke="#6b3a1b" stroke-width="1.6"/><path d="M20 30V' + (30 - h).toFixed(1) + '" stroke="#4d7d2b" stroke-width="2.4" fill="none" stroke-linecap="round"/><ellipse cx="' + (20 - lf * .8).toFixed(1) + '" cy="' + (31 - h).toFixed(1) + '" rx="' + lf.toFixed(1) + '" ry="' + (lf * .5).toFixed(1) + '" fill="#7dbb46" transform="rotate(24 ' + (20 - lf * .8).toFixed(1) + ' ' + (31 - h).toFixed(1) + ')"/><ellipse cx="' + (20 + lf * .8).toFixed(1) + '" cy="' + (31 - h).toFixed(1) + '" rx="' + lf.toFixed(1) + '" ry="' + (lf * .5).toFixed(1) + '" fill="#8fcb55" transform="rotate(-24 ' + (20 + lf * .8).toFixed(1) + ' ' + (31 - h).toFixed(1) + ')"/>' + (a >= 1 ? '<circle cx="20" cy="' + (28 - h).toFixed(1) + '" r="4" fill="#ffd54a"/>' : '') + '</svg>'; }
@@ -338,8 +373,8 @@ function enter(j, el) {
   if (busy || cur || !S) return; busy = true; cur = j; snd.unlock(); emit('enter', j.k); warnTxt = '';
   var bw = $('#boywrap'); bw.classList.remove('look'); void bw.offsetWidth; bw.classList.add('look');
   var from = el.querySelector('.lift').getBoundingClientRect(), big = $('#big'), room = $('#room'), bg = $('#roombg'), vw = innerWidth, vh = innerHeight, st = document.documentElement.style;
-  var cx = from.left + from.width / 2, cy = from.top + from.height * .56, ox0 = tall ? (W / 2 - FOCUS) * base : 0, z = Math.min(8, vh * 1.5 / from.height), sat = j.k === 'invest';
-  room.style.setProperty('--rc', j.rc); mode = !sat ? 'jar' : satNow() ? 'sat' : 'market'; slipOn = false; bg.style.transformOrigin = '50% 50%';
+  var cx = from.left + from.width / 2, cy = from.top + from.height * .56, ox0 = tall ? (W / 2 - FOCUS) * base : 0, z = Math.min(8, vh * 1.5 / from.height), sat = j.k === 'invest' && satNow();   // 投資筒：星期六先去市集看結果，平常先看玻璃罐
+  room.style.setProperty('--rc', j.rc); mode = sat ? 'sat' : 'jar'; if (j.k === 'share') slot = E.open(S) && E.pocket(S).lackOffer ? 'offer' : 'give'; slipOn = false; bg.style.transformOrigin = '50% 50%';
   big.innerHTML = '<div class="refract"></div><div class="pile" id="pile">' + pileHtml(j) + '</div>' + '<img class="glass" src="a/glass.webp" alt=""><div class="gshine"></div><img class="cork" src="a/cork.webp" alt="">';
   room.classList.toggle('satmode', sat); var bgu = sat ? 'a/sat.jpg' : 'a/scene' + j.n + '.jpg', okPic = readyPics([bgu, 'a/glass.webp', 'a/cork.webp'], 3000); setBg(bgu); refract(j.n); if (sat) buildMarket(); panel();
   if (!$('#room .home')) { var b = document.createElement('button'); b.type = 'button'; b.className = 'cbtn ghost home'; b.setAttribute('data-act', 'home'); room.appendChild(b); } homeLabel();
@@ -376,7 +411,7 @@ function sparks(el) {
 /* ---------- 紙牌：目標、拿錢、確認、小帳本 ---------- */
 var draft = null, book = { t: 'week', i: 0 };
 /* 按了會換畫面的鍵以後，0.6 秒內不接別的：連點兩下時，第二下不會按到剛換上來的東西。丟硬幣、加減、打勾、翻頁這種本來就會連按的，連按同一種才算 */
-var holdT = 0, lastAct = '', AGAIN = { drop: 1, back: 1, qty: 1, slot: 1, keep: 1, selln: 1, dreamn: 1, tick: 1, sprice: 1, gprice: 1, gicon: 1, sicon: 1, page: 1, booktab: 1 };
+var holdT = 0, lastAct = '', AGAIN = { drop: 1, back: 1, qty: 1, slot: 1, keep: 1, selln: 1, dreamn: 1, tick: 1, sprice: 1, gprice: 1, gicon: 1, page: 1, booktab: 1 };
 function hold(ms) { holdT = performance.now() + (ms || 600); }
 /* 紙牌打開後，後面整個收掉，紙牌自己墊一張同一個地方的模糊底圖：平板要畫的層數少很多，紙一定出得來 */
 var solidT = 0;
@@ -394,11 +429,9 @@ function goalSheet() {
     '<div class="cap" id="f-pnote"></div><div class="tray mid">' + btn('close', Z('先不要'), 'ghost') + btn('goaladd', Z('好了'), 'gold') + '</div>'); priceNote();
 }
 function spendSheet() {
-  var bal = S.buckets[draft.b]; draft.n = Math.max(1, Math.min(draft.n, bal));
-  sheet('<h3>' + Z('拿錢出來用') + '</h3>' + (cur.k === 'share' ? '<div class="slots">' + [['home', '家裡用的'], ['give', '給別人的']].map(function (x) { return '<button type="button" class="slot' + (draft.b === x[0] ? ' on' : '') + '" data-act="sslot" data-s="' + x[0] + '"' + (S.buckets[x[0]] ? '' : ' disabled') + '>' + Z(x[1]) + '<span class="n"><b>' + S.buckets[x[0]] + '</b>' + Z('元') + '</span></button>'; }).join('') + '</div>' : '') +
-    '<div class="cap">' + Z(draft.b === 'invest' ? '拿多少元？可以用的有 ' + bal + ' 元' : '拿多少元？裡面有 ' + bal + ' 元') + '</div>' + pad('sprice', draft.n, [-10, -5, -1], [1, 5, 10]) + '<div class="cap">' + Z('用在什麼？') + '</div>' + picks(SPEND_ICONS, 'sicon') +
-    '<label class="field"><input id="f-text" type="text" maxlength="20" autocomplete="off" value="' + esc(draft.name) + '" aria-label="用在什麼"></label><div class="prev" id="f-prev">' + Z(draft.name) + '</div>' +
-    '<div class="tray mid">' + btn('close', Z('先不要'), 'ghost') + btn('spendok', Z('記下來'), 'gold') + '</div>');
+  var bal = S.buckets[draft.b], q = SPENDS[draft.b]; draft.n = Math.max(1, Math.min(draft.n, bal));
+  if (!draft.step) sheet('<div class="lead">' + Z(q.ask) + '</div>' + pad('sprice', draft.n, [-5, -1], [1, 5]) + '<div class="cap mid">' + Z('裡面有 ' + bal + ' 元') + '</div><div class="tray mid">' + btn('close', Z('先不要'), 'ghost') + btn('spendnext', Z('下一步'), 'gold') + '</div>', 'ask');
+  else sheet('<div class="lead">' + Z(q.how) + '</div><div class="bigpicks">' + q.list.map(function (g, i) { return '<button type="button" class="bigpick" data-act="spendok" data-i="' + i + '"><span class="em">' + g[0] + '</span>' + Z(g[1]) + '</button>'; }).join('') + '</div><div class="tray mid">' + btn('spendback', Z('上一步'), 'ghost') + '</div>', 'ask');
 }
 /* 賺的放哪裡：想要筒，或種回投資筒 */
 var after = '', listKey = '';   /* 選好以後要接著做什麼 */
@@ -429,20 +462,20 @@ function sellSheet() {
 /* 用投資筒的錢圓夢：先看到樹會變多小 */
 function dreamSheet() {
   var max = E.maxDream(S), d = S.draft, was = d.dream, v0 = E.shown(S).invest + was;
-  if (!max) { sheet('<div class="lead">' + Z('投資筒的錢都拿去買東西了。想用的話，先去店裡賣掉。') + '</div><div class="tray mid">' + btn('close', Z('知道了'), 'gold') + '</div>', 'small'); return; }
+  if (!max) { sheet('<div class="lead">' + Z('投資筒的錢要先買一樣，賣掉或放滿以後，才可以拿去想要筒。') + '</div><div class="tray mid">' + btn('close', Z('知道了'), 'gold') + '</div>', 'small'); return; }
   draft.n = Math.max(0, Math.min(draft.n, max));
   sheet('<div class="lead">' + Z('從投資筒拿多少元？') + '</div>' + pad('dreamn', draft.n, [-10, -1], [1, 10]) + '<div class="flow">' + Z('投資筒') + '<b>' + v0 + '</b><i>→</i><b>' + (v0 - draft.n) + '</b>' + Z('元') + '</div><div class="cap mid">' + Z(draft.n >= 5 ? '以後每個月大約少賺 ' + Math.round(draft.n * (R.dep.back / R.dep.price - 1)) + ' 元。' : '拿得越多，以後賺得越少。') + '</div>' +
     '<div class="tray mid">' + btn('close', Z('先不要'), 'ghost') + btn('dreamok', Z('好了'), 'gold') + '</div>');
 }
 /* 送出前的清單：每個筒要放進哪幾顆、拿出哪幾顆。跟大人那邊看到的一樣 */
 function rowsOf(p) {
-  var out = [], names = { need: [1, '需要筒'], home: [2, '分享筒：家裡用的'], give: [2, '分享筒：給別人的'], invest: [3, '投資筒'], want: [4, '想要筒'] };
-  [-1, 1].forEach(function (g) { E.BUCKETS.forEach(function (b) { var c = [50, 10, 5, 1].filter(function (v) { return p.jars[b].c[v] * g > 0; }); if (c.length) out.push({ b: b, g: g, n: names[b][0], name: names[b][1], amt: c.reduce(function (a, v) { return a + v * p.jars[b].c[v] * g; }, 0), c: c.map(function (v) { return [v, p.jars[b].c[v] * g]; }) }); }); });
+  var out = [], names = { offer: [2, '分享筒：獻給神的'], need: [1, '需要筒'], home: [2, '分享筒：家裡用的'], give: [2, '分享筒：祝福別人'], invest: [3, '投資筒'], want: [4, '想要筒'] };
+  [-1, 1].forEach(function (g) { ['offer', 'home', 'give', 'need', 'invest', 'want'].forEach(function (b) { var c = [50, 10, 5, 1].filter(function (v) { return p.jars[b].c[v] * g > 0; }); if (c.length) out.push({ b: b, g: g, n: names[b][0], name: names[b][1], amt: c.reduce(function (a, v) { return a + v * p.jars[b].c[v] * g; }, 0), c: c.map(function (v) { return [v, p.jars[b].c[v] * g]; }) }); }); });
   return out;
 }
 function listSheet(p, again) {
   var L = rowsOf(p), top = []; ticks = {}; listKey = again ? '' : JSON.stringify(p.jars); top.push(again === 'put' ? '照清單，把桌上的硬幣放進筒裡。' : again ? '照這張清單，在桌上重新分。' : '先在桌上分成幾堆，還不要放進筒裡。');
-  if (p.win) top.push('爸爸媽媽給你賺的 ' + p.win + ' 元。'); if (p.lose) top.push('賠的 ' + p.lose + ' 元，還給爸爸媽媽。'); if (E.BUCKETS.some(function (b) { var c = p.jars[b].c, v = KINDS.map(function (k) { return c[k]; }); return Math.min.apply(0, v) < 0 && Math.max.apply(0, v) > 0; })) top.push('要換零錢，請爸爸媽媽幫忙。'); if (p.harvest) top.push('投資筒滿 ' + R.treeMax + ' 元了！' + p.harvest + ' 元搬到想要筒。');
+  if (p.win) top.push('爸爸媽媽給你賺的 ' + p.win + ' 元。'); if (p.lose) top.push('賠的 ' + p.lose + ' 元，還給爸爸媽媽。'); if (E.BUCKETS.some(function (b) { var c = p.jars[b].c, v = KINDS.map(function (k) { return c[k]; }); return Math.min.apply(0, v) < 0 && Math.max.apply(0, v) > 0; })) top.push('要換零錢，請爸爸媽媽幫忙。'); if (p.bought.length && p.idle) top.push('買剩的 ' + p.idle + ' 元留在投資筒，下次再買。'); if (p.harvest) top.push('投資筒滿 ' + R.treeMax + ' 元了！' + p.harvest + ' 元搬到想要筒。');
   sheet((top.length ? '<div class="ltop">' + top.map(function (t) { return Z(t); }).join('') + '</div>' : '') + '<div class="list">' + (L.length ? L.map(function (x, i) { return '<button type="button" class="ln' + (x.g < 0 ? ' outc' : '') + '" data-act="tick" data-i="' + i + '"><img src="a/jar' + x.n + '_c.webp" alt=""><span class="nm">' + Z(x.g < 0 ? '從' + x.name + '拿出' : x.name) + '</span><span class="am"><b>' + x.amt + '</b>' + Z('元') + '</span><span class="cn">' + x.c.map(function (y) { return '<span><i class="c k' + y[0] + '"><em>' + y[0] + '</em></i>×' + y[1] + '</span>'; }).join('') + '</span><i class="ck"></i></button>'; }).join('') : '<div class="lead">' + Z('硬幣不用動。') + '</div>') + '</div>' +
     '<div class="tray mid">' + (again ? '' : btn('close', Z('回去改'), 'ghost') + (E.winNow(S) ? btn('earnagain', Z('賺的改放哪裡'), 'ghost') : '')) + btn(again === 'put' ? 'putok' : again ? 'againok' : 'sent', Z(again === 'put' ? '都放好了' : '都分好了'), 'gold', null, L.length > 0) + '</div>', 'wide');
 }
@@ -470,11 +503,12 @@ function quarterPage(q) {
     sec('爸爸想跟你聊的問題', '<div class="sb">' + Z(QUESTIONS[(q.quarter - 1) % QUESTIONS.length]) + '</div>') + (q.insurance ? sec('爸爸要講一個故事', '<div class="sb">' + Z('保險是什麼？') + '</div>') : '');
 }
 function entry(e) {
-  if (e.type === 'alloc') return '分 ' + e.all + ' 元：需要 ' + e.need + '，家裡用的 ' + e.home + '，給別人的 ' + e.give + '，投資 ' + e.invest;
+  if (e.type === 'alloc') return '分 ' + e.all + ' 元：' + (e.offer ? '獻給神的 ' + e.offer + '，' : '') + '祝福別人 ' + (e.home + e.give) + '，需要 ' + e.need + '，投資 ' + e.invest;
   if (e.type === 'buy') return '買 ' + e.units + ' 份' + PN[e.prod] + '，用 ' + e.cost + ' 元';
   if (e.type === 'sell') return '賣 ' + e.units + ' 份' + PN[e.prod] + '，' + (e.win ? '賺 ' + e.win + ' 元' : e.lose ? '賠 ' + e.lose + ' 元' : '沒有賺也沒有賠');
   if (e.type === 'earn') return '賺的錢：想要筒 ' + e.want + ' 元，種回投資筒 ' + e.invest + ' 元';
   if (e.type === 'dream') return '從投資筒拿 ' + e.amount + ' 元到想要筒';
+  if (e.type === 'offer') return '奉獻 ' + e.amount + ' 元給教會';
   if (e.type === 'harvest') return '投資筒滿 ' + R.treeMax + ' 元，' + e.amount + ' 元搬到想要筒';
   if (e.type === 'spend') return '從' + BN[e.bucket] + '拿 ' + e.amount + ' 元' + (e.what ? '：' + e.what : '');
   if (e.type === 'goal') return '買到目標「' + e.what + '」，花 ' + e.amount + ' 元';
@@ -502,7 +536,8 @@ function welcome() { sheet('<h3>' + Z('小小理財家') + '</h3><div class="lea
 
 /* ---------- 動作 ---------- */
 var ACT = {
-  home: function () { if (shop) closeShop(); else leave(); },
+  home: function () { if (shop) closeShop(); else if (mode === 'market') swapRoom(false); else leave(); }, tomarket: function () { if (mode === 'jar') swapRoom(true); },
+  offer: function () { var n = giveNow(); if (n) sheet('<div class="lead">' + Z('把 ' + n + ' 元帶去教會奉獻。') + '</div><div class="tray mid">' + btn('close', Z('還沒去'), 'ghost') + btn('offerok', Z('奉獻好了'), 'gold', { n: n }) + '</div>', 'ask'); }, offerok: function (d) { closeSheet(); if (!E.giveOffer(S, +d.n).ok) return; save(); snd.chime(); rePile(); panelSoft(); bump(); },
   drop: function (d) { drop(+d.v); }, back: takeBack, slot: function (d) { slot = d.s; warnTxt = ''; snd.tick(700, .04); panelSoft(); },
   slip: satSlip, marketgo: askNext, askkeep: function () { askDone[askK] = S.week; snd.tick(700, .04); askNext(); }, asksell: function () { draft = { k: askK, n: 1 }; sellSheet(); }, askback: askSheet,
   sell: function () { ACT.toy({}); }, earn: function () { after = 'market'; earnSheet(); },
@@ -530,9 +565,9 @@ var ACT = {
   goaldel: function (d) { confirmSheet('不要這個目標了嗎？錢還是在想要筒裡。', '不要了', 'goaldelok', { id: d.id }); }, goaldelok: function (d) { E.removeGoal(S, +d.id); save(); closeSheet(); panelSoft(); },
   goalbuy: function (d) { var g = S.goals.filter(function (x) { return x.id === +d.id; })[0]; if (g) confirmSheet((g.price > R.soloLimit ? '超過 ' + R.soloLimit + ' 元，要跟爸爸媽媽一起決定。' : '') + '從想要筒拿 ' + g.price + ' 元，買到「' + g.name + '」了嗎？', '買到了', 'goalbuyok', { id: g.id }); },
   goalbuyok: function (d) { var r = E.buyGoal(S, +d.id); closeSheet(); if (!r.ok) return; save(); snd.chime(); rePile(); panelSoft(); bump(); },
-  spend: function () { if (cur.k === 'invest') return; var b = cur.k === 'share' ? (S.buckets[slot] ? slot : slot === 'home' ? 'give' : 'home') : cur.k; draft = { b: b, n: Math.min(5, S.buckets[b]), icon: 0, name: SPEND_ICONS[0][1] }; spendSheet(); },
-  sslot: function (d) { readText(); draft.b = d.s; spendSheet(); }, sprice: function (d) { readText(); draft.n += +d.d; spendSheet(); }, sicon: function (d) { pick(SPEND_ICONS, +d.i); spendSheet(); },
-  spendok: function () { readText(); var r = E.spend(S, draft.b, draft.n, draft.name, SPEND_ICONS[draft.icon][0]); if (!r.ok) return; save(); closeSheet(); snd.clink(5); rePile(); panelSoft(); bump(); },
+  spend: function () { if (cur.k === 'invest') return; var b = cur.k === 'share' ? 'give' : cur.k; draft = { b: b, n: Math.min(5, S.buckets[b]), step: 0 }; spendSheet(); },
+  sprice: function (d) { draft.n += +d.d; snd.tick(700, .04); spendSheet(); }, spendnext: function () { draft.step = 1; spendSheet(); }, spendback: function () { draft.step = 0; spendSheet(); },
+  spendok: function (d) { var g = SPENDS[draft.b].list[+d.i], n = draft.n, r = E.spend(S, draft.b, n, g[1], g[0]); if (!r.ok) return; save(); closeSheet(); snd.clink(5); rePile(); panelSoft(); bump(); toast('拿了 ' + n + ' 元，' + (g[1] === '別的' ? '用在別的地方' : g[1]) + '。'); },
   close: closeSheet, book: function () { if (cur || busy || S.week < 1) return; book = { t: E.closedWeeks(S) ? 'week' : 'log', i: 0 }; bookSheet(); },   // 還沒有週報時先翻到記帳，不會是一張空白的紙
   welcomeok: function () { greeted = true; if (S.week === 1 && E.markSeen(S, 1).ok) save(); closeSheet(); snd.chime(); hud(); },
   booktab: function (d) { book = { t: d.t, i: 0 }; snd.tick(700, .03); bookSheet(); }, page: function (d) { book.i += +d.d; bookSheet(); },
