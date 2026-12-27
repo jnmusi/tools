@@ -54,15 +54,18 @@ function card(x,cls){ return '<div class="card '+(cls||'')+'">'+x+'</div>'; }
 function head(n,t,sub){ return '<div class="mohead"><i>'+n+'</i><div><b>'+t+'</b>'+(sub?'<span>'+sub+'</span>':'')+'</div></div>'; }
 
 /* ---------- 畫面 ---------- */
-function html(){
+/* v14.0.1 還沒連上／讀不到／讀取中的卡片，這一頁與「背景音樂 → 小小理財家」共用；可以用了回空字串 */
+function gate(){
   if(!D.at&&!D.busy)load();
   if(D.auth)return card((D.expired?'<div class="hname">登入過期了</div><div class="hsub mt">按「連上」就能繼續，剛才沒存的還在。</div>':'<div class="hname">「理財儲蓄」要多同意一項</div><div class="hsub mt">按「連上」。Google 第一次會問能不能編輯試算表，按允許就好，不用選檔。之後在這支手機用「繼續」登入，就不用再按。</div>')+btn('moconnect',D.busy?'連線中…':'連上','opt pri wide mt'+(D.busy?' dis':'')));
   if(D.err)return card('<div class="hname">讀不到投資模擬的資料</div><div class="warnline">'+esc(D.err)+'</div>'+btn('moreload','再試一次','opt wide')+'<div class="hint">'+esc(D.raw||'')+'</div>');
   if(!D.live)return card('<div class="hsub">讀取中…</div>');
+  return ''; }
+function html(){ var g=gate(); if(g)return g;
   var s=state(), h='';
   if(!s&&!D.live.updatedAt&&D.kid&&D.kid.state&&D.kid.state.run&&!D.force)return card('<div class="hname">大人的資料表是空的</div><div class="warnline">可是孩子頁有紀錄，資料可能不見了。先不要重新開始：到 Google 試算表「投資模擬｜資料｜大人寫的」，用「檔案 → 版本記錄」還原，或把這個畫面貼給 Claude。</div>'+btn('moreload','再看一次','opt wide')+'<div class="right">'+btn('moforce','我要重新開始','link sm')+'</div>');
   if(D.book!==ST.RULEBOOK)h+='<div class="warnline">設定表的規則書版次是 '+esc(D.book||'沒填')+'，這版程式照 '+ST.RULEBOOK+' 做的。規則書改過的話，請確認數字與頁面都跟上。</div>';
-  return h+(s?passCard(s)+giveCard(s)+jarCard(s)+moreHtml(s):setupHtml())+'<div class="card rows">'+btn('gosub','孩子頁的音樂<span class="rv">在設定裡 ›</span>','row',dA({v:'music'}))+'</div>'+(s?'<div class="right">'+btn('sheet','全部重來','link sm',dA({s:'moreset'}))+'</div>':''); }
+  return h+(s?passCard(s)+giveCard(s)+jarCard(s)+moreHtml(s):setupHtml())+(s?'<div class="right">'+btn('sheet','全部重來','link sm',dA({s:'moreset'}))+'</div>':''); }
 
 /* ---------- 還沒開始：日期、第一次給多少、四個筒現在有多少，一頁填完 ---------- */
 function setupHtml(){ var sat=E.nextSaturday(today()), i, o='', L=[]; for(i=0;i<4;i++)L.push(E.addDays(sat,i*7));
@@ -154,7 +157,7 @@ function muUp(k,p,old,label){ return btn('mupick',label,'mini'+(MU.busy?' dis':'
 function muDel(t){ return MU.ask===t.id?btn('mudel','刪掉','mini on',dA({v:t.id}))+btn('muask','不要','mini',dA({v:''})):btn('muask','刪除','mini',dA({v:t.id})); }
 function muRow(x,t){ var k=x[0], up=MU.slot===k, w=((D.live.music||{}).where||{})[t?t.id:'']||'', only=t&&ONLYAT[w];
   return '<div class="librow murow"><div class="grow"><div class="munm">'+x[2]+'</div><div class="hsub">'+(up?'<span id="mu-pct">上傳中… '+MU.pct+'%</span>':t?esc(t.orig||'音樂檔')+' · '+muSize(t):'還沒有歌')+'</div>'+(only&&!up?'<div class="hsub">'+only+' '+(MU.busy?'':btn('muall','改成到處都放','mini',dA({v:t.id})))+'</div>':'')+'</div>'+(up?'':MU.ask&&t&&MU.ask===t.id?muDel(t):muUp(k,x[1],t&&t.id,t?'換一首':'上傳')+(t&&!MU.busy?muDel(t):''))+'</div>'; }
-function musicHtml(){ if(!MU.at)muLoad(); var m=D.live.music||{}, h='<div class="hname">孩子頁的音樂</div>', o, own;
+function musicHtml(){ if(!MU.at)muLoad(); var m=D.live.music||{}, h='<div class="hname">小小理財家的音樂</div>', o, own;
   if(!MU.loaded)return card(h+'<div class="hsub">讀取中…</div>');
   o=muSlots(); own=['dep','stock','fund'].filter(function(k){ return !o[k]; }).length;
   h+='<div class="lab mt">背景音樂：首頁、存錢筒、市集都放，兩首輪流</div>'+SLOTS.slice(0,2).map(function(x){ return muRow(x,o[x[0]]); }).join('')+
@@ -217,8 +220,8 @@ A.mocheck=function(){ var s=state(), L=[], bad=false, at=new Date().toISOString(
   edit(function(o){ o.adjusts=o.adjusts.filter(function(x){ return String(x.id).indexOf(id)!==0; }).concat(L.map(function(x){ return {id:id+x.b,bucket:x.b,to:x.to,day:today(),by:ENV.email||'',at:at}; })); },'改好了，孩子頁下次更新就會跟著改').then(function(ok){ if(ok){ F={}; draw(true); } }); };
 A.moreset=function(){ var w=document.getElementById('mo-word'); if(!w||w.value.trim()!=='重來'){ toast('要輸入「重來」才會清掉',null,'bad'); return; } F={}; APP.closeSheet(); SET=null; ED=null; EDS={}; D.force=true; PICK=''; edit(function(L){ L.run=null; L.weeks={}; L.adjusts=[]; L.passes={}; },'已經清掉，可以重新設定',null,true); };
 ['mopass','muask','mudel','muall','muset','mocoin','moamt','mofit','mosave','mosame','musync','moskip','mocheck','moreset','mobegin','mostart'].forEach(function(a){ APP.LOCKED[a]=1; });
-/* v14.0.0 孩子頁的音樂搬到「設定 → 背景音樂」：還沒連上時請他先到這一頁連 */
-function musicPart(){ if(!D.at&&!D.busy)load(); if(D.live&&!D.auth&&!D.err)return musicHtml(); if(D.busy||!D.at)return card('<div class="hname">孩子頁的音樂</div><div class="hsub">讀取中…</div>'); return card('<div class="hname">孩子頁的音樂</div><div class="hsub">要先到「理財儲蓄」連上資料才能改。</div>'+btn('gotab','去理財儲蓄 ›','opt wide mt',dA({v:'money'}))); }
+/* v14.0.1 小小理財家的音樂：整頁在「設定 → 背景音樂」，沒連上、讀不到時也在那裡直接連、再試一次 */
+function musicPart(){ return gate()||musicHtml(); }
 window.MG_MONEY={html:html, music:musicPart, _:{D:D,state:function(){ return state(); }}};
 if(V.tab==='money'||V.tab==='cfg')APP.render();
 })();

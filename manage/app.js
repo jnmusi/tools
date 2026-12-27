@@ -58,7 +58,8 @@ function nm(st){ return E.nameOf(st); }
 function btn(a,label,cls,attrs){ return '<button type="button" class="'+(cls||'opt')+'" data-a="'+a+'"'+(attrs||'')+'>'+label+'</button>'; }
 function dA(o){ var s=''; Object.keys(o||{}).forEach(function(k){ if(o[k]!=null)s+=' data-'+k+'="'+esc(o[k])+'"'; }); return s; }
 function counts(df){ return df&&(df.kind==='timed'||df.kind==='untimed'); }
-function leaveOf(slot){ var L=ST.leave&&ST.leave[slot]; return L&&L.at?L.at:null; }
+/* v14.0.1 帶 date 時，週末與放假日回 null：那幾天不扣出門、平板也沒有倒數（star/tablet.js leaveState），這一頁就不顯示離出門／聽故事還有幾分 */
+function leaveOf(slot,date){ var L=ST.leave&&ST.leave[slot], w=date?wd(date):1; if(date&&(w===0||w===6||MG.M.off[date]))return null; return L&&L.at?L.at:null; }
 function minsUntil(hm){ var n=nowTP(), a=MG.hm2m(n.hm)*60+n.sec, b=MG.hm2m(hm)*60; return Math.ceil((b-a)/60); }
 
 /* ---------- 提示音、震動、語音（每台手機各自開關，存本機） ---------- */
@@ -179,7 +180,7 @@ function heroHtml(x){ var d=x.d, ru=MG.runningOf(d,x.slot), sb=MG.standbyOf(d);
       +(x.slot==='M'?'<div class="seg">'+btn('act','叫醒的',(ob.wakeBy==='call'&&!sw?'on':''),dA({act:'nwakeby',v:'call'}))+btn('act','自己醒了',(sw?'on':''),dA({act:'nwakeby',v:'self'}))+'</div>':'')
       +(x.slot==='N'?modeSeg('act',d.modeSet?d.mode:null,function(m){ return {act:'nmode',v:m}; }):'')
       +'<div class="acts">'+btn('act','記現在 '+nowTP().hm,'big b-pri',dA({act:'nmark',k:n.df.k+'|1'})+dis)+btn('time','選時刻','big b-sec',dA({k:n.df.k+'|1',f:'e'})+dis)+'</div>'+echoHtml()+'</div>'; }
-  if(n.type==='story'){ var lv=leaveOf(x.slot), left=lv?minsUntil(lv):null;
+  if(n.type==='story'){ var lv=leaveOf(x.slot,x.date), left=lv?minsUntil(lv):null;
     return '<div class="card hero run" id="hero"><div class="hsub">最後一步</div><div><div class="hname">'+esc(n.df.k)+'</div><div class="hsub">'+(lv?(left>0?'離 '+esc(lv)+' 還有 '+left+' 分，可以先開始':'時間到了'):'聽完記有聽或沒聽')+'</div></div>'+waitLine(x)
       +'<div class="acts">'+btn('heard','有聽','big b-pri',dA({k:n.df.k+'|1',v:'y'}))+btn('heard','沒聽','big b-sec grow1',dA({k:n.df.k+'|1',v:'n'}))+'</div>'+echoHtml()+'</div>'; }
   if(n.type==='point')return '<div class="card hero" id="hero"><div class="hsub">收尾</div><div><div class="hname">'+esc(n.df.k)+'</div><div class="hsub">記下時刻再收尾送出</div></div>'+waitLine(x)
@@ -197,7 +198,7 @@ function nextCard(x){ var ru=MG.runningOf(x.d,x.slot); if(!ru||MG.mvPending(ru))
   var n=nextOf(x);
   if(n.type!=='step')return '<div class="card next"><div class="nb"><div class="lab">接下來</div><div class="nt">'+(n.type==='done'?'這步做完就收尾送出':esc(n.df.k))+'</div></div></div>';
   return '<div class="card next"><div class="nb"><div class="lab">'+(n.kid?'<span class="kid">平板：他選了</span>':'接下來')+'</div><div class="nt">'+esc(n.t.df.k)+'</div></div>'+btn('sheet','換','nbtn',dA({s:'pick'}))+'</div>'; }
-function numsHtml(x){ var sc=x.sc, lv=leaveOf(x.slot), role=x.slot==='N'?MG.R_NEW.story:MG.R_NEW.out, todo=todoList(x).filter(function(t){ return t.df.kind!=='wait'&&!t.held; }).length;
+function numsHtml(x){ var sc=x.sc, lv=leaveOf(x.slot,x.date), role=x.slot==='N'?MG.R_NEW.story:MG.R_NEW.out, todo=todoList(x).filter(function(t){ return t.df.kind!=='wait'&&!t.held; }).length;
   var mid; if(lv){ var left=minsUntil(lv); mid='<div class="num"><b id="nleft">'+(left>0?left+'<small> 分</small>':'到了')+'</b><span>離'+esc(role||'')+' '+esc(lv)+'</span></div>';
     V.tick.push(function(){ var el=$('nleft'); if(!el)return; var l=minsUntil(lv); el.innerHTML=l>0?l+'<small> 分</small>':'到了'; }); }
   else mid='<div class="num"><b>'+sc.cnt.star+'<small> 步</small></b><span>已給星</span></div>';

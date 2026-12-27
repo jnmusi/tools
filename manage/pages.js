@@ -1,6 +1,7 @@
 /* 成長管理室「設定」分頁裡的三頁（v14.0.0）：背景音樂 music、獎勵 lib、問題回報 tickets。入口與外框在 ./app.js 的 cfgHtml；新聞那一頁在 ./news.js。
    背景音樂：駕駛艙三個主題各一首（../star/music-file.js placed／setPlace）。沒上傳就放內建的原創曲（../cockpit/a/music/<地方>.mp3）；
-            「改放歌單」寫 live.json bgm[地方]='list'，換歌時 bgm.rev 換一個值，平板看到就重讀，不用重新登入。下面收著原本的歌單、駕駛艙音效、孩子頁的音樂。
+            「改放歌單」寫 live.json bgm[地方]='list'，換歌時 bgm.rev 換一個值，平板看到就重讀，不用重新登入。下面收著原本的歌單與駕駛艙音效。
+            v14.0.1：最上面切「星星駕駛艙／小小理財家」，孩子理財頁的音樂（./money.js musicPart）整頁攤開，不再收在最下面；理財儲蓄那一頁不放音樂。
    獎勵：上架、編輯（名稱、內容、層級、誰陪、圖示、注音、螢幕類）、新增、刪除。價格跟著層級走，設定表才能改，這裡只顯示。
    問題回報：工單清單、進度與處理結果、補充、還沒好（退回）、一次回報好幾件、附截圖（資料在 ./ticket.js）。
    表單都在抽屜裡，內容即時記在 V（V.lf、V.rep、V.tn），畫面在背景重畫不會洗掉打到一半的字。 */
@@ -36,13 +37,14 @@ function placeCard(p,now,next){ var k=p[0], u=BG.up[k], list=bgm()[k]==='list', 
     +(busy?'':BG.ask===k?'<div class="g2 mt">'+btn('bgdel','拿掉，改回內建','opt danger',dA({k:k}))+btn('bgask','不要','opt',dA({k:''}))+'</div>'
       :'<div class="g2 mt">'+btn('bgup',u?'換一首':'上傳自己的','opt'+(BG.busy||!canPlace()?' dis':''),dA({k:k}))+(u&&!list?btn('bgask','拿掉這首','opt',dA({k:k})):btn('bglist',list?'改回主題曲':'改放歌單','opt',dA({k:k})))+'</div>')+'</div>'; }
 function musicPage(){ if(!BG.busy&&(!BG.at||(BG.bad&&Date.now()-BG.at>20000)||(BG.loaded&&BG.rev!==String(bgm().rev||''))))bgLoad(); /* 另一支手機換過歌、或上次沒讀到：重讀 */ if(!V.musLoaded){ V.musLoaded=true; APP.musLoad(); APP.sfxLoad(); }
-  var now=weekPlace(0), next=weekPlace(1), h='<div class="hsub pad">平板每週換一個主題，等待和計時都放那個主題的歌。</div>';
+  var kid=V.musTab==='kid', h='<div class="seg nwdays">'+btn('mustab','星星駕駛艙',kid?'':'on',dA({v:''}))+btn('mustab','小小理財家',kid?'on':'',dA({v:'kid'}))+'</div>';
+  if(kid){ stopPv(); var M=window.MG_MONEY; return h+(M&&M.music?M.music():'<div class="card hsub">讀取中…</div>'); }
+  var now=weekPlace(0), next=weekPlace(1); h+='<div class="hsub pad">平板每週換一個主題，等待和計時都放那個主題的歌。</div>';
   h+=PLC.map(function(p){ return placeCard(p,now,next); }).join('')+warn(BG.err);
   h+='<div class="card rows">'+btn('music','平板音樂'+APP.onoff(!RUN.musicOff),'row')+btn('mvol','平板音量<span class="rv">'+(RUN.musicQuiet?'小聲':'大聲')+'</span>','row')+'</div>';
   var n=(G[1].tracks.length||0)+(G[2].tracks.length||0);
   h+=fold('m-list','歌單',G[1].loaded?n+' 首':'',listHtml);
   if(window.SFXFILE)h+=fold('m-sfx','駕駛艙音效',SX.loaded?SX.list.filter(Boolean).length+'／'+window.SFXFILE.keys.length:'',sfxHtml);
-  if(window.MG_MONEY&&window.MG_MONEY.music)h+=fold('m-kid','孩子頁的音樂（理財儲蓄）','',function(){ return '<div class="nocard">'+window.MG_MONEY.music()+'</div>'; });
   return h+'<div class="hint">每首最多 30 MB。換好以後，平板開著的話幾秒內就會去抓新的，放完目前這首就換。</div>'; }
 function listHtml(){ return '<div class="hsub">某個主題按「改放歌單」時才會放這裡的歌。</div>'+[1,2].map(function(n){ var F=APP.musApi(n), g=G[n], h; if(!F)return ''; var mx=F.maxTracks||10;
     h='<div class="grp">'+(n===1?'等待時':'計時時')+' · '+g.tracks.length+' 首</div>';
@@ -52,7 +54,8 @@ function listHtml(){ return '<div class="hsub">某個主題按「改放歌單」
 function sfxHtml(){ var F=window.SFXFILE; if(!SX.loaded)return '<div class="hsub">讀取中…</div>';
   return F.names.map(function(n,i){ var f=SX.list[i]; return '<div class="librow"><div class="grow">'+(i+1)+'　'+esc(n)+'<div class="hsub">'+(f?esc(f.orig||'已放檔'):'用合成音')+'</div></div></div>'; }).join('')+warn(SX.err)
     +btn('sfxup',SX.busy?esc(SX.busy):'上傳音效檔（可一次全選）','opt wide mt'+(SX.busy?' dis':''))+'<div class="hint">檔名開頭要有號碼 01–10，會放進那一格，原本的會換掉。平板下次登入才換。</div>'; }
-function musicBrief(){ return PLC.length?esc(placeName(weekPlace(0)))+'（這週）':''; }
+function musicBrief(){ return '駕駛艙、小小理財家'; }
+A.mustab=function(el){ V.musTab=el.dataset.v; APP.render(); var m=document.getElementById('main'); if(m)m.scrollTop=0; };
 A.bgplay=function(el){ play(el.dataset.k); };
 A.bgask=function(el){ BG.ask=el.dataset.k; APP.render(); };
 A.bglist=function(el){ var k=el.dataset.k, on=bgm()[k]!=='list'; if(PV.k===k)stopPv(); if(on&&G[1].loaded&&!G[1].tracks.length&&!G[2].tracks.length){ toast('歌單裡還沒有歌，先到下面「歌單」加歌'); return; } setBgm(function(o){ if(on)o[k]='list'; else delete o[k]; o.rev=Date.now().toString(36); }); toast(on?placeName(k)+'改放歌單':placeName(k)+'改回主題曲'); };
