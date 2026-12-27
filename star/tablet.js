@@ -103,7 +103,9 @@
    v12.28.0：① 送出後大人又打開來改、或步驟都做完放著的格，不再一直佔著圖卡畫面（openCell、engine kidShows）；晚上送出後不會跳回早上那格。
             ② steps days 的 holiday／school 照 live.json 的 off 算（算法在 engine；手機開格時同一次就寫 off，不會先畫錯一版）。
             ③ 步驟的歌改成歌單（內建的 ../cockpit/a/music/w1.mp3 等＋上傳的，順序與開關看 live.json bgm['s|M或N|步驟']）：接著上次那首的下一首放、一首放完接下一首，
-               抓不到的跳過；開始時還沒抓好就先放原本的，抓好了等這一首放完才換。 */
+               抓不到的跳過；開始時還沒抓好就先放原本的，抓好了等這一首放完才換。
+   v12.29.0：steps wear（today／tomorrow）：計時畫面參考時間下面多一塊「照氣溫選好的一套衣服」（計時、不計時、搬平板待命、截止型都有），選到或開始那一步時接在 pick_text 後面唸一次。
+            氣溫由平板直接向 Open-Meteo 查，對照表在設定表 wear 分頁，一天只選定一套、差很多才換（算法在 ./wear.js；window.STAR_WEAR）。沒有那一天的資料就整塊不顯示、不唸。 */
 (function(){
 'use strict';
 var ST=window.STAR, SY=window.SYNC, KF=window.KIDFILE, AUTH=window.STAR_AUTH, fillT=window.STAR_TEXT, E=window.STAR_ENGINE, ZY=window.ZY, MU=window.KIDMUSIC||null, SC=window.KIDSCENE||null; /* v12.23.0 場景（../cockpit/scene.js）：沒載入時畫面與行為照舊 */
@@ -264,8 +266,35 @@ function doneLine(ld){ var df=ld&&defOf(ld.slot,ld.k,ld.date), p=df&&df.doneText
   return fillT(rot(p,'done|'+ld.slot+'|'+df.k),{kid:ST.kidName,step:ld.k}); }
 /* v12.26.0 steps pick_text：again＝他點圖卡（每次點都唸）；不是的話（大人開始這一步）這一格這一步唸過就不再唸 */
 S.pickSaid={};
-function pickSay(c,df,again){ var p=df&&df.pickText&&df.pickText.length?df.pickText:null; if(!p)return; var key=[c.date,c.slot,c['try']?1:0,df.k].join('|'); if(!again&&S.pickSaid[key])return;
+function pickSay(c,df,again){ pickTextSay(c,df,again); wearSay(c,df); } /* v12.29.0 衣服那一句跟 pick_text 分開記 */
+function pickTextSay(c,df,again){ var p=df&&df.pickText&&df.pickText.length?df.pickText:null; if(!p)return; var key=[c.date,c.slot,c['try']?1:0,df.k].join('|'); if(!again&&S.pickSaid[key])return;
   S.pickSaid[key]=1; speak(fillT(rot(p,'pick|'+key),{kid:ST.kidName,step:df.k})); }
+/* ---------- v12.29.0 天氣與衣服（./wear.js；沒設定、沒有 wear 分頁、沒有步驟標 wear 就完全不動作） ----------
+   S.wr.table：undefined＝還沒讀到、null＝不啟用（沒有分頁或寫錯）、陣列＝對照表；data＝最近一次成功的預報；picks＝每個穿著日期的選定。
+   先讀分頁再查氣溫（沒有分頁就不連 Open-Meteo）；氣溫每 60 分鐘查一次，失敗 10 分鐘後再試、先用上一次的（超過 12 小時不用）。代碼：W1 分頁讀不到、W2 氣溫查不到、W3 分頁寫錯（W0 在 boot.js：meta 寫錯） */
+var WR=window.STAR_WEAR||null, WR_DATA='star12-wear-data', WR_PICK='star12-wear-picks', WR_EVERY=60*60000, WR_RETRY=10*60000;
+var WR_ON=!!(WR&&WR.conf)&&['M','N'].some(function(sl){ return ST.steps['new'][sl].some(function(o){ return !!o.wear&&o.days!=='off'; }); });
+S.wr={table:undefined,tried:false,tBusy:false,tNext:0,data:null,fBusy:false,fNext:0,picks:{}}; S.wearSaid={};
+function wrStore(k,v){ try{ if(v===undefined)return localStorage.getItem(k); localStorage.setItem(k,JSON.stringify(v)); }catch(e){} return null; }
+if(WR_ON){ S.wr.data=WR.parseData(wrStore(WR_DATA),WR.conf); S.wr.picks=WR.parsePicks(wrStore(WR_PICK),todayTP()); }
+function wrTick(now){ var w=S.wr; if(!WR_ON||w.table===null)return;
+  if(w.table===undefined&&!w.tBusy&&!S.authLost&&now>=w.tNext){ w.tBusy=true; w.tNext=now+WR_RETRY;
+    WR.read().then(function(rows){ var t=rows?WR.parseTable(rows):null; if(t&&t.problems.length)console.error('衣服對照表寫錯，先整張不用（W3）：'+t.problems.join('；')); w.table=t&&!t.problems.length?t.list:null; },function(e){ console.error('讀不到衣服對照表（W1）',e); })
+      .then(function(){ w.tBusy=false; w.tried=true; }); }
+  if(w.tried&&w.table!==null&&!w.fBusy&&now>=w.fNext){ w.fBusy=true; w.fNext=now+WR_RETRY;
+    WR.load().then(function(d){ w.data=d; w.fNext=Date.now()+WR_EVERY; wrStore(WR_DATA,d); },function(e){ console.error('查不到天氣（W2）',e); }).then(function(){ w.fBusy=false; }); } }
+/* 這一格這一步現在該穿什麼（沒有回 null）；第一次用到就記成那一天的選定，試跑只看不記 */
+function wearOf(c,df){ var w=S.wr; if(!WR_ON||!c||!df||!df.wear||w.table===null)return null; var d=WR.dateOf(df.wear,c.date);
+  var o=WR.decide({date:d,temps:WR.dayTemps(w.data,d,WR.conf,Date.now()),saved:w.picks[d]||null,list:w.table||null,keep:WR.conf.keep,today:df.wear==='today'});
+  if(o&&o.save&&!c['try']){ w.picks=WR.putPick(w.picks,o.save,todayTP()); wrStore(WR_PICK,w.picks); } return o; }
+/* 唸一次：同一格同一步只唸一次；還沒有資料或沒填句子時不算唸過，開始時再補 */
+function wearSay(c,df){ if(!WR_ON||!df||!df.wear)return; var key=[c.date,c.slot,c['try']?1:0,df.k].join('|'); if(S.wearSaid[key])return; var o=wearOf(c,df); if(!o)return;
+  var v={lo:o.lo,hi:o.hi,say:o.set.say,step:df.k}, t=(df.wear==='today'&&o.changed?TV('voice_wear_changed',v):'')||TV('voice_wear_'+df.wear,v); if(!t.trim())return; S.wearSaid[key]=1; speak(t); }
+var WEAR_EL=(function(){ var d=document.createElement('div'), rf=$('tb-ref'); d.className='tb-wear'; d.id='tb-wear'; d.hidden=true; rf.parentNode.insertBefore(d,rf.nextSibling); return d; })();
+function wearHtml(o,key){ var s=o.set, one=function(t,z){ return '<span class="wr-c">'+ZY.html(t,z)+'</span>'; };
+  return '<div class="wr-t">'+(ST.texts[key]?TZ(key,{lo:o.lo,hi:o.hi}):'')+'<span class="wr-src">Open-Meteo</span></div><div class="wr-s">'+(s.icon?'<span class="wr-i" aria-hidden="true">'+esc(s.icon)+'</span>':'')+'<span class="wr-cs">'+one(s.top,s.topZy)+one(s.bottom,s.bottomZy)+'</span></div>'; }
+function wearRender(r){ var df=r&&!r.wait?defOf(r.slot,r.k,r.date):null, o=df?wearOf(r,df):null; if(WEAR_EL.hidden===!!o){ WEAR_EL.hidden=!o; $('tb-main').classList.toggle('haswear',!!o); $('tb-main').classList.remove('wr1','wr2'); S.fitSig=''; }
+  if(o)setHtml(WEAR_EL,'wearSig',wearHtml(o,'kid_wear_'+df.wear)); }
 function segTime(ms){ var s=Math.round(ms/1000), m=Math.floor(s/60), sec=s%60; return m<1?'':'，'+m+' 分'+(sec?' '+sec+' 秒':'鐘'); } /* 不到 1 分鐘的段只唸段名 */
 function guideLine(g,i){ return TV(i?'voice_guide_next':'voice_guide_first',{seg:g[i].name,time:segTime(segMs(g[i]))}); }
 function cueText(c,r,df){ return c.kind==='guide'?guideLine(df.guide,c.i):c.kind==='repeat'?repeatLine(r,df):TV('voice_'+c.kind,{step:stepName(r),min:r.ref}); }
@@ -448,6 +477,7 @@ function render(){ var now=Date.now(), r=S.running, showDone=S.doneUntil>now;
   if(!(r&&!showDone&&r._mv&&r._mv.phase!=='run'))$('tb-main').classList.remove('ismv');
   if(showDone||r){ show('main'); var step=$('tb-step'), clk=$('tb-clock'), ref=$('tb-ref'), dn=$('tb-done'), ic=$('tb-icon'), sig;
     var nwL=showDone?null:newsOf(r); $('tb-main').classList.toggle('isnews',!!nwL); NEWS_EL.hidden=!nwL; /* v12.16.0 等候步驟的新聞 */
+    if(WR_ON)wearRender(showDone?null:r); /* v12.29.0 */
     if(showDone){ var ld=S.lastDone, dd=defOf(ld.slot,ld.k,ld.date), ns=ld.stars==null||noStarDone(ld); sig='d|'+JSON.stringify(ld);
       if(S.mainSig!==sig){ S.mainSig=sig; ic.innerHTML=artHtml(dd,'big'); step.innerHTML=nameHtml(ld.k,dd,1); step.setAttribute('data-step',ld.k); dn.innerHTML='<span class="dtxt">'+(ns?ZY.fixed('完成'):ZY.join([ld.stars+' ','顆','星']))+'</span>'+(!ns?'<span class="dstars">'+'★'.repeat(Math.max(0,+ld.stars))+'</span>':''); }
       dn.hidden=false; $('tb-ring').hidden=true; ref.hidden=true; $('tb-main').classList.remove('isdl'); $('tb-main').classList.add('isdone'); }
@@ -694,14 +724,24 @@ function fitOne(el,box,min,avail){ if(!el||!box)return false; unfold(el); el.sty
   if(w>avail)to(); return two; }
 /* 一張紙卡：八張以內圖示在上、名稱在下；九張以上（row）圖示在左、名稱在右。同一個畫面的排法都一樣 */
 function fitTile(t,min){ var nm=t.querySelector('.zname'), pt=t.querySelector('.port'); fitOne(nm,t,min.name,t.classList.contains('row')?innerWOf(t)-pt.offsetWidth-(parseFloat(getComputedStyle(t).columnGap)||0):null); }
+/* v12.29.0 衣服那一塊：兩件排得下就同一行，排不下上下疊（stack），還是太寬就兩件一起縮（大小一樣）；整個畫面太高就依序加 wr1、wr2（暫停選原因、有倒數條時） */
+function wearRow(){ var t=WEAR_EL.querySelector('.wr-t'), z=t.querySelector('.zt'), c=WEAR_EL.querySelector('.wr-s'), cs=c.querySelector('.wr-cs'), ic=c.querySelector('.wr-i');
+  if(z)fitOne(z,t,0,innerWOf(t)-t.querySelector('.wr-src').offsetWidth-(parseFloat(getComputedStyle(t).columnGap)||0));
+  /* 字是置中的，超出時兩邊各跑一半，所以直接比字寬與格子內寬（容許小數進位的 1.5 px），不看 scrollWidth；圖示不管填幾個，最寬 3 個字，才不會擠到字 */
+  var pic=function(){ if(!ic)return; ic.style.fontSize=''; var w=ic.offsetWidth, em=parseFloat(getComputedStyle(c).fontSize), f=parseFloat(getComputedStyle(ic).fontSize); if(w>em*3)ic.style.fontSize=(f*3/w).toFixed(2)+'em'; };
+  var over=function(){ return kids(cs).some(function(x){ return x.firstChild.getBoundingClientRect().width>innerWOf(x)+1.5; })||cs.offsetWidth+(ic?ic.offsetWidth+(parseFloat(getComputedStyle(c).columnGap)||0):0)>c.clientWidth+1; };
+  c.style.fontSize=''; c.classList.remove('stack'); pic(); if(over()){ c.classList.add('stack'); pic(); }
+  var fs=parseFloat(getComputedStyle(c).fontSize); while(fs>12&&over()){ fs*=0.96; c.style.fontSize=fs.toFixed(1)+'px'; } c.dataset.fitted='1'; }
+function fitWear(){ if(WEAR_EL.hidden||!WEAR_EL.offsetParent)return; var m=$('tb-main'), tb=$('tablet'), step=$('tb-step');
+  ['','wr1','wr2'].every(function(k){ m.classList.toggle('wr1',!!k); m.classList.toggle('wr2',k==='wr2'); fitOne(step.querySelector('.zname'),step); wearRow(); var cs=getComputedStyle(tb); return m.scrollHeight>tb.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom)-8; }); }
 function fitAll(){ var st=$('tb-step'), h=$('tb-hint'), rf=$('tb-ref'), tall=window.innerHeight>window.innerWidth, u=tall?Math.min(window.innerWidth/390,window.innerHeight/844):Math.min(window.innerWidth/1316,window.innerHeight/689);
   var min=tall?{name:15.5*u,hint:24*u,ref:20*u}:{name:25.6*u,hint:34*u,ref:30*u}; /* 平板 25.6 px 的字，注音是 14 px */
   var list=[[st.querySelector('.zname'),st],[h.querySelector('.zt'),h,min.hint],[rf.querySelector('.zt'),rf,min.ref]], tiles=Array.prototype.slice.call(document.querySelectorAll('#tb-tilebox .tile'));
   Array.prototype.forEach.call(document.querySelectorAll('#tb-sum .sb-name'),function(b){ list.push([b.querySelector('.zname'),b]); }); /* v12.8.2 總結頁長條的步驟名稱 */
-  var sig=[S.view,window.innerWidth,window.innerHeight,$('tablet').className].join('|'), fresh=list.concat(tiles.map(function(t){ return [t.querySelector('.zname'),t]; })).some(function(p){ return p[0]&&!p[0].dataset.fitted&&p[1].offsetParent; }); /* 內容重畫過（插圖換色等）就重算 */
+  var sig=[S.view,window.innerWidth,window.innerHeight,$('tablet').className,WEAR_EL.hidden?'':$('tb-kp').childElementCount+'|'+S.refSig].join('|'), fresh=list.concat(tiles.map(function(t){ return [t.querySelector('.zname'),t]; }),[[WEAR_EL.querySelector('.wr-s'),WEAR_EL]]).some(function(p){ return p[0]&&!p[0].dataset.fitted&&p[1].offsetParent; }); /* 內容重畫過（插圖換色等）就重算 */
   if(S.fitSig===sig&&!fresh)return; S.fitSig=sig;
   list.forEach(function(p){ if(p[0]&&p[1].offsetParent){ var dot=p[1].querySelector('.sm-dot'); fitOne(p[0],p[1],p[2]||0,dot?innerWOf(p[1])-dot.offsetWidth-(parseFloat(getComputedStyle(p[1]).columnGap)||0):null); p[0].dataset.fitted='1'; } });
-  tiles.forEach(function(t){ if(t.offsetParent){ fitTile(t,min); t.querySelector('.zname').dataset.fitted='1'; } }); }
+  tiles.forEach(function(t){ if(t.offsetParent){ fitTile(t,min); t.querySelector('.zname').dataset.fitted='1'; } }); fitWear(); }
 if(document.fonts&&document.fonts.addEventListener)document.fonts.addEventListener('loadingdone',function(){ S.fitSig=''; S.fitWant=true; }); /* 字體晚到，寬度會變，重算 */
 window.addEventListener('resize',function(){ S.fitSig=''; S.fitWant=true; });
 /* ---------- v12.23.0 場景：每次畫完把現在的狀態報給 ../cockpit/scene.js（做好幾步、還有幾步、哪幾步「沒做」） ---------- */
@@ -716,7 +756,7 @@ function sceneTick(now){ if(!SCON())return; var c=S.cell, r=S.running, today=tod
     var dk=today+'|'+sl; if(s.first&&S.waitN>0&&S.unlocked&&!S.authLost&&afterOpen(sl)&&!DAYW[dk]&&!storySaid(dk)&&now-(S.lastSpeakAt||0)>4000){ DAYW[dk]=1; storySaid(dk,true); speak(s.t); } } }
 function storySaid(k,on){ var K='star12-story-said'; try{ if(on)localStorage.setItem(K,k); return localStorage.getItem(K)===k; }catch(e){ return !!DAYW[k]; } }
 if(SC){ var stEl=document.createElement('button'); stEl.type='button'; stEl.className='tb-story'; stEl.id='tb-story'; $('tb-wl').appendChild(stEl); stEl.addEventListener('click',function(){ if(window.speechSynthesis&&window.speechSynthesis.speaking)return; speak(SC.story(todayTP(),S.waitSlot||'M').t); }); }
-function tick(){ var now=Date.now(); if(S.rawRun&&S.rawRun.mv)S.running=effRun(S.rawRun,now); kpTick(now); voiceTick(now); pendTick(now); render(); nwoRender(now); fitAll(); if(S.fitWant){ S.fitWant=false; fitData($('tablet')); } themeTick(false); musicTick(now); leaveTick(now); sleepTick(now); fwTick(now); meteorTick(now); sceneTick(now); }
+function tick(){ var now=Date.now(); if(S.rawRun&&S.rawRun.mv)S.running=effRun(S.rawRun,now); kpTick(now); voiceTick(now); pendTick(now); render(); nwoRender(now); fitAll(); if(S.fitWant){ S.fitWant=false; fitData($('tablet')); } themeTick(false); musicTick(now); leaveTick(now); sleepTick(now); fwTick(now); meteorTick(now); sceneTick(now); wrTick(now); }
 setInterval(tick,250);
 /* 他點圖卡：選下一步（大人按開始前都可以換）；只寫 kid.json */
 /* 他自己暫停：暫停 → 選原因（或不用了）→ 繼續；時間到自動繼續 */
@@ -962,5 +1002,5 @@ function plStart(n){ var g=PL[n]; if(!g||!g.queued||!g.ready[g.queued])return; v
 if(MU&&window.KIDMUSICFILE){ themeLoad(); plInit(1,window.KIDMUSICFILE);
   /* v12.8.0：有步驟要放第二首時才讀第二組 */
   if(window.KIDMUSICFILE.song2&&['M','N'].some(function(sl){ return ST.steps['new'][sl].some(function(o){ return o.music===2; }); }))plInit(2,window.KIDMUSICFILE.song2); }
-window.STAR_TABLET={ state:S, poll:poll, safeArt:safeArt, nameHtml:nameHtml, zyMissing:ZY.missing, pl:PL, theme:TH, nwo:NWO, sm:SM, goalPic:goalPic, goalNow:goalNow, settleOpen:settleOpen, fitData:fitData, stAct:stAct };
+window.STAR_TABLET={ state:S, poll:poll, safeArt:safeArt, nameHtml:nameHtml, zyMissing:ZY.missing, pl:PL, theme:TH, nwo:NWO, sm:SM, wear:S.wr, goalPic:goalPic, goalNow:goalNow, settleOpen:settleOpen, fitData:fitData, stAct:stAct };
 })();
