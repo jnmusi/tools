@@ -24,7 +24,7 @@
 
 
 --------------------------------------------------------------------------------
-三首內建背景音樂（a/music/c.mp3、a.mp3、b.mp3）為本專案的原創曲，用下列樂器取樣合成；取樣檔本身不在本 repo。
+六首內建背景音樂（a/music/c.mp3、a.mp3、b.mp3、w1.mp3、w2.mp3、w3.mp3）為本專案的原創曲，用下列樂器取樣合成；取樣檔本身不在本 repo。
 
 1. Salamander Grand Piano V3，作者 Alexander Holm，Creative Commons Attribution 3.0 Unported（CC BY 3.0）
    https://creativecommons.org/licenses/by/3.0/

@@ -8,7 +8,8 @@
    v12.12.0：setLevel(倍數)＝背景音樂（合成與自己的檔、兩首都算）整體大小聲，1＝原本、0.5＝一半；正在放就慢慢調過去。嗶聲與完成音效不受影響。
             歌單：setFile(url, n, {loop:false}) 放完不循環，放完時 playing 變 false、ended＝那一組（tablet.js 接著放下一首）；
             Playlist（純邏輯、可在 node 測）：每組洗牌後依序、整組放完重新洗牌，新一輪第一首不等於上一首（只有 1 首時例外），狀態存在給的 store（平板 localStorage）。
-   v12.27.0：第三組＝步驟專用音樂（start(3)）：只有檔、循環、沒有合成版；放不出來就停，ok(3) 變 false，由 tablet.js 改放原本的。 */
+   v12.27.0：第三組＝步驟專用音樂（start(3)）：只有檔、循環、沒有合成版；放不出來就停，ok(3) 變 false，由 tablet.js 改放原本的。
+   v12.28.0：第三組改成歌單，一首放完不循環（setFile 的 loop:false），由 tablet.js 接下一首；這支檔案的程式不變。 */
 (function (root) {
 'use strict';
 var blocked = false, ctx = null, master = null, comp = null, echo = null, noiseBuf = null, timer = null, playing = false, step = 0, nextT = 0, ducked = false;

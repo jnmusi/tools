@@ -390,3 +390,8 @@ svg.rate polyline{fill:none;stroke-width:2}svg.rate .lm{stroke:var(--acc);fill:v
 /* 矮的手機（740 高）：晚上選「以後」多一行提醒也放得下 */
 @media (max-height:780px){.ckd{width:256px}.ck{gap:6px}.sheet:has(.ck){padding-top:10px;padding-bottom:calc(12px + env(safe-area-inset-bottom))}.sheet:has(.ck) .sh{margin-bottom:6px}.sheet:has(.ck) .meta{margin-bottom:6px}.sheet:has(.ck) .hint{margin-top:5px}.sheet:has(.ck) .mt{margin-top:7px}.sheet:has(.ck) .primary{height:46px}}
 .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+/* v14.3.0 步驟的歌單、檢查清單、已送出又有修改的標示 */
+.sgrow{display:flex;align-items:center;gap:6px;padding:8px 0;border-top:1px solid var(--line)}.song .hsub+.sgrow{margin-top:8px}.sgrow .grow{min-width:0}.sgn{font-size:15px;font-weight:600;overflow-wrap:anywhere}.sgrow.offed .sgn{color:var(--sub);font-weight:500}
+.sgb{flex:none;width:40px;min-height:44px;border-radius:8px;border:1px solid #cfd3d8;background:#fff;font-weight:700;color:var(--ink)}.sgb.on{background:var(--accbg);border-color:var(--acc);color:var(--acc)}.sgb.dis{opacity:.3;pointer-events:none}.sgrow .mini{min-height:40px;padding:0 12px}
+.cklist{margin:4px 0 0;padding-left:22px;font-size:15px;line-height:1.7}
+.opt.two.warn{border-color:var(--warn);background:var(--warnbg)}.opt.two.warn small{color:var(--warn)}

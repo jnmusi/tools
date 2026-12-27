@@ -2,7 +2,7 @@
 // 純函式、不碰畫面與網路，可在 node 測試。缺鍵或格式錯一律丟出 SettingsMapError，列出全部問題，不默默用預設值。
 // 程式碼不含任何家庭資料：名字、日曆、步驟、價目、提醒文字與家規時刻全部來自擁有者私人的設定試算表。
 
-export const VERSION = '12.27.0';
+export const VERSION = '12.28.0';
 export const SPEC_VERSION = '1.37';
 export const TABS = ['steps', 'prices', 'library', 'old_prices', 'situations', 'texts'];
 export const TIERS = ['home', 'half', 'day'];
@@ -96,6 +96,16 @@ export function parseDayList(t) {
   return parts.map(Number).filter((n, i, a) => a.indexOf(n) === i).sort((a, b) => a - b);
 }
 
+/** v12.28.0 steps days 的放假日：holiday＝週六日與國定假日才有、school＝其他日子才有；可以跟星期幾清單一起填（例 1,2,3,4,school，兩個都要成立）
+    → {kind, list（沒填清單＝null）}；沒有這兩個字、兩個都寫、重複或夾了別的字回 null */
+export function parseDayKind(t) {
+  const parts = String(t || '').trim().split(/[,，、\s]+/).filter(Boolean), w = parts.filter(x => x === 'holiday' || x === 'school'), rest = parts.filter(x => w.indexOf(x) < 0);
+  if (w.length !== 1) return null; const list = rest.length ? parseDayList(rest.join(',')) : null;
+  return rest.length && !list ? null : { kind: w[0], list };
+}
+/** v12.28.0 內建的步驟歌（steps music 的代碼 → 手機上顯示的歌名；檔案在 ../cockpit/a/music/<代碼>.mp3） */
+export const STEP_SONGS = { w1: '泡泡圓舞曲', w2: '小鯨魚散步', w3: '星光水面' };
+
 function mapStep(r, P) {
   const mode = String(r.mode || '').trim(), slot = String(r.slot || '').trim().toUpperCase(), kind = String(r.kind || '').trim();
   const where = `steps 分頁 ${mode || '?'}/${slot || '?'} 第 ${r.order || '?'} 列「${r.name || ''}」`;
@@ -113,8 +123,10 @@ function mapStep(r, P) {
   const days = String(r.days || '').trim();
   // v12.6.0：weekend＝只在週六日出現；v12.10.0：off＝新制停用（不出現在管理室、駕駛艙、滿分與漏記；舊紀錄照常顯示）
   // v12.17.0：也可以填星期幾清單（0＝週日…6＝週六，半形逗號、全形逗號、頓號或空白分隔，例如 1,2,3,4）：只在清單裡的星期出現（照真正的星期，不看當作週三）
-  const dayList = parseDayList(days);
-  if (days && days !== 'wed' && days !== 'home' && days !== 'weekend' && days !== 'off' && !dayList) P.push(`${where} days「${days}」只能留白、wed、home、weekend、off，或星期幾清單（0–6，例如 1,2,3,4）`);
+  // v12.28.0：holiday＝放假日（週六日與國定假日）才有、school＝其他日子才有，可以跟星期幾清單一起填；dayKind＝這兩個字或空字串
+  const dk = parseDayKind(days), dayList = dk ? dk.list : parseDayList(days), dayKind = dk ? dk.kind : '';
+  if (days && days !== 'wed' && days !== 'home' && days !== 'weekend' && days !== 'off' && !dk && !dayList) P.push(`${where} days「${days}」只能留白、wed、home、weekend、off、holiday、school，或星期幾清單（0–6，例如 1,2,3,4；可以加 holiday 或 school）`);
+  else if (dayKind && (mode !== 'new' || kind === 'anchor')) P.push(`${where} days 的 holiday、school 只能用在新制、起點以外的步驟`);
   else if (days === 'off' && kind === 'anchor') P.push(`${where} 起點（anchor）不能 days=off`);
   else if (dayList && kind === 'anchor') P.push(`${where} 起點（anchor）不能填星期幾清單`);
   const o = {
@@ -123,7 +135,7 @@ function mapStep(r, P) {
     refLabel: String(r.ref_label || '').trim(),
     refAlt: num(r.ref_alt_min, 'ref_alt_min', false),
     refAltLabel: String(r.ref_alt_label || '').trim(),
-    days, dayList, prevNight: toBool(r.prev_night), hint: String(r.hint || '').trim(),
+    days, dayList, dayKind, prevNight: toBool(r.prev_night), hint: String(r.hint || '').trim(),
     oldSkipMin: num(r.old_skip_min, 'old_skip_min', false),
     aliases: split(r.aliases).filter(a => a !== String(r.name).trim()),
     // v12.2（選填）：駕駛艙圖卡的圖示；after＝要等這一步做完（或沒做、前晚做好、大人代做、早醒先做）才輪到
@@ -138,9 +150,12 @@ function mapStep(r, P) {
     checks: split(r.checks),
     // v12.8.0（選填）：music＝這一步計時時放哪一首背景音樂（1 或 2，留白＝計時畫面照舊不放）；
     // guide＝分段語音引導，「段名 分鐘|段名 分鐘|…」（分鐘可帶小數，例如 0.5；v12.11.0 也可寫秒，例如 20s），計時到每段開始時唸段名；留白＝不引導
-    music: null, guide: null,
+    // v12.28.0：music 也可以列內建歌的代碼（STEP_SONGS），用逗號分開、放的順序照填的；最多再加一個 1 或 2＝都放不出來時的退路（例 2,w1,w2）。songs＝代碼清單
+    music: null, songs: [], guide: null,
   };
-  { const t = String(r.music ?? '').trim(); if (t) { if (t === '1' || t === '2') o.music = +t; else P.push(`${where} music「${t}」只能留白、1 或 2`); } }
+  { const t = String(r.music ?? '').trim(), L = t.split(/[,，、\s]+/).filter(Boolean), n = L.filter(x => x === '1' || x === '2'), w = L.filter(x => n.indexOf(x) < 0);
+    if (n.length > 1 || w.some((x, i) => !Object.prototype.hasOwnProperty.call(STEP_SONGS, x) || w.indexOf(x) !== i)) P.push(`${where} music「${t}」只能留白、1 或 2，或內建歌的代碼（${Object.keys(STEP_SONGS).join('、')}，用逗號分開、不能重複，可以再加一個 1 或 2）`);
+    else { if (n.length) o.music = +n[0]; o.songs = w; } }
   { const t = String(r.guide ?? '').trim(); if (t) { const g = parseGuide(t); if (g) o.guide = g; else P.push(`${where} guide「${t}」要寫成「段名 分鐘|段名 分鐘」（分鐘是大於 0 的數字；寫秒在數字後加 s，例如「段名 20s」）`); } }
   // v12.8.2（選填）：minor＝1 表示小步驟（很快就好、不擋總結的那種）：駕駛艙在其他步驟都好了、只剩小步驟時自動跳到總結頁；留白或 0＝一般步驟（照舊）
   { const t = String(r.minor ?? '').trim(); o.minor = t === '1'; if (t && t !== '1' && t !== '0') P.push(`${where} minor「${t}」只能留白、0 或 1`); }
@@ -375,6 +390,7 @@ export function buildStar(raw) {
     files: access.files, accounts: access.accounts, picker: access.picker,
     steps, aliases, tiers: TIERS.slice(), prices, library, oldPrices, situations, texts, textsZy, zyMissing: [...new Set(zyMissing)],
     news, newsSec, // v12.16.0 等候步驟的新聞
+    songNames: Object.assign({}, STEP_SONGS), // v12.28.0 內建的步驟歌：代碼 → 歌名
     meta,
   };
 }

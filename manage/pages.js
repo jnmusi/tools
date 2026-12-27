@@ -3,7 +3,9 @@
             「改放歌單」寫 live.json bgm[地方]='list'，換歌時 bgm.rev 換一個值，平板看到就重讀，不用重新登入。下面收著原本的歌單與駕駛艙音效。
             v14.0.1：最上面切「星星駕駛艙／小小理財家」，孩子理財頁的音樂（./money.js musicPart）整頁攤開，不再收在最下面；理財儲蓄那一頁不放音樂。
             v14.2.0：每個有設計時音樂的步驟（steps music）多一張「某步驟時的音樂」卡，存放方式跟主題曲一樣（格子的 place＝'s|M或N|步驟'）；沒上傳就照原本的。
-   步驟時間：長期的參考分鐘與平日離家、聽故事、熄燈三個時刻（live.json plan，./core.js setPlan），從下一個還沒開始的格起算；抽屜在 ./app.js（planmin、when）。
+            v14.3.0：那張卡改成歌單：內建歌（steps music 的代碼，歌名 ST.songNames）可以開關、上傳的最多 5 首可以加和刪，都能聽、能排順序。
+            順序與開關寫 live.json bgm['s|M或N|步驟']＝{order, off}（排法在 ../star/engine.js songList，平板同一套）。
+   步驟時間（v14.3.0 分平日、假日，列下一個平日／假日那天有效的步驟，點開看檢查清單）：長期的參考分鐘與平日離家、聽故事、熄燈三個時刻（live.json plan，./core.js setPlan），從下一個還沒開始的格起算；抽屜在 ./app.js（planmin、when）。
    獎勵：上架、編輯（名稱、內容、層級、誰陪、圖示、注音、螢幕類）、新增、刪除。價格跟著層級走，設定表才能改，這裡只顯示。
    問題回報：工單清單、進度與處理結果、補充、還沒好（退回）、一次回報好幾件、附截圖（資料在 ./ticket.js）。
    表單都在抽屜裡，內容即時記在 V（V.lf、V.rep、V.tn），畫面在背景重畫不會洗掉打到一半的字。 */
@@ -26,13 +28,13 @@ function bgm(){ return RUN.bgm&&typeof RUN.bgm==='object'?RUN.bgm:{}; }
 function setBgm(fn){ var o=Object.assign({},bgm()); fn(o); MG.setRun('bgm',o); }
 function weekPlace(n){ return ENV.placeOf?ENV.placeOf(MG.addDays(MG.nowTP().date,7*n)):''; }
 /* v14.2.0 今天有設計時音樂的步驟：[place 鍵, 步驟名稱]；安靜模式的步驟平板本來就不放，不列 */
-function stepSongs(){ var out=[], d=MG.nowTP().date; ['M','N'].forEach(function(sl){ MG.E.stepsOn(ST,sl,d).forEach(function(o){ if(o.music&&!o.quiet&&o.days!=='off'&&(o.kind==='timed'||o.kind==='untimed'))out.push(['s|'+sl+'|'+o.k,o.k,sl]); }); }); return out; }
-function isStep(k){ return k.indexOf('s|')===0; }
-function placeName(k){ if(isStep(k))return k.split('|')[2]+'時的音樂'; var p=PLC.filter(function(x){ return x[0]===k; })[0]; return p?p[1]:k; }
+function stepSongs(){ var out=[], d=MG.nowTP().date; ['M','N'].forEach(function(sl){ MG.E.stepsOn(ST,sl,d).forEach(function(o){ if((o.music||o.songs.length)&&!o.quiet&&o.days!=='off'&&(o.kind==='timed'||o.kind==='untimed'))out.push(['s|'+sl+'|'+o.k,o.k,sl,o]); }); }); return out; }
+function placeName(k){ var p=PLC.filter(function(x){ return x[0]===k; })[0]; return p?p[1]:k; }
 function stopPv(){ if(PV.el){ PV.el.pause(); PV.el.removeAttribute('src'); } if(PV.url){ URL.revokeObjectURL(PV.url); PV.url=''; } PV.k=''; PV.load=''; }
-function play(k){ if(PV.k===k||PV.load===k){ stopPv(); APP.render(); return; } stopPv(); PV.load=k; APP.render(); if(!PV.el){ PV.el=new Audio(); PV.el.addEventListener('ended',function(){ stopPv(); APP.render(); }); }
-  var u=BG.up[k], own=!!u, el=PV.el; if(!own){ el.src='../cockpit/a/music/'+k+'.mp3'; go(); return; }
-  mf().placeUrl(u.id).then(function(url){ if(PV.load!==k){ URL.revokeObjectURL(url); return; } PV.url=url; el.src=url; go(); },bad);
+/* k＝檔名（內建的歌）或上傳那一首的 id；id 有給＝放上傳的 */
+function play(k,id){ if(PV.k===k||PV.load===k){ stopPv(); APP.render(); return; } stopPv(); PV.load=k; APP.render(); if(!PV.el){ PV.el=new Audio(); PV.el.addEventListener('ended',function(){ stopPv(); APP.render(); }); }
+  var el=PV.el; if(!id){ el.src='../cockpit/a/music/'+k+'.mp3'; go(); return; }
+  mf().placeUrl(id).then(function(url){ if(PV.load!==k){ URL.revokeObjectURL(url); return; } PV.url=url; el.src=url; go(); },bad);
   function go(){ var p=el.play(); if(p&&p.then)p.then(function(){ if(PV.load===k){ PV.load=''; PV.k=k; APP.render(); } },bad); }
   function bad(e){ if(PV.load!==k)return; stopPv(); APP.render(); toast('放不出來：'+MG.errText(e)+'。再按一次試試',null,'bad'); } }
 function mb(n){ return (n/1048576).toFixed(1)+' MB'; }
@@ -41,17 +43,26 @@ function placeCard(p,now,next){ var k=p[0], u=BG.up[k], list=bgm()[k]==='list', 
     +(list||busy?'':'<button type="button" class="playb'+(PV.k===k?' on':'')+'" data-a="bgplay"'+dA({k:k})+' aria-label="'+(PV.k===k?'停':'聽')+esc(p[1])+'">'+(PV.load===k?'…':PV.k===k?'■ 停':'▶ 聽')+'</button>')+'</div>'
     +(busy?'':BG.ask===k?'<div class="g2 mt">'+btn('bgdel','拿掉，改回內建','opt danger',dA({k:k}))+btn('bgask','不要','opt',dA({k:''}))+'</div>'
       :'<div class="g2 mt">'+btn('bgup',u?'換一首':'上傳自己的','opt'+(BG.busy||!canPlace()?' dis':''),dA({k:k}))+(u&&!list?btn('bgask','拿掉這首','opt',dA({k:k})):btn('bglist',list?'改回主題曲':'改放歌單','opt',dA({k:k})))+'</div>')+'</div>'; }
-function stepCard(s){ var k=s[0], u=BG.up[k], busy=BG.busy===k, two=stepSongs().filter(function(x){ return x[1]===s[1]; }).length>1;
-  return '<div class="card song"><div class="irow"><div class="grow"><div class="t">'+esc(s[1])+'時的音樂'+(two?'<small class="dim">（'+(s[2]==='M'?'早上':'晚上')+'）</small>':'')+'</div><div class="hsub">'+(busy?'上傳中…':u?esc(u.orig||'你上傳的歌')+' · '+mb(u.size):'還沒上傳，照平常放主題曲')+'</div></div>'
-    +(!u||busy?'':'<button type="button" class="playb'+(PV.k===k?' on':'')+'" data-a="bgplay"'+dA({k:k})+' aria-label="'+(PV.k===k?'停':'聽')+esc(s[1])+'時的音樂">'+(PV.load===k?'…':PV.k===k?'■ 停':'▶ 聽')+'</button>')+'</div>'
-    +(busy?'':BG.ask===k?'<div class="g2 mt">'+btn('bgdel','拿掉這首','opt danger',dA({k:k}))+btn('bgask','不要','opt',dA({k:''}))+'</div>'
-      :'<div class="g2 mt">'+btn('bgup',u?'換一首':'上傳一首','opt'+(BG.busy||!canPlace()?' dis':''),dA({k:k}))+(u?btn('bgask','拿掉這首','opt',dA({k:k})):'<span></span>')+'</div>')+'</div>'; }
+/* v14.3.0 步驟的歌單 */
+var UP_MAX=5;
+function songsOf(k,df){ return MG.E.songList(df,BG.up[k],bgm()[k]); }
+function songNm(x){ return x.up?x.up.orig||'你上傳的歌':ST.songNames[x.id]||x.id; }
+function stepCard(s){ var k=s[0], L=songsOf(k,s[3]), on=L.filter(function(x){ return !x.off; }).length, busy=BG.busy===k, own=(BG.up[k]||[]).length, two=stepSongs().filter(function(x){ return x[1]===s[1]; }).length>1, fr=canPlace()?mf().free():0;
+  return '<div class="card song"><div class="t">'+esc(s[1])+'時的音樂'+(two?'<small class="dim">（'+(s[2]==='M'?'早上':'晚上')+'）</small>':'')+'</div><div class="hsub">'+(on?'輪流放 '+on+' 首':(L.length?'都關掉了':'還沒有歌')+(s[3].music?'，照平常放主題曲':'，這一步不放音樂'))+'</div>'
+    +L.map(function(x,i){ var nm=esc(songNm(x)), a=function(o){ return dA(Object.assign({k:k,i:x.id},o||{})); }, pk=x.id; if(BG.ask===x.id)return '<div class="sgrow"><div class="grow">刪掉「'+nm+'」？</div>'+btn('sgdel','刪掉','mini on',a())+btn('bgask','不要','mini',dA({k:''}))+'</div>';
+      return '<div class="sgrow'+(x.off?' offed':'')+'"><div class="grow"><div class="sgn">'+(i+1)+'. '+nm+'</div><div class="hsub">'+(x.up?mb(x.up.size):'內建')+(x.off?'，關掉了':'')+'</div></div>'
+        +'<button type="button" class="sgb'+(PV.k===pk?' on':'')+'" data-a="bgplay"'+(x.up?dA({k:pk,i:pk}):dA({k:pk}))+' aria-label="'+(PV.k===pk?'停':'聽')+nm+'">'+(PV.load===pk?'…':PV.k===pk?'■':'▶')+'</button>'
+        +btn('sgmove','↑','sgb'+(i?'':' dis'),a({v:-1})+' aria-label="'+nm+'往前移"')+btn('sgmove','↓','sgb'+(i<L.length-1?'':' dis'),a({v:1})+' aria-label="'+nm+'往後移"')
+        +(x.up?btn('bgask','刪','sgb',dA({k:x.id})+' aria-label="刪掉'+nm+'"'):btn('sgoff',x.off?'關':'開','sgb'+(x.off?'':' on'),a()+' aria-pressed="'+!x.off+'" aria-label="'+nm+(x.off?'，關著':'，開著')+'"'))+'</div>'; }).join('')
+    +btn('sgadd',busy?esc(BG.prog||'上傳中…'):own>=UP_MAX?'自己的歌已經 '+UP_MAX+' 首':fr===0?'音樂格子滿了，先刪一首才能加':'加自己的歌（還能加 '+Math.min(UP_MAX-own,fr==null?UP_MAX:fr)+' 首）','opt wide mt'+(BG.busy||!canPlace()||!BG.loaded||own>=UP_MAX||fr===0?' dis':''),dA({k:k}))+'</div>'; }
+function setStep(k,fn){ setBgm(function(o){ var c=Object.assign({},o[k]); fn(c); if(!c.off||!c.off.length)delete c.off; if(!c.order||!c.order.length)delete c.order; if(Object.keys(c).length)o[k]=c; else delete o[k]; }); }
+function bump(){ setBgm(function(o){ o.rev=Date.now().toString(36); }); }
 function musicPage(){ if(!BG.busy&&(!BG.at||(BG.bad&&Date.now()-BG.at>20000)||(BG.loaded&&BG.rev!==String(bgm().rev||''))))bgLoad(); /* 另一支手機換過歌、或上次沒讀到：重讀 */ if(!V.musLoaded){ V.musLoaded=true; APP.musLoad(); APP.sfxLoad(); }
   var kid=V.musTab==='kid', h='<div class="seg nwdays">'+btn('mustab','星星駕駛艙',kid?'':'on',dA({v:''}))+btn('mustab','小小理財家',kid?'on':'',dA({v:'kid'}))+'</div>';
   if(kid){ stopPv(); var M=window.MG_MONEY; return h+(M&&M.music?M.music():'<div class="card hsub">讀取中…</div>'); }
   var now=weekPlace(0), next=weekPlace(1); h+='<div class="hsub pad">平板每週換一個主題，等待和計時都放那個主題的歌。</div>';
   h+=PLC.map(function(p){ return placeCard(p,now,next); }).join('');
-  var ss=stepSongs(); if(ss.length)h+='<div class="hsub pad mt">這一步計時的時候，先放這裡的歌，一直循環到做完。</div>'+ss.map(stepCard).join('');
+  var ss=stepSongs(); if(ss.length)h+='<div class="hsub pad mt">這一步計時的時候照順序放，放完接下一首，一直到做完；下次從下一首開始。</div>'+ss.map(stepCard).join('')+(canPlace()&&BG.loaded?'<div class="hint">音樂格子還剩 '+mf().free()+' 格，主題曲、歌單和每一步的歌共用。</div>':'');
   h+=warn(BG.err);
   h+='<div class="card rows">'+btn('music','平板音樂'+APP.onoff(!RUN.musicOff),'row')+btn('mvol','平板音量<span class="rv">'+(RUN.musicQuiet?'小聲':'大聲')+'</span>','row')+'</div>';
   var n=(G[1].tracks.length||0)+(G[2].tracks.length||0);
@@ -68,12 +79,20 @@ function sfxHtml(){ var F=window.SFXFILE; if(!SX.loaded)return '<div class="hsub
     +btn('sfxup',SX.busy?esc(SX.busy):'上傳音效檔（可一次全選）','opt wide mt'+(SX.busy?' dis':''))+'<div class="hint">檔名開頭要有號碼 01–10，會放進那一格，原本的會換掉。平板下次登入才換。</div>'; }
 function musicBrief(){ return '駕駛艙、小小理財家'; }
 A.mustab=function(el){ V.musTab=el.dataset.v; APP.render(); var m=document.getElementById('main'); if(m)m.scrollTop=0; };
-A.bgplay=function(el){ play(el.dataset.k); };
+A.bgplay=function(el){ var k=el.dataset.k, u=BG.up[k]; play(k,el.dataset.i||(u&&u.id)); };
 A.bgask=function(el){ BG.ask=el.dataset.k; APP.render(); };
 A.bglist=function(el){ var k=el.dataset.k, on=bgm()[k]!=='list'; if(PV.k===k)stopPv(); if(on&&G[1].loaded&&!G[1].tracks.length&&!G[2].tracks.length){ toast('歌單裡還沒有歌，先到下面「歌單」加歌'); return; } setBgm(function(o){ if(on)o[k]='list'; else delete o[k]; o.rev=Date.now().toString(36); }); toast(on?placeName(k)+'改放歌單':placeName(k)+'改回主題曲'); };
 A.bgup=function(el){ if(BG.busy||!canPlace())return; var k=el.dataset.k; APP.pickFile(AUDIO,false,function(fs){ stopPv(); BG.busy=k; BG.err=''; APP.render();
   mf().setPlace(k,fs[0]).then(function(o){ BG.up=o; BG.busy=''; setBgm(function(b){ delete b[k]; b.rev=Date.now().toString(36); }); toast('「'+placeName(k)+'」換好了'); APP.render(); },function(e){ BG.busy=''; BG.err='「'+(fs[0].name||'')+'」沒有上傳：'+MG.errText(e); APP.render(); }); }); };
-A.bgdel=function(el){ var k=el.dataset.k; stopPv(); BG.ask=''; BG.busy=k; APP.render(); mf().clearPlace(k).then(function(o){ BG.up=o; BG.busy=''; setBgm(function(b){ b.rev=Date.now().toString(36); }); toast(isStep(k)?'「'+placeName(k)+'」拿掉了，照平常放':'「'+placeName(k)+'」改回內建的主題曲'); APP.render(); },function(e){ BG.busy=''; BG.err='沒有拿掉：'+MG.errText(e); APP.render(); }); };
+A.bgdel=function(el){ var k=el.dataset.k; stopPv(); BG.ask=''; BG.busy=k; APP.render(); mf().clearPlace(k).then(function(o){ BG.up=o; BG.busy=''; setBgm(function(b){ b.rev=Date.now().toString(36); }); toast('「'+placeName(k)+'」改回內建的主題曲'); APP.render(); },function(e){ BG.busy=''; BG.err='沒有拿掉：'+MG.errText(e); APP.render(); }); };
+A.sgmove=function(el){ var d=el.dataset, df=stepSongs().filter(function(x){ return x[0]===d.k; })[0], ids=df?songsOf(d.k,df[3]).map(function(x){ return x.id; }):[], i=ids.indexOf(d.i), j=i+(+d.v); if(i<0||j<0||j>=ids.length)return; ids.splice(j,0,ids.splice(i,1)[0]); setStep(d.k,function(c){ c.order=ids; }); };
+A.sgoff=function(el){ var id=el.dataset.i; setStep(el.dataset.k,function(c){ var L=(c.off||[]).slice(), i=L.indexOf(id); if(i>=0)L.splice(i,1); else L.push(id); c.off=L; }); };
+A.sgdel=function(el){ var k=el.dataset.k, id=el.dataset.i; stopPv(); BG.ask=''; BG.busy=k; BG.prog='刪除中…'; APP.render(); mf().removeSong(id).then(function(o){ BG.up=o; BG.busy=''; setStep(k,function(c){ c.order=(c.order||[]).filter(function(x){ return x!==id; }); }); bump(); toast('刪掉了'); APP.render(); },function(e){ BG.busy=''; BG.err='沒有刪掉：'+MG.errText(e); APP.render(); }); };
+/* 可以一次選好幾首：先算最多還能加幾首、格子夠不夠，放得下的先放，放不下的講清楚還差幾格 */
+A.sgadd=function(el){ if(BG.busy||!canPlace())return; var k=el.dataset.k; APP.pickFile(AUDIO,true,function(fs){ stopPv(); BG.busy=k; BG.err=''; var room=UP_MAX-(BG.up[k]||[]).length, over=Math.max(0,fs.length-room), all, n=0, left, bad=[]; fs=fs.slice(0,room); all=fs.length;
+  var end=function(){ var m=[]; BG.busy=''; if(over)m.push('一步最多 '+UP_MAX+' 首，有 '+over+' 首沒有加'); if(left)m.push('音樂格子不夠，還差 '+left+' 格：先刪掉不用的歌，或在設定表 meta 的 music2_ids 多填檔案（每組最多 10 個）'); BG.err=m.concat(bad).join('；'); if(n){ bump(); toast('加了 '+n+' 首'); } APP.render(); };
+  (function next(){ var f=fs.shift(); if(!f){ end(); return; } BG.prog='上傳中 '+(all-fs.length)+'／'+all; APP.render();
+    mf().addSong(k,f).then(function(o){ BG.up=o; n++; next(); },function(x){ if(x&&x.code==='no_slot'){ left=fs.length+1; end(); return; } bad.push('「'+(f.name||'')+'」沒有上傳：'+MG.errText(x)); next(); }); })(); }); };
 A.mus=function(el){ var d=el.dataset, n=+d.n, F=APP.musApi(n), g=G[n]; if(!F)return; if(d.op==='ask')g.ask=d.i; else if(d.op==='x')g.ask=null;
   else { g.ask=null; g.busy=true; F.removeTrack(d.i).then(function(tr){ g.busy=false; g.tracks=tr; setBgm(function(o){ o.rev=Date.now().toString(36); }); APP.render(); toast('已刪掉一首'); },function(x){ g.busy=false; g.err='刪除失敗：'+MG.errText(x); APP.render(); }); } APP.render(); };
 A.musup=function(el){ var n=+el.dataset.n, F=APP.musApi(n), g=G[n]; if(!F||g.busy)return; APP.pickFile(AUDIO,true,function(fs){ var ok=0; g.busy=true; g.err=''; APP.render();
@@ -83,13 +102,20 @@ A.sfxup=function(){ if(!SX.busy)APP.pickFile(AUDIO,true,APP.sfxPut); };
 /* ---------- v14.2.0 步驟時間 ---------- */
 function planN(){ return RUN.plan?Object.keys(RUN.plan).filter(function(k){ return MG.E.planVal(k,MG.planFrom(k==='leave'||k.charAt(0)==='M'?'M':'N'))!=null; }).length:0; }
 function timesBrief(){ var n=planN(); return n?'改過 '+n+' 項':'照設定表'; }
-function timesPage(){ var E=MG.E, h='<div class="hsub pad">這裡改的是以後每天都用的時間。只想改今天，到「現在」頁點那一步的格子，或點中間那格的時刻。</div>', min=function(n){ return n<1?Math.round(n*60)+' 秒':n+' 分'; }, day=function(d){ return d===MG.nowTP().date?'今天':d===MG.addDays(MG.nowTP().date,1)?'明天':md(d); };
-  var tag='<small class="tagw">改過</small>', row=function(a,l,on,v,at){ return btn(a,l+(on?' '+tag:'')+'<span class="rv">'+v+' ›</span>','row',at); };
-  h+='<div class="grp cg">平日的時刻</div><div class="card rows">'+['leave','story','sleep'].map(function(g){ if(g==='sleep'&&!ST.sleepAt)return '<div class="row dim">熄燈<span class="rv">設定表填了 sleep_n 才有</span></div>';
+/* v14.3.0 那一天有效的步驟裡，平日（school）或假日（holiday）會做的；停用的不列，同一格照表上的順序 */
+function kindSteps(sl,kind,d){ var hol=kind==='holiday', w=MG.wd(d); return MG.E.stepsOn(ST,sl,d).filter(function(o){ var L=MG.E.dayListOf(o);
+  return (o.kind==='timed'||o.kind==='untimed')&&o.days!=='off'&&(!o.dayKind||o.dayKind===kind)&&(o.days!=='weekend'||hol)&&(o.days!=='wed'||!hol||w===3)&&(!L||L.indexOf(w)>=0||L.some(function(x){ return (x===0||x===6)===hol; })); }); }
+/* 不是每次都有的步驟，小字寫什麼時候才有 */
+function whenHas(o,kind){ var L=MG.E.dayListOf(o), a=[]; if(o.days==='wed')a.push('週三'); if(o.days==='weekend')a.push('週六日'); if(o.days==='home')a.push('在家吃'); if(L){ L=L.filter(function(x){ return kind==='holiday'||(x>0&&x<6); }); if(L.length<(kind==='holiday'?7:5))a.push('週'+L.map(function(x){ return MG.WD[x]; }).join('')); } if(o.arriveBy)a.push(o.arriveBy+' 前到家'); return a.join('，'); }
+function timesPage(){ var E=MG.E, kind=V.tmKind==='holiday'?'holiday':'school', other=kind==='holiday'?'school':'holiday', min=function(n){ return n<1?Math.round(n*60)+' 秒':n+' 分'; }, word={school:'平日',holiday:'假日'}[kind], tag='<small class="tagw">改過</small>', row=function(a,l,on,v,at,sub){ return btn(a,'<span class="grow">'+l+(on?' '+tag:'')+(sub?'<small class="dim"> '+esc(sub)+'</small>':'')+'</span><span class="rv">'+v+' ›</span>','row',at); };
+  var h='<div class="seg nwdays">'+btn('tmkind','平日',kind==='school'?'on':'',dA({v:'school'}))+btn('tmkind','假日',kind==='holiday'?'on':'',dA({v:'holiday'}))+'</div><div class="hsub pad">'+(kind==='holiday'?'假日＝週六、週日和國定假日。':'')+'這裡改的是以後都用的時間；只想改今天，到「現在」頁點那一步。點步驟可以看檢查清單。</div>';
+  h+=kind==='holiday'?'<div class="hsub pad">假日沒有固定的離家、聽故事和熄燈時刻，當天想要再到「現在」頁點中間那格選。</div>'
+    :'<div class="grp cg">平日的時刻</div><div class="card rows">'+['leave','story','sleep'].map(function(g){ if(g==='sleep'&&!ST.sleepAt)return '<div class="row dim">熄燈<span class="rv">設定表填了 sleep_n 才有</span></div>';
     var f=MG.planFrom(g==='leave'?'M':'N'), p=E.planVal(g,f), v=p||MG.sheetGoal(g); return row('when',esc(g==='leave'?MG.R_NEW.out:g==='story'?MG.R_NEW.story:'熄燈'),p,v?esc(v):'沒有',dA({g:g,ever:1})); }).join('')+'</div>';
-  ['M','N'].forEach(function(sl){ var f=MG.planFrom(sl), L=E.stepsOn(ST,sl,f).filter(function(o){ return o.kind==='timed'&&o.days!=='off'; });
-    h+='<div class="grp cg">'+(sl==='M'?'早上':'晚上')+'<span class="rv">從'+day(f)+'起算</span></div><div class="card rows">'+L.map(function(o){ return row('planmin',esc(o.k),o.refBy==='plan',min(o.ref),dA({k:sl+'|'+o.k})); }).join('')+'</div>'; });
-  return h+'<div class="hint">已經開始的那一格不會變，從下一格起算。過去的紀錄照當時的時間算星。</div>'; }
+  ['M','N'].forEach(function(sl){ var d=MG.nextDay(sl,kind), twin=kindSteps(sl,other,MG.nextDay(sl,other)).map(function(o){ return o.k; });
+    h+='<div class="grp cg">'+word+(sl==='M'?'早上':'晚上')+'<span class="rv">'+md(d)+' 週'+MG.WD[MG.wd(d)]+' 起的步驟</span></div><div class="card rows">'+kindSteps(sl,kind,d).map(function(o){ return row('planmin',esc(o.k),o.refBy==='plan',o.kind==='timed'?min(o.ref):'不計時',dA({k:sl+'|'+o.k,dt:d,both:twin.indexOf(o.k)>=0?1:null}),whenHas(o,kind)); }).join('')+'</div>'; });
+  return h+'<div class="hint">平日和假日同名的步驟用同一個時間，改一邊，兩邊都變。已經開始的那一格不會變，從下一格起算；過去的紀錄照當時的時間算星。</div>'; }
+A.tmkind=function(el){ V.tmKind=el.dataset.v; APP.render(); };
 
 /* ---------- 獎勵 ---------- */
 var L=function(){ return window.LIBRARY.state; };
@@ -206,7 +232,7 @@ A.repsend=function(){ var F=rep(); if(F.busy)return; var bad=F.items.filter(func
 document.addEventListener('input',function(e){ var el=e.target, id=el&&el.id||'', m; if(id.indexOf('lf-')===0&&V.lf&&el.type!=='checkbox'){ V.lf[id.slice(3)]=el.value; if(id==='lf-name'||id==='lf-zhuyin'){ var z=document.getElementById('lf-zn'); if(z)z.textContent=zyNote(V.lf); } }
   else if(id==='tn-text'&&V.tn)V.tn.text=el.value; else if((m=/^rp-text-(\d+)$/.exec(id))&&V.rep&&V.rep.items[+m[1]])V.rep.items[+m[1]].text=el.value; });
 document.addEventListener('change',function(e){ var el=e.target, id=el&&el.id||'', m; if(id==='lf-screen'&&V.lf)V.lf.screen=el.checked; else if(id==='rp-fix'&&V.rep)V.rep.fix=el.checked; else if((m=/^rp-part-(\d+)$/.exec(id))&&V.rep&&V.rep.items[+m[1]])V.rep.items[+m[1]].part=el.value; });
-['tnsend','tkone','tkstart','bglist','bgup','bgdel','mus','musup','sfxup','lib','libcreate','lfsave','lfshelf','lfdel'].forEach(function(a){ APP.LOCKED[a]=1; });
+['tnsend','tkone','tkstart','bglist','bgup','bgdel','sgadd','sgdel','sgoff','sgmove','mus','musup','sfxup','lib','libcreate','lfsave','lfshelf','lfdel'].forEach(function(a){ APP.LOCKED[a]=1; });
 Object.assign(APP.SHEETS,{libed:libEdSheet,tk:tkSheet,tknote:noteSheet,report:reportSheet,tkout:openSheet});
 window.MG_PAGES={titles:{music:'背景音樂',lib:'獎勵',times:'步驟時間',tickets:'問題回報'}, times:timesPage, timesBrief:timesBrief, music:musicPage, lib:libPage, tickets:tkPage, musicBrief:musicBrief, libBrief:libBrief, ticketBrief:ticketBrief,
   leave:function(to){ if(to!=='music'&&(PV.k||PV.load))stopPv(); if(to!=='lib')MG.UI.libErr=''; }, _:{BG:BG,TL:TL,PV:PV}};

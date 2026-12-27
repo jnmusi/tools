@@ -82,7 +82,8 @@ if (files.includes('day/version.js')) {
   if (!ord(sc) || ord(sc).replace(/\s/g, '') !== ord(mf).replace(/\s/g, '')) out.push(`順序不同：${ord(sc)}／${ord(mf)}`);
   const base = (mf.match(/PLACE_BASE = '([\d-]+)'/) || [])[1]; if (!base || !sc.includes(base)) out.push('起算日不同：' + base);
   ['c', 'a', 'b'].forEach(k => { if (!files.includes(`cockpit/a/music/${k}.mp3`)) out.push(`少了 cockpit/a/music/${k}.mp3`); });
-  check('主題曲三首都在、週次和駕駛艙一樣', out);
+  const sg = [...((read('star/settings-map.js').match(/STEP_SONGS = \{([^}]+)\}/) || [])[1] || '').matchAll(/(\w+):/g)].map(m => m[1]); if (!sg.length) out.push('讀不到內建的步驟歌'); sg.forEach(k => { if (!files.includes(`cockpit/a/music/${k}.mp3`)) out.push(`少了 cockpit/a/music/${k}.mp3`); });
+  check('主題曲與步驟歌的檔案都在、週次和駕駛艙一樣', out);
   const v = (read('manage/boot.js').match(/VERSION = '([\d.]+)'/) || [])[1]; check('成長管理室的版本號一致', [...read('manage/index.html').matchAll(/\?v=([\d.]+)/g)].filter(m => m[1] !== v).map(m => m[1] + ' ≠ ' + v));
 }
 ok.forEach(n => console.log('✓ ' + n)); bad.forEach(([n, l]) => console.log('✗ ' + n + '\n    ' + l.slice(0, 20).join('\n    ')));

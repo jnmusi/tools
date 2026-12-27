@@ -35,6 +35,11 @@
             ② 長期調整放 live.json plan（RUN.plan，跟檔案合併的方式同新聞；歷史都留著），上次讀到的記在這台（star12-plan，跟舊大人頁共用）；
             ③ 新動作 nref／nrefx（改時間、改回）、noff／nback／nadd（今天不要、加回來、今天加）、ngoal（離家、聽故事、熄燈時刻）；不能改的原因由 adjWhy、goalWhy 給畫面寫；
             ④ slotOpen 改看現在的時刻（原本看上次重新整理時的時刻，頁面開著等到開放時刻按鈕不會亮）。
+   v14.3.0：① 「改這一格」不再先存一份草稿：先照日曆的內容畫（UI.reo＝現在頁正在改的那一格），真的改了才存；沒改就離開什麼都不留。
+            有改過的草稿不管內容一不一樣都留著（標在卡片上，要不要由大人按「更新日曆紀錄」或「放棄修改」），程式不自己刪。
+            第一次存草稿時，沒動到的步驟記成上次刪除標記（送出）的時刻，另一支手機還沒同步的修改才不會被蓋掉（calBase）。
+            ② 國定假日從 since 起載入（原本只有近 20 天），過去的格照當天放不放假拿步驟（steps days 的 holiday／school）；③ 步驟時間頁用的「下一個平日／假日」nextDay；
+            ④ 音樂的選擇（live.json bgm）兩支手機同時改不同項目會合併（bgmMerge）。
 */
 (function(){
 'use strict';
@@ -120,10 +125,12 @@ function runVal(f,v){ return f==='musicOff'||f==='musicQuiet'?!!v:f==='remind'||
 function runSnap(o){ RUN_F.forEach(function(f){ RUN_BASE[f]=JSON.stringify(runVal(f,o[f])); }); }
 function markDirty(key){ UNSYNC[key]=++unsyncSeq; }
 function unTomb(o,loc){ if(!o||!o.tomb)return o; var t=null; Object.keys(REVIVE).forEach(function(k){ if(loc[k]&&o.tomb[k]!=null&&o.tomb[k]<(loc[k].at||loc[k].seedAt||0)){ t=t||Object.assign({},o.tomb); delete t[k]; } }); return t?Object.assign({},o,{tomb:t}):o; }
+/* v14.3.0 bgm 一項一項合併：這台改過的項目（跟上次同步時不同）照這台，其他照檔案 */
+function bgmMerge(base,loc,rem){ var b=JSON.parse(base||'null')||{}, l=loc||{}, r=rem||{}, o={}; Object.keys(Object.assign({},b,l,r)).forEach(function(k){ var v=JSON.stringify(l[k])===JSON.stringify(b[k])?r[k]:l[k]; if(v!==undefined)o[k]=v; }); return runVal('bgm',o); }
 function liveObj(remote){ var loc=fdAll(), before=JSON.stringify([loc,RUN_F.map(function(f){return runVal(f,RUN[f])})]);
   noteOther(remote,loc);
   var m=SY.mergeDrafts(loc,tombAll(),remote==null?null:unTomb(remote,loc),Date.now()); fdSave(m.drafts); tombSave(m.tomb);
-  if(remote)RUN_F.forEach(function(f){ if(JSON.stringify(runVal(f,RUN[f]))===RUN_BASE[f])RUN[f]=runVal(f,remote[f]); });
+  if(remote)RUN_F.forEach(function(f){ if(JSON.stringify(runVal(f,RUN[f]))===RUN_BASE[f])RUN[f]=runVal(f,remote[f]); else if(f==='bgm')RUN.bgm=bgmMerge(RUN_BASE.bgm,RUN.bgm,remote.bgm); });
   if(JSON.stringify([m.drafts,RUN_F.map(function(f){return runVal(f,RUN[f])})])!==before)setTimeout(onMerged,0);
   sentSeq=unsyncSeq;
   /* v13.4.0 合併寫入：從檔案出發，自己管的欄位（LIVE_OWN）先拿掉再照這台的寫，不認得的欄位原樣留著 */
@@ -141,6 +148,8 @@ function planPut(key,from,v){ planGot(E.planPut(RUN.plan,key,from,v,Date.now()))
 try{ planGot(JSON.parse(localStorage.getItem(PLAN_KEY)||'null')); }catch(e){}
 /* 長期調整從哪一天的格起算：下一個還沒開始的格（今天那格有草稿、已登記、或早上已經過了晚上開放時刻，就從明天） */
 function planFrom(slot){ var t=nowTP(), key=t.date+'|'+slot; return fdGet(key)||(M&&M.byKey[key])||(slot==='M'&&t.hm>=OPEN_FLOW.N)?addDays(t.date,1):t.date; }
+/* v14.3.0 這一格下一個平日（kind school）或放假日（holiday）是哪一天，從長期調整開始算的那天起找；找不到就用那一天 */
+function nextDay(slot,kind){ var f=planFrom(slot); for(var i=0,d=f;i<40;i++,d=addDays(d,1))if(E.freeDay(d)===(kind==='holiday'))return d; return f; }
 function setPlan(key,v){ planPut(key,planFrom(key==='leave'||key.charAt(0)==='M'?'M':'N'),v); syncNow('plan'); H.render(); }
 /* v13.5.0 等候新聞（live.json news）：跟檔案的合併（../star/news.js mergeNews）；改內容一律經 newsEdit */
 function newsMerge(a,b){ var N=window.STAR_NEWS; return N?N.mergeNews(a,b):(b||a||null); }
@@ -157,7 +166,9 @@ function stampSteps(d,prev,now){ if(!d||d.sys!==12||!Array.isArray(d.steps))retu
   Object.keys(sd).forEach(function(k){ if(now-sd[k]>SY_KEEP)delete sd[k]; });
   if(Object.keys(sd).length)d.sdel=sd; else delete d.sdel; }
 var SY_KEEP=3*24*3600*1000;
-function fdSet(key,d,now,floor){ try{ var a=fdAll(), t=Math.max(Date.now(),((a[key]&&a[key].at)||0)+1,floor||0); stampSteps(d,a[key],t); d.at=t; delete d.seedAt; a[key]=d; fdSave(a); }catch(e){} markDirty(key); NET.actAt=Date.now(); if(now)SY.now(liveObj); else SY.schedule(liveObj); }
+/* v14.3.0 日曆上那一格當成「改之前」：還沒有草稿、第一次存時比對用，只有真的改到的步驟才算現在改的 */
+function calBase(key,d){ var s=M&&M.byKey[key]; if(!d||d.sys!==12||!s||!s.isNew||fkParts(key).isTry)return null; var b=ndFromStar(s), t=+tombAll()[key]||0; b.steps.forEach(function(st){ st.at=t; }); return b; }
+function fdSet(key,d,now,floor){ try{ var a=fdAll(), t=Math.max(Date.now(),((a[key]&&a[key].at)||0)+1,floor||0); stampSteps(d,a[key]||(floor?null:calBase(key,d)),t); d.at=t; delete d.seedAt; a[key]=d; fdSave(a); }catch(e){} markDirty(key); NET.actAt=Date.now(); if(now)SY.now(liveObj); else SY.schedule(liveObj); }
 function fdSeed(key,d){ var a=fdAll(); if(a[key])return; d.at=0; d.seedAt=Date.now(); a[key]=d; fdSave(a); markDirty(key); NET.actAt=Date.now(); SY.now(liveObj); }
 function fdDelOnly(keys){ var a=fdAll(), t=tombAll(), now=Date.now(); keys.forEach(function(k){ delete REVIVE[k]; var dt=a[k]?Math.max(a[k].at||a[k].seedAt||0,((a[k].steps)||[]).reduce(function(m,st){return Math.max(m,st.at||0)},0)):0; delete a[k]; t[k]=Math.max(now,dt+1); markDirty(k); }); fdSave(a); tombSave(t); }
 function fdDel(key){ fdDelOnly([key]); SY.schedule(liveObj); }
@@ -747,7 +758,7 @@ async function writeCell(key,n,lines,saved,isNewC){ if(UI.try||fkParts(key).isTr
   var title=slot+'+'+n;
   if(s){ for(var i=0;i<S.events.length;i++){ if(S.events[i].id===s.id){ oldEv=S.events[i]; var tmp=Object.assign({},oldEv); tmp.description=compose(oldEv.description); if(isNewC)tmp.summary=title; S.events[i]=tmp; break; } } }
   else S.events.push({id:pid,summary:title,description:lines.join('\n'),start:{date:date},htmlLink:''});
-  busy=true; UI.writing=key; fdDel(key); refresh();
+  busy=true; UI.writing=key; if(UI.reo===key)UI.reo=null; fdDel(key); refresh();
   H.status('寫入中…'+md(date)+' '+(isNewC||!s?title:slot+'+'+s.n)+' 已先記在畫面上，正在寫進'+CAL_LBL);
   try{
     if(s){ var fresh=await call('get_event',{calendarId:CAL,eventId:s.id}); var desc=compose(fresh.description);
@@ -985,7 +996,7 @@ async function remind(quiet){
 async function load(){ if(busy)return; busy=true; UI.loading=true; H.status('先檢查漏登與結算提醒…');
   var rmsg=''; try{ rmsg=await remind(false); }catch(e){ rmsg='提醒檢查失敗：'+errText(e); REM.msg=rmsg; }
   H.status('讀取'+CAL_LBL+'…');
-  try{ var t=nowTP(); var r=await Promise.all([listAll(CAL,addDays(t.date,-365),addDays(t.date,8)),listAll(HOL,addDays(t.date,-20),addDays(t.date,16))]);
+  try{ var t=nowTP(), hf=addDays(t.date,-20); if(SINCE<hf)hf=SINCE; /* v14.3.0 放假日從 since 起都要知道，過去的格才拿得到對的步驟 */ var r=await Promise.all([listAll(CAL,addDays(t.date,-365),addDays(t.date,8)),listAll(HOL,hf,addDays(t.date,16))]);
     S.events=r[0].map(slim); S.holidays=r[1].map(function(h){return {summary:h.summary,description:h.description||'',start:h.start}}); S.at=t.date+' '+t.hm; lsSet(S);
     S.msg=S.events.length+' 筆'+CAL_LBL+'事件｜'+rmsg; NET.calAt=t.hm; busy=false; UI.loading=false; refresh(); if(/失敗/.test(rmsg))H.status(rmsg,true); else { H.status(''); if(/新建|刪除/.test(rmsg))H.toast(rmsg); }
   }catch(e){ busy=false; UI.loading=false; H.status('讀取失敗：'+errText(e)+'。確認已登入、'+CAL_LBL+'有分享給這個帳號後按「重新讀取」',true); }
@@ -1058,10 +1069,13 @@ function openCell(key,mode,late){ withKey(key,function(){ var kp=fkParts(key), m
   if(!kp.isTry&&isNewCell(kp.date)&&!M.byKey[key]&&!fdGet(key))fdSeed(key,Object.assign(ndFromStar(null),{from:'local'},wedFlag(key)?{asWed:true}:{},ms?{mode:mode,modeSet:true}:{},ls?(late?{late:true,lateSet:true}:{lateSet:true}):{}));
   else if(ms){ var d=curND(), ch=false; if(d.mode!==mode||!d.modeSet){ d.mode=mode; d.modeSet=true; ch=true; } if(ls&&(!!d.late!==!!late||!d.lateSet)){ if(late)d.late=true; else delete d.late; d.lateSet=true; ch=true; } if(ch)saveND(d,true); else syncNow('_cur'); }
   else syncNow('_cur'); }); H.render(); }
-/* 改這一格：日曆上已送出的格重新開成草稿 */
-function reopenCell(key){ withKey(key,function(){ if(fdGet(key))return; var s=M.byKey[key]; if(!s)return; if(s.isNew||isNewCell(key.split('|')[0],s.desc)){ var d=ndFromStar(s); d.from='local'; fdSet(key,d,true); } else { var f=fdFromStar(s); saveFD(f,key); } }); H.render(); }
+/* 改這一格（v14.3.0）：先照日曆的內容打開，真的改了才存成草稿（curND／curFD 沒有草稿時就拿日曆的）。離開時 leaveEdit */
+function reopenCell(key){ if(M&&M.byKey[key])UI.reo=key; H.render(); }
+function leaveEdit(){ UI.reo=null; }
+/* 「現在」頁這一格要畫的內容：草稿；沒有草稿、但按了「改這一格」就是日曆的內容；都沒有回 null */
+function draftOf(key){ return fdGet(key)||(UI.reo===key&&M&&M.byKey[key]?curND(key):null); }
 /* v13.1.0：清除草稿一併清掉指向那一格的 running 與 cur */
-function clearDraft(key){ var kp=fkParts(key); if(runCell(kp))RUN.running=null; if(curIs(kp))setCur(null); fdDel(key); if(UI.nflash)delete UI.nflash[key]; H.render(); }
+function clearDraft(key){ var kp=fkParts(key); if(runCell(kp))RUN.running=null; if(curIs(kp))setCur(null); if(UI.reo===key)UI.reo=null; fdDel(key); if(UI.nflash)delete UI.nflash[key]; H.render(); }
 /* v13.1.0 選檔授權後重讀同步檔、補寫這台的變動 */
 function retrySync(){ NET.needPick=false; NET.lastErr=''; H.status(''); return syncRestore().then(function(ch){ H.render(); markDirty('_pick'); SY.now(liveObj); return ch; }); }
 
@@ -1122,7 +1136,7 @@ window.MG={
   get M(){ return M; }, get S(){ return S; }, RUN:RUN, UI:UI, NET:NET, REM:REM, get busy(){ return busy; },
   esc:esc, pad:pad, md:md, wd:wd, addDays:addDays, nowTP:nowTP, hm2m:hm2m, m2hm:m2hm, T:T, errText:errText, pct:pct,
   setHooks:setHooks, start:start, load:load, libLoad:libLoad, refresh:refresh, syncNow:syncNow, pendingCount:pendingCount, tokenOk:tokenOk,
-  fdGet:fdGet, fkParts:fkParts, isNewCell:isNewCell, slotOpen:slotOpen, liveNow:liveNow, liveKey:liveKey, realKey:realKey, todayLive:todayLive, openCell:openCell, reopenCell:reopenCell, clearDraft:clearDraft, retrySync:retrySync,
+  fdGet:fdGet, fkParts:fkParts, isNewCell:isNewCell, slotOpen:slotOpen, liveNow:liveNow, liveKey:liveKey, realKey:realKey, todayLive:todayLive, openCell:openCell, reopenCell:reopenCell, leaveEdit:leaveEdit, draftOf:draftOf, clearDraft:clearDraft, retrySync:retrySync,
   nctx:nctx, curND:curND, findSt:findSt, skey:skey, runningOf:runningOf, waitingOf:waitingOf, standbyOf:standbyOf, mvPending:mvPending, mvAuto:mvAuto, isRecorded:isRecorded, checksOf:checksOf, checksOk:checksOk, canUnfin:canUnfin, segNet:segNet, runPms:runPms, rangeText:rangeText, sStars:sStars, kidWaitFor:null,
   act:act, setTime:setTime, setWake:setWake, setEarly:setEarly, setText:setText, busyAt:busyAt, nLines:nLines, slotSummary:slotSummary, pickTotal:pickTotal, pickText:pickText, wedFlag:wedFlag, wedRecorded:wedRecorded,
   oldCtx:oldCtx, oldAct:oldAct, writeFlow:writeFlow, flowSteps:flowSteps, timeEval:timeEval,
@@ -1133,6 +1147,6 @@ window.MG={
   tryEnter:tryEnter, tryEnd:tryEnd, tryLeave:tryLeave, tryResumeGo:tryResumeGo, tryPromote:tryPromote, tryPromoteWhy:tryPromoteWhy, /* v13.7.3 */
   tabletState:tabletState, tabletGot:tabletGot, feed:feed, withKey:withKey, pullLive:pullLive,
   newsEdit:newsEdit,
-  adjWhy:adjWhy, goalWhy:goalWhy, goalNow:goalNow, baseRef:baseRef, sheetRef:sheetRef, sheetGoal:sheetGoal, planFrom:planFrom, setPlan:setPlan /* v14.2.0 */
+  adjWhy:adjWhy, goalWhy:goalWhy, goalNow:goalNow, baseRef:baseRef, sheetRef:sheetRef, sheetGoal:sheetGoal, planFrom:planFrom, setPlan:setPlan, /* v14.2.0 */ nextDay:nextDay
 };
 })();

@@ -11,12 +11,15 @@
 // v12.25.0 主題曲：駕駛艙三個地方（c 走上山、a 山上的天文台、b 平穩航行）各一首，放在同一批格子裡，用 appProperties.place 認。
 //   有 place 的不算進歌單（tracks 不列）；placed() 列出來、setPlace(地方, 檔) 找空格放進去再清掉舊的、clearPlace(地方) 拿掉、placeUrl(id) 平板下載。
 // v12.27.0 步驟專用音樂也放同一批格子：place＝'s|M或N|步驟名稱'，一步一首，用法同主題曲（格子要有空的；滿了就在設定表 meta music2_ids 多填檔案 id，每組最多 10 個）。
+// v12.28.0 步驟的歌單：同一個 place 可以放好幾格，最多 STEP_MAX 首；placed() 的步驟那幾項改回清單（照上傳先後），舊的那一首就是清單第一首。
+//   addSong(place, 檔) 找空格放一首、removeSong(id) 拿掉一首、free() 上次讀到時還有幾個空格。排的順序不在這裡（live.json bgm，見 engine.js songList）。
+//   檔名記進 appProperties 前照位元組數截短（雲端硬碟一個屬性連名稱最多 124 位元組，中文長檔名原本會整個傳不上去）。
 import { APPDATA_SCOPE, FILE_SCOPE } from './sync.js';
 
 export const MUSIC_NAME = 'music.audio';
 export const MUSIC2_NAME = 'music2.audio';
 export const MUSIC_MAX_BYTES = 30 * 1024 * 1024;
-export const MAX_TRACKS = 10;
+export const MAX_TRACKS = 10, STEP_MAX = 5;
 const LIST_NAMES = { [MUSIC_NAME]: 'music-list.audio', [MUSIC2_NAME]: 'music2-list.audio' };
 const DRIVE = 'https://www.googleapis.com/drive/v3/files';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3/files';
@@ -107,6 +110,7 @@ export const PLACES = Object.freeze([['c', '走上山'], ['a', '山上的天文�
 export function placeOf(date) { const n = Math.floor((Date.parse(date + 'T00:00:00Z') - Date.parse(PLACE_BASE + 'T00:00:00Z')) / 864e5 / 7); return PLACE_ORDER[((n % 3) + 3) % 3]; }
 
 export const SLOT_MIME = 'application/octet-stream';
+function clip(s, max) { const e = new TextEncoder(); let n = 0, out = ''; for (const c of String(s || '')) { n += e.encode(c).length; if (n > max) break; out += c; } return out; }
 /** 6-4 固定格子的歌單（見檔頭）。介面同上。 */
 function makeSlots(deps, name) {
   const gf = deps.googleFetch, S = [FILE_SCOPE], NAME = name || MUSIC_NAME, IDS = deps.ids.map(String).slice(0, MAX_TRACKS);
@@ -145,7 +149,7 @@ function makeSlots(deps, name) {
   /** 把音樂蓋進一格（可續傳上傳；內容與 appProperties 一起換） */
   async function put(id, file, place) {
     const token = await deps.getToken(S), type = file.type || 'audio/mpeg';
-    const meta = { mimeType: SLOT_MIME, appProperties: { orig: String(file.name || '').slice(0, 100), type, at: new Date().toISOString(), place: place || null } };
+    const meta = { mimeType: SLOT_MIME, appProperties: { orig: clip(file.name, 110), type, at: new Date().toISOString(), place: place || null } };
     const r1 = await fetch(`${UPLOAD}/${enc(id)}?uploadType=resumable&fields=id`, { method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': SLOT_MIME, 'X-Upload-Content-Length': String(file.size) }, body: JSON.stringify(meta) });
     const loc = r1.ok ? r1.headers.get('Location') : null;
     if (!loc) throw new Error(`上傳開不了頭（${r1.status}）`);
@@ -191,9 +195,20 @@ function makeSlots(deps, name) {
     api.song2 = makeMusicFile(d2, MUSIC2_NAME);
     /* v12.25.0 主題曲：兩組格子一起看，先用第二組的空格 */
     const G = [api.song2, api].filter(o => o && o._slot), own = {};
-    const every = async () => { const r = await Promise.all(G.map(o => o._slot.list().catch(e => { if (e && e.code === 'file_not_granted') return []; throw e; }))); return r.flatMap((l, i) => l.map(x => Object.assign({ g: G[i] }, x))); };
+    let empty = null; const isStep = p => String(p).startsWith('s|');
+    const every = async () => { const r = await Promise.all(G.map(o => o._slot.list().catch(e => { if (e && e.code === 'file_not_granted') return []; throw e; }))); const L = r.flatMap((l, i) => l.map(x => Object.assign({ g: G[i] }, x))); empty = L.filter(x => x.g._slot.free(x)).length; return L; };
     const placeOf = x => (x.g._slot.full(x) && (x.file.appProperties || {}).place) || '';
-    api.placed = async () => { const o = {}; (await every()).filter(placeOf).forEach(x => { const t = Object.assign(x.g._slot.one(x.file), { place: placeOf(x) }), c = o[t.place]; own[t.id] = x.g; if (!c || String(t.createdTime) > String(c.createdTime)) o[t.place] = t; }); return o; };
+    api.placed = async () => { const o = {}; (await every()).filter(placeOf).forEach(x => { const t = Object.assign(x.g._slot.one(x.file), { place: placeOf(x) }), c = o[t.place]; own[t.id] = x.g; if (isStep(t.place)) (c || (o[t.place] = [])).push(t); else if (!c || String(t.createdTime) > String(c.createdTime)) o[t.place] = t; }); Object.keys(o).filter(isStep).forEach(p => o[p].sort((a, b) => String(a.createdTime).localeCompare(String(b.createdTime)))); return o; };
+    api.free = () => empty;
+    api.addSong = async (place, file) => {
+      api._slot.check(file);
+      const all = await every(), n = all.filter(x => placeOf(x) === place).length, free = all.find(x => x.g._slot.free(x));
+      if (n >= STEP_MAX) throw new Error(`一個步驟最多 ${STEP_MAX} 首`);
+      if (!free) { const e = new Error('音樂格子滿了'); e.code = 'no_slot'; throw e; }
+      await free.g._slot.put(free.id, file, place);
+      return api.placed();
+    };
+    api.removeSong = async id => { const x = (await every()).find(y => y.id === String(id) && isStep(placeOf(y))); if (x) await x.g._slot.clear(x.id); return api.placed(); };
     api.setPlace = async (place, file) => {
       api._slot.check(file);
       const all = await every(), old = all.filter(x => placeOf(x) === place), free = all.find(x => x.g._slot.free(x));

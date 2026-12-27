@@ -99,7 +99,11 @@
    v12.27.0：手機直接調步驟與時間，平板只讀。① 圖卡、還有幾步、計時、給星照草稿的當天調整 adj 與 live.json 的長期調整 plan（算法在 engine）；他選的那一步被拿掉就清掉選擇。
             ② 離家、聽故事的倒數、過時提醒、扣星那一行都問 engine goalAt：週末與放假日大人當天選了才有，平日當天選不要就沒有；時刻改了，到點的話照新的時刻再講。
             ③ 熄燈（meta sleep_n）：前 5 分鐘與到點各講一次（texts voice_sleep_soon／voice_sleep_now），條件在 engine sleepCue；晚上那格送出後草稿會刪，所以最後看到的那一份記在這台（star12-night，只留今天的）。
-            ④ 步驟專用音樂（管理端「背景音樂」上傳，place＝'s|M或N|步驟'）：計時那一步時先放它，一直循環到做完；先抓好、還沒抓到就照原本的，放不出來也退回原本的。 */
+            ④ 步驟專用音樂（管理端「背景音樂」上傳，place＝'s|M或N|步驟'）：計時那一步時先放它，一直循環到做完；先抓好、還沒抓到就照原本的，放不出來也退回原本的。
+   v12.28.0：① 送出後大人又打開來改、或步驟都做完放著的格，不再一直佔著圖卡畫面（openCell、engine kidShows）；晚上送出後不會跳回早上那格。
+            ② steps days 的 holiday／school 照 live.json 的 off 算（算法在 engine；手機開格時同一次就寫 off，不會先畫錯一版）。
+            ③ 步驟的歌改成歌單（內建的 ../cockpit/a/music/w1.mp3 等＋上傳的，順序與開關看 live.json bgm['s|M或N|步驟']）：接著上次那首的下一首放、一首放完接下一首，
+               抓不到的跳過；開始時還沒抓好就先放原本的，抓好了等這一首放完才換。 */
 (function(){
 'use strict';
 var ST=window.STAR, SY=window.SYNC, KF=window.KIDFILE, AUTH=window.STAR_AUTH, fillT=window.STAR_TEXT, E=window.STAR_ENGINE, ZY=window.ZY, MU=window.KIDMUSIC||null, SC=window.KIDSCENE||null; /* v12.23.0 場景（../cockpit/scene.js）：沒載入時畫面與行為照舊 */
@@ -348,10 +352,13 @@ function cellOf(f,k){ var p=k.split('|'), isTry=p[0]==='try'; return {key:k,date
 /* v12.8.0：大人頁開格子先建的空草稿 at 是 0、另記 seedAt（才不會蓋掉別台的內容）；這裡比新舊時用 seedAt 補上。live.json 的 tomb（刪除標記）是另一個欄位，這裡不看 */
 function dAt(d){ return (d&&(d.at||d.seedAt))||0; }
 /* v12.16.1：手機（管理端 v13.1.0 起）在 live.json 寫 cur＝{date, slot, try}（正在記的那一格）：那一格的草稿在、還沒送出就顯示它；
-   沒有 cur 或那一格不在了，照舊規則（今天還沒送出的草稿裡最新的一格），舊版手機照常 */
-function openCell(f){ var today=todayTP(), best=null, lsd=f&&f.lastSlotDone, cur=f&&f.cur;
-  var ok=function(c){ var d=c.d; if(c.date!==today||!d||d.sys!==12||d.submitted)return false;
-    return !(lsd&&lsd.date===c.date&&lsd.slot===c.slot&&!!lsd['try']===c['try']&&(Date.parse(lsd.at)||0)>=dAt(d)); };
+   沒有 cur 或那一格不在了，照舊規則（今天還沒送出的草稿裡最新的一格），舊版手機照常。
+   v12.28.0 該不該顯示問 engine kidShows：送出後大人又打開來改的，正在計時或 10 分鐘內動過、還有可做的才顯示；今天送出過哪幾格記在這台（sentOf），lastSlotDone 換成別格也還認得 */
+var SENT_KEY='star12-sent';
+function sentOf(f){ var o={}, td=todayTP(), sd=f&&f.lastSlotDone, k, was; try{ was=localStorage.getItem(SENT_KEY); o=JSON.parse(was||'{}')||{}; }catch(e){} if(o.day!==td)o={day:td};
+  if(sd&&sd.date===td){ k=sumKey(sd); o[k]=Math.max(+o[k]||0,Date.parse(sd.at)||0); } try{ if(JSON.stringify(o)!==was&&Object.keys(o).length>1)localStorage.setItem(SENT_KEY,JSON.stringify(o)); }catch(e){} return o; }
+function openCell(f){ var today=todayTP(), now=Date.now(), hm=hmTP(), best=null, cur=f&&f.cur, r=S.running, sent=sentOf(f);
+  var ok=function(c){ var d=c.d; return c.date===today&&!!d&&d.sys===12&&!d.submitted&&E.kidShows(ST,c.slot,c.date,d,now,hm,sent[c.key],!c['try']&&sent[today+'|N'],!!r&&r.date===c.date&&r.slot===c.slot&&!!r['try']===c['try']); };
   if(cur&&cur.date&&cur.slot){ var ck=(cur['try']?'try|':'')+cur.date+'|'+cur.slot; if(f.drafts&&f.drafts[ck]){ var cc=cellOf(f,ck); if(ok(cc))return cc; } }
   Object.keys((f&&f.drafts)||{}).forEach(function(k){ var c=cellOf(f,k);
     if(!ok(c))return;
@@ -489,28 +496,36 @@ function musicWanted(){ return (S.view==='wait'&&S.waitN>0&&afterOpen(S.waitSlot
 function afterOpen(slot){ var o=(ST.musicFrom&&ST.musicFrom[slot])||(ST.open&&ST.open[slot]); return !o||hmTP()>=o; }
 /* v12.8.0 計時畫面：steps 的 music 欄有填（1／2）才放那一首，暫停中停；沒填照舊不放 */
 var STEP_MUSIC_MAX=40*60000;
-function musicSong(now){ var r=S.running; if(S.view==='main'){ if(!r||S.doneUntil>now||(r._mv&&r._mv.phase!=='run'))return 0; var df=defOf(r.slot,r.k,r.date); return df&&df.music&&!df.quiet&&!pausedEff(r,now)?(smReady(r)?3:df.music):0; } /* v12.16.0 安靜模式不放 */ return musicWanted()?1:0; }
+function musicSong(now){ var r=S.running; if(S.view==='main'){ if(!r||S.doneUntil>now||(r._mv&&r._mv.phase!=='run'))return 0; var df=defOf(r.slot,r.k,r.date); return df&&(df.music||df.songs.length)&&!df.quiet&&!pausedEff(r,now)?(smPick(r)?3:df.music||0):0; } /* v12.16.0 安靜模式不放 */ return musicWanted()?1:0; }
 function musicTick(now){ if(!MU)return;
   if(S.preview>now&&S.view==='wait'){ if(!MU.playing){ plStart(1); MU.start(1); S.mus.at=now; } return; } /* 試播中：不看時段與靜音 */
   if(S.preview){ S.preview=0; MU.stop(); S.mus.at=0; return; }
   var song=document.visibilityState==='visible'?musicSong(now):0, cx=song?(S.view==='main'?'s|'+runKey(S.running):'w'):''; /* v12.4.5：登入過期（點一下繼續）時照樣放；v12.5.0 不等點畫面，瀏覽器不准時等他點 */
+  if(song===3&&MU.playing&&MU.song!==3&&MU.source==='file'&&S.mus.atCx===cx)song=MU.song; /* v12.28.0 這一步已經先放了原本的歌：放完這一首再換 */
   if(cx!==S.mus.cx){ S.mus.cx=cx; S.mus.capped=false; S.mus.fresh=true; } /* v12.12.0 fresh＝又開始放（換畫面或換步驟）：歌單有下一首就換 */
   if(!song){ if(MU.playing)MU.stop(); S.mus.capped=false; return; }
   if(S.mute){ if(MU.playing)MU.stop(); return; }
-  if(MU.playing&&MU.song===song&&!(S.mus.fresh&&plHasNext(song))){ S.mus.fresh=false; if(now-S.mus.at>(S.view==='main'?STEP_MUSIC_MAX:MUSIC_MAX)){ MU.stop(); S.mus.capped=true; } return; }
+  if(MU.playing&&MU.song===song&&!(S.mus.fresh&&plHasNext(song))&&!(song===3&&SM.run!==runKey(S.running))){ S.mus.fresh=false; if(now-S.mus.at>(S.view==='main'?STEP_MUSIC_MAX:MUSIC_MAX)){ MU.stop(); S.mus.capped=true; } return; }
   S.mus.fresh=false;
   var swap=MU.playing&&S.mus.atCx===cx; /* v12.27.0 同一步裡換成專用的那首：40 分上限接著算 */
   if(MU.playing)MU.stop(true);
-  if(!S.mus.capped&&!MU.blocked){ var cont=MU.ended===song; if(song===3)smStart(S.running); else plStart(song); MU.start(song); if(!cont&&!swap){ S.mus.at=now; S.mus.atCx=cx; } } } /* v12.12.0 一首放完接下一首：不重算 10 分鐘上限 */
-/* ---------- v12.27.0 步驟專用音樂（一步一首；清單跟主題曲同一份 TH.up，place＝'s|M或N|步驟'）：大人開了格就先抓今天還沒做的那幾步，一次一首；抓不到每分鐘再試，放不出來的這次不再用 ---------- */
-var SM={up:{},url:{},bad:{},dead:{},load:'',cur:''};
-function smId(slot,k){ var u=SM.up['s|'+slot+'|'+k]; return u?u.id+'@'+u.createdTime:''; }
-function smReady(r){ var id=smId(r.slot,r.k); if(!id||!SM.url[id]||SM.dead[id])return false; if(SM.cur===id&&!MU.ok(3)){ SM.dead[id]=1; return false; } return true; }
-function smStart(r){ var id=smId(r.slot,r.k), k=runKey(r); if(SM.cur===id&&SM.run===k)return; SM.cur=id; SM.run=k; MU.setFile(SM.url[id],3); } /* 新的一次計時從頭放；暫停後繼續接著放 */
-function smWant(){ if(!MU||!window.KIDMUSICFILE)return; if(typeof TH!=='undefined'&&TH.up)SM.up=TH.up; var L=[], c=S.cell, r=S.running, now=Date.now(); if(r)L.push([r.slot,r.k]); if(c)E.daySteps(ST,c.slot,c.date,c.d.mode,c.d.asWed,c.d).forEach(function(o){ if(o.music&&!o.quiet&&!E.settled(E.firstOf(c.d,o.k)))L.push([c.slot,o.k]); });
-  Object.keys(SM.url).forEach(function(id){ if(id!==SM.cur&&!Object.keys(SM.up).some(function(p){ return SM.up[p].id+'@'+SM.up[p].createdTime===id; })){ URL.revokeObjectURL(SM.url[id]); delete SM.url[id]; } });
-  if(SM.load)return; var id=L.map(function(x){ return smId(x[0],x[1]); }).filter(function(q){ return q&&!SM.url[q]&&!(now-(SM.bad[q]||0)<60000); })[0]; if(!id)return; SM.load=id;
-  window.KIDMUSICFILE.placeUrl(id.split('@')[0]).then(function(u){ SM.url[id]=u; },function(e){ console.error('步驟音樂下載失敗，先放原本的',e); SM.bad[id]=Date.now(); }).then(function(){ SM.load=''; }); }
+  if(!S.mus.capped&&!MU.blocked){ var cont=MU.ended===song||(!!MU.ended&&S.mus.atCx===cx); if(song===3)smStart(S.running); else plStart(song); MU.start(song); if(!cont&&!swap){ S.mus.at=now; S.mus.atCx=cx; } } } /* v12.12.0 一首放完接下一首：不重算 10 分鐘上限 */
+/* ---------- v12.27.0 步驟專用音樂；v12.28.0 改成歌單（engine songList／nextSong）：接著上次放過的下一首，記在這台（SONG_KEY）。
+   只先抓「下一首」：正在計時的、開著的格還沒做的、沒開格時下一格的步驟，一次一首；抓不到的每分鐘再試、先跳過，放不出來的這次不再用；用不到的就放掉 ---------- */
+var SONG_KEY='star12-songs', SM={up:{},url:{},bad:{},dead:{},load:'',cur:'',run:''};
+function smLast(p,v){ var o={}; try{ o=JSON.parse(localStorage.getItem(SONG_KEY)||'{}')||{}; if(v){ o[p]=v; localStorage.setItem(SONG_KEY,JSON.stringify(o)); } }catch(e){} return o[p]||''; }
+function smUps(){ if(TH.up)SM.up=TH.up; return SM.up; } /* 重讀清單的那一下先用原來的，正在放的不會被切斷 */
+function smPlace(slot,k){ return 's|'+slot+'|'+k; }
+function smKeys(slot,k,date){ var p=smPlace(slot,k), df=defOf(slot,k,date); return df&&(df.music||df.songs.length)&&!df.quiet?E.songList(df,smUps()[p],((S.live&&S.live.bgm)||{})[p]).filter(function(x){ return !x.off; }).map(function(x){ return x.key; }):[]; }
+/* 現在能放的下一首（抓好了、放得出來的）；都沒有回空字串 */
+function smPick(r){ if(SM.cur&&!MU.ok(3))SM.dead[SM.cur]=1; return E.nextSong(smKeys(r.slot,r.k,r.date),smLast(smPlace(r.slot,r.k)),function(q){ return !!SM.url[q]&&!SM.dead[q]; }); }
+function smStart(r){ var run=runKey(r), q; if(SM.run===run&&SM.cur&&MU.ended!==3&&!SM.dead[SM.cur])return; /* 暫停後繼續：接著放同一首 */
+  q=smPick(r); if(!q)return; SM.cur=q; SM.run=run; MU.setFile(SM.url[q],3,{loop:false}); smLast(smPlace(r.slot,r.k),q); }
+function smWant(){ if(!MU||!window.KIDMUSICFILE||!TH.up)return; var L=[], c=S.cell, r=S.running, now=Date.now(), keep={}, d=todayTP(), sl=+tpParts().hour<12?'M':'N', add=function(slot,k,date){ var q=E.nextSong(smKeys(slot,k,date),smLast(smPlace(slot,k)),function(x){ return !SM.dead[x]&&!(now-(SM.bad[x]||0)<60000); }); if(q){ keep[q]=1; L.push(q); } };
+  if(r)add(r.slot,r.k,r.date); if(c)E.daySteps(ST,c.slot,c.date,c.d.mode,c.d.asWed,c.d).forEach(function(o){ if(!E.settled(E.firstOf(c.d,o.k)))add(c.slot,o.k,c.date); }); else if(!r)E.daySteps(ST,sl,d,'',false).forEach(function(o){ add(sl,o.k,d); });
+  Object.keys(SM.url).forEach(function(q){ if(q!==SM.cur&&!keep[q]){ URL.revokeObjectURL(SM.url[q]); delete SM.url[q]; } });
+  if(SM.load)return; var q=L.filter(function(x){ return !SM.url[x]; })[0]; if(!q)return; SM.load=q;
+  (q.indexOf('@')<0?fileUrl(q):window.KIDMUSICFILE.placeUrl(q.split('@')[0])).then(function(u){ SM.url[q]=u; },function(e){ console.error('步驟音樂下載失敗，先跳過這一首',e); SM.bad[q]=Date.now(); }).then(function(){ SM.load=''; }); }
 $('kid-mute').addEventListener('click',function(e){ e.stopPropagation(); S.mute=!S.mute; try{ localStorage.setItem(MUTE_KEY,S.mute?'1':'0'); }catch(x){} if(!S.mute){ S.mus.capped=false; if(MU)MU.unlock(); } render(); });
 $('tb-wait').addEventListener('click',function(){ if(S.mus.capped){ S.mus.capped=false; } });
 $('tb-tiles').addEventListener('click',function(){ if(S.mus.capped){ S.mus.capped=false; } },true);
@@ -923,7 +938,8 @@ function plBase(g){ var n=g.n; g.api.tracks().then(function(ts){ g.base=(ts||[])
    管理端把某個地方改成「原本的歌單」（live.json bgm[地方]='list'）就放歌單。抓不到主題曲時也退回歌單，再不行放合成版。換週、換設定、管理端換歌（bgm.rev 變了）時換 */
 var TH={up:null,rev:null,sig:'',at:0}, TH_DIR=(document.currentScript&&document.currentScript.src||location.href).replace(/star\/tablet\.js.*$/,'')+'cockpit/a/music/';
 function themeId(){ var p=SC&&SC.place?SC.place(todayTP()):'', b=S.live&&S.live.bgm; if(!p||(b&&b[p]==='list'))return ''; var u=TH.up&&TH.up[p]; return u?'up-'+u.id+'@'+u.createdTime:'def-'+p; } /* 帶上傳時間：同一格換過歌也認得是新的 */
-function plUrl(g,id){ if(id.indexOf('def-')===0)return fetch(TH_DIR+id.slice(4)+'.mp3').then(function(r){ if(!r.ok)throw new Error('內建主題曲 '+r.status); return r.blob(); }).then(function(b){ return URL.createObjectURL(b); });
+function fileUrl(k){ return fetch(TH_DIR+k+'.mp3').then(function(r){ if(!r.ok)throw new Error('內建音樂 '+r.status); return r.blob(); }).then(function(b){ return URL.createObjectURL(b); }); }
+function plUrl(g,id){ if(id.indexOf('def-')===0)return fileUrl(id.slice(4));
   if(id.indexOf('up-')===0)return window.KIDMUSICFILE.placeUrl(id.slice(3).split('@')[0]);
   return g.api.trackUrl(id); }
 function themeTick(force){ var now=Date.now(); if(!force&&now-TH.at<2000)return; TH.at=now; if(!TH.up)return;

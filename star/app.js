@@ -17,7 +17,8 @@
    v12.26.0：步驟設定都照那一格的日期拿（steps from／until；kindOf、runningOf、markOf、askRun 改收那一格 {slot, date}）；不給星的步驟（star_max 0）不顯示 0 顆、不算超時與沒拿滿；
             平板暫停有的原因不限時（meta kid_pause_nocap），時間到不自動繼續。分級給星（meta over_band_*）全在 engine。
    v12.27.0：手機直接調步驟與時間（在成長管理室改，這一頁沒有操作畫面）：草稿的當天調整 adj、日曆的「今天調整：」那一行、live.json 的長期調整 plan 都照著算，
-            寫檔、草稿、日曆時原樣留著（engine defOf、daySteps、stepStars 帶草稿）。 */
+            寫檔、草稿、日曆時原樣留著（engine defOf、daySteps、stepStars 帶草稿）。
+   v12.28.0：steps days 的 holiday／school 全在 engine；國定假日改從 since 起載入，過去的格才拿得到對的步驟。 */
 (function(){
 'use strict';
 var ST=window.STAR, GA=window.GAPI, SY=window.SYNC, LIB=window.LIBRARY, AUTH=window.STAR_AUTH, E=window.STAR_ENGINE, fillT=window.STAR_TEXT;
@@ -1332,7 +1333,7 @@ async function remind(quiet){
 async function load(){ if(busy)return; busy=true; $('btn-reload').disabled=true; status('<span>先檢查漏登與結算提醒…</span>');
   var rmsg=''; try{ rmsg=await remind(false); }catch(e){ rmsg='<span class="err">提醒檢查失敗：'+esc(errText(e))+'</span>'; }
   status('<span>讀取'+esc(CAL_LBL)+'…</span>');
-  try{ var t=nowTP(); var r=await Promise.all([listAll(CAL,addDays(t.date,-365),addDays(t.date,8)),listAll(HOL,addDays(t.date,-20),addDays(t.date,16))]);
+  try{ var t=nowTP(), hf=addDays(t.date,-20); if(SINCE<hf)hf=SINCE; /* v12.28.0 */ var r=await Promise.all([listAll(CAL,addDays(t.date,-365),addDays(t.date,8)),listAll(HOL,hf,addDays(t.date,16))]);
     S.events=r[0].map(slim); S.holidays=r[1].map(function(h){return {summary:h.summary,description:h.description||'',start:h.start}}); S.at=t.date+' '+t.hm; lsSet(S);
     S.msg=S.events.length+' 筆'+CAL_LBL+'事件｜'+rmsg.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim(); renderAll(); if(/class="err"/.test(rmsg))status(rmsg); else { status(''); if(/新建|刪除/.test(rmsg))toast(rmsg); }
   }catch(e){ status('<span class="err">讀取失敗：'+esc(errText(e))+'</span><span>確認已登入、'+esc(CAL_LBL)+'有分享給這個帳號後按「重新掃描」</span>'); }
