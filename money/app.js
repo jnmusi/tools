@@ -403,8 +403,8 @@ function askSheet() {
 function sellSheet() {
   var k = draft.k, x = E.sellInfo(S, k, draft.n), u = S[k].units;
   sheet('<div class="lead">' + Z('要賣幾份？') + '</div>' + (u > 1 ? '<div class="pricepad">' + btn('selln', '−', 'rd', { d: -1 }, draft.n <= 1) + '<b>' + draft.n + '</b>' + Z('份') + btn('selln', '＋', 'rd', { d: 1 }, draft.n >= u) + '</div>' : '') +
-    '<div class="flow"><b>' + x.back + '</b><i>→</i>' + Z('投資筒') + '</div>' + (x.win ? '<div class="flow"><b>' + x.win + '</b><i>→</i>' + Z('賺的') + '</div>' : x.lose ? '<div class="flow lo">' + Z('賠') + '<b>' + x.lose + '</b>' + Z('元') + '</div><div class="cap">' + Z(SAY.loss) + '</div>' : '') +
-    '<div class="tray mid">' + btn(askK ? 'askback' : 'close', Z('先不要'), 'ghost') + btn('sellok', Z('賣掉'), 'gold') + '</div>', 'small');
+    '<div class="flow"><b>' + x.back + '</b><i>→</i>' + Z('投資筒') + '</div>' + (x.win ? '<div class="flow"><b>' + x.win + '</b><i>→</i>' + Z('賺的') + '</div>' : x.lose ? '<div class="flow lo">' + Z('賠') + '<b>' + x.lose + '</b><i>→</i>' + Z('還給爸爸媽媽') + '</div><div class="cap">' + Z(SAY.loss) + '</div>' : '') +
+    '<div class="tray mid">' + btn(askK ? 'askback' : 'close', Z('先不要'), 'ghost') + btn('sellok', Z('賣掉'), 'gold') + '</div>', x.lose ? 'ask' : 'small');
 }
 /* 用投資筒的錢圓夢：先看到樹會變多小 */
 function dreamSheet() {
