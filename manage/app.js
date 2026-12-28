@@ -79,7 +79,7 @@ function dA(o){ var s=''; Object.keys(o||{}).forEach(function(k){ if(o[k]!=null)
 function counts(df){ return df&&(df.kind==='timed'||df.kind==='untimed'); }
 /* v14.2.0 離家、聽故事、熄燈的時刻一律問引擎（MG.goalNow＝當天選的 > 長期 > 設定表；週末與放假日當天沒選就沒有），跟平板同一個來源 */
 function goalName(g){ return g==='leave'?MG.R_NEW.out||'出門':g==='story'?MG.R_NEW.story||'故事':'熄燈'; }
-function midGoal(x){ return x.slot==='M'?'leave':ST.sleepAt&&nightDone(x)?'sleep':'story'; }
+function midGoal(x){ return x.slot==='M'?'leave':ST.sleepAt&&(nightDone(x)||E.storyState(ST,'N',x.date,x.d,Date.now())==='skip')?'sleep':'story'; } /* v14.7.0 記了沒聽故事就看熄燈 */
 function minsUntil(hm){ var n=nowTP(), a=MG.hm2m(n.hm)*60+n.sec, b=MG.hm2m(hm)*60; return Math.ceil((b-a)/60); }
 
 /* ---------- 提示音、震動、語音（每台手機各自開關，存本機） ---------- */
@@ -266,8 +266,11 @@ function lateRow(a,cur,data,ask){ if(!hasLateN())return '';
   return '<div class="laterow">'+btn(a,'晚歸 <b>'+(cur?'開':'關')+'</b>','latechip'+(cur?' on':''),dA(data(!cur)))+'<span>只算晚歸步驟</span></div>'; }
 function idleLate(){ return lateRow('idlelate',V.late,function(v){ return {v:v?'1':'0'}; },lateAsk()); }
 /* v13.7.4 記錄中的今晚：主卡下面的晚歸開關（還沒記步驟又過了提問時刻、沒回答過就問） */
-function liveLate(x){ var d=x.d; if(x.slot!=='N'||!hasLateN())return ''; var ask=lateAsk()&&!d.lateSet&&!d.late&&!d.steps.length;
-  return '<div class="card latecard">'+(ask?lateRow('act',null,function(v){ return {act:'nlateset',v:v?'1':'0'}; },true):lateRow('act',!!d.late,function(){ return {act:'nlate'}; },false))+'</div>'; }
+/* v14.7.0 今晚沒有聽故事：等同故事那一步記「沒聽」，再按一次改回還沒記；記了有聽就不出現（工單 SK-017） */
+function storyChip(x){ var df=x.defs.filter(function(q){ return q.kind==='story'; })[0], st=df&&MG.findSt(x.d,df.k+'|1'), off=!!st&&st.st==='skip'; if(!df||(st&&st.heard))return '';
+  return btn('act','今晚沒有'+esc(df.k)+(off?' ✓':''),'latechip'+(off?' on':''),dA(off?{act:'nundo',k:df.k+'|1'}:{act:'nheard',k:df.k+'|1',v:'n'})+' aria-pressed="'+off+'"'); }
+function liveLate(x){ var d=x.d, sc; if(x.slot!=='N')return ''; sc=storyChip(x); if(!hasLateN())return sc?'<div class="card latecard"><div class="laterow">'+sc+'</div></div>':''; var ask=lateAsk()&&!d.lateSet&&!d.late&&!d.steps.length;
+  return '<div class="card latecard">'+(ask?lateRow('act',null,function(v){ return {act:'nlateset',v:v?'1':'0'}; },true):lateRow('act',!!d.late,function(){ return {act:'nlate'}; },false).replace(/<span>[^<]*<\/span><\/div>$/,sc+'</div>'))+'</div>'; }
 /* v13.1.0「只看」：主卡大按鈕變灰、最下面一行「解鎖」（動作在點擊處理那裡擋） */
 function lockHero(h){ if(!lockOn()||!h)return h; var i=h.lastIndexOf('</div>');
   return h.replace(/^<div class="card (hero|idlecard)/,'<div class="card $1 locked')

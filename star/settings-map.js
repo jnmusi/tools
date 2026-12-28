@@ -2,7 +2,7 @@
 // 純函式、不碰畫面與網路，可在 node 測試。缺鍵或格式錯一律丟出 SettingsMapError，列出全部問題，不默默用預設值。
 // 程式碼不含任何家庭資料：名字、日曆、步驟、價目、提醒文字與家規時刻全部來自擁有者私人的設定試算表。
 
-export const VERSION = '12.29.0';
+export const VERSION = '12.29.1';
 export const SPEC_VERSION = '1.37';
 export const TABS = ['steps', 'prices', 'library', 'old_prices', 'situations', 'texts'];
 export const TIERS = ['home', 'half', 'day'];
@@ -20,6 +20,7 @@ export const TEXT_KEYS = ['voice_start', 'voice_start_untimed', 'voice_half', 'v
 // v12.27.0（選填，沒填用內建通用說法）：voice_sleep_soon、voice_sleep_now＝平板熄燈前 5 分鐘與到點各唸一次（可用 {min}）；
 //   mgr_adj_forever＝手機長期改時間時的提醒；mgr_voice_overplan＝手機推估來不及時唸的一句（可用 {min}）
 //   meta overplan_say_min（選填，1 以上的整數，沒填＝1）＝會超過幾分以上手機才唸那一句；畫面變色與「會超過 N 分」照舊從 1 分起
+// v12.29.1（選填，沒填用內建通用說法）：voice_sleep_late＝晚上不會再聽故事了（過了熄燈時刻或記了沒聽）、還有沒好的步驟時每分鐘一句（可用 {n}）；voice_over_zero_sleep＝那時正在做的步驟已經 0 顆（可用 {step}）
 // v12.29.0（選填，沒填就不顯示／不唸那一句，沒有內建說法）：kid_wear_today、kid_wear_tomorrow＝標了 wear 的步驟，計時畫面衣服上面那一行（可用 {lo}、{hi}）；
 //   voice_wear_today、voice_wear_tomorrow、voice_wear_changed＝選到或開始那一步時唸的（可用 {lo}、{hi}、{say}）；衣服對照表在 wear 分頁，見 wear.js
 export const KID_TEXT_KEYS = ['kid_wait_title', 'tablet_idle', 'kid_pick_hint', 'kid_picked', 'pause_reasons', 'kid_pause_reasons', 'kid_leave_cap', 'kid_now_stars',

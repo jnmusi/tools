@@ -80,3 +80,8 @@ test('同一格兩份草稿合併：不同項目都留著，同一項照後改�
   assert.deepEqual(m(dr(9, { ref: { 甲: 6 } }, { 'ref|甲': 5 }), dr(8, { off: ['乙'], leave: '08:40' }, { 'off|乙': 7, leave: 8 })).adj, { ref: { 甲: 6 }, off: ['乙'], leave: '08:40' });
   assert.deepEqual(m(dr(9, { ref: { 甲: 6 } }, { 'ref|甲': 5 }), dr(8, { ref: { 甲: 7 } }, { 'ref|甲': 6 })).adj, { ref: { 甲: 7 } }); assert.ok(!('adj' in m(dr(9, { off: ['乙'] }, { 'off|乙': 5 }), dr(8, null, { 'off|乙': 6 }))));
   assert.deepEqual(SY.mergeDraft(dr(9, { off: ['乙'] }), dr(3, { off: ['乙'] })).adj, { off: ['乙'] }); const plain = SY.mergeDraft(dr(9), dr(8)); assert.ok(!('adj' in plain) && !('adjAt' in plain)); const adj = { ref: { 甲: 6 }, off: ['乙', '丙'], add: ['末'], story: 'none' }; assert.deepEqual(SY.packAdj(SY.flatAdj(adj)), adj); });
+
+test('v12.29.1 今晚的故事：沒聽、有聽、過了熄燈時刻', () => { const s = (d, hm, date = D1, slot = 'N') => E.storyState(S, slot, date, d, ms(date, hm)), skip = N({ steps: [{ k: '故', rep: 1, st: 'skip' }] }), heard = N({ steps: [{ k: '故', rep: 1, heard: true }] });
+  assert.deepEqual([s(N(), '20:59'), s(N(), '21:00'), s(null, '21:00'), s(skip, '18:00'), s(skip, '21:30'), s(heard, '21:30'), s(N(), '21:30', D1, 'M')], ['', 'gone', 'gone', 'skip', 'skip', 'heard', '']);
+  assert.equal(s(N({ adj: { sleep: '21:40' } }), '21:30'), ''); assert.equal(s(N({ adj: { sleep: 'none' } }), '23:00'), ''); assert.equal(s(N(), '23:00', SAT), ''); assert.equal(s(N({ adj: { sleep: '00:10' } }), '23:00'), '');
+  const at = ms(D1, '20:50'), a = E.planOver(S, 'N', D1, N(), at), b = E.planOver(S, 'N', D1, skip, at); assert.equal(a - b, 50); });

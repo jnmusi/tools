@@ -385,9 +385,18 @@
       else sum += ref; });
     return { min: sum, n: n };
   }
+  /** v12.29.1 今晚的故事：'skip' 記了沒聽、'heard' 記了有聽、'gone' 過了熄燈時刻還沒記（故事綁時間，過了就沒有）、'' 還可以聽。早上都是 '' */
+  function storyState(STAR, slot, date, draft, now) {
+    if (slot !== 'N') return '';
+    var ks = stepsOn(STAR, 'N', date).filter(function (o) { return o.kind === 'story' && o.days !== 'off'; }), rec = '';
+    ks.forEach(function (o) { var st = firstOf(draft || { steps: [] }, o.k); if (st && st.heard) rec = 'heard'; else if (st && st.st === 'skip' && !rec) rec = 'skip'; });
+    if (rec) return rec;
+    var at = goalAt(STAR, 'sleep', date, draft); if (!at) return '';
+    return now >= msOf(date, at) + (hm2m(at) < 300 ? 864e5 : 0) ? 'gone' : '';
+  }
   /** v12.27.0 照參考時間做下去會超過目標時刻（早上離家／晚上聽故事）幾分：無條件進位；沒有目標、沒有還沒做的計時步驟、來得及都是 0 */
   function planOver(STAR, slot, date, draft, now) {
-    var at = goalAt(STAR, slot === 'M' ? 'leave' : 'story', date, draft); if (!at) return 0; var L = planLeft(STAR, slot, date, draft, now); if (!L.n) return 0;
+    var at = goalAt(STAR, slot === 'M' ? 'leave' : storyState(STAR, slot, date, draft, 0) === 'skip' ? 'sleep' : 'story', date, draft); if (!at) return 0; var L = planLeft(STAR, slot, date, draft, now); if (!L.n) return 0;
     return Math.max(0, Math.ceil((now + L.min * 60000 - msOf(date, at)) / 60000 - 1e-6));
   }
   /** v12.27.0 手機這一刻要不要唸「會超過」：這一格還沒唸過，而且超過的分鐘到了 meta overplan_say_min（沒填 1）。還沒到就不算唸過，到了那一刻才唸 */
@@ -539,7 +548,7 @@
   function nextSong(keys, last, ok) { var n = keys.length, at = keys.indexOf(last); for (var i = 1; i <= n; i++) { var k = keys[(at + i) % n]; if (!ok || ok(k)) return k; } return ''; }
   /** 這一天的這一格有沒有晚歸也要做的步驟（steps late=1） */
   function hasLate(STAR, slot, date) { return stepsOn(STAR, slot, date).some(function (o) { return o.late; }); }
-  var api = { freeDay: freeDay, kindOn: kindOn, songList: songList, nextSong: nextSong, setPlan: setPlan, planVal: planVal, mergePlan: mergePlan, planPut: planPut, normMin: normMin, goalAt: goalAt, nightMin: nightMin, msOf: msOf, offSteps: offSteps, waitIdle: waitIdle, started: started, fixMin: fixMin, endsOn: endsOn, addable: addable, adjHas: adjHas, addedIn: addedIn, adjLine: adjLine, parseAdj: parseAdj, planLeft: planLeft, planOver: planOver, overSay: overSay, sleepCue: sleepCue, ADJ_LINE: ADJ_LINE,
+  var api = { freeDay: freeDay, kindOn: kindOn, songList: songList, nextSong: nextSong, setPlan: setPlan, planVal: planVal, mergePlan: mergePlan, planPut: planPut, normMin: normMin, goalAt: goalAt, storyState: storyState, nightMin: nightMin, msOf: msOf, offSteps: offSteps, waitIdle: waitIdle, started: started, fixMin: fixMin, endsOn: endsOn, addable: addable, adjHas: adjHas, addedIn: addedIn, adjLine: adjLine, parseAdj: parseAdj, planLeft: planLeft, planOver: planOver, overSay: overSay, sleepCue: sleepCue, ADJ_LINE: ADJ_LINE,
     stepsOn: stepsOn, bandOf: bandOf, kidCapMs: kidCapMs, hasLate: hasLate, dayListOf: dayListOf, SYS_LINE: SYS_LINE, LATE_LINE: LATE_LINE, WED_LINE: WED_LINE, recorded: recorded, capOf: capOf, fullOf: fullOf, maxOf: maxOf, dlStars: dlStars, lateCut: lateCut, segsOf: segsOf, pauseMin: pauseMin, rawDur: rawDur, exactMs: exactMs, hmOfMs: hmOfMs, fixSig: fixSig, fixedOk: fixedOk, overOf: overOf, settled: settled, blockedBy: blockedBy, blockedAll: blockedAll, aftersOf: aftersOf, kidTiles: kidTiles, kidShows: kidShows, setOffDays: setOffDays, leaveCapOf: leaveCapOf, leaveCapDef: leaveCapDef, pastLeave: pastLeave, leaveCut: leaveCut, WHO: WHO, isNew: isNew, daySteps: daySteps, defOf: defOf, refOf: refOf, durOf: durOf, nameOf: nameOf, repOf: repOf,
     stepStars: stepStars, cellScore: cellScore, firstOf: firstOf, lineOrder: lineOrder, stepLine: stepLine, cellLines: cellLines, parseStepLine: parseStepLine, parseCell: parseCell, hm2m: hm2m, wdOf: wdOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.STAR_ENGINE = api;
