@@ -139,7 +139,7 @@ function liveObj(remote){ var loc=fdAll(), before=JSON.stringify([loc,RUN_F.map(
   var od=offList(remote); if(od.length)o.off=od;
   var nw=newsMerge(RUN.news,remote&&remote.news); if(nw){ if(JSON.stringify(nw)!==JSON.stringify(RUN.news))setTimeout(H.render,0); RUN.news=nw; o.news=nw; } /* v13.5.0 等候新聞 */
   planGot(remote&&remote.plan); if(RUN.plan)o.plan=RUN.plan; /* v14.2.0 長期調整 */
-  return o; }
+  return JSON.parse(JSON.stringify(o)); } /* v14.6.2 交出去的是複本：暫停、繼續是直接改 RUN.running，寫入還在路上時改到同一份，寫成後會被當成已經同步，下一筆就拿檔案的舊狀態蓋回來（平板收不到暫停；工單 SK-016） */
 /* v14.2.0 長期調整（live.json plan）：跟檔案的合併（engine mergePlan），變了就告訴引擎、記在這台、重算；setPlan 改一項：v＝null 改回設定表 */
 var PLAN_KEY='star12-plan', PLAN_SIG='null';
 function planGot(p){ var n=E.mergePlan(RUN.plan,p), sg=JSON.stringify(n); RUN.plan=n; if(sg===PLAN_SIG)return false; PLAN_SIG=sg; E.setPlan(n); try{ if(n)localStorage.setItem(PLAN_KEY,sg); else localStorage.removeItem(PLAN_KEY); }catch(e){} if(M)setTimeout(refresh,0); return true; }
