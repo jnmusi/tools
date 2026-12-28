@@ -150,7 +150,7 @@ function settle(j) { var L = layout(j.coins); [].forEach.call($('#pile').childre
 function btn(act, label, cls, data, dis) { var d = '', k; for (k in data || {}) d += ' data-' + k + '="' + esc(data[k]) + '"'; return '<button type="button" class="cbtn ' + (cls || '') + '" data-act="' + act + '"' + d + (dis ? ' disabled' : '') + '>' + label + '</button>'; }
 function panelHtml() {
   var j = cur, op = openNow(), o = E.pocket(S), c = E.tray(S), c0 = E.sumCoins(c), p = E.shown(S), idle = p.tight || c0 > p.bag ? p.idle : 0, n = showOf(j), line = '', h = '<h2>' + Z(j.name) + '</h2><div class="card amount">' + Z('裡面有') + '<b id="amt">' + n + '</b>' + Z('元') + '</div>';
-  if (j.k === 'want') return h + goalsHtml();
+  if (j.k === 'want') return h.replace('card amount', 'card amount low') + goalsHtml();
   if (j.k === 'invest') return h + investHtml();
   var due = op ? o.lackOffer : 0, gn = j.k === 'share' ? giveNow() : 0; if (due && j.k === 'share' && slot !== 'offer') slot = 'offer'; if (j.k === 'share') n -= S.buckets.offer + E.putSum(S, ['offer']);   // 奉獻不算進 100 元
   line = n >= R.needLine ? '滿 ' + R.needLine + ' 元了。' : '放到 ' + R.needLine + ' 元，還差 ' + (R.needLine - n) + ' 元。';
@@ -176,11 +176,22 @@ function investHtml() {
   return '<div class="card parts">' + row('買了東西的', p.held) + row('還沒買的', p.rest) + row('可以搬走的', p.back) + '</div>' + (bag ? '<div class="card say">' + Z('口袋剩 ' + bag + ' 元，送出後放進這裡，下次再買。') + '</div>' : '') +
     '<div class="tray low">' + btn('tomarket', Z('去市集'), 'gold') + (op && E.maxDream(S) ? btn('dream', Z('搬去想要筒'), 'ghost') : '') + '</div>';
 }
+/** 目標路（v2.3.0）：深色是想要筒的錢，淺色是投資筒的錢，小人站在兩個合起來的地方。每段路畫一樣長，不照價錢 */
+function roadHtml(more) {   // more：正在選、還沒按好的搬錢，多幾元到想要筒
+  var r = E.goalRoad(S), L = r.stops, n = L.length, pos = function (v) { var i, a = 0; for (i = 0; i < n; i++) { if (v < L[i].at) return (i + (v - a) / (L[i].at - a)) / n * 100; a = L[i].at; } return 100; }, x = pos(r.all).toFixed(1); if (!n) return ''; r.want += more || 0; r.invest -= more || 0;
+  return '<div class="road n' + n + '"><div class="rin"><div class="me" style="left:' + x + '%"><span class="here">' + Z('你在這裡') + '</span><i></i></div><div class="way"><i class="all" style="width:' + x + '%"></i><i class="has" style="width:' + pos(r.want).toFixed(1) + '%"></i></div>' +
+    L.map(function (g, i) { return '<div class="stop' + (g.far ? ' far' : '') + (r.all >= g.at ? ' on' : '') + '" style="left:' + ((i + 1) / n * 100) + '%"><span class="em">' + esc(g.icon) + '</span>' + Z(g.name.length > 4 ? g.name.slice(0, 3) + '…' : g.name) + Z(g.price + ' 元') + '</div>'; }).join('') + '</div>' +
+    '<div class="rkey"><i class="k1"></i>' + Z('想要筒 ' + r.want + ' 元') + '<i class="k2"></i>' + Z('投資筒 ' + r.invest + ' 元') + '</div></div>';
+}
+function delayText(n) {
+  var d = n > 0 ? E.goalDelay(S, n) : null; if (!d) return '';
+  return (d.buy ? '買了以後，到「' : '這 ' + n + ' 元花掉的話，到「') + d.name + '」' + (d.enough ? '的錢還是夠。' : '大約晚' + (d.weeks ? ' ' + d.weeks + ' 個星期。' : '不到 1 個星期。'));
+}
 function goalsHtml() {
-  var gp = E.goalProgress(S, wantMore()), h = (gp.length ? '' : '<div class="card say">' + Z('你想存錢買什麼？') + '</div>') + '<div class="goals">';
+  var gp = E.goalProgress(S, wantMore()), h = (gp.length ? '' : '<div class="card say">' + Z('你想存錢買什麼？') + '</div>') + '<div class="card roadcard">' + roadHtml() + '</div><div class="goals">';
   gp.forEach(function (g, i) {
-    h += '<div class="card goal"><div class="gh"><span class="em">' + esc(g.icon) + '</span>' + Z((i ? '第二：' : '第一：') + g.name) + '</div><div class="bar"><i style="width:' + Math.round(g.have / g.price * 100) + '%"></i></div>' +
-      '<div class="gl">' + Z(g.done ? S.buckets.want >= g.price ? '存到 ' + g.price + ' 元了！' : '錢夠了，先送出。' : '有 ' + g.have + ' 元，還差 ' + g.lack + ' 元') + '</div><div class="gb">' + (g.done && S.buckets.want >= g.price ? btn('goalbuy', Z('買到了'), 'sm gold', { id: g.id }) : '') + btn('goaldel', Z('不要了'), 'sm ghost', { id: g.id }) + '</div></div>';
+    h += '<div class="card goal"><div class="gh"><span class="em">' + esc(g.icon) + '</span>' + Z(g.name) + '</div>' +
+      '<div class="gl">' + Z(g.done ? S.buckets.want >= g.price ? '存到 ' + g.price + ' 元了！' : '錢夠了，先送出。' : '還差 ' + g.lack + ' 元') + '</div><div class="gb">' + (g.done && S.buckets.want >= g.price ? btn('goalbuy', Z('買到了'), 'sm gold', { id: g.id }) : '') + btn('goaldel', Z('不要了'), 'sm ghost', { id: g.id }) + '</div></div>';
   });
   return h + '</div><div class="tray low">' + (gp.length < R.maxGoals ? btn('goalnew', Z('加一個目標'), 'gold') : '') + (gp.length > 1 ? btn('goalswap', Z('換順序'), 'ghost') : '') + btn('spend', Z('拿錢出來用'), 'ghost', null, !amtOf(cur)) + (openNow() && gp.length && E.treeValue(S) ? btn('dream', Z('用投資筒的錢'), 'ghost') : '') + '</div>';
 }
@@ -464,8 +475,8 @@ function dreamSheet() {
   var max = E.maxDream(S), d = S.draft, was = d.dream, v0 = E.shown(S).invest + was;
   if (!max) { sheet('<div class="lead">' + Z('投資筒的錢要先買一樣，賣掉或放滿以後，才可以拿去想要筒。') + '</div><div class="tray mid">' + btn('close', Z('知道了'), 'gold') + '</div>', 'small'); return; }
   draft.n = Math.max(0, Math.min(draft.n, max));
-  sheet('<div class="lead">' + Z('從投資筒拿多少元？') + '</div>' + pad('dreamn', draft.n, [-10, -1], [1, 10]) + '<div class="flow">' + Z('投資筒') + '<b>' + v0 + '</b><i>→</i><b>' + (v0 - draft.n) + '</b>' + Z('元') + '</div><div class="cap mid">' + Z(draft.n >= 5 ? '以後每個月大約少賺 ' + Math.round(draft.n * (R.dep.back / R.dep.price - 1)) + ' 元。' : '拿得越多，以後賺得越少。') + '</div>' +
-    '<div class="tray mid">' + btn('close', Z('先不要'), 'ghost') + btn('dreamok', Z('好了'), 'gold') + '</div>');
+  sheet('<div class="lead">' + Z('從投資筒拿多少元？') + '</div>' + pad('dreamn', draft.n, [-10, -1], [1, 10]) + roadHtml(draft.n - was) + '<div class="flow">' + Z('投資筒') + '<b>' + v0 + '</b><i>→</i><b>' + (v0 - draft.n) + '</b>' + Z('元') + '</div><div class="cap mid">' + Z(draft.n >= 5 ? '以後每個月大約少賺 ' + Math.round(draft.n * (R.dep.back / R.dep.price - 1)) + ' 元。' : '拿得越多，以後賺得越少。') + '</div>' + (draft.n ? '<div class="cap mid late2">' + Z(delayText(draft.n)) + '</div>' : '') +
+    '<div class="tray mid">' + btn('close', Z('先不要'), 'ghost') + btn('dreamok', Z('好了'), 'gold') + '</div>', 'roadpaper');
 }
 /* 送出前的清單：每個筒要放進哪幾顆、拿出哪幾顆。跟大人那邊看到的一樣 */
 function rowsOf(p) {

@@ -152,6 +152,17 @@ t = own('fund', 3, 45, 19); t.seed = seedFor('fund', 2, 1); auto(t); E.advanceTo
 
 /* 圓夢：從投資筒拿錢 */
 t = own('fund', 2, 20, 12, { invest: 50 }); eq([t.buckets.invest, E.maxDream(t)], [30, 0], '還沒買過東西的錢不能搬去想要筒'); t.back = 30; eq(E.maxDream(t), 30, '買過、拿回來的可以'); okk(E.setDream(t, 30).ok); eq(E.treeNext(t), 54 - 30 + 50, '樹會變多少（還沒分的 50 元先算投資）'); D(t, 'need', [5]); D(t, 'home', [5]); rs = E.submit(t); eq([jars(t)[4], jars(t)[3], rs.sub.dream], [30, 60, 30], '30 元搬到想要筒'); okk(E.checkState(t));
+/* v2.3.0 目標路：路牌、位置、晚幾個星期 */
+(function () {
+  var pct = R.offerPct, mf = R.minFull; R.offerPct = 10; R.minFull = 0;
+  var mkr = function (o, g) { o.seed = 'road'; o.startYmd = '2026-12-26'; var s = E.newState(o); s.back = o.invest || 0; E.advanceTo(s, 1); E.applyLive(s, { weeks: {}, adjusts: [] }, '2026-12-26'); (g || []).forEach(function (x) { okk(E.addGoal(s, { name: x[0], price: x[1] }).ok); }); return s; }, st = function (s) { return E.goalRoad(s).stops.map(function (x) { return [x.name, x.at, x.far]; }); }, s, r;
+  eq(st(mkr({})), [['陀螺', 800, true]], '沒有目標：只有遠方的'); eq(st(mkr({ invest: 800 })), [['對戰組', 2000, true]], '走到 800 就換 2000'); eq(st(mkr({ invest: 2500 })), [['對戰組', 2000, true]], '都走過了還是留著');
+  eq(st(mkr({}, [['書', 80]])), [['書', 80, false], ['陀螺', 880, true]]); eq(st(mkr({}, [['書', 80], ['陀螺', 700]])), [['書', 80, false], ['陀螺', 780, false], ['對戰組', 2780, true]], '名字一樣就不重複'); eq(st(mkr({}, [['車', 3000]])), [['車', 3000, false]], '他的目標更貴：沒有遠方的');
+  s = mkr({ need: 110, give: 100, invest: 150, want: 20 }, [['書', 80]]); r = E.goalRoad(s); eq([r.want, r.invest, r.all], [20, 150, 170]); okk(E.setDream(s, 60).ok); r = E.goalRoad(s); eq([r.want, r.invest, r.all], [80, 90, 170], '搬錢：位置不動'); eq([E.goalDelay(s, 60).buy, E.goalDelay(s, 59).buy, E.goalDelay(s, 59).name], [true, false, '書'], '草稿裡已經搬的不會算兩次');
+  eq([E.weeksTo(s, 250, 800), E.weeksTo(s, 150, 800), E.weeksTo(s, 250, 2000), E.weeksTo(s, 150, 2000)], [13, 15, 39, 42], '兩個筒都滿：每星期 45 元'); eq(E.weeksTo(mkr({}), 0, 70), 7, '從頭開始：第 7 個星期才有 70 元以上'); eq(E.weeksTo(s, 800, 800), 0);
+  s = mkr({ need: 100, give: 100, invest: 900, want: 0 }, [['書', 80], ['大積木', 700]]); eq([E.goalDelay(s, 80).enough, E.goalDelay(s, 80).weeks], [true, 0], '買了還是夠'); s = mkr({ need: 100, give: 100, invest: 300, want: 0 }); var last = 0, okm = true; for (var n = 1; n <= 300; n++) { var w = E.goalDelay(s, n).weeks; if (w < last) okm = false; last = w; } okk(okm && last === 6, '拿越多晚越久：' + last); eq(E.goalDelay(mkr({ invest: 3000 }, [['車', 2500]]), 2500), null, '沒有下一個目標');
+  R.offerPct = pct; R.minFull = mf;
+})();
 /* v2.2.0 投資筒的錢要先買一樣，賣掉或到期拿回來才能搬去想要筒；買剩的留在投資筒等下次 */
 (function () {
   var L = { weeks: {}, adjusts: [] }, to = function (s, w) { E.advanceTo(s, w); E.applyLive(s, L, E.weekStart(s, w)); }, go = function (s) { okk(auto(s).ok, '送出'); okk(E.checkState(s) && (s.back || 0) <= s.buckets.invest, '拿回來的不會比投資筒多'); };

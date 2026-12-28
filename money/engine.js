@@ -545,6 +545,32 @@ function goalProgress(s, more) {   // more：草稿裡要從投資筒搬過來�
   var left = s.buckets.want + (more || 0);
   return s.goals.map(function (g) { var have = Math.min(left, g.price); left -= have; return { id: g.id, name: g.name, icon: g.icon, price: g.price, have: have, lack: g.price - have, done: have >= g.price }; });
 }
+/* ---------- 目標路（v2.3.0）：想要筒加投資筒走到哪裡、花掉幾元以後下一個目標大約晚幾個星期 ---------- */
+var FAR = [{ price: 800, name: '陀螺', icon: '🌀' }, { price: 2000, name: '對戰組', icon: '🎮' }];   // 遠方的路牌（規則書二.6 的後兩階）
+/** 路上的路牌與現在的位置。want、invest 是畫面上兩個筒的數字：搬錢時一個多一個少，合起來不變，所以搬錢小人不動，買了才後退。
+    路牌先放他自己的目標，照順序一個接一個，最後放一個遠方的：比他自己的都貴、名字不一樣；錢夠到那裡了就換下一階 */
+function goalRoad(s) {
+  var v = shown(s), all = v.want + v.invest, at = 0, big = 0, L = s.goals.map(function (g) { at += g.price; big = Math.max(big, g.price); return { id: g.id, name: g.name, icon: g.icon, price: g.price, at: at, far: false }; });
+  var F = FAR.filter(function (f) { return f.price > big && !s.goals.some(function (g) { return g.name === f.name; }); }), f = F.filter(function (x) { return all < at + x.price; })[0] || F[F.length - 1];
+  if (f) L.push({ id: 0, name: f.name, icon: f.icon, price: f.price, at: at + f.price, far: true });
+  return { want: v.want, invest: v.invest, all: all, stops: L };
+}
+/** 現在有 have 元，每個星期都有平常的零用錢、照規則分，大約幾個星期後想要筒加投資筒會有 price 元。只算放進去的錢，不算投資會賺會賠 */
+function weeksTo(s, have, price) {
+  var R = RULES, off = offerOf(R.allowance), v = shown(s), need = v.need, give = v.share - s.buckets.offer - putSum(s, ['offer']), n = 0, m, a;
+  while (have < price && n < 5000) {
+    n++; if (need >= R.needLine && give >= R.needLine) { have += R.allowance - off - R.minFull - Math.max(0, R.minFull - off); need += R.minFull; give += Math.max(0, R.minFull - off); continue; }
+    m = R.allowance - 3 * R.minEach; need += R.minEach; give += Math.max(0, R.minEach - off);
+    a = Math.min(m, Math.max(0, R.needLine - need)); need += a; m -= a; a = Math.min(m, Math.max(0, R.needLine - give)); give += a; m -= a; have += R.minEach + m;
+  }
+  return n;
+}
+/** 從投資筒搬 n 元到想要筒、然後花掉，下一個目標大約晚幾個星期。夠買第一個目標（buy）：花的是它的價錢，看它後面那個目標；
+    還不夠買、或沒設目標：花的是這 n 元，看路上第一個目標。沒有下一個目標回 null */
+function goalDelay(s, n) {
+  var r = goalRoad(s), g0 = s.goals[0], buy = !!g0 && r.want - s.draft.dream + n >= g0.price, cost = buy ? g0.price : n, g = r.stops[buy ? 1 : 0]; if (!g) return null;
+  return { buy: buy, name: g.name, price: g.price, weeks: weeksTo(s, r.all - cost, g.price) - weeksTo(s, r.all, g.price), enough: r.all - cost >= g.price };
+}
 function buyGoal(s, id) {
   var g = s.goals.filter(function (x) { return x.id === id; })[0];
   if (!g) return fail('goal');
@@ -721,7 +747,7 @@ return {
   open: open, pocket: pocket, shown: shown, investParts: investParts, tray: tray, paidOf: paidOf, putSum: putSum, drop: drop, canTakeBack: canTakeBack, takeBack: takeBack, maxCart: maxCart, helpBuy: helpBuy, setCart: setCart, sellInfo: sellInfo, setSell: setSell, winNow: winNow, setKeep: setKeep, maxDream: maxDream, setDream: setDream,
   whyNot: whyNot, fillPlan: fillPlan, unsent: unsent, onTable: onTable, preview: preview, submit: submit, putAgain: putAgain, subOf: subOf, treeValue: treeValue, treeNext: treeNext, priceLine: priceLine,
   priceNow: priceNow, held: held, spend: spend, offerOf: offerOf, offerReady: offerReady, giveOffer: giveOffer, upgrade: upgrade,
-  addGoal: addGoal, removeGoal: removeGoal, swapGoals: swapGoals, goalProgress: goalProgress, buyGoal: buyGoal,
+  addGoal: addGoal, removeGoal: removeGoal, swapGoals: swapGoals, goalProgress: goalProgress, goalRoad: goalRoad, weeksTo: weeksTo, goalDelay: goalDelay, buyGoal: buyGoal,
   canUndo: canUndo, undo: undo, adjust: adjust, custody: custody, jarTotal: jarTotal, sellCost: sellCost, nextEarn: nextEarn, checkState: checkState, MAX_MONEY: MAX_MONEY,
   weekReport: weekReport, closedWeeks: closedWeeks, monthsReady: monthsReady, quartersReady: quartersReady,
   monthReport: monthReport, quarterReport: quarterReport, parentMonths: parentMonths
