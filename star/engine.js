@@ -385,14 +385,13 @@
       else sum += ref; });
     return { min: sum, n: n };
   }
-  /** v12.29.1 今晚的故事：'skip' 記了沒聽、'heard' 記了有聽、'gone' 過了熄燈時刻還沒記（故事綁時間，過了就沒有）、'' 還可以聽。早上都是 '' */
+  /** v12.29.1 今晚的故事：'skip' 記了沒聽、'heard' 記了有聽、'gone' 到了聽故事時刻或熄燈時刻還沒記（v12.29.2 起看先到的那個；只管平板還提不提故事）、'' 還沒到。早上都是 '' */
   function storyState(STAR, slot, date, draft, now) {
     if (slot !== 'N') return '';
     var ks = stepsOn(STAR, 'N', date).filter(function (o) { return o.kind === 'story' && o.days !== 'off'; }), rec = '';
     ks.forEach(function (o) { var st = firstOf(draft || { steps: [] }, o.k); if (st && st.heard) rec = 'heard'; else if (st && st.st === 'skip' && !rec) rec = 'skip'; });
     if (rec) return rec;
-    var at = goalAt(STAR, 'sleep', date, draft); if (!at) return '';
-    return now >= msOf(date, at) + (hm2m(at) < 300 ? 864e5 : 0) ? 'gone' : '';
+    return ['story', 'sleep'].some(function (g) { var at = goalAt(STAR, g, date, draft); return !!at && now >= msOf(date, at) + (hm2m(at) < 300 ? 864e5 : 0); }) ? 'gone' : '';
   }
   /** v12.27.0 照參考時間做下去會超過目標時刻（早上離家／晚上聽故事）幾分：無條件進位；沒有目標、沒有還沒做的計時步驟、來得及都是 0 */
   function planOver(STAR, slot, date, draft, now) {

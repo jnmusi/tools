@@ -107,7 +107,8 @@
    v12.29.0：steps wear（today／tomorrow）：計時畫面參考時間下面多一塊「照氣溫選好的一套衣服」（計時、不計時、搬平板待命、截止型都有），選到或開始那一步時接在 pick_text 後面唸一次。
             氣溫由平板直接向 Open-Meteo 查，對照表在設定表 wear 分頁，一天只選定一套、差很多才換（算法在 ./wear.js；window.STAR_WEAR）。沒有那一天的資料就整塊不顯示、不唸。
    v12.29.1：過了熄燈時刻、或大人記了今晚沒聽故事，就不再提聽故事（engine storyState）：故事倒數條收起；每分鐘的「還有 N 步」照講到做完或送出，改唸 texts voice_sleep_late；
-            正在做的那一步已經 0 顆時改唸 voice_over_zero_sleep。兩句都選填，沒填用內建說法。 */
+            正在做的那一步已經 0 顆時改唸 voice_over_zero_sleep。兩句都選填，沒填用內建說法。
+   v12.29.2：界線提前到聽故事時刻（和熄燈時刻看先到的）：到點只講那一句「聽故事時間到了」，倒數條多留 1 分鐘就收起，之後都不提故事；texts voice_story_late 不再用。 */
 (function(){
 'use strict';
 var ST=window.STAR, SY=window.SYNC, KF=window.KIDFILE, AUTH=window.STAR_AUTH, fillT=window.STAR_TEXT, E=window.STAR_ENGINE, ZY=window.ZY, MU=window.KIDMUSIC||null, SC=window.KIDSCENE||null; /* v12.23.0 場景（../cockpit/scene.js）：沒載入時畫面與行為照舊 */
@@ -148,11 +149,10 @@ var VAR={
   voice_leave_late:['出門時間過了，還有 {n} 步，加油！','已經過了出門時間，剩下 {n} 步，快一點！','趕快完成最後 {n} 步，我們要出門了！'],
   /* v12.10.0 總結頁的本週目標（有選目標才講）：{n} 這週已有幾顆、{m} 還差幾顆 */
   voice_goal_left:['已經存了 {n} 顆星，離目標還差 {m} 顆。','目標還差 {m} 顆，現在有 {n} 顆星，加油！','存了 {n} 顆星了，再 {m} 顆就達到目標。'], /* v12.18.0 進度看可用星數（跨週） */
-  voice_goal_met:['恭喜！目標達成了！','太棒了，目標的星星存夠了！','星星夠了，目標達成，恭喜你！'],
-  voice_story_late:['聽故事時間過了，還有 {n} 步，加油！','剩下 {n} 步，做完就可以準備睡覺了！','再 {n} 步就好了，加油！'] };
+  voice_goal_met:['恭喜！目標達成了！','太棒了，目標的星星存夠了！','星星夠了，目標達成，恭喜你！'] };
 VAR.voice_repeat=['{step}，專心做。','記得專心{step}。','{step}，繼續加油。']; /* v12.11.0 定時重複提醒（steps repeat_sec） */
 VAR.voice_over_zero_m=VAR.voice_over_zero_n=['加油，把{step}做完。','慢慢來，{step}做完就好。','還差一點，把{step}做完。']; /* v12.26.0 現在完成是 0 顆 */
-/* v12.29.1 晚上不會再聽故事了（過了熄燈時刻，或記了沒聽） */
+/* v12.29.1 晚上不再提故事（v12.29.2 到了聽故事時刻，或記了沒聽） */
 VAR.voice_sleep_late=['還有 {n} 步，做完就可以準備睡覺了！','剩下 {n} 步，加油！','再 {n} 步就好了，加油！'];
 VAR.voice_over_zero_sleep=['{step}還沒好，做完就可以準備睡覺。','加油，把{step}做完。','慢慢來，{step}做完就好。'];
 /* v12.11.0 texts 有寫就只用寫的那幾種說法、不補內建的（分段引導可以整句照唸） */
@@ -316,7 +316,7 @@ function lowCap(df){ var c=E.capOf(df); return c!=null&&c<=1; } /* star_max 0 �
 /* v12.26.0 分級給星的日期：現在完成拿幾顆（計時步驟、第一次、star_max 不是 0 或 1）；不適用回 null */
 function nowStars(r,df,el){ return df&&df.kind==='timed'&&!((+r.rep||1)>1)&&!lowCap(df)&&E.bandOf(ST,r.date)?projStars(r,df,el):null; }
 function nowHtml(n){ return ST.texts.kid_now_stars?TZ('kid_now_stars',{n:n}):ZY.join(['現在完成',' '+n+' ','顆','星']); }
-/* v12.29.1 今晚不會再聽故事了：記了沒聽，或過了熄燈時刻 */
+/* v12.29.1 今晚不再提故事：記了沒聽，或到了聽故事時刻（v12.29.2） */
 function noStory(slot,date,d,now){ var s=E.storyState(ST,slot,date,d,now); return s==='skip'||s==='gone'; }
 /* 超過參考時間後的鼓勵：兩顆星以上每 1 分鐘、只剩一顆每 30 秒（v12.10.0 star_max 1 以下的步驟照一般）；v12.26.0 現在完成是 0 顆換一種說法、每 1 分鐘 */
 function encOf(r,df,el){ var ps=projStars(r,df,el), zero=ps===0&&!lowCap(df), low=ps===1&&!lowCap(df); return {zero:zero,iv:low?30000:60000,key:zero?(r.slot==='M'?'voice_over_zero_m':noStory(r.slot,r.date,draftOfRun(r),Date.now())?'voice_over_zero_sleep':'voice_over_zero_n'):low?'voice_over_low':'voice_over'}; }
@@ -585,10 +585,10 @@ function leaveState(now,late){ if(!S.live)return null; var p=tpParts(), date=p.y
     if(!d||d.submitted)return;
     var at=E.goalAt(ST,slot==='M'?'leave':'story',date,d), L=at&&Object.assign({},LEAVE_DEF[slot],(ST.leave||{})[slot],{at:at}); if(!L)return;
     var ends=ST.steps['new'][slot].filter(function(o){ return o.days!=='off'&&(slot==='M'?o.kind==='point':(o.kind==='story'||o.kind==='point')); }); /* v12.10.0 停用的終點不算 */
-    if(!late&&noStory(slot,date,d,now))return; /* v12.29.1 倒數條收起，過時提醒照講 */
     if(ends.some(function(o){ var st=E.firstOf(d,o.k); if(late&&o.kind==='story'&&st&&st.st==='skip')return false; return st&&(st.e||st.heard||st.st); }))return;
     if(ST.steps['new'][slot].some(function(o){ return o.kind==='point'&&o.days==='off'; })&&stepsLeft(slot,date,d)===0)return; /* 終點停用：0 步就收起 */
-    var atMs=Date.parse(date+'T'+L.at+':00+08:00'), from=atMs-L.barMin*60000; if(late?(now<atMs||(slot==='M'&&now>=atMs+LATE_M_MAX_MIN*60000)):(now<from||now>atMs+30*60000))return;
+    var atMs=Date.parse(date+'T'+L.at+':00+08:00'), from=atMs-L.barMin*60000; if(!late&&!(now>=atMs&&now<atMs+60000)&&noStory(slot,date,d,now))return; /* v12.29.2 到點那一句講完就收起，過時提醒照講 */
+    if(late?(now<atMs||(slot==='M'&&now>=atMs+LATE_M_MAX_MIN*60000)):(now<from||now>atMs+30*60000))return;
     out={slot:slot,L:L,date:date,d:d,from:from,at:atMs,left:atMs-now,p:Math.min(1,(now-from)/(L.barMin*60000)),label:L.at.replace(/^0/,'')}; });
   return out; }
 /* v12.8.0 這一格還沒好的步驟數（計時與不計時；晚上還不知道在家或外食時都算） */
@@ -616,7 +616,7 @@ function lateTick(ls,now){ if(!ls||ls.left>0)return; var key=ls.date+'|'+ls.slot
   var r=S.running; if(r&&r.date===ls.date&&r.slot===ls.slot&&pausedEff(r,now))return;
   if(now-(S.lastSpeakAt||0)<GAP){ L.next=(S.lastSpeakAt||0)+GAP; return; }
   var up=stepSpeechIn(now); if(up<GAP){ L.next=now+up+GAP; return; }
-  speak(TV(ls.slot==='M'?'voice_leave_late':noStory(ls.slot,ls.date,ls.d,now)?'voice_sleep_late':'voice_story_late',{n:n})); L.next=now+LATE_MS; }
+  speak(TV(ls.slot==='M'?'voice_leave_late':'voice_sleep_late',{n:n})); L.next=now+LATE_MS; }
 /* ---------- v12.27.0 熄燈前 5 分鐘與到點各講一次 ---------- */
 var NIGHT_KEY='star12-night', SLEEP_SOON=5; S.night=null; S.sleepSaid={};
 if(ST.sleepAt)try{ S.night=JSON.parse(localStorage.getItem(NIGHT_KEY)||'null'); }catch(e){}
