@@ -44,8 +44,8 @@ NV.len=function(e){ return e.allday?Math.round((e.est!=null?e.est:SM.EST_GUESS)*
 NV.nb=function(t){ var m=NV.nm(t); return '<b>'+esc(m.a)+'</b>'+(m.b?'<span class="m stp">'+esc(m.b)+'</span>':''); };
 /* 整理共用程式產生的小卡：直線改成一般標點 */
 NV.tpl=function(h,f){ var t=document.createElement('template'); t.innerHTML=h; f(t.content); return t.innerHTML; };
-/* 平板直的：標題旁邊的小標籤，一眼分得出急不急、多久、哪一本日曆、哪個專案、在等誰 */
-NV.tags=function(e){ var L=[], t=function(c,h){ L.push('<span class="tg '+c+'">'+h+'</span>'); }, l=NV.late(e), ps=peerSt(e,view&&view.day?view.day.date:null); if(l)t(/class="crit"/.test(l)?'t-c':'',l); if(e.rule&&e.rule.imp==='高')t('t-i','重要'); t('',(e.allday&&e.est==null?'約 ':'')+NV.du(NV.len(e))); t('t-k','<i class="dot '+NV.cc(e)+'"></i>'+esc(e.cal)); if(e.project&&e.project!==e.cal)t('t-p',esc(e.project)); if(ps)t(ps[1]?'t-c':'',esc(ps[0])); return '<span class="m tgs">'+L.join('')+'</span>'; };
+/* 平板直的：標題旁邊的小標籤，一眼分得出急不急、多久、用哪個模型（開場白有寫才有）、哪個專案（沒有專案才寫日曆，左邊色條已經分得出日曆）、在等誰 */
+NV.tags=function(e){ var L=[], t=function(c,h){ L.push('<span class="tg '+c+'">'+h+'</span>'); }, l=NV.late(e), ps=peerSt(e,view&&view.day?view.day.date:null); if(l)t(/class="crit"/.test(l)?'t-c':'',l); if(e.rule&&e.rule.imp==='高')t('t-i','重要'); t('',(e.allday&&e.est==null?'約 ':'')+NV.du(NV.len(e))); var md0=uzPgModel(e); if(md0)t('t-m',esc(md0)); t('t-k','<i class="dot '+NV.cc(e)+'"></i>'+esc(e.project||e.cal)); if(ps)t(ps[1]?'t-c':'',esc(ps[0])); return '<span class="m tgs">'+L.join('')+'</span>'; };
 NV.row=function(e,o){ o=o||{}; var bits=[NV.late(e),NV.du(NV.len(e))+(e.allday&&e.est==null?'（暫估）':''),esc(e.cal)]; var ps=peerSt(e,view&&view.day?view.day.date:null); if(ps)bits.push('<span class="'+(ps[1]?'crit':'')+'">'+esc(ps[0])+'</span>');
   if(e.rule&&e.rule.imp==='高')bits.push('重要');
   var add=e.movable&&!e.finished, sub=o.tag?NV.tags(e):'<span class="m">'+bits.filter(Boolean).map(function(b){ return '<span class="nw">'+b+'</span>'; }).join('・<wbr>')+'</span>';
