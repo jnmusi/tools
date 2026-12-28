@@ -10,6 +10,8 @@ NV.du=function(m){ m=Math.round(m); if(m<=0)return '0 分'; var h=Math.floor(m/6
 /* 電腦：待排、找攤開成幾欄，詳情開在右邊 */
 NV.wide=function(){ return window.innerWidth>=1180; };
 NV.phone=function(){ return window.innerWidth<=600; };
+/* 平板（書桌排法）：直的 port、橫的 land；其他是空字串。橫的只認手指或筆操作的裝置，電腦視窗照電腦版 */
+NV.tab=function(){ var w=window.innerWidth, h=window.innerHeight; if(w<=600)return ''; if(w<=980)return 'port'; return w<=1400&&matchMedia('(pointer:coarse)').matches?(w>=h?'land':'port'):''; };
 NV.day=function(j){ return model.days[j]; };
 NV.dname=function(j){ return j===0?'今天':j===1?'明天':'週'+SM.wdName(model.days[j].date); };
 NV.dn2=function(date){ return +date.slice(8,10); };

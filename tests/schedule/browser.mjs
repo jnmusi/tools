@@ -18,8 +18,8 @@ function siteFile(u) {
 }
 export const launch = () => chromium.launch(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : { channel: 'chrome' });
 
-export async function openPage(browser, { mobile = false, fake = makeFake(), init, at = '/schedule/', size } = {}) {
-  const ctx = await browser.newContext({ timezoneId: 'Asia/Taipei', locale: 'zh-TW', serviceWorkers: 'block', viewport: size || (mobile ? { width: 390, height: 844 } : { width: 1280, height: 900 }), isMobile: mobile, hasTouch: mobile });
+export async function openPage(browser, { mobile = false, fake = makeFake(), init, at = '/schedule/', size, touch } = {}) {
+  const ctx = await browser.newContext({ timezoneId: 'Asia/Taipei', locale: 'zh-TW', serviceWorkers: 'block', viewport: size || (mobile ? { width: 390, height: 844 } : { width: 1280, height: 900 }), isMobile: mobile || !!touch, hasTouch: mobile || !!touch });
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', e => errors.push('pageerror ' + (e.stack || e.message)));
   page.on('console', m => { if (m.type() === 'error' && !/favicon/.test(m.text())) errors.push('console ' + m.text()); });
