@@ -75,6 +75,9 @@ var TIME_LBL={}; TIME_LBL[R_OLD.arrive]='arrive'; TIME_LBL['完成']='done'; TIM
 var MED_N=5, MED_OVER=5;
 var SITU=ST.situations;
 var EX_REASONS=(ST.texts.exempt_reasons?ST.texts.exempt_reasons.split(/[、,，]/).map(function(x){return x.trim()}).filter(Boolean):['病假','事假','出遊','停課']), EXEMPT_RE=/^\s*免登\s*([MN])?\s*(.*)$/i;
+/* v14.8.1 在家規矩（名稱只放設定表 meta confine_name，沒填就整塊不出現）：標題「<名稱> 到 MM/DD 原因」；結束日一律由起算日算 */
+var GDN=(function(){ var v=(ST.meta||{}).confine_name, n=String(v==null?'':v).trim(); return !n||/[\r\n]/.test(n)?'':n; })();
+var GD_RE=GDN?new RegExp('^\\s*'+GDN.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?:\\s+到\\s*\\d{1,2}\\/\\d{1,2})?(?:\\s+(.*))?$'):/(?!)/;
 var CX_RE=/^\s*C\s*\+\s*(\d+)(?!\d)\s*(.*)$/i; /* v13.3.0 週六加星（C+N 名稱） */
 var SATB=(function(){ var m=ST.meta||{}, nm=String(m.sat_bonus_name==null?'':m.sat_bonus_name).trim(), n=String(m.sat_bonus_stars==null?'':m.sat_bonus_stars).trim();
   if(!nm||/[\r\n]/.test(nm)||!/^\d+$/.test(n)||!(+n>0))return null; return {name:nm,stars:+n}; })();
@@ -352,7 +355,7 @@ function shelfItems(){ return libItems().filter(function(it){ return it.onShelf&
 
 function model(){
   var t=nowTP(), today=t.date;
-  var stars=[], sets=[], bonuses=[], off={}, exempt={}, cx=[];
+  var stars=[], sets=[], bonuses=[], off={}, exempt={}, cx=[], ground=[];
   S.holidays.forEach(function(h){ if(/國定假日/.test(h.description||''))off[evDate(h)]=h.summary||'國定假日'; });
   OFFD=off;
   S.events.forEach(function(ev){ var d=evDate(ev), m;
@@ -363,6 +366,7 @@ function model(){
       o.over=o.n>o.full; o.rn=Math.min(o.n,o.full);
       stars.push(o); }
     else if((m=ev.summary.match(EXEMPT_RE))){ var sl=m[1]?m[1].toUpperCase():''; var why=m[2].trim()||'免登'; (sl?[sl]:['M','N']).forEach(function(z){ exempt[d+'|'+z]={id:ev.id,reason:why,url:ev.htmlLink,whole:!sl}; }); }
+    else if((m=ev.summary.match(GD_RE))){ ground.push({id:ev.id,date:d,end:groundEnd(d),reason:(m[1]||'').trim(),url:ev.htmlLink}); }
     else if((m=ev.summary.match(CX_RE))){ cx.push({id:ev.id,date:d,n:+m[1],name:m[2].trim(),url:ev.htmlLink,at:evAt(ev)}); }
     else if((m=ev.summary.match(BONUS_RE))){ bonuses.push({id:ev.id,date:d,n:+m[1],name:m[2].trim()||'補回',url:ev.htmlLink}); }
     else if((m=ev.summary.match(SET_RE))){ var rest=m[2].trim(); var bm=rest.match(BONUS_TAG); var q=bm?(bm[1]?+bm[1]:+m[1]):0; rest=rest.replace(BONUS_TAG,'').trim(); var items=rest?rest.split(/[＋+]/).map(function(x){return x.trim()}).filter(Boolean):[];
@@ -408,7 +412,7 @@ function model(){
     cx.forEach(function(c){ if(c.date>=ws&&c.date<nws&&(setAt==null||atKey(c.at)<setAt))wx+=c.n; }); wk+=wx;
     var opts=[]; for(var od=ws;od<nws&&od<=today;od=addDays(od,1))opts.push(od);
     sats.push({date:s,ws:ws,nws:nws,opts:opts,defDate:opts.indexOf(today)>=0&&today<=s?today:(opts.indexOf(s)>=0?s:opts[opts.length-1]),week:wk,wx:wx,wm:wm,wn:wn,rec:rec,future:today<ws,firstOfMonth:firstOfMonth,isNew:s>=NLS}); }
-  return {cx:cx,exempt:exempt,bonus:LG.bonus,stepStat:stepStats(stars,null,true),today:today,hm:t.hm,stars:stars,sets:sets,byKey:byKey,months:LG.months,cur:cur,regDays:regDays,days14:days14,miss:miss,sats:sats,off:off,
+  return {cx:cx,ground:ground,exempt:exempt,bonus:LG.bonus,stepStat:stepStats(stars,null,true),today:today,hm:t.hm,stars:stars,sets:sets,byKey:byKey,months:LG.months,cur:cur,regDays:regDays,days14:days14,miss:miss,sats:sats,off:off,
     OLDL:OLDL,NEWL:NEWL,LG:LG,ledgerFor:ledgerFor,keep:keep,keepOpen:keepOpen,oldLeft:oldLeft,oldUntil:OLDU,availAt:function(d,sat,book){ return (book==='old'?OLDL:ledgerFor(sat||d)).availAt(d); },bonusFor:function(sat,book){ return (book==='old'?OLDL:ledgerFor(sat)).bonus; }};
 }
 function obsSteps(s){ var r={n:0,yes:0,no:0,bz:0}; if(s.isNew){ (s.nsteps||[]).forEach(function(st){ var d=E.defOf(ST,s.slot,st.k,s.date); if(!d||(d.kind!=='timed')||!(st.s&&st.e))return; r.n++; if(st.came==='no')r.no++; else r.yes++; if(st.busy)r.bz++; }); return r; }
@@ -513,6 +517,11 @@ function canUnfin(x,st){ var ru=runningOf(x.d,x); return x.live&&!!st&&!!st.e&&!
 function setFlash(text,sk,stars){ (UI.nflash=UI.nflash||{})[UI.fkey]={text:text,sk:sk||null,stars:stars,at:Date.now()}; }
 var MV=ST.move||{waitSec:30,warnSec:15,leadSec:8}, MV_GRACE=4000;
 function mvPending(st){ return !!(st&&st.mv&&!st.e&&!st.st&&(!st.sAt||Date.now()<+st.sAt)); }
+/* v14.8.0 做到一半不做了：還沒做完的步驟（含計時中、暫停、待命；等候、故事、起點終點不算；晚歸只看晚歸也要做的，已經開始的照列） */
+function restOf(x){ var d=x.d, out=[];
+  x.defs.forEach(function(df){ if(df.kind!=='timed'&&df.kind!=='untimed')return; var st=findSt(d,df.k+'|1'); if(st&&(st.e||st.st))return; var on=!!(st&&(st.s||st.hold||st.mv)); if(d.late&&!df.late&&!on)return; out.push({k:df.k,rep:1,on:on}); });
+  d.steps.forEach(function(st){ var kd=kindOf(x,st.k); if(E.repOf(st)>1&&(kd==='timed'||kd==='untimed')&&(st.s||st.mv)&&!st.e&&!st.st)out.push({k:st.k,rep:E.repOf(st),on:true}); });
+  return out; }
 function standbyOf(d){ for(var i=0;i<d.steps.length;i++){ var q=d.steps[i]; if(q.mv&&!q.s&&!q.e&&!q.st)return q; } return null; }
 function mvAuto(st){ return +st.mv.at+MV.waitSec*1000; }
 function mvRun(x,st,df){ var r={date:x.date,slot:x.slot,k:st.k,rep:E.repOf(st),s:st.sAt?new Date(+st.sAt).toISOString():null,ref:df.kind==='timed'?E.refOf(df,st):null,untimed:df.kind==='untimed',paused:false,pausedAt:null,pausedMs:0,reason:'',mv:{at:+st.mv.at,go:st.mv.go||null}};
@@ -618,6 +627,12 @@ function act0(a,ds){ var x=nctx(), d=x.d, sk=ds.k||'', st=sk?findSt(d,sk):null, 
     st.segs=(st.segs||[]).concat([{s:st.s,e:st.e,sAt:st.sAt,eAt:st.eAt!=null?st.eAt:null,pms:runPms(st)}]); st.s=nowTP(tm).hm; st.sAt=tm; st.e=null; delete st.eAt; st.pausedAt=null; st.pzReason='';
     RUN.running=runOfSt(x,st); if(RUN.lastDone&&RUN.lastDone.k===E.nameOf(st)&&RUN.lastDone.date===x.date&&RUN.lastDone.slot===x.slot)RUN.lastDone=null; UI.nundoF=null; if(UI.nflash)UI.nflash[UI.fkey]=null; feed('你','接著補做 '+E.nameOf(st)); saveND(d,true); return; }
   if(a==='ndlgo'){ if(!st||!st.hold||st.e)return; var rdl=runningOf(d,x); if(rdl){ H.toast('先完成「'+E.nameOf(rdl)+'」再繼續'); return; } delete st.hold; if(x.live&&st.sAt)RUN.running=dlRun(x,st); UI.kidPick=null; saveND(d,true); return; }
+  /* v14.8.0 今晚（今早）到這裡：還沒做完的一次記「沒做」，做完的不動；故事不動，收尾時另外問 */
+  if(a==='nendrest'){ if(!x.live)return; var rest=restOf(x), sb1=standbyOf(d); if(!rest.length)return; if(sb1)mvCancel(x,d,sb1);
+    rest.forEach(function(q){ var s2=ensureSt(d,q.k,q.rep); unfix(s2); clearRunIf(x,s2); s2.st='skip'; s2.s=null; s2.e=null; s2.pausedAt=null; ['mv','hold','sAt','eAt','segs','kpb'].forEach(function(f){ delete s2[f]; }); });
+    d.steps.forEach(function(q){ if(kindOf(x,q.k)==='wait'&&q.s&&!q.e&&!q.st){ var t2=Date.now(); q.e=nowTP(t2).hm; q.eAt=t2; } });
+    if(runCell(x))RUN.running=null; UI.kidPick=null; UI.kidPickAt=null; UI.nask=null; UI.nafter=null; UI.nundoF=null; if(UI.nflash)UI.nflash[UI.fkey]=null;
+    feed('你','剩下 '+rest.length+' 步記沒做'); saveND(d,true); return; }
   if(a==='nlate'){ d.late=!d.late; d.lateSet=true; saveND(d,true); return; }
   /* v13.7.4「今天晚歸嗎？」是／不是（lateSet＝大人回答過，不再問） */
   if(a==='nlateset'){ if(ds.v==='1')d.late=true; else delete d.late; d.lateSet=true; saveND(d,true); return; }
@@ -802,6 +817,26 @@ async function writeExempt(d,slot,reason){ if(UI.try){ H.status('試跑中，不
     if(!cr||!cr.id)throw {message:'日曆沒有回傳新事件，請按「重新讀取」核對'};
     S.events=S.events.filter(function(e){return e.id!==pid}); S.events.push(slim(cr)); lsSet(S); busy=false; refresh(); remind(true).catch(function(){}); H.status(''); H.toast('已寫入免登 '+md(d)+' '+cr.summary); return true;
   }catch(e){ S.events=S.events.filter(function(x){return x.id!==pid}); busy=false; refresh(); H.status('寫入失敗，已退回：'+errText(e),true); return false; } }
+/* ---------- v14.8.0（工單 SK-018）在家規矩：只記宣布日與原因，不碰步驟與星數，平板不讀 ----------
+   結束日＝下一個週末結束（週日）；週六、週日宣布的算到再下一個週末。同一天只記一筆。 */
+function groundEnd(d){ var w=wd(d); return addDays(d,w===0?7:w===6?8:7-w); }
+function groundWeekEnd(d){ return addDays(monday(d),6); }
+function groundNow(){ var t=nowTP().date; return ((M&&M.ground)||[]).filter(function(g){ return g.date<=t&&t<=g.end; }).sort(function(a,b){ return a.end<b.end?1:a.end>b.end?-1:a.date<b.date?1:-1; })[0]||null; }
+function gdSame(d){ return function(evs){ return evs.filter(function(ev){ return GD_RE.test(String(ev.summary||''))&&evDate(ev)===d; }); }; }
+async function writeGround(d,reason){ if(!GDN)return false; if(UI.try){ H.status('試跑中，不寫日曆；先結束試跑',true); return false; } if(UI.gdBusy)return false;
+  var t=nowTP(), end=groundEnd(d), why=String(reason||'').replace(/\s+/g,' ').trim(), sum=GDN+' 到 '+md(end)+(why?' '+why:''), desc=GDN+' '+d+' 到 '+end+'（步驟與星數照常）｜登記 '+t.date+' '+t.hm, pid='pending-gd-'+d;
+  if(d>t.date)return false;
+  UI.gdBusy=true; S.events.push({id:pid,summary:sum,description:desc,start:{date:d},htmlLink:''}); refresh(); H.status('寫入中…'+md(d)+' '+sum);
+  try{ var dup=gdSame(d)(await dayEvents(d)); if(dup.length)throw {code:'exists',message:md(d)+' 已經記過「'+dup[0].summary+'」，請按「重新讀取」'};
+    var cr=await createEv({calendarId:CAL,summary:sum,description:desc,startTime:d+'T00:00:00Z',endTime:addDays(d,1)+'T00:00:00Z',allDay:true,availability:'AVAILABILITY_FREE',useDefaultReminders:false,notificationLevel:'NONE'},function(){ return dayEvents(d).then(function(evs){ return gdSame(d)(evs)[0]||null; }); });
+    if(!cr||!cr.id)throw {message:'日曆沒有回傳新事件，請按「重新讀取」核對'};
+    S.events=S.events.filter(function(e){return e.id!==pid}); S.events.push(slim(cr)); lsSet(S); UI.gdBusy=false; refresh(); H.status(''); H.toast('已記'+GDN+'到 '+md(end)); return true;
+  }catch(e){ S.events=S.events.filter(function(x){return x.id!==pid}); UI.gdBusy=false; refresh(); H.status('寫入失敗，已退回：'+errText(e),true); return false; } }
+async function groundUndo(id){ if(UI.try){ H.status('試跑中，不寫日曆；先結束試跑',true); return false; } if(UI.gdBusy)return false;
+  var ev=S.events.filter(function(e){ return e.id===id; })[0]; if(!ev||!GD_RE.test(ev.summary)||String(id).indexOf('pending-')===0)return false;
+  UI.gdBusy=true; S.events=S.events.filter(function(e){ return e.id!==id; }); refresh(); H.status('撤回中…'+ev.summary);
+  try{ await remDel(id); }catch(e){ if(!(e&&(e.code==='not_found'||e.status===404||e.status===410))){ S.events.push(ev); UI.gdBusy=false; refresh(); H.status('撤回失敗，已退回：'+errText(e),true); return false; } }
+  lsSet(S); UI.gdBusy=false; refresh(); H.status(''); H.toast('已撤回這筆'+GDN); return true; }
 /* ---------- v13.3.0 週六加星（C+）：只在真正的星期六、設定兩個 meta 鍵都合法時；同一天只建一筆 ---------- */
 function satBonusCfg(){ return SATB; }
 function cxOn(d){ return ((M&&M.cx)||[]).filter(function(c){ return c.date===d; })[0]||null; }
@@ -1147,6 +1182,7 @@ window.MG={
   nctx:nctx, curND:curND, findSt:findSt, skey:skey, runningOf:runningOf, waitingOf:waitingOf, standbyOf:standbyOf, mvPending:mvPending, mvAuto:mvAuto, isRecorded:isRecorded, checksOf:checksOf, checksOk:checksOk, canUnfin:canUnfin, segNet:segNet, runPms:runPms, rangeText:rangeText, sStars:sStars, kidWaitFor:null,
   act:act, setTime:setTime, setWake:setWake, setEarly:setEarly, setText:setText, busyAt:busyAt, nLines:nLines, slotSummary:slotSummary, pickTotal:pickTotal, pickText:pickText, wedFlag:wedFlag, wedRecorded:wedRecorded,
   oldCtx:oldCtx, oldAct:oldAct, writeFlow:writeFlow, flowSteps:flowSteps, timeEval:timeEval,
+  restOf:restOf, GDN:GDN, groundEnd:groundEnd, groundWeekEnd:groundWeekEnd, groundNow:groundNow, writeGround:writeGround, groundUndo:groundUndo, /* v14.8.0 */
   writeExempt:writeExempt, writeSet:writeSet, satBonusCfg:satBonusCfg, satBonusAdd:satBonusAdd, satBonusUndo:satBonusUndo, cxOn:cxOn, cxSum:cxSum, setSt:setSt, checkSet:checkSet, cardsFor:cardsFor, bookOf:bookOf, dateLabel:dateLabel, itemInfo:itemInfo, ledgerNow:ledgerNow, obsText:obsText, obsSteps:obsSteps, parseNote:parseNote,
   libItems:libItems, libAction:libAction, libAdd:libAdd, libEdit:libEdit, libCreate:libCreate,
   simTarget:simTarget, simSlots:simSlots, weekRates:weekRates, overTop:overTop, redeemCount:redeemCount, rangeStart:rangeStart, weekStart:weekStart, weekStars:weekStars, goalOf:goalOf, setGoal:setGoal, availNow:availNow, kidReq:kidReq, kidGoalNote:kidGoalNote, settleSat:settleSat, shelfView:shelfView, kidviewObj:kidviewObj, shelfItems:shelfItems,

@@ -42,21 +42,21 @@ function stepsCard(x){ var d=x.d, offs=E.offSteps(ST,x.slot,x.date,d), off=offs.
       if(!c){ if(UI.kidPick===k){ c='kidp'; t='他選了'; } else if(k===nk)t=ru?'接下來':'下一步'; if(df.refBy){ t2=(df.refBy==='day'?'今天':'已改')+' '+df.ref+' 分'; if(!C.WIDE()){ t+=' · '+t2; t2=''; } } } } /* 寬版欄位窄：改過的分鐘放到下一行，步驟名稱才不折 */
     return '<li><button type="button" class="stp1 '+c+'" data-a="step"'+dA({k:k+'|1'})+'><span class="si1">'+ic+'</span><span class="sn1">'+esc(k)+'</span><span class="st1">'+esc(t)+(t2?'<small>'+esc(t2)+'</small>':'')+'</span><span class="ss1">'+s+'</span></button></li>'; }).join('');
   return '<div class="card steps">'+h2((x.slot==='M'?'今早':'今晚')+'的步驟','已做完 '+done+' 步，還有 '+todo+' 步')+'<ul id="strip">'+rows+'</ul><button type="button" class="addst" data-a="sheet"'+dA({s:'add',key:x.key})+'>＋ 今天加一步</button></div>'; }
-function tryBtn(){ return btn('sheet','試跑（不寫日曆）','opt',dA({s:'try'})); }
+function tryBtn(){ return btn('sheet','試跑（不寫日曆）','opt',dA({s:'try'}))+C.groundRow(); }
 function now(){ return nowBody(false,function(hd,l,r){ return hd+(l==null?'':two(l,r,'now')); }); }
 /** wide＝寬版的星星冒險在用：同一頁別欄已經有的（本週條、沒登記提醒、週六結算）這裡不放 */
 function nowBody(wide,out0){ var M=MG.M, bar=wide?function(){ return ''; }:C.weekBar, miss=wide?bar:C.missAlert; if(!M)return out0(ph(wide?'星星冒險':'現在')+'<div class="card hsub">讀取中…</div>',null);
   var lk=MG.liveKey(), kp=MG.fkParts(lk), d=MG.draftOf(lk), L='', chip=C.slotChip(), nm=kp.slot==='M'?'今早':'今晚', hd=ph(wide?'星星冒險':'現在','<span>'+dayTxt(M.today)+'</span>'+(chip.indexOf('data-a=')>0?chip:'')), out=function(l,r){ return out0(hd,l,r); };
   if(UI.try&&!d){ setTimeout(function(){ MG.tryLeave(); },0); return out0(hd,null); }
   if(kp.isTry)L+=C.tryNote(kp); else if(UI.tryAsk)L+=C.tryAskNote();
-  if(!kp.isTry&&!wide)L+=C.settleCard(); L+=C.satCard();
+  if(!kp.isTry&&!wide)L+=C.settleCard(); L+=C.groundCard()+C.satCard();
   if(UI.writing===lk)return out(L+'<div class="card hero"><div class="hname">寫入中…</div><div class="hsub">已先記在畫面上，正在寫進日曆</div></div>',bar());
   if(!kp.isTry&&!MG.isNewCell(kp.date)&&!M.byKey[lk]&&!(d&&d.sys===12)){ var tl=ST.texts.label_today_old?window.STAR_TEXT(ST.texts.label_today_old,{md:(+ST.effective.slice(5,7))+'/'+(+ST.effective.slice(8,10))}):'今天是舊制登記';
     return out(L+'<div class="card idlecard"><div class="t">'+esc(tl)+'</div><div class="hsub">舊制的格照時間記，送出時由大人選星數</div>'+btn('page',(d?'繼續記':'開始記')+nm,'big b-pri wide',dA({key:lk}))+'</div>'+miss()+tryBtn(),C.otherSlotCard(lk)+bar()); }
   if(d&&!(kp.isTry&&d.submitted)){ var x=MG.nctx(lk); if(!x.live)return out(L+C.editorHtml(lk),C.otherSlotCard(lk)+miss()+bar());
-    return out(L+C.sentBar(x)+C.lockHero(C.heroHtml(x))+C.liveLate(x)+C.numsHtml(x)+C.nextCard(x)+C.feedHtml(x),stepsCard(x)); }
+    return out(L+C.sentBar(x)+C.lockHero(C.heroHtml(x))+C.liveLate(x)+C.numsHtml(x)+C.nextCard(x)+C.feedHtml(x)+C.endRow(x),stepsCard(x)); }
   if(kp.isTry&&d&&d.submitted)return out(L+C.trySentCard(lk),bar());
-  if(M.byKey[lk])return out(L+C.resultCard(lk)+miss(),C.otherSlotCard(lk)+bar());
+  if(M.byKey[lk])return out(L+C.resultCard(lk)+miss()+C.groundRow(),C.otherSlotCard(lk)+bar());
   if(!kp.isTry&&kp.date===M.today&&C.noRegDay(M.today))return L?out(L,C.weekendCard(M.today)+miss()+bar()+tryBtn()):out(C.weekendCard(M.today)+miss()+tryBtn(),bar());
   return out(L+C.idleCard(lk)+miss()+tryBtn(),C.otherSlotCard(lk)+bar()); }
 
