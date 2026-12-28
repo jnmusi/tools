@@ -20,6 +20,9 @@ NV.lives=function(){ var L=ALL.filter(function(e){return e.live&&!e.finished}).s
 NV.bad=function(e){ var o=(e.liveAge||0)-(e.liveN||60); if(e.intr)return '可能已中斷'+(e.intrBy?'，同任務的「'+e.intrBy.name+'」已結束':'')+'，已 '+NV.du(e.liveAge); return o>0?'超過預計 '+NV.du(o):''; };
 NV.nexts=function(j){ var n=j===0?nowMin():-1; return NV.timed(j).filter(function(e){ return !e.finished&&!e.live&&!e.noCount&&!e.isLeave&&!e.isAlarm&&!e.isEarly&&!e.holiday&&e.s>n; }); };
 NV.endBtn=function(e,cls,t){ return '<button type="button" class="'+cls+'" data-w data-endp="'+esc(e.id)+'" title="'+esc(ENDP_TIP)+'">'+(t||'做完了')+'</button>'; };
+/* 進行中的不給「結束」（由對話自己收工），給「重開對話」：開的是新對話，按下會先確認，確認後替上一條補結束行、寫新的開始行。沒有開場白可開的（「進行中：」等）才留結束 */
+NV.isConv=function(e){ return e.kind==='claude'&&((e.v2&&!e.v2rem)||e.fork)&&!e.done&&!e.check&&!e.lvFork; };
+NV.reBtn=function(e,cls){ return NV.isConv(e)?chatBtn(e.project,wtOpener(e),e).replace('>開對話<','>重開對話<')+'<p class="ren">會開一條新的對話，不會回到原本那條</p>':NV.endBtn(e,cls,'結束'); };
 /* 名稱拆兩段：任務名放大，第幾步、做什麼放小字 */
 NV.nm=function(t){ var a=String(t||'').replace(/^✓\s*/,'').split(/\s*[｜|]\s*/).filter(Boolean); return {a:a[0]||'',b:a.slice(1).join('，').replace(/^(\d+)\s*(\S+?)(?=，|$)/,'第 $1 步 $2')}; };
 /* 現在時段裡排著、還沒開始做的事 */
@@ -28,7 +31,7 @@ NV.nowEv=function(){ var n=nowMin(); return NV.timed(0).filter(function(e){ retu
 NV.now=function(){ var L=NV.lives(), n=nowMin(), day=model.days[0], run=L.filter(function(e){return !e.intr}), e=run[0], c=NV.nowEv(), nx=NV.nexts(0)[0], h='', k, t, act, w,
     card=function(x,k,t,act,p,cls){ var m=NV.nm(dn(x)); return '<div class="now'+(cls||'')+'"><p class="nk"><b>'+k+'</b>'+t+'</p><h2><button type="button" class="tt" data-nv="sel" data-x="'+esc(x.id)+'">'+esc(m.a)+(m.b?'<small>'+esc(m.b)+'</small>':'')+'</button></h2>'+(p==null?'':'<div class="pgx"><i style="width:'+p+'%"></i></div>')+'<div class="go">'+act+'</div></div>'; },
     go=function(x,soon){ var a=NV.acts(x,day)[0]; return (a&&!(soon&&/data-nv="done"/.test(a))?a:'')||'<button type="button" class="b" data-nv="sel" data-x="'+esc(x.id)+'">看細節</button>'; };
-  if(e){ var lf=(e.liveN||60)-(e.liveAge||0), en=n+lf; h=card(e,'進行中',lf>=0?'還有 '+NV.du(lf)+(en<1440?'，'+hm(en)+' 結束':''):'比預計多了 '+NV.du(-lf),NV.endBtn(e,'b'),Math.max(0,Math.min(100,(e.liveAge||0)/(e.liveN||60)*100)),lf<0?' bad':''); }
+  if(e){ var lf=(e.liveN||60)-(e.liveAge||0), en=n+lf; h=card(e,'進行中',lf>=0?'還有 '+NV.du(lf)+(en<1440?'，'+hm(en)+' 結束':''):'比預計多了 '+NV.du(-lf),NV.reBtn(e,'b'),Math.max(0,Math.min(100,(e.liveAge||0)/(e.liveN||60)*100)),lf<0?' bad':''); }
   else if(c)h=card(c,'現在這段',hm(c.s)+' 到 '+c.endTime+'，還有 '+NV.du(c.e-n),go(c),Math.round((n-c.s)/(c.e-c.s)*100));
   else if(nx)h=card(nx,'下一件',hm(nx.s)+' 開始，'+NV.du(nx.s-n)+'後',go(nx,true),null);
   else h='<div class="now nil"><h2>'+(NV.timed(0).some(function(e){return e.finished})?'今天排的都做完了':'今天沒有排定的事')+'</h2></div>';

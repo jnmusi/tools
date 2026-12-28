@@ -8,7 +8,7 @@ NV.fr=function(k,l,v,body){ var on=NV.ed===k; return '<div class="fr"><button ty
 /* 主按鈕：依這件是什麼決定 */
 NV.acts=function(e,day){ var a=[], id=esc(e.id), nv=function(k,t,p){ return '<button type="button" class="b'+(p?' p':'')+'" data-w data-nv="'+k+'" data-x="'+id+'">'+t+'</button>'; }, m=remMsg(e), sch=e.sched&&!schedLate(e), conv=e.kind==='claude'&&((e.v2&&!e.v2rem)||e.fork)&&!e.done&&!e.check;
   if(e.finished){ if(e.selfMark||e.canUntick||e.localDone||e.ignored||e.lvSent)a.push(nv('undone',e.ignored?'取消忽略':'取消完成')); return a; }
-  if(e.live)a.push(NV.endBtn(e,'b p'));
+  if(e.live&&(e.intr||e.lvFork))a.push(NV.endBtn(e,'b p','結束')); else if(e.live)a.push(NV.reBtn(e,'b p'));
   if(e.lvFork&&!e.check&&!e.done){ a.push(nv('sent','已送出',true)); if(!e.live)a.push(chatBtn(e.project,wtOpener(e),e).replace('class="chatbtn"','class="chatbtn sub"')); return a; }
   if(conv&&!sch&&(!e.live||e.intr))a.push(chatBtn(e.project,wtOpener(e),e));
   if(m)a.push(msgBtn(m).replace('class="mini"','class="b p"'));
