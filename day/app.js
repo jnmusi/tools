@@ -1,6 +1,6 @@
 /* 畫面組裝（render）、按鈕、拖曳與開頁。共用程式寫完日曆會呼叫 render()，所以名稱不能改 */
 'use strict';
-function render(){ RRC=null; PENDR=false; SSEL=null; var A=$('app'), Y=NV.lay(false);
+function render(){ NV.fxA(); RRC=null; PENDR=false; SSEL=null; var A=$('app'), Y=NV.lay(false);
   NV.findOut(); if(!state.today){ A.innerHTML='<main class="inb"><div><h1>每日行程</h1><p class="m">正在讀取未來 7 天的行程。讀不到時，按「重新讀取」。</p><button type="button" class="b p" data-nv="scan">重新讀取</button></div></main>'; return; }
   model=build(); if(NV.d>6)NV.d=0;
   if(NV.sid){ NV.sj=NV.where(NV.sid); if(NV.sj<0)NV.sid=''; }
@@ -11,7 +11,7 @@ function render(){ RRC=null; PENDR=false; SSEL=null; var A=$('app'), Y=NV.lay(fa
   A.innerHTML=(stale?'<div class="warn">這是 '+md(state.today)+' 的資料，不是今天的。<button type="button" class="lk" data-nv="scan">重新讀取</button></div>':'')+NV.nav()+(NV.v==='inbox'?NV.inbox():NV.v==='find'?NV.findPg():NV.v==='meet'?'<main></main>':NV.today()); A.classList.toggle('stale',stale);
   if(sc0)sc0.forEach(function(x){ var el=A.querySelector('.'+x[0]); if(el)el.scrollTop=x[1]; }); else NV.toNow(); NV.sk=key;
   NV.lay(true,Y); NV.findIn(); NV.meet(); chipify(); $('undo').hidden=!undo;
-  lock(busy||writing); }
+  lock(busy||writing); NV.fxB(); }
 /* 換天或開頁時，時間軸捲到現在（或第一件）附近 */
 NV.toNow=function(){ var m=document.querySelector('.mid'), g=NV.geo; if(!m||!g||NV.v!=='today'||NV.phone())return; m.scrollTop=NV.d===0?Math.max(0,(nowMin()-g.T0-90)*g.PX):0; };
 /* 浮在上面的：點開看詳情（手機從下面滑出）、更多、新增、這天、用量 */
@@ -34,7 +34,7 @@ NV.A={
   lost:function(){ NV.lostOn=!NV.lostOn; }, endall:function(){ var L=NV.lostAll(); if(!L.length)return; return commit(L.map(function(e){ return {type:'endpatch',calId:e.calId,id:e.id,ev:e}; }),'結束 '+L.length+' 條對話'); },
   shut:function(){ NV.sid=''; HOLDF=null; }, close:function(){ if(NV.pop==='day'){ PSEL=null; NV.askX(); } if(NV.pop==='fix')fixClose(); NV.pop=''; }, askx:function(){ NV.askX(); }, pop:function(x){ NV.pop=x; }, main:function(x){ NV.main=x; }, ed:function(x){ NV.ed=NV.ed===x?'':x; NV.cust=false; HOLDF=null; },
   pick:function(){ NV.v='inbox'; HUB_TAB='st'; NV.sid=''; }, dn:function(){ NV.v='inbox'; HUB_TAB='dn'; NV.sid=''; },
-  nc:function(){ NV.ncOpen=true; },
+  vw:function(x){ NV.look(x); NV.flTop(); }, fc:function(x){ var o=NV.off; if(o[x])delete o[x]; else o[x]=1; NV.flTop(); }, fx:function(){ NV.look('all'); NV.off={}; }, nc:function(){ NV.ncOpen=true; },
   scan:function(){ NV.pop=''; render(); scan(); return 1; }, undo:function(){ NV.pop=''; doUndo(); return 1; }, th:function(){ var t=NV.dark()?'light':'dark'; NV.theme(t); try{ localStorage.setItem(NV.THEME_KEY,t); }catch(_){} },
   opn:function(){ NV.openPref(NV.openPref()==='dk'?'web':'dk'); hint('之後開對話用'+(NV.openPref()==='dk'?'桌面版':'瀏覽器')); },
   fit:function(x){ if(NV.sid!==x&&NV.v==='today'&&sel!==NV.d){ NV.sid=''; render(); } NV.fit(x); return 1; }, done:function(x){ NV.done(EVX[x],true); return 1; }, undone:function(x){ NV.done(EVX[x],false); return 1; }, sent:function(x){ var e=EVX[x]; commit([{type:'lvsent',calId:e.calId,id:e.id,ev:e}],'請假訊息已送出：'+e.title); return 1; },
@@ -62,12 +62,12 @@ window.addEventListener('click',function(ev){ var b=ev.target.closest&&ev.target
 window.addEventListener('click',function(ev){ var t=ev.target, k=t&&t.closest&&t.closest('[data-dkpick]'); if(k){ if(k.dataset.dkpick!=='x'&&ev.isTrusted!==undefined)NV.openPref(k.dataset.dkpick); return; } var p=NV.openPref(), sp=document.querySelector('.dkc'); if(!p||!sp||sp.dataset.nvk)return; sp.dataset.nvk='1'; var b=sp.querySelector('[data-dkpick="'+p+'"]'); if(b)Promise.resolve().then(function(){ b.click(); }); /* 等這一下按完再按，否則同一顆連結不會打開 */ },true);
 
 /* ---- 拖曳（電腦）：放到時間軸、左邊的待排、上面的日期 ---- */
-NV.clr=function(){ document.querySelectorAll('.over').forEach(function(x){x.classList.remove('over')}); var g=document.querySelector('.ghost'); if(g)g.remove(); };
+NV.clr=function(z){ document.querySelectorAll('.over').forEach(function(x){ if(x!==z)x.classList.remove('over'); }); var g=document.querySelector('.ghost'); if(g&&g.parentNode!==z)g.remove(); };
 NV.dropAt=function(z,y){ var g=NV.geo, e=EVX[drag], m=needMin(e), s=g.T0+Math.round(((y-z.getBoundingClientRect().top)/g.PX-(NV.grab||0))/15)*15; return Math.max(0,Math.min(1440-m,s)); };
-document.addEventListener('dragstart',function(ev){ var c=ev.target.closest&&ev.target.closest('[data-dr]'); if(!c)return; if(busy||writing){ ev.preventDefault(); return; } drag=c.dataset.dr; NV.grab=c.classList.contains('ev')?(ev.clientY-c.getBoundingClientRect().top)/NV.geo.PX:0; try{ ev.dataTransfer.setData('text/plain',drag); ev.dataTransfer.effectAllowed='move'; }catch(_){} });
-document.addEventListener('dragover',function(ev){ if(!drag)return; var z=ev.target.closest&&ev.target.closest('.tl,[data-side],[data-dropday]'); NV.clr(); if(!z)return; ev.preventDefault(); z.classList.add('over'); if(z.classList.contains('tl')){ var s=NV.dropAt(z,ev.clientY), g=document.createElement('div'); g.className='ghost'; g.style.top=(s-NV.geo.T0)*NV.geo.PX+'px'; g.style.height=needMin(EVX[drag])*NV.geo.PX+'px'; g.textContent=hm(s); z.appendChild(g); } });
-document.addEventListener('dragend',function(){ drag=null; NV.clr(); });
-document.addEventListener('drop',function(ev){ var z=ev.target.closest&&ev.target.closest('.tl,[data-side],[data-dropday]'), id=drag, e=id&&EVX[id]; if(!z||!e)return; ev.preventDefault(); var s=z.classList.contains('tl')?NV.dropAt(z,ev.clientY):0; drag=null; NV.clr(); NV.sid='';
+document.addEventListener('dragstart',function(ev){ var c=ev.target.closest&&ev.target.closest('[data-dr]'); if(!c)return; if(busy||writing){ ev.preventDefault(); return; } drag=c.dataset.dr; NV.grab=c.classList.contains('ev')?(ev.clientY-c.getBoundingClientRect().top)/NV.geo.PX:0; try{ ev.dataTransfer.setData('text/plain',drag); ev.dataTransfer.effectAllowed='move'; }catch(_){} NV.ghUp(c,ev); });
+document.addEventListener('dragover',function(ev){ if(!drag)return; NV.ghTo(ev); var z=ev.target.closest&&ev.target.closest('.tl,[data-side],[data-dropday]'); NV.clr(z); if(!z)return; ev.preventDefault(); z.classList.add('over'); if(z.classList.contains('tl')){ var s=NV.dropAt(z,ev.clientY), g=z.querySelector('.ghost')||document.createElement('div'), m=needMin(EVX[drag]), hit=NV.timed(+z.dataset.j).some(function(x){ return x.id!==drag&&!x.finished&&!x.noCount&&!x.isLeave&&x.s<s+m&&x.e>s; }); g.className='ghost'+(hit?' hit':''); g.style.top=(s-NV.geo.T0)*NV.geo.PX+'px'; g.style.height=needMin(EVX[drag])*NV.geo.PX+'px'; g.textContent=hm(s)+(hit?'，和別的事重疊':''); if(!g.parentNode)z.appendChild(g); } });
+document.addEventListener('dragend',function(){ drag=null; NV.clr(); NV.ghEnd(false); });
+document.addEventListener('drop',function(ev){ var z=ev.target.closest&&ev.target.closest('.tl,[data-side],[data-dropday]'), id=drag, e=id&&EVX[id]; if(!z||!e)return; ev.preventDefault(); NV.ghEnd(true); var s=z.classList.contains('tl')?NV.dropAt(z,ev.clientY):0; drag=null; NV.clr(); NV.sid='';
   if(z.dataset.dropday!=null)return void moveToDay(id,model.days[+z.dataset.dropday].date); if(z.dataset.side){ sel=NV.d; if(!e.allday||e.overdue)moveTo(id,'all'); return; } NV.put(e,+z.dataset.j,s,needMin(e)); });
 /* 手機：左右滑換一天 */
 (function(){ var x0=null, y0=0; document.addEventListener('touchstart',function(ev){ x0=NV.v==='today'&&!NV.pop&&!NV.sid&&NV.phone()?ev.touches[0].clientX:null; y0=ev.touches[0].clientY; },{passive:true}); document.addEventListener('touchend',function(ev){ if(x0==null)return; var x=ev.changedTouches[0].clientX-x0, y=ev.changedTouches[0].clientY-y0; x0=null; if(Math.abs(x)>70&&Math.abs(y)<50){ var n=NV.d+(x<0?1:-1); if(n>=0&&n<=6){ NV.d=n; render(); } } },{passive:true}); })();

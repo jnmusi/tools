@@ -85,3 +85,11 @@ document.addEventListener('click', e => {
   const k = pick[id] || '完成'; if (k !== '完成' || wrote()) return go(k);
   const n = nextId(id); if (n) press('data-jump', n); else $('backBtn').click(); // 跳過：什麼都不寫，散會時自動帶到下一場
 }, true);
+// 手感：換一件從右邊滑進來、回上一件從左邊；換一場會時清單依序浮上來。只加動作，不碰資料
+const still = matchMedia('(prefers-reduced-motion:reduce)'), slide = (el, x, y, i = 0) => el.animate([{ opacity: 0, transform: `translate(${x}px,${y}px)` }, { opacity: 1, transform: 'none' }], { duration: 380, delay: i * 35, easing: 'cubic-bezier(.2,.9,.25,1)', fill: 'backwards' });
+let at = '', nth = -1, mt = '';
+new MutationObserver(() => {
+  const k = det.classList.contains('hidden') ? '' : (det.dataset.v || '') + (det.dataset.id || ''); if (k === at) return; const i = [...document.querySelectorAll('#list .item[data-id]')].findIndex(x => x.dataset.id === det.dataset.id), back = at && i >= 0 && i < nth; at = k; nth = i;
+  if (k && !still.matches) slide(det, back ? -44 : 44, 0);
+}).observe(det, { childList: true, attributes: true, attributeFilter: ['class', 'data-id', 'data-v'] });
+new MutationObserver(() => { const k = $('sub').textContent; if (k === mt) return; mt = k; if (!still.matches) [...document.querySelectorAll('#list .item')].slice(0, 12).forEach((x, i) => slide(x, 0, 16, i)); }).observe($('list'), { childList: true });

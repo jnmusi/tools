@@ -426,3 +426,9 @@ body.hm.nwm #nwBack{display:inline-flex;align-items:center}body.hm.nwm #btn-relo
 .foot .stat{display:none}.foot .in{display:grid;grid-template-columns:1fr 1fr;gap:8px}.foot .lg{display:inline!important}.foot .sm{display:none!important}.foot .btn{font-size:14.5px;padding:0 8px;min-height:46px}
 .drw.pre .sh{top:auto;bottom:0;left:0;right:0;width:auto;max-width:none;height:auto;max-height:90%;border-radius:26px 26px 0 0;overflow-y:auto}.drw .dhx{margin-left:auto}}
 .run #logAct .mini.go{background:var(--soft);color:var(--ink);font-weight:500}
+/* ==== 手感（0.8.0）：和每日行程同一套 ==== */
+:root{--spr:linear(0,.035 2.1%,.281 6.7%,.723 12.9%,.938 16.7%,1.03,1.06 24.3%,1.065,1.05 32.8%,1.015 41%,.995 50%,.99 57%,1);--ez:cubic-bezier(.2,.9,.25,1)}
+:is(.btn,.mini,.chip,.hb,.lb,#goon,.prel,#side button,.choices button,.item.rw,.rsl button){transition:scale .4s var(--spr),background-color .18s,color .18s,box-shadow .18s,outline-color .18s}:is(.btn,.mini,.chip,.hb,.lb,#goon):active{scale:.95}:is(.prel,#side button,.choices button,.item.rw,.rsl button):active{scale:.98}
+#list>.item,.item,.prel,.choices button,.dsc .choices button,.sw .rsl button,.rsl button{border-radius:16px}#det{border-radius:24px}#mdots i{transition:background-color .3s}
+.drw .bk{backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}.more-m,.rwm{background:color-mix(in srgb,var(--card) 90%,transparent);backdrop-filter:blur(20px) saturate(1.4);-webkit-backdrop-filter:blur(20px) saturate(1.4);transform-origin:100% 0;animation:mi .35s var(--spr)}@keyframes mi{from{opacity:0;transform:scale(.88) translateY(-8px)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
