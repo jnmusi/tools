@@ -168,7 +168,14 @@ function stampSteps(d,prev,now){ if(!d||d.sys!==12||!Array.isArray(d.steps))retu
 var SY_KEEP=3*24*3600*1000;
 /* v14.3.0 日曆上那一格當成「改之前」：還沒有草稿、第一次存時比對用，只有真的改到的步驟才算現在改的 */
 function calBase(key,d){ var s=M&&M.byKey[key]; if(!d||d.sys!==12||!s||!s.isNew||fkParts(key).isTry)return null; var b=ndFromStar(s), t=+tombAll()[key]||0; b.steps.forEach(function(st){ st.at=t; }); return b; }
-function fdSet(key,d,now,floor){ try{ var a=fdAll(), t=Math.max(Date.now(),((a[key]&&a[key].at)||0)+1,floor||0); stampSteps(d,a[key]||(floor?null:calBase(key,d)),t); d.at=t; delete d.seedAt; a[key]=d; fdSave(a); }catch(e){} markDirty(key); NET.actAt=Date.now(); if(now)SY.now(liveObj); else SY.schedule(liveObj); }
+/* v14.6.1 今天的格在補登頁記的草稿：標 makeup，而且當成「送出過」的草稿存（submitted），平板不拿出來當今天的圖卡、「現在」頁也不當成進行中。
+   已經在記的格（草稿本來就在、或 cur／running 指著它）不標；別台真的開始了，這台下一次存就拿掉標記 */
+function going(key){ var kp=fkParts(key); return curIs(kp)||runCell(kp); }
+function isMk(key,d){ d=d||fdGet(key); return !!d&&!!d.makeup&&!going(key); }
+function started(key){ return !!fdGet(key)&&!isMk(key); }
+function mkMark(key,d,was){ var kp=fkParts(key); if(kp.isTry||d.sys!==12)return; if(going(key)){ if(d.makeup){ delete d.makeup; delete d.submitted; } return; }
+  if(d.makeup||(!was&&UI.pageKey===key&&kp.date===nowTP().date&&!(M&&M.byKey[key]))){ d.makeup=true; d.submitted=true; } }
+function fdSet(key,d,now,floor){ mkMark(key,d,fdGet(key)); try{ var a=fdAll(), t=Math.max(Date.now(),((a[key]&&a[key].at)||0)+1,floor||0); stampSteps(d,a[key]||(floor?null:calBase(key,d)),t); d.at=t; delete d.seedAt; a[key]=d; fdSave(a); }catch(e){} markDirty(key); NET.actAt=Date.now(); if(now)SY.now(liveObj); else SY.schedule(liveObj); }
 function fdSeed(key,d){ var a=fdAll(); if(a[key])return; d.at=0; d.seedAt=Date.now(); a[key]=d; fdSave(a); markDirty(key); NET.actAt=Date.now(); SY.now(liveObj); }
 function fdDelOnly(keys){ var a=fdAll(), t=tombAll(), now=Date.now(); keys.forEach(function(k){ delete REVIVE[k]; var dt=a[k]?Math.max(a[k].at||a[k].seedAt||0,((a[k].steps)||[]).reduce(function(m,st){return Math.max(m,st.at||0)},0)):0; delete a[k]; t[k]=Math.max(now,dt+1); markDirty(k); }); fdSave(a); tombSave(t); }
 function fdDel(key){ fdDelOnly([key]); SY.schedule(liveObj); }
@@ -1072,8 +1079,8 @@ function openCell(key,mode,late){ withKey(key,function(){ var kp=fkParts(key), m
 /* 改這一格（v14.3.0）：先照日曆的內容打開，真的改了才存成草稿（curND／curFD 沒有草稿時就拿日曆的）。離開時 leaveEdit */
 function reopenCell(key){ if(M&&M.byKey[key])UI.reo=key; H.render(); }
 function leaveEdit(){ UI.reo=null; }
-/* 「現在」頁這一格要畫的內容：草稿；沒有草稿、但按了「改這一格」就是日曆的內容；都沒有回 null */
-function draftOf(key){ return fdGet(key)||(UI.reo===key&&M&&M.byKey[key]?curND(key):null); }
+/* 「現在」頁這一格要畫的內容：草稿（v14.6.1 補登到一半的不算）；沒有草稿、但按了「改這一格」就是日曆的內容；都沒有回 null */
+function draftOf(key){ var d0=fdGet(key); return isMk(key,d0)?null:d0||(UI.reo===key&&M&&M.byKey[key]?curND(key):null); }
 /* v13.1.0：清除草稿一併清掉指向那一格的 running 與 cur */
 function clearDraft(key){ var kp=fkParts(key); if(runCell(kp))RUN.running=null; if(curIs(kp))setCur(null); if(UI.reo===key)UI.reo=null; fdDel(key); if(UI.nflash)delete UI.nflash[key]; H.render(); }
 /* v13.1.0 選檔授權後重讀同步檔、補寫這台的變動 */
@@ -1085,7 +1092,7 @@ function hbMs(v){ if(v==null||v==='')return 0; if(typeof v==='number')return v; 
 var kidPollT=null, kidPollBusy=false;
 function kidPoll(){ clearTimeout(kidPollT); kidPollT=setTimeout(kidPoll,Math.max(0.5,+ST.managerPollSec||1)*1000);
   if(kidPollBusy||!M||!window.KIDFILE||!tokenOk())return; var lk=liveKey(); if(!lk)return; var kp=fkParts(lk);
-  var watching=kp.date===M.today&&(kp.isTry||isNewCell(kp.date))&&(kp.isTry||!!fdGet(lk));
+  var watching=kp.date===M.today&&(kp.isTry||isNewCell(kp.date))&&(kp.isTry||started(lk));
   /* 沒有開著的格時放慢：每 10 秒讀一次（只為了心跳與錯誤） */
   if(!watching&&UI.tabDown)tabletWatch(false);
   if(!watching&&Date.now()-NET.kidReadAt<10000)return;
@@ -1136,7 +1143,7 @@ window.MG={
   get M(){ return M; }, get S(){ return S; }, RUN:RUN, UI:UI, NET:NET, REM:REM, get busy(){ return busy; },
   esc:esc, pad:pad, md:md, wd:wd, addDays:addDays, nowTP:nowTP, hm2m:hm2m, m2hm:m2hm, T:T, errText:errText, pct:pct,
   setHooks:setHooks, start:start, load:load, libLoad:libLoad, refresh:refresh, syncNow:syncNow, pendingCount:pendingCount, tokenOk:tokenOk,
-  fdGet:fdGet, fkParts:fkParts, isNewCell:isNewCell, slotOpen:slotOpen, liveNow:liveNow, liveKey:liveKey, realKey:realKey, todayLive:todayLive, openCell:openCell, reopenCell:reopenCell, leaveEdit:leaveEdit, draftOf:draftOf, clearDraft:clearDraft, retrySync:retrySync,
+  fdGet:fdGet, fkParts:fkParts, isNewCell:isNewCell, slotOpen:slotOpen, liveNow:liveNow, liveKey:liveKey, realKey:realKey, todayLive:todayLive, isMk:isMk, started:started, openCell:openCell, reopenCell:reopenCell, leaveEdit:leaveEdit, draftOf:draftOf, clearDraft:clearDraft, retrySync:retrySync,
   nctx:nctx, curND:curND, findSt:findSt, skey:skey, runningOf:runningOf, waitingOf:waitingOf, standbyOf:standbyOf, mvPending:mvPending, mvAuto:mvAuto, isRecorded:isRecorded, checksOf:checksOf, checksOk:checksOk, canUnfin:canUnfin, segNet:segNet, runPms:runPms, rangeText:rangeText, sStars:sStars, kidWaitFor:null,
   act:act, setTime:setTime, setWake:setWake, setEarly:setEarly, setText:setText, busyAt:busyAt, nLines:nLines, slotSummary:slotSummary, pickTotal:pickTotal, pickText:pickText, wedFlag:wedFlag, wedRecorded:wedRecorded,
   oldCtx:oldCtx, oldAct:oldAct, writeFlow:writeFlow, flowSteps:flowSteps, timeEval:timeEval,
