@@ -394,7 +394,7 @@ function model(){
   var days14=[]; for(var i2=0;i2<14;i2++){ var d2=addDays(today,-i2); if(d2<SINCE)break; var w2=wd(d2); days14.push({date:d2,w:w2,weekend:(w2===0||w2===6)&&!REHEARSAL[d2],off:REHEARSAL[d2]?'':(off[d2]||''),rehearsal:!!REHEARSAL[d2],dueM:due(d2,'M'),dueN:due(d2,'N'),M:byKey[d2+'|M']||null,N:byKey[d2+'|N']||null,exM:exempt[d2+'|M']||null,exN:exempt[d2+'|N']||null}); }
   var miss=0; regDays.forEach(function(x){ if(x.dueM&&!x.M&&!x.exM)miss++; if(x.dueN&&!x.N&&!x.exN)miss++; });
   var sats=[], first=ST.firstSettle, nextSat=addDays(today,(6-wd(today)+7)%7);
-  for(var s=nextSat;s>=first;s=addDays(s,-7)){ var wk=0, wm=0, wn=0; for(var j=1;j<=5;j++){ var day=addDays(s,-j); var a=byKey[day+'|M'], b=byKey[day+'|N']; if(a){wk+=a.n;wm+=a.n} if(b){wk+=b.n;wn+=b.n} }
+  for(var s=nextSat;s>=first;s=addDays(s,-7)){ var wk=0, wm=0, wn=0; for(var j=0;j<=6;j++){ var day=addDays(s,-j); /* v14.6.0 週日到週六，和「本週拿到的星」同一個範圍（原本只加週一到週五） */ var a=byKey[day+'|M'], b=byKey[day+'|N']; if(a){wk+=a.n;wm+=a.n} if(b){wk+=b.n;wn+=b.n} }
     var ws=winStart(s,off), nws=winStart(addDays(s,7),off); var rec=sets.filter(function(x){return x.sat?x.sat===s:(x.date>=ws&&x.date<nws)}); var firstOfMonth=s.slice(8,10)<='07';
     /* v13.3.0 這一週的 C+：還沒結算全部算進本週；已結算只算結算之前建立的（之後建立的只進可用，下次結算才用得到） */
     var setAt=rec.length?Math.min.apply(null,rec.map(function(x){return atKey(x.at)})):null, wx=0;

@@ -62,8 +62,10 @@ function musicPage(){ if(!BG.busy&&(!BG.at||(BG.bad&&Date.now()-BG.at>20000)||(B
   var kid=V.musTab==='kid', h='<div class="seg nwdays">'+btn('mustab','星星駕駛艙',kid?'':'on',dA({v:''}))+btn('mustab','小小理財家',kid?'on':'',dA({v:'kid'}))+'</div>';
   if(kid){ stopPv(); var M=window.MG_MONEY; return h+(M&&M.music?M.music():'<div class="card hsub">讀取中…</div>'); }
   var now=weekPlace(0), next=weekPlace(1); h+='<div class="hsub pad">平板每週換一個主題，等待和計時都放那個主題的歌。</div>';
-  h+=PLC.map(function(p){ return placeCard(p,now,next); }).join('');
+  var W=APP.WIDE(); if(W)h+='<div class="cg2"><section>'; /* v14.6.0 寬版：左邊每週的主題，右邊步驟的歌 */
+  h+=PLC.map(function(p){ return placeCard(p,now,next); }).join(''); if(W)h+='</section><section>';
   var ss=stepSongs(); if(ss.length)h+='<div class="hsub pad mt">這一步計時的時候照順序放，放完接下一首，一直到做完；下次從下一首開始。</div>'+ss.map(stepCard).join('')+(canPlace()&&BG.loaded?'<div class="hint">音樂格子還剩 '+mf().free()+' 格，主題曲、歌單和每一步的歌共用。</div>':'');
+  if(W)h+='</section></div>';
   h+=warn(BG.err);
   h+='<div class="card rows">'+btn('music','平板音樂'+APP.onoff(!RUN.musicOff),'row')+btn('mvol','平板音量<span class="rv">'+(RUN.musicQuiet?'小聲':'大聲')+'</span>','row')+'</div>';
   var n=(G[1].tracks.length||0)+(G[2].tracks.length||0);
@@ -109,14 +111,14 @@ function kindSteps(sl,kind,d){ var hol=kind==='holiday', w=MG.wd(d); return MG.E
 /* 不是每次都有的步驟，小字寫什麼時候才有 */
 function whenHas(o,kind){ var L=MG.E.dayListOf(o), a=[]; if(o.days==='wed')a.push('週三'); if(o.days==='weekend')a.push('週六日'); if(o.days==='home')a.push('在家吃'); if(L){ L=L.filter(function(x){ return kind==='holiday'||(x>0&&x<6); }); if(L.length<(kind==='holiday'?7:5))a.push('週'+L.map(function(x){ return MG.WD[x]; }).join('')); } if(o.arriveBy)a.push(o.arriveBy+' 前到家'); return a.join('，'); }
 function timesPage(){ var E=MG.E, kind=V.tmKind==='holiday'?'holiday':'school', other=kind==='holiday'?'school':'holiday', min=function(n){ return n<1?Math.round(n*60)+' 秒':n+' 分'; }, word={school:'平日',holiday:'假日'}[kind], tag='<small class="tagw">改過</small>', row=function(a,l,on,v,at,sub){ return btn(a,'<span class="grow">'+l+(on?' '+tag:'')+(sub?'<small class="dim"> '+esc(sub)+'</small>':'')+'</span><span class="rv">'+v+' ›</span>','row',at); };
-  var pc=APP.PC(), G, C2=[], h='<div class="seg nwdays">'+btn('tmkind','平日',kind==='school'?'on':'',dA({v:'school'}))+btn('tmkind','假日',kind==='holiday'?'on':'',dA({v:'holiday'}))+'</div><div class="hsub pad">'+(kind==='holiday'?'假日＝週六、週日和國定假日。':'')+'這裡改的是以後都用的時間；只想改今天，到「現在」頁點那一步。點步驟可以看檢查清單。</div>';
-  G=kind==='holiday'?'<div class="hsub pad">假日沒有固定的離家、聽故事和熄燈時刻，當天想要再到「現在」頁點中間那格選。</div>'
+  var pc=APP.PC(), G, C2=[], h='<div class="seg nwdays">'+btn('tmkind','平日',kind==='school'?'on':'',dA({v:'school'}))+btn('tmkind','假日',kind==='holiday'?'on':'',dA({v:'holiday'}))+'</div><div class="hsub pad">'+(kind==='holiday'?'假日＝週六、週日和國定假日。':'')+'這裡改的是以後都用的時間；只想改今天，到'+APP.nowName()+'點那一步。點步驟可以看檢查清單。</div>';
+  G=kind==='holiday'?'<div class="hsub pad">假日沒有固定的離家、聽故事和熄燈時刻，當天想要再到'+APP.nowName()+'點中間那格選。</div>'
     :'<div class="grp cg">平日的時刻</div><div class="card rows">'+['leave','story','sleep'].map(function(g){ if(g==='sleep'&&!ST.sleepAt)return '<div class="row dim">熄燈<span class="rv">設定表填了 sleep_n 才有</span></div>';
     var f=MG.planFrom(g==='leave'?'M':'N'), p=E.planVal(g,f), v=p||MG.sheetGoal(g); return row('when',esc(g==='leave'?MG.R_NEW.out:g==='story'?MG.R_NEW.story:'熄燈'),p,v?esc(v):'沒有',dA({g:g,ever:1})); }).join('')+'</div>';
   if(!pc)h+=G;
   ['M','N'].forEach(function(sl){ var d=MG.nextDay(sl,kind), twin=kindSteps(sl,other,MG.nextDay(sl,other)).map(function(o){ return o.k; });
     C2.push('<div class="grp cg">'+word+(sl==='M'?'早上':'晚上')+'<span class="rv">'+md(d)+' 週'+MG.WD[MG.wd(d)]+' 起的步驟</span></div><div class="card rows">'+kindSteps(sl,kind,d).map(function(o){ return row('planmin',esc(o.k),o.refBy==='plan',o.kind==='timed'?min(o.ref):'不計時',dA({k:sl+'|'+o.k,dt:d,both:twin.indexOf(o.k)>=0?1:null}),whenHas(o,kind)); }).join('')+'</div>'); });
-  h+=pc?'<div class="tm2"><div>'+C2[0]+'</div><div>'+C2[1]+'</div></div><div class="tmg">'+G+'</div>':C2.join('');
+  h+=APP.WIDE()?'<div class="tm2"><div>'+C2[0]+'<div class="tmg">'+G+'</div></div><div>'+C2[1]+'</div></div>':pc?'<div class="tm2"><div>'+C2[0]+'</div><div>'+C2[1]+'</div></div><div class="tmg">'+G+'</div>':C2.join('');
   return h+'<div class="hint">平日和假日同名的步驟用同一個時間，改一邊，兩邊都變。已經開始的那一格不會變，從下一格起算；過去的紀錄照當時的時間算星。</div>'; }
 A.tmkind=function(el){ V.tmKind=el.dataset.v; APP.render(); };
 
@@ -133,11 +135,12 @@ function libPage(){ var S=L(), U=MG.UI, h=''; if(!S.loaded)return '<div class="c
   h+=warn(S.warn)+warn(U.libErr); var ro=!S.exists;
   if(ro){ var own=String(ST.libraryOwner||'').toLowerCase(), me=String(S.email||'').toLowerCase(); h+='<div class="card"><div class="hsub">獎勵清單還沒建立，下面是設定試算表裡的內容（只能看）。</div>'+(!own?warn('設定試算表沒有 library_owner，不能建立'):me!==own?warn('要由設定試算表指定的帳號建立'):btn('libcreate','建立獎勵清單（匯入 '+S.seedCount+' 項）','primary'+(U.libBusy?' dis':'')))+'</div>'; }
   else h+=btn('libed','＋ 新增獎勵','big b-pri wide',dA({k:''}));
-  var all=items();
+  var all=items(), W=APP.WIDE(); if(W)h+='<div class="cg2">';
   ST.tiers.forEach(function(t){ var list=all.filter(function(it){ return it.tier===t&&!gone(it); }), on=list.filter(function(it){ return it.onShelf; }), off=list.filter(function(it){ return !it.onShelf; });
-    h+='<div class="grp cg">'+tierLabel(t)+'<span class="rv">上架 '+on.length+'／'+ST.shelfPerTier+'</span></div><div class="card libc">'+(on.length>ST.shelfPerTier?warn('上架超過 '+ST.shelfPerTier+' 項，平板只會顯示前 '+ST.shelfPerTier+' 項'):'')
+    h+=(W?'<section>':'')+'<div class="grp cg">'+tierLabel(t)+'<span class="rv">上架 '+on.length+'／'+ST.shelfPerTier+'</span></div><div class="card libc">'+(on.length>ST.shelfPerTier?warn('上架超過 '+ST.shelfPerTier+' 項，平板只會顯示前 '+ST.shelfPerTier+' 項'):'')
       +(on.map(function(it){ return libRow(it,ro); }).join('')||'<div class="hsub py">還沒有上架的，從下面挑。</div>')
-      +(off.length?'<button type="button" class="row" data-a="toggle"'+dA({v:'l-'+t})+'>還沒上架<span class="rv">'+off.length+' 項'+(V.open['l-'+t]?' ▾':' ›')+'</span></button>'+(V.open['l-'+t]?off.map(function(it){ return libRow(it,ro); }).join(''):''):'')+'</div>'; });
+      +(off.length?'<button type="button" class="row" data-a="toggle"'+dA({v:'l-'+t})+'>還沒上架<span class="rv">'+off.length+' 項'+(V.open['l-'+t]?' ▾':' ›')+'</span></button>'+(V.open['l-'+t]?off.map(function(it){ return libRow(it,ro); }).join(''):''):'')+'</div>'+(W?'</section>':''); });
+  if(W)h+='</div>';
   [['已兌換','l-red','換過的'],['刪除','l-del','刪掉的']].forEach(function(x){ var g=all.filter(function(it){ return it.status===x[0]; }); if(g.length)h+=fold(x[1],x[2],g.length+' 項',function(){ return g.map(function(it){ return libRow(it,ro); }).join(''); }); });
   return h+'<div class="hint">點獎勵可以改內容。星星數跟著層級走，要改價格得改設定表。</div>'; }
 /* 編輯與新增（V.lf＝表單） */

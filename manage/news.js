@@ -79,19 +79,21 @@ function page(){ if(!D.at||stale())load(); var X=st(), n=X.n, d=curDay(), P=plan
   if(D.err)h+='<div class="card"><div class="warnline">'+esc(t('mnews_read_err',{err:D.err}))+'</div></div>';
   else if(!D.at)return '<div class="card hsub">'+esc(t('mnews_loading'))+'</div>';
   else if(D.has.news===false)h+='<div class="card hsub">'+esc(t('mnews_no_tab'))+'</div>';
+  var W=APP.WIDE(); if(W)h+='<div class="cg2 nwtwo"><section>'; /* v14.6.0 寬版：左邊等你看和候選，右邊你們貼的和平板上的 */
   if(X.P.ready.length)h+='<div class="grp cg">轉好了，等你看<span class="rv">'+X.P.ready.length+' 則</span></div><div class="card libc">'+X.P.ready.map(function(it){ var rq=reqOf(n,it.reqId);
     return '<div class="nready">'+'<div class="nmain">'+art(it.art)+'<span class="grow"><span class="nct">'+esc(it.text)+'</span><span class="hsub">'+(it.warn?'<span class="tagw">'+esc(t('mnews_warn',{type:it.warn}))+'</span> ':'')+esc(srcLine(it,rq))+'</span></span></div><div class="nbtns">'+readyBtns(it,rq,X.L)+btn('sheet',esc(t('mnews_preview')),'mini',dA({s:'nwprev',k:it.id}))+btn('nwdrop',esc(t('mnews_drop')),'mini',dA({k:it.id}))+'</div></div>'; }).join('')+'</div>';
   h+='<div class="seg nwdays">'+[t0,NW.addDays(t0,1)].map(function(x){ return btn('nwday',dayName(x)+' '+md(x),x===d?'on':'',dA({v:x})); }).join('')+'</div>';
   h+='<div class="hsub pad">'+(Date.now()>=P.start?'現在平板放這天的，改了馬上換。':md(d)+' 早上 '+esc(CONF.autoHm)+' 換上平板。')+'點一下就是挑，最多 '+SLOTS+' 則；沒挑滿的，用排在前面的補。</div>';
   if(P.pastes.length)h+='<div class="hsub pad">你們貼的先占 '+P.pastes.length+' 則：'+P.pastes.map(function(id){ var it=item(id); return '「'+esc(short(it&&it.text,14))+'…」'+btn('nwundo','不要這則','mini',dA({k:id})); }).join('、')+'</div>';
   h+=P.list.length?P.list.map(function(c){ return candRow(c,P,d); }).join(''):'<div class="card hsub">'+(d===t0?'今天沒有新的候選，平板先放上一次的。':'還沒找。每天晚上九點多會找好 6 則放在這裡。')+'</div>';
+  if(W)h+='</section><section>';
   h+=btn('sheet','＋ '+esc(t('mnews_add')),'opt wide',dA({s:'nwpaste'}));
   if(X.P.fail.length||X.P.queue.length)h+='<div class="grp cg">你們貼的</div><div class="card libc">'+X.P.fail.map(function(it){ var rq=reqOf(n,it.reqId);
       return '<div class="librow"><div class="grow"><div class="hsub">'+esc(qLine(rq,it))+'</div><div class="warnline nwfail">'+esc(t('mnews_fail'))+(it.fail?'<br><small>'+esc(t('mnews_fail_why',{why:it.fail}))+'</small>':'')+'</div></div>'+btn('sheet',esc(t('mnews_repaste')),'mini',dA({s:'nwpaste',k:it.id}))+btn('nwdrop',esc(t('mnews_drop')),'mini',dA({k:it.id}))+'</div>'; }).join('')
     +X.P.queue.map(function(rq){ return '<div class="librow"><div class="grow"><div class="hsub">'+(rq.edit?'<span class="tag">'+esc(t('mnews_q_edit'))+'</span> ':'')+esc(qLine(rq,null))+'</div></div><span class="badge todo">'+esc(t('mnews_queue'))+'</span>'+btn('nwdelq',esc(t('mnews_del')),'mini',dA({k:rq.id}))+'</div>'; }).join('')+'</div>';
   h+='<div class="grp cg">現在平板上<span class="rv">'+X.L.length+'／'+SLOTS+'</span></div><div class="card libc">'+(X.L.length?X.L.map(function(x,i){ var it=x.item, ed=X.P.queue.some(function(r){ return r.edit===x.id; });
     return '<div class="librow nrow">'+art(it.art)+'<div class="grow"><div>'+esc(it.text)+'</div><div class="hsub">'+(ed?'<span class="tag">'+esc(t('mnews_editing'))+'</span> ':'')+'第 '+(i+1)+' 則 · '+(x.from!=='cand'?'你們貼的':x.auto?'自動補的':'你們挑的')+(x.day&&x.day!==t0?' · '+md(x.day)+' 的':'')+'</div></div>'+btn('sheet',esc(t('mnews_preview')),'mini',dA({s:'nwprev',k:x.id}))+btn('nwoff',esc(t('mnews_off')),'mini',dA({k:x.id}))+'</div>'; }).join(''):'<div class="hsub py">還沒有，平板會放設定表裡的預設新聞。</div>')+'</div>';
-  return h+'<div class="card rows">'+btn('sheet',esc(t('mnews_kw'))+'<span class="rv">'+esc(t('mnews_kw_n',{n:kws().length}))+' ›</span>','row',dA({s:'nwkw'}))+'</div>'; }
+  return h+'<div class="card rows">'+btn('sheet',esc(t('mnews_kw'))+'<span class="rv">'+esc(t('mnews_kw_n',{n:kws().length}))+' ›</span>','row',dA({s:'nwkw'}))+'</div>'+(W?'</section></div>':''); }
 /* 等你看的那則能按什麼：重貼的而且原本那則還在平板上，直接換；其他的選今天或明天 */
 function readyBtns(it,rq,on){ var rep=rq&&rq.edit&&on.some(function(x){ return x.id===rq.edit; }); return rep?btn('nwapprove','換掉原本那則','mini on',dA({k:it.id})):btn('nwapprove','現在就上','mini on',dA({k:it.id}))+btn('nwapprove','明天上','mini',dA({k:it.id,d:NW.addDays(today(),1)})); }
 

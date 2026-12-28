@@ -1,4 +1,4 @@
-/* 成長管理室的電腦版（v14.5.0）。index.html 用 media="(min-width:1024px)" 掛上，1023 以下整個檔都不套用。顏色全部沿用 style.css 的 :root。 */
+/* 成長管理室的電腦版（v14.5.0；v14.6.0 多寬版）。index.html 用 media="(min-width:1024px)" 掛上，1023 以下整個檔都不套用。顏色全部沿用 style.css 的 :root。 */
 #app{max-width:none;height:100dvh;display:grid;grid-template-columns:220px minmax(0,1fr);grid-template-rows:auto auto auto minmax(0,1fr) auto;font-size:16px;line-height:1.5}
 /* 左選單，最下面是連線狀態 */
 #side{grid-column:1;grid-row:1/5;background:var(--card);border-right:1px solid var(--line);padding:26px 16px 12px;display:flex;flex-direction:column;gap:2px;overflow-y:auto;min-height:0}
@@ -149,6 +149,63 @@ button:not(:disabled),summary,a{transition:background-color .12s,border-color .1
   .pc .mojar{grid-template-columns:minmax(0,1fr) 64px 118px;gap:12px}
   .pc .wkn .wbig{font-size:60px}
   .pc .row .rv{white-space:normal;text-align:right}
+}
+/* ---------- v14.6.0 寬版：1600 以上，盡量一頁看完（星星冒險四欄、理財儲蓄三欄、設定收緊） ---------- */
+@media (min-width:1600px){
+  .main.pc{padding:18px 28px 20px}.pcw{max-width:1680px}.page{padding:20px 28px 28px}.trybar,.statusline{padding-left:28px;padding-right:28px}.renew-bar{margin:10px 28px 0!important}#relogin{padding-left:28px;padding-right:28px}
+  .snm{margin-bottom:16px}
+  .ph{margin-bottom:12px;min-height:40px;align-items:center}.ph h1{font-size:26px}
+  .star,.mon3{display:grid;gap:14px;align-items:start}.wc,.wb{display:flex;flex-direction:column;gap:14px;min-width:0}.wb:empty{display:none}
+  .star{grid-template-columns:minmax(0,1.08fr) minmax(0,.84fr) minmax(0,.86fr) minmax(0,1.05fr)}
+  .mon3{grid-template-columns:minmax(0,1.14fr) minmax(0,.94fr) minmax(0,1.12fr)}
+  .wb:focus{outline:3px solid var(--acc);outline-offset:3px;border-radius:12px} /* 跳到這一塊時框起來 */
+  .wc>.opt,.wb>.opt{align-self:flex-start;padding:0 20px}
+  /* 卡片、字、按鈕 */
+  .pc .card{padding:16px 18px}.pc .card.rows{padding:2px 18px}.pc .card.libc{padding:2px 16px}.pc .libc>.librow:last-child{border-bottom:0}.pc .card.fold{padding:0 18px}
+  .pc .sh,.pc .subhd{margin-bottom:8px}.pc h2{font-size:18px}
+  .pc .hsub,.pc .meta,.pc .echo,.pc .ckline,.pc .feed{font-size:14px}.pc .hint{font-size:13px;line-height:1.5}.pc .t{font-size:18px}
+  .pc .row{min-height:42px;font-size:15px}.pc .row .rv{font-size:14px}.pc .opt{min-height:42px;font-size:15px}.pc .big{height:48px}.pc .seg button{min-height:38px}.pc .alert{padding:10px 16px;font-size:14px}
+  .pc .idlecard{gap:10px}.pc .idlecard>.big{flex-basis:48px}.pc .wbig{font-size:44px}.pc .sum{padding:6px 0;font-size:14px}
+  /* 星星冒險：第 1 欄 */
+  .pc .hero{padding:16px 20px;gap:10px}.pc .hname{font-size:27px}.pc .clock{font-size:64px}.pc .clock small{font-size:22px}.pc .proj b{font-size:24px}.pc .proj{font-size:15px}
+  .pc .acts{gap:8px}.pc .b-sec{flex-basis:84px}
+  .pc .nums{gap:8px}.pc .num{padding:8px 12px;gap:2px}.pc .num b{font-size:23px;height:30px;line-height:30px}.pc .num b small{font-size:15px}.pc .num span{font-size:13px}.pc .num.tap::after{right:10px;top:14px}
+  .pc .next{padding:9px 18px}.pc .next .nt{font-size:18px}.pc .nbtn{min-height:40px;padding:0 20px}
+  .pc .latecard{padding:10px 18px}.pc .latechip{min-height:38px}.pc .flash{padding:8px 16px}
+  .pc .wkn .wbig{font-size:44px}.pc .wkn .wbig svg{width:34px;height:34px}.pc .wkn .hsub{line-height:1.45}
+  .pc .bar{margin-top:6px;height:10px}.pbtns{gap:8px;margin-top:8px}.pc .pbtns .opt{min-height:38px;padding:0 16px}
+  /* 第 2 欄：步驟 */
+  .stp1{grid-template-columns:20px minmax(0,1fr) auto 50px;gap:8px;min-height:40px;padding:3px 10px;font-size:15px}.stp1 .ss1{font-size:14px}.stp1 .ss1 small{font-size:13px}.stp1 .st1 small{display:block;font-size:12px;line-height:1.2}.steps ul{margin:0 -10px 8px}.addst{min-height:40px}
+  /* 第 3 欄：兩週表 */
+  .pc .daylist{padding:14px 16px}.pc .daylist .d{grid-template-columns:72px minmax(0,1fr) minmax(0,1fr);gap:8px;padding:1px 0}.pc .daylist .dh{padding-bottom:4px}.pc .dd{font-size:15px}.pc .cell{font-size:15px;min-height:33px;padding:2px 6px}
+  /* 第 4 欄：明細 */
+  .detail .dt{grid-template-columns:minmax(0,1fr) 42px 102px 44px;gap:7px;font-size:14px;padding:3px 0}.detail .dt .tm,.detail .dt .us{font-size:14px}.detail .dt.h{font-size:13px}.detail .sum{font-size:14px;padding:4px 0}
+  /* 理財儲蓄 */
+  .pcj{grid-template-columns:132px 80px minmax(0,1fr) 88px;column-gap:8px;padding:9px 0}.pcj b{font-size:15px}.pcj strong{font-size:16px}.pcj span,.pcj em{font-size:14px}
+  .pc .mojar{grid-template-columns:minmax(0,1fr) 80px 120px;padding:7px 0}.pc .mji input{min-height:40px}.pc .mjh{font-size:13px;padding-bottom:4px}
+  .pc .mopass{font-size:15px}.pc .mook,.pc .warnline{font-size:14px;padding:9px 14px}
+  .pc .opt.two{min-height:50px}.pc .moamt{margin-top:8px}.pc .moamt input{font-size:26px!important;min-height:0;height:48px;width:104px!important}.pc .moamt .mini{width:40px;height:40px}
+  .pc .mocoins{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px}.pc .mocoin{grid-template-columns:78px 38px 30px 38px minmax(0,1fr);gap:4px}.pc .mocoin span{font-size:14px}.pc .mocoin b,.pc .mocoin i{font-size:16px}.pc .mocoin .mini{width:38px;min-width:0;min-height:38px}
+  #mo-cash .lab{margin-top:8px;padding:8px 12px;font-size:14px}
+  /* 設定 */
+  .pc2{gap:14px}.pc2.cfg{grid-template-columns:330px minmax(0,1fr)}
+  .pc .cfgl{padding:6px 8px 10px}.pc .cfgl .row{min-height:37px;padding:2px 14px}.pc .cfgl .grp.cg{margin:8px 14px 0;font-size:13px}.pc .cfgl .hint.center{margin:6px 14px 0}
+  .pc .cfgr{padding:16px 24px 18px;gap:10px;min-height:0}.pc .cfgr h2{font-size:21px}.pc .cfgr .grp.cg{font-size:14px;margin:6px 0 0}
+  .pc .s-times>.seg.nwdays{margin-top:-46px}
+  .tm2{gap:0 44px}.pc .tm2 .row{min-height:41px}.pc .tm2 .tmg{border-top:0;padding-top:16px}.pc .tm2 .tmg .grp.cg{margin:0 0 6px}.pc .tm2 .tmg .row{min-height:66px;padding:8px 16px;font-size:14px}.pc .tm2 .tmg .row .rv{font-size:21px}.pc .tm2 .tmg .row.dim .rv{font-size:13px}
+  .cg2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 20px;align-items:start}.cg2>section{display:flex;flex-direction:column;gap:10px;min-width:0}.pc .cg2 .grp.cg{margin:4px 0 0}
+}
+/* 1600～1899：看硬幣的硬幣放到下面一行，才不會折 */
+@media (min-width:1600px) and (max-width:1899px){.pcj{grid-template-columns:minmax(0,1fr) 84px 92px;padding:7px 0}.pcj span{grid-column:1/-1;grid-row:2}.pc .mojar{grid-template-columns:minmax(0,1fr) 64px 110px;gap:10px}}
+/* 1600～1799：欄窄一點，步驟名稱不折 */
+@media (min-width:1600px) and (max-width:1799px){
+  .main.pc{padding-left:22px;padding-right:22px}.star,.mon3,.wc,.wb{gap:12px}
+  .star{grid-template-columns:minmax(0,1.02fr) minmax(0,.9fr) minmax(0,.84fr) minmax(0,1.07fr)}
+  .wkn{gap:4px 12px}.pc .wkn .wbig{font-size:36px}.pc .wkn .wbig svg{width:28px;height:28px}
+  .pc .num{padding:8px 10px}
+  .pc .daylist .d{grid-template-columns:64px minmax(0,1fr) minmax(0,1fr);gap:6px}.pc .cell{padding:2px 3px}.pc .cell.ex{font-size:13px;letter-spacing:-.3px}
+  .detail .dt{gap:6px}
+  .pc .mojar{grid-template-columns:minmax(0,1fr) 58px 92px;gap:8px}.pc .mocoins{grid-template-columns:minmax(0,1fr)}.pc .mocoin{grid-template-columns:minmax(0,1fr) 38px 34px 38px 62px}
 }
 /* 矮的視窗：選單擠一點，連線狀態才不會被推掉 */
 @media (max-height:700px){#side{padding-top:16px}#side button{min-height:42px}.sgp{margin-top:10px}}
