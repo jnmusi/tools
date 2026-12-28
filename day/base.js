@@ -1,7 +1,7 @@
 /* 新版畫面共用的小工具與狀態。日曆、空檔、用量都用 schedule/ 那一份程式算，這裡只管畫面 */
 'use strict';
 var NV={v:'today',d:0,sid:'',sj:0,ed:'',main:'',pop:'',cust:false,ov:''};
-NV.I={today:'<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/>',inbox:'<path d="M4 13l2.5-8h11L20 13v6H4zM4 13h5l1 2.5h4L15 13h5"/>',meet:'<path d="M4 5h16v11H11l-4 4v-4H4z"/>',find:'<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',plus:'<path d="M12 5v14M5 12h14"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',ok:'<path d="M5 12.5l4.5 4.5L19 7"/>',more:'<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',chev:'<path d="M7 10l5 5 5-5"/>'};
+NV.I={sort:'<path d="M7 5v14M3.5 15.5L7 19l3.5-3.5M13 7h7M13 12h5M13 17h3"/>',today:'<path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/>',inbox:'<path d="M4 13l2.5-8h11L20 13v6H4zM4 13h5l1 2.5h4L15 13h5"/>',meet:'<path d="M4 5h16v11H11l-4 4v-4H4z"/>',find:'<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/>',plus:'<path d="M12 5v14M5 12h14"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',ok:'<path d="M5 12.5l4.5 4.5L19 7"/>',more:'<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',chev:'<path d="M7 10l5 5 5-5"/>'};
 NV.ic=function(k){ return '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">'+NV.I[k]+'</svg>'; };
 /* 事情的顏色照日曆分：公司、品牌、個人、家庭 */
 NV.cc=function(e){ return 'c-'+({ctx:'g',company:'g',ndess:'n',personal:'p',family:'h',kid:'h'}[e.crole]||'g'); };
@@ -44,10 +44,12 @@ NV.len=function(e){ return e.allday?Math.round((e.est!=null?e.est:SM.EST_GUESS)*
 NV.nb=function(t){ var m=NV.nm(t); return '<b>'+esc(m.a)+'</b>'+(m.b?'<span class="m stp">'+esc(m.b)+'</span>':''); };
 /* 整理共用程式產生的小卡：直線改成一般標點 */
 NV.tpl=function(h,f){ var t=document.createElement('template'); t.innerHTML=h; f(t.content); return t.innerHTML; };
+/* 平板直的：標題旁邊的小標籤，一眼分得出急不急、多久、哪一本日曆、哪個專案、在等誰 */
+NV.tags=function(e){ var L=[], t=function(c,h){ L.push('<span class="tg '+c+'">'+h+'</span>'); }, l=NV.late(e), ps=peerSt(e,view&&view.day?view.day.date:null); if(l)t(/class="crit"/.test(l)?'t-c':'',l); if(e.rule&&e.rule.imp==='高')t('t-i','重要'); t('',(e.allday&&e.est==null?'約 ':'')+NV.du(NV.len(e))); t('t-k','<i class="dot '+NV.cc(e)+'"></i>'+esc(e.cal)); if(e.project&&e.project!==e.cal)t('t-p',esc(e.project)); if(ps)t(ps[1]?'t-c':'',esc(ps[0])); return '<span class="m tgs">'+L.join('')+'</span>'; };
 NV.row=function(e,o){ o=o||{}; var bits=[NV.late(e),NV.du(NV.len(e))+(e.allday&&e.est==null?'（暫估）':''),esc(e.cal)]; var ps=peerSt(e,view&&view.day?view.day.date:null); if(ps)bits.push('<span class="'+(ps[1]?'crit':'')+'">'+esc(ps[0])+'</span>');
   if(e.rule&&e.rule.imp==='高')bits.push('重要');
-  var add=e.movable&&!e.finished;
-  return '<div class="it"'+(add?' draggable="true" data-dr="'+esc(e.id)+'"':'')+' data-row="'+esc(e.id)+'"><span class="dot '+NV.cc(e)+'"></span><button type="button" class="x" data-nv="sel" data-x="'+esc(e.id)+'">'+NV.nb(dsum(e))+'<span class="m">'+bits.filter(Boolean).map(function(b){ return '<span class="nw">'+b+'</span>'; }).join('・<wbr>')+'</span></button>'
+  var add=e.movable&&!e.finished, sub=o.tag?NV.tags(e):'<span class="m">'+bits.filter(Boolean).map(function(b){ return '<span class="nw">'+b+'</span>'; }).join('・<wbr>')+'</span>';
+  return '<div class="it"'+(add?' draggable="true" data-dr="'+esc(e.id)+'"':'')+' data-row="'+esc(e.id)+'"><span class="dot '+NV.cc(e)+'"></span><button type="button" class="x" data-nv="sel" data-x="'+esc(e.id)+'">'+(o.tag?'<span class="nms">'+NV.nb(dsum(e))+'</span>':NV.nb(dsum(e)))+sub+'</button>'
     +(add?'<button type="button" class="ic" data-w data-nv="fit" data-x="'+esc(e.id)+'" aria-label="把'+esc(e.title)+'排進下一個空檔" title="排進下一個空檔">'+NV.ic('plus')+'</button>':'')+'</div>'; };
 /* 開對話：第一次問桌面版或瀏覽器，之後記在這台 */
 NV.OPEN_KEY='tools-day-open-v1';
