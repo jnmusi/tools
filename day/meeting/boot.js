@@ -40,8 +40,13 @@ function side() {
   const L = M.filter(m => /^\d{4}-\d\d-\d\d$/.test(m['日期']) && m['狀態'] !== '取消' && !self(m)), open = L.filter(m => ['準備中', '進行中', ''].includes(m['狀態'])).sort((a, b) => (b['狀態'] === '進行中') - (a['狀態'] === '進行中') || (key(a) < key(b) ? -1 : 1)), done = L.filter(m => !open.includes(m)).sort((a, b) => key(a) < key(b) ? 1 : -1).slice(0, 12);
   box.innerHTML = `<h1>會議</h1><div class="nws"><button type="button" class="nw" data-side="">新會議</button>${S.some(s => s['模式'] === '自己寫') ? '<button type="button" class="nw2" data-sself>個人記事</button>' : ''}</div>${open.length + done.length ? '' : '<p class="ld">還沒有會議。</p>'}${open.length ? '<h2>接下來</h2>' + open.map(btn).join('') : ''}${done.length ? '<h2>開過的</h2>' + done.map(btn).join('') : ''}`; box.scrollTop = y;
 }
-// 開某一場：借會議程式自己的「點清單」動作
-function openMeeting(id) { const b = document.createElement('button'); b.hidden = true; if (id) b.dataset.mtg = id; const h = $('homeBtn'); if (!id) { h.click(); return; } b.type = 'button'; $('list').appendChild(b); b.click(); b.remove(); }
+// 開某一場：借會議程式自己的「點清單」動作。會議程式只在首頁收這個動作，所以人在某一場、某一件時先一層層退回首頁再點
+function openMeeting(id) {
+  const h = $('homeBtn'), home = () => document.body.classList.contains('hm');
+  for (let i = 0; i < 5 && !home(); i++) h.click();
+  if (!id || !home()) return;
+  const b = document.createElement('button'); b.type = 'button'; b.hidden = true; b.dataset.mtg = id; $('list').appendChild(b); b.click(); b.remove();
+}
 // 手機：會議首頁先看清單，按「新會議」才換成填寫那頁（body.nwm）；電腦清單一直在左邊，不受影響
 const form = on => document.body.classList.toggle('nwm', on);
 document.addEventListener('click', e => { const t = e.target.closest ? e.target : null, b = t && t.closest('[data-side],[data-sself],[data-sback]');
