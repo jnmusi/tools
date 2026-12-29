@@ -432,3 +432,21 @@ body.hm.nwm #nwBack{display:inline-flex;align-items:center}body.hm.nwm #btn-relo
 #list>.item,.item,.prel,.choices button,.dsc .choices button,.sw .rsl button,.rsl button{border-radius:16px}#det{border-radius:24px}#mdots i{transition:background-color .3s}
 .drw .bk{backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}.more-m,.rwm{background:color-mix(in srgb,var(--card) 90%,transparent);backdrop-filter:blur(20px) saturate(1.4);-webkit-backdrop-filter:blur(20px) saturate(1.4);transform-origin:100% 0;animation:mi .35s var(--spr)}@keyframes mi{from{opacity:0;transform:scale(.88) translateY(-8px)}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+/* 筆記框照字數量高度：框被拉長時會量到框高而不是字高，一打字就捲到框底（v0.9.6） */
+#det[data-v=topic] .memo textarea{flex:none}
+@media(min-width:1300px){#det[data-v=topic] .dsc:not(:has(.qa))>.memo textarea{min-height:240px}}
+/* 講稿：電腦、平板開成大視窗，手機佔滿整頁；按 ✕、按外面或 Esc 關 */
+.prbk{position:fixed;inset:0;z-index:56;background:rgba(0,0,0,.55)}
+.dsc>.prez{position:fixed;z-index:57;inset:0;margin:auto;width:min(860px,calc(100vw - 64px));height:fit-content;max-height:calc(100dvh - 48px);display:flex;flex-direction:column;padding:0;border-radius:22px;background:var(--card);box-shadow:0 24px 80px rgba(0,0,0,.45);cursor:auto;overflow:hidden}
+.prez .prt{margin:0;padding:22px 76px 4px 32px;font-size:22px;font-weight:500;line-height:1.4}.prez .prq{margin:0;padding:0 32px 8px;font-size:16px;color:var(--mute)}
+.prez .prx{position:absolute;top:16px;right:20px;width:44px;height:44px;border:0;border-radius:99px;background:var(--soft);color:var(--ink);font-size:16px;cursor:pointer}
+.prez .pzf{flex:none;padding:8px 32px 14px;border-bottom:1px solid var(--line)}.prez .pzf .mini{background:var(--soft)}.prez .pqx{padding:12px 32px}
+.prez .pzi{flex:0 1 auto;min-height:0;display:flex;flex-direction:column;padding:0}.prez .pzs{flex:0 1 auto;min-height:0;max-height:none;padding:20px 32px 28px}
+.prez .pzs .say{font-size:19px;line-height:1.85;background:none;padding:0;box-shadow:none}.prez .ntl{font-size:17px}.prez .pzi.more::after{bottom:0;height:40px;background:linear-gradient(to bottom,transparent,var(--card))}
+@media(max-width:600px){.dsc>.prez{width:100vw;height:100dvh;max-height:none;border-radius:0;box-shadow:none}.prez .prt{padding:18px 68px 2px 20px;font-size:19px}.prez .prq{padding:0 20px 6px;font-size:15px}.prez .prx{top:12px;right:14px}.prez .pzf{padding:6px 20px 10px}.prez .pqx{padding:10px 20px}.prez .pzi{flex:1}.prez .pzs{padding:16px 20px 28px}.prez .pzs .say{font-size:18px}}
+/* 連結右邊的「複製」不要折成兩行 */
+.lkc .mini{flex:none;white-space:nowrap}
+/* 手機：底部補回「本次議程」，講稿開著時也按得到 */
+.nxag,.prf{display:none}
+@media(max-width:600px){.nxbar{grid-template-columns:auto minmax(0,1fr)}.nxbar .chips{grid-column:1/-1;flex-wrap:nowrap;gap:6px}.nxbar .chip{flex:1 1 auto;padding:0 8px;white-space:nowrap}.nxbar .btn.nxag{display:block;width:auto;padding:0 20px;background:var(--soft);color:var(--ink);font-weight:500}
+.prez .prf{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;flex:none;padding:10px 20px 12px;border-top:1px solid var(--line)}.prf .btn{min-height:50px;padding:0 20px;font-size:16px}}

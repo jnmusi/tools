@@ -23,13 +23,29 @@ function foot(id) {
   const lv = det.querySelector('.leave .lvb'); if (!lv || self() || !live()) return;
   lv.querySelectorAll('[data-lv]').forEach(b => { b.textContent = (ST.find(s => s[0] === b.dataset.lv) || ['', b.textContent])[1]; });
   if (lv.querySelector('[aria-pressed="true"],:disabled')) return; // 談過的、只能看的：留原本那排，要改就重按
+  if (det.querySelector('.nxbar')) return label(); // 開關議程抽屜時會再跑一次，底部這排只放一份
   const k = pick[id] || '完成', box = document.createElement('div'); box.className = 'nxbar'; lv.hidden = true;
-  box.innerHTML = `<div class="chips" role="group" aria-label="這件談得怎樣">${ST.map(s => `<button type="button" class="chip" data-st="${s[0]}" aria-pressed="${s[0] === k}">${s[1]}</button>`).join('')}</div><button type="button" class="btn save" data-nx></button>`;
+  box.innerHTML = `<div class="chips" role="group" aria-label="這件談得怎樣">${ST.map(s => `<button type="button" class="chip" data-st="${s[0]}" aria-pressed="${s[0] === k}">${s[1]}</button>`).join('')}</div><button type="button" class="btn nxag" data-ag>本次議程</button><button type="button" class="btn save" data-nx></button>`;
   lv.after(box); label();
 }
 function label() { const b = det.querySelector('[data-nx]'); if (!b) return; const k = pick[det.dataset.id] || '完成'; b.textContent = k === '完成' && !wrote() ? '這件先跳過' : nextId(det.dataset.id) ? '下一件' : '談完了，收尾'; }
+// 講稿開成大視窗：補標題、關閉鈕與背景；開關仍是按會議程式原本的標題
+const shut = () => { const h = det.querySelector('.dsc > .prez') && det.querySelector('.dhd h2'); if (h) h.click(); };
+function script() {
+  const z = det.querySelector('.dsc > .prez'), h = det.querySelector('.dhd h2'); if (!z || !h || z.querySelector('.prx')) return;
+  const t = h.cloneNode(true), q = det.querySelector('.dhd .one'), p = document.createElement('p'), x = document.createElement('button'), bk = document.createElement('div');
+  t.querySelectorAll('.num,svg').forEach(e => e.remove()); p.className = 'prt'; p.textContent = t.textContent.trim(); x.type = 'button'; x.className = 'prx'; x.textContent = '✕'; x.setAttribute('aria-label', '關閉講稿'); bk.className = 'prbk';
+  z.setAttribute('role', 'dialog'); z.setAttribute('aria-label', '講稿'); z.prepend(p, x); if (q && q.textContent.trim()) { const s = document.createElement('p'); s.className = 'prq'; s.textContent = q.textContent.trim(); p.after(s); } z.before(bk);
+  z.insertAdjacentHTML('beforeend', '<div class="prf"><button type="button" class="btn" data-ag>本次議程</button><button type="button" class="btn save prx2">回到筆記</button></div>');
+  const s = z.querySelector('.pzs'); if (s) s.dispatchEvent(new Event('scroll')); // 視窗變大後重算框底淡出
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.isComposing && det.querySelector('.prbk')) { e.preventDefault(); shut(); } });
+det.addEventListener('click', e => {
+  if (e.target.closest('.prbk,.prx,.prx2')) { e.stopPropagation(); return shut(); }
+  if (e.target.closest('.prez') && !e.target.closest('button,a,textarea,input,.pqx,.hfull')) e.stopPropagation(); // 點講稿內文不關
+}, true);
 function topic() {
-  const id = det.dataset.id, ds = det.querySelector('.dsc'), memo = ds && ds.querySelector('.memo'); if (!memo) return;
+  script(); const id = det.dataset.id, ds = det.querySelector('.dsc'), memo = ds && ds.querySelector('.memo'); if (!memo) return;
   const last = ds.querySelector('.lastz'), fold = ds.querySelector('.tfold'), here = ds.querySelector('.here'), to = ds.querySelector(':scope > .to');
   if (last) { (fold || ds.querySelector('.talkz') || memo).before(last); const b = last.querySelector('[data-hx]'), z = last.querySelector('.zl'); if (z) z.textContent = z.textContent.replace(/^上次 (.+?) 與 .*$/, '上次談到（$1）'); if (b && b.getAttribute('aria-expanded') === 'false' && !opened[b.dataset.hx]) { opened[b.dataset.hx] = 1; b.click(); return; } }
   if (here) { memo.after(here); if (to) ds.appendChild(to); }
