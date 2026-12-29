@@ -91,8 +91,14 @@ setInterval(NV.tick,30000);
 /* ---- 開頁：同一天、5 分鐘內讀過就先用快取（同 schedule/） ---- */
 var FRESH_MIN=5;
 function ageMin(st){ var t=Date.parse(String(st||'').replace(' ','T')+':00+08:00'); return isNaN(t)?1e9:Math.max(0,Math.floor((Date.now()-t)/60000)); }
+/* 第一次讀完全部日曆之前，載入畫面一直蓋著；讀不到也會掀開，讓人看到原因。等超過 12 秒，有上次的結果就讓他先看 */
+NV.first=function(last){ var D=window.DAYLOAD, s0=status, h0=shTry, t; if(!D||!D.on())return function(){};
+  status=function(h){ s0(h); var m=String(h).match(/讀取 (\d+)\/(\d+)/); if(/正在檢查星星提醒/.test(h))D.to(40,'檢查提醒',48); else if(m)D.to(48+44*m[1]/m[2],'讀取日曆 '+m[1]+'／'+m[2],48+44*(+m[1]+1)/m[2]); };
+  shTry=function(f){ D.to(93,'讀取會議資料',99); return h0(f); };
+  t=setTimeout(function(){ if(last)D.slow('網路比較慢，還在讀。','先看 '+last+' 讀到的',D.off); else D.slow('網路比較慢，還在讀，請再等一下。'); },12000);
+  return function(){ clearTimeout(t); status=s0; shTry=h0; if(/class="err"/.test($('scan').innerHTML)&&/讀取失敗/.test($('scan').textContent))D.off(); else D.done(); }; };
 (function(){ var m=location.hash.match(/^#meet(?:=(.+))?$/); if(m){ NV.v='meet'; NV.meetId=m[1]||''; NV.meetWant=true; history.replaceState(null,'',location.pathname); } SH=shLoad(); var c=load(), age=c?ageMin(c.fullTime||c.stampTime):1e9;
-  if(c&&c.today){ state=c; if(!state.events.company)state.events.company=[]; render(); if(c.today===SM.nowTaipei().slice(0,10)&&age<FRESH_MIN){ status('<span class="ok">已更新</span><span>'+esc(c.stampTime||'')+'（'+age+' 分鐘前）</span>'); return; } status('<span class="st">先顯示上次的結果，正在重新讀取</span>'); }
-  else render(); scan(); })();
+  if(c&&c.today){ state=c; if(!state.events.company)state.events.company=[]; render(); if(c.today===SM.nowTaipei().slice(0,10)&&age<FRESH_MIN){ status('<span class="ok">已更新</span><span>'+esc(c.stampTime||'')+'（'+age+' 分鐘前）</span>'); NV.first('')(); return; } status('<span class="st">先顯示上次的結果，正在重新讀取</span>'); }
+  else render(); var end=NV.first(c&&c.today?(c.today===SM.nowTaipei().slice(0,10)?'':md(c.today)+' ')+String(c.stampTime||'').slice(11,16):''); scan().then(end,end); })();
 /* 開頁幾秒後先把會議準備好，按下去才不用等 */
 setTimeout(function(){ NV.meetLoad(); },4000);

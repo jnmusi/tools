@@ -15,14 +15,15 @@
 <meta name="mobile-web-app-capable" content="yes">
 <script src="./version.js"></script>
 </head><body>
-<section id="gate" data-st="first" aria-live="polite">
+<section id="gate" data-st="first"><div class="gw">
 <h1>每日行程</h1>
+<div class="gst" data-s="load"><p class="gday" id="gate-day"></p><div id="gate-load"></div></div>
 <div class="gst" data-s="first"><p>用 Google 帳號登入，讀取你的設定與日曆。這台會記住帳號，下次不用再選。</p></div>
 <div class="gst" data-s="back"><p>歡迎回來</p><p class="gwho" id="gate-email"></p></div>
-<p class="gmsg" id="gate-msg"></p>
+<p class="gmsg" id="gate-msg" role="status"></p>
 <div class="gst" data-s="first"><button type="button" class="b p" id="gate-signin">用 Google 登入</button></div>
 <div class="gst" data-s="back"><button type="button" class="b p" id="gate-cont">繼續</button><button type="button" class="b t" id="gate-switch">換一個帳號</button></div>
-</section>
+</div></section>
 <div class="pre-auth" id="wrap">
 <!-- 頁首下方那條：讀取中、讀取失敗、續期；讀好就收起 -->
 <div id="pin"><div class="stline quiet"><div class="scan" id="scan" role="status"></div><div id="ask-note" role="status"></div></div></div>

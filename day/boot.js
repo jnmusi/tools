@@ -4,6 +4,7 @@ import { isConfigured } from '../shared/config.js';
 import { signIn, signOut, getState, onChange, googleFetch, AuthError, setLoginHint } from '../shared/auth.js';
 import { loadSettings, SettingsError } from '../shared/settings.js';
 import { mountRenew } from '../shared/renew.js?v=1';
+import { mountLoading } from '../shared/loading.js?v=1';
 import { buildSettings, TABS, SettingsMapError } from '../schedule/settings-map.js';
 import { makeGapi, CAL_SCOPE, SHEETS_SCOPE } from '../schedule/gapi.js';
 
@@ -34,6 +35,13 @@ function lastAccount() { try { const v = String(localStorage.getItem(LAST_KEY) |
 function rememberAccount(em) { try { if (em) localStorage.setItem(LAST_KEY, String(em).trim()); } catch (e) { /* 存不了就下次再選 */ } }
 function forgetAccount() { try { localStorage.removeItem(LAST_KEY); } catch (e) { /* 無妨 */ } }
 function gateState(st) { $('gate').dataset.st = st; if (st === 'back') $('gate-email').textContent = lastAccount(); }
+// 載入畫面：登入後到日曆全部讀完之前一直蓋著，不先露出還沒讀好的畫面。讀日曆那一段由 app.js 用 window.DAYLOAD 接著報進度
+const LD = mountLoading($('gate-load'));
+{ const t = (() => { try { return localStorage.getItem('tools-day-theme-v1'); } catch (e) { return ''; } })() || (/SamsungBrowser/.test(navigator.userAgent) ? 'dark' : ''); if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t; } // 深淺色和裡面一致，載入完不會閃一下
+$('gate-day').textContent = new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', month: 'long', day: 'numeric', weekday: 'long' }).format(new Date()).replace(/ ?星期/, '，週').replace(/(\d+)/g, ' $1 ').trim();
+function loadOn(p, text, next) { const g = $('gate'); g.hidden = false; g.classList.remove('out'); if (g.dataset.st !== 'load') { LD.reset(); gateState('load'); } LD.to(p, text, next); }
+function loadOff() { const g = $('gate'); if (g.hidden || g.dataset.st !== 'load' || g.classList.contains('out')) return; $('wrap').inert = false; g.classList.add('out'); setTimeout(() => { if (g.classList.contains('out')) { g.hidden = true; g.classList.remove('out'); LD.reset(); } }, 400); }
+window.DAYLOAD = { to: LD.to, slow: LD.slow, off: loadOff, done: () => LD.done().then(loadOff), on: () => !$('gate').hidden && !$('gate').classList.contains('out') };
 function gateHome() { gateState(lastAccount() ? 'back' : 'first'); }
 const GIS_SRC = 'https://accounts.google.com/gsi/client';
 let GIS_MODE = null, gisP = null;
@@ -89,9 +97,9 @@ function loadScript(src) {
   });
 }
 // 先同時下載全部檔案，再照清單一個一個執行；有一個載不到就停，不會缺一塊還繼續跑
-async function loadScripts(list) {
+async function loadScripts(list, tick) {
   list.forEach(src => { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'script'; l.href = src; document.head.appendChild(l); });
-  for (const src of list) await loadScript(src);
+  for (let i = 0; i < list.length; i++) { await loadScript(list[i]); if (tick) tick((i + 1) / list.length); }
 }
 
 function showRelogin(text) {
@@ -105,10 +113,10 @@ async function start(how, auto) {
   let signedIn = false;
   GATE_BTNS.forEach(id => { $(id).disabled = true; });
   try {
-    gateMsg(how === 'back' ? '正在登入…' : '開啟 Google 登入…');
+    if (how === 'back') loadOn(4, '登入', 14); else gateMsg('開啟 Google 登入…');
     await doSignIn(how, auto);
     signedIn = true;
-    gateMsg('讀取設定試算表…');
+    gateMsg(''); loadOn(14, '讀取設定', 26);
     const raw = await loadSettings(TABS);
     const S = buildSettings(raw);
     window.SETTINGS = Object.freeze(S);
@@ -118,10 +126,10 @@ async function start(how, auto) {
     window.GAPI = makeGapi({ googleFetch, tz: S.tz, onAuthLost: () => showRelogin('Google 登入已失效，按這裡重新登入後再按「重新讀取」') });
     // 換日曆：Google 的搬移，事件編號不變
     window.DAYMOVE = (cal, id, dest) => googleFetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(cal)}/events/${encodeURIComponent(id)}/move?destination=${encodeURIComponent(dest)}&sendUpdates=none`, [CAL_SCOPE], { method: 'POST' });
-    $('gate').hidden = true;
-    $('wrap').classList.remove('pre-auth');
+    $('wrap').inert = true; $('wrap').classList.remove('pre-auth'); // 先排版、還蓋著，讀完日曆才掀開
+    loadOn(26, '準備畫面', 36);
     const sv = await sharedVersion();
-    await loadScripts([...SHARED.map(f => '../schedule/' + f + '?v=' + sv), ...FILES.map(f => './' + f + '?v=' + VERSION)]);
+    await loadScripts([...SHARED.map(f => '../schedule/' + f + '?v=' + sv), ...FILES.map(f => './' + f + '?v=' + VERSION)], x => LD.to(26 + 10 * x, '', 40));
     appLoaded = true;
   } catch (e) {
     let msg;
@@ -131,8 +139,8 @@ async function start(how, auto) {
     else msg = '啟動失敗：' + (e && e.message ? e.message : String(e));
     console.error(e);
     if (how === 'back' && e instanceof AuthError && FORGET_ON.includes(e.type)) forgetAccount();
-    $('gate').hidden = false;
-    $('wrap').classList.add('pre-auth');
+    $('gate').hidden = false; $('gate').classList.remove('out');
+    $('wrap').inert = false; $('wrap').classList.add('pre-auth');
     gateHome();
     if (auto && !signedIn && lastAccount()) gateMsg('點一下畫面繼續'); // 自動繼續被瀏覽器擋：不算錯
     else gateMsg(msg, true);

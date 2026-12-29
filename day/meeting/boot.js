@@ -1,6 +1,7 @@
 // 「會議」這一頁的啟動。會議的讀寫、流程、離線補寫都是 meeting/ 那一支程式（app.js、boot.js、write.js），
 // 這裡只做四件事：記住帳號不再問、套用深淺色、左邊的會議清單、和外框（每日行程）互通。
 import { setLoginHint, getState } from '../../shared/auth.js';
+import { mountLoading } from '../../shared/loading.js?v=1';
 
 if (window.top === window) location.replace('../#meet' + (location.hash ? '=' + location.hash.slice(1) : '')); // 單獨打開就回外框
 
@@ -8,6 +9,14 @@ const $ = id => document.getElementById(id);
 const get = k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
 const theme = () => { const t = get('tools-day-theme-v1') || (/SamsungBrowser/.test(navigator.userAgent) ? 'dark' : ''); if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; };
 theme(); window.addEventListener('storage', e => { if (e.key === 'tools-day-theme-v1') theme(); });
+
+// ---- 第一次進來的載入畫面：登入 → 讀設定 → 四張表都讀完才掀開。登入沒成、讀不到、等太久都會掀開，露出原本的登入鈕或錯誤 ----
+const LD = mountLoading($('mld-b')), NEED = ['設定', '會議', '議題', '議程與決策'], got = new Set(); let ldT = 0, ldOk = false;
+function ldOn(p, text, next) { const m = $('mld'); if (ldOk) return; if (m.hidden || m.classList.contains('out')) { LD.reset(); m.hidden = false; m.classList.remove('out'); } LD.to(p, text, next); clearTimeout(ldT); ldT = setTimeout(ldOff, 25000); }
+function ldOff() { const m = $('mld'); clearTimeout(ldT); if (m.hidden || m.classList.contains('out')) return; m.classList.add('out'); setTimeout(() => { if (m.classList.contains('out')) { m.hidden = true; m.classList.remove('out'); } }, 400); }
+function ldGot(t) { if (ldOk || !NEED.includes(t)) return; got.add(t); if (got.size < NEED.length) return ldOn(40 + 13 * got.size, '讀取會議資料 ' + got.size + '／' + NEED.length, 40 + 13 * (got.size + 1)); ldOk = true; clearTimeout(ldT); LD.done().then(ldOff); }
+LD.to(4, '準備畫面', 12);
+new MutationObserver(() => { const g = $('gh-msg'), t = g.textContent; if (!t || $('gh-gate').hidden) return; if (g.classList.contains('bad')) ldOff(); else if (/讀取設定/.test(t)) ldOn(26, '讀取設定', 40); else if (/登入/.test(t)) ldOn(10, '登入', 26); }).observe($('gh-msg'), { childList: true, attributes: true, attributeFilter: ['class'] });
 
 // 記得帳號就直接用那個帳號要權限，不跳選帳號
 const who = get('schedule-last-account');
@@ -24,8 +33,8 @@ const TAB = {}; let real = null, again = 0;
 const rows = v => { const h = (v[0] || []).map(String); return v.slice(1).map(r => Object.fromEntries(h.map((k, i) => [k, r[i] == null ? '' : String(r[i])]))); };
 const tabOf = r => (String(r || '').match(/^'([^']+)'/) || [])[1];
 const listen = mcp => ({ async callTool(sv, tool, a, o) {
-  const r = await mcp.callTool(sv, tool, a, o), t = tabOf(a && a.range);
-  if (tool === 'get_values' && /^'[^']+'$/.test(a.range)) { TAB[t] = rows((r.payload || {}).values || []); side(); }
+  const t = tabOf(a && a.range); let r; try { r = await mcp.callTool(sv, tool, a, o); } catch (e) { if (tool === 'get_values' && NEED.includes(t)) ldOff(); throw e; }
+  if (tool === 'get_values' && /^'[^']+'$/.test(a.range)) { TAB[t] = rows((r.payload || {}).values || []); side(); ldGot(t); }
   else if ((tool === 'update_values' || tool === 'append_values') && ['會議', '議程與決策', '設定'].includes(t)) { clearTimeout(again); again = setTimeout(async () => { try { const x = await mcp.callTool(sv, 'get_values', { spreadsheetId: a.spreadsheetId, range: `'${t}'` }); TAB[t] = rows((x.payload || {}).values || []); side(); } catch { /* 下次讀取再更新 */ } }, 1200); }
   return r;
 } });
@@ -62,11 +71,12 @@ new MutationObserver(() => { const c = document.body.classList; if (!c.contains(
   const page = await (await fetch('../../meeting/index.html', { cache: 'no-cache' })).text(), v = (page.match(/src="app\.js\?v=([\w.-]+)"/) || [])[1] || '';
   await load('../../meeting/app.js?v=' + v);
   await import('./flow.js?v=' + window.DAY_VERSION);
-  const init = window.__mtgInit; window.__mtgInit = (cfg, m) => { real = m; init(cfg, listen(m)); };
+  const init = window.__mtgInit; window.__mtgInit = (cfg, m) => { real = m; ldOn(40, '讀取會議資料 0／' + NEED.length, 53); init(cfg, listen(m)); };
   setLoginHint(who);
   await load('../../meeting/boot.js?v=' + v, 'module');
   try { await load('https://accounts.google.com/gsi/client'); quiet(); } catch { /* 按登入時會再載一次 */ }
   window.mtgEnter = () => { quiet(); const g = $('gh-gate'), b = $('gh-signin'); if (g && !g.hidden && !b.disabled && !getState().signedIn) b.click(); };
   window.mtgOpen = id => { form(id === 'self-pend'); if (real) openMeeting(id); else { location.hash = id; window.mtgEnter(); } };
   if (window.parent !== window && window.parent.dayMeetReady) window.parent.dayMeetReady();
+  if (!$('gh-gate').hidden && !$('gh-msg').textContent) ldOff(); // 還沒按進來，或還沒開始登入：露出登入鈕
 })();
