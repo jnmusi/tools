@@ -11,6 +11,7 @@
   G.stamp = function (t) { var d = LIFE.date(t); return (d === LIFE.date() ? '今天' : LIFE.dayName(d)) + ' ' + LIFE.hm(t); };
   G.unit = function (v, u) { return v === null || v === undefined ? null : LIFE.fmt(v) + ' ' + u; };
   /* 存完、作廢完通知開著的面板重畫 */
+  var had = 0; LIFE.store.onStatus(function (s) { if (had && !s.pending && document.querySelector('dialog[open]')) LIFE.photo.redraw(); had = s.pending; }); /* 面板開著時送完的：收起來要重畫，不然一直寫「還沒送出」 */
   var tell = G.tell = function () { document.dispatchEvent(new Event('life-log')); };
   G.listen = function (fn) { document.addEventListener('life-log', fn); return function () { document.removeEventListener('life-log', fn); }; };
 
@@ -38,7 +39,7 @@
     var s = LIFE.sheet({ title: K.name(r), sub: own ? K.label : K.label + '。這筆是 ' + G.from(r) + ' 記的，在這裡只能看。',
       body: [h('dl', { class: 'log-dl' }, L.map(function (x) { return [h('dt', null, x[0]), h('dd', null, String(x[1]))]; })), pics.length ? LIFE.photo.strip(pics, function () { s.close(); }) : null],
       foot: own ? [LIFE.btn('作廢', function () {
-        LIFE.ask({ title: '作廢這一筆？', text: K.name(r) + '，' + G.stamp(r.occurred_at) + '。作廢後不再出現，也不算進合計。' + (pics.length ? '還沒傳的照片會一起拿掉，雲端硬碟裡的不會刪。' : ''), ok: '作廢', no: '留著', danger: true }).then(function (y) {
+        LIFE.ask({ title: '作廢這一筆？', text: K.name(r) + '，' + G.stamp(r.occurred_at) + '。作廢後不再出現，也不算進合計。' + (pics.length ? '還沒傳的照片會一起拿掉；已經傳到雲端硬碟的檔案不會刪。' : ''), ok: '作廢', no: '留著', danger: true }).then(function (y) {
           if (y && LIFE.save(function () { G.drop(table, r._rows || [r]); if (K.gone) K.gone(r); return true; }, { say: '作廢了', sheet: s })) tell();
         });
       }), K.edit ? LIFE.btn('更正', function () { s.close(); K.edit(r); }, 'p') : null] : null });

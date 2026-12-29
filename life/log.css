@@ -10,6 +10,8 @@
 @media(min-width:981px){.pg-home{display:grid;grid-template:auto auto minmax(0,1fr)/minmax(0,1fr) minmax(0,1.08fr);gap:14px;padding-bottom:18px}.log-bad{grid-column:1/-1}.log-sum{grid-template-columns:1fr 1fr;grid-column:1;grid-row:2}.log-in{grid-column:1;grid-row:3}.log-day{grid-column:2;grid-row:2/4;min-height:0}.log-ti{padding:18px 20px}.log-ti b{font-size:29px}.log-ti .k,.log-ti small{font-size:13.5px}.pg-home .eg{gap:10px}.pg-home .eg button{min-height:92px;font-size:14.5px}.log-list .rw{min-height:56px}}
 @media(max-width:600px){.log-sum{grid-template-columns:1fr 1fr;gap:8px}.pg-home{gap:10px;padding-bottom:10px}.log-ti{padding:9px 14px 8px}.log-ti b{font-size:21px}.log-day{padding-inline:16px}}
 
+/* 矮的手機：午休中多一條時也一頁看完 */
+@media(max-width:600px) and (max-height:760px){.pg-home{gap:8px}.log-ti{padding:6px 14px 5px}.log-ti b{font-size:19px}.pg-home .eg button{min-height:58px;gap:2px}.log-day{min-height:128px;padding-top:4px}}
 /* 看一筆 */
 .log-dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:9px 18px;margin:0 0 16px}.log-dl dt{color:var(--mute);font-size:14px}.log-dl dd{margin:0;overflow-wrap:anywhere}
 

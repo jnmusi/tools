@@ -37,9 +37,12 @@
   var chan = !LIFE.demo && window.BroadcastChannel ? new BroadcastChannel('life-photos') : null;
   var recount = async function () { local = await all(); n = local.length; if (LIFE.pill) LIFE.pill(); };
   var changed = async function () { await recount(); if (chan) chan.postMessage(1); redraw(); };
-  /* 只重畫首頁，而且沒有開著面板：別的頁可能正在計時 */
-  var redraw = P.redraw = function () { if (document.querySelector('.pg-home') && !document.querySelector('dialog[open]')) LIFE.refresh(); };
-  if (chan) chan.onmessage = function () { recount().then(redraw); };
+  /* 只重畫首頁（別的頁可能正在計時）。開著面板時先欠著，最後一個面板收起來再畫 */
+  var due = false, redraw = P.redraw = function () { if (!document.querySelector('.pg-home')) { due = false; return; } due = !!document.querySelector('dialog[open]'); if (!due) LIFE.refresh(); };
+  document.addEventListener('close', function () { if (due) setTimeout(function () { if (due) redraw(); }, 0); }, true);
+  /* 拿掉還沒傳的一張：可能正傳到一半，記下來，傳完也不記那一列。別的分頁也要知道 */
+  var gone = new Set(), remove = async function (k) { gone.add(k); if (chan) chan.postMessage(k); await del(k); };
+  if (chan) chan.onmessage = function (e) { if (typeof e.data === 'string') { gone.add(e.data); return; } recount().then(redraw); };
   window.addEventListener('beforeunload', function (e) { if (!LIFE.demo && mem.size) e.preventDefault(); });
   P.count = function () { return n; };
 
@@ -51,7 +54,7 @@
     P.flush();
   };
   /* 那一筆作廢了：還沒傳的照片不用傳了 */
-  P.drop = async function (table, id) { var L = (await all()).filter(function (x) { return x.table === table && x.target === id; }); for (var i = 0; i < L.length; i++) await del(L[i].k); if (L.length) await changed(); };
+  P.drop = async function (table, id) { var L = (await all()).filter(function (x) { return x.table === table && x.target === id; }); for (var i = 0; i < L.length; i++) await remove(L[i].k); if (L.length) await changed(); };
 
   /* ---------- Drive ---------- */
   var API = 'https://www.googleapis.com/drive/v3/files', UP = 'https://www.googleapis.com/upload/drive/v3/files', SCOPE = ['https://www.googleapis.com/auth/drive.file'], auth = null;
@@ -88,16 +91,22 @@
   /* ---------- 傳 ---------- */
   var busy = null, again = false, timer = null, fails = 0;
   P.note = '';
+  /* 不用記了：這張被拿掉，或所屬那一筆已經作廢。這裡找不到那一筆時重讀一次才算數，讀不到就等下次，不會誤丟 */
+  var off = async function (x) {
+    if (gone.has(x.k)) return true; var has = function (r) { return r[x.table].some(function (y) { return y.id === x.target; }); };
+    if (has(await LIFE.store.read(x.table))) return gone.has(x.k); var r = await LIFE.store.read(x.table, { fresh: true }); if (r.stale) throw new TypeError('沒有連上'); return gone.has(x.k) || !has(r);
+  };
   var one = async function (x, getFolder) {
+    if (gone.has(x.k)) return;
     var seen = x.step === 'up'; /* 上次檔案已經傳到、可能連那一列都記了 */
-    if (!x.file) { x.file = await D.id(); await put(x); }
+    if (!x.file) { x.file = await D.id(); if (gone.has(x.k)) return; await put(x); }
     if (!seen) {
       try { await D.send(x, await getFolder()); } catch (e) { if (e.status !== 409) throw e; } /* 409：上次傳到了，只是回應沒收到 */
-      x.step = 'up'; await put(x);
+      x.step = 'up'; if (!gone.has(x.k)) await put(x);
     }
     var had = false;
     if (seen) { var r = await LIFE.store.read('photos', { fresh: true }); if (r.stale) throw new TypeError('沒有連上'); had = r.photos.some(function (p) { return p.drive_file_id === x.file; }); }
-    if (!had) LIFE.store.add('photos', { occurred_at: x.at, target_table: x.table, target_id: x.target, drive_file_id: x.file, status: 'pending_analysis', mime_type: 'image/jpeg', width_px: x.w, height_px: x.h, size_bytes: x.blob.size });
+    if (!had && !await off(x)) LIFE.store.add('photos', { occurred_at: x.at, target_table: x.table, target_id: x.target, drive_file_id: x.file, status: 'pending_analysis', mime_type: 'image/jpeg', width_px: x.w, height_px: x.h, size_bytes: x.blob.size });
     await del(x.k);
   };
   var drain = async function () {
@@ -149,7 +158,7 @@
     var body = h('div', { class: 'log-big' }, h('p', { class: 'm' }, '讀取中…')), own = p.k || p.mine.length;
     var s = LIFE.sheet({ title: '照片', sub: stat(p), wide: true, body: body, foot: own ? [LIFE.btn('拿掉這張', function () {
       LIFE.ask({ title: '拿掉這張照片？', text: p.k ? '還沒傳出去，拿掉就沒有了。' : '紀錄上不再出現。雲端硬碟裡的檔案不會刪。', ok: '拿掉', no: '留著', danger: true }).then(function (y) {
-        if (!y) return; if (p.k) { del(p.k).then(changed); s.close(); LIFE.toast('拿掉了'); if (after) after(); return; }
+        if (!y) return; if (p.k) { remove(p.k).then(changed); s.close(); LIFE.toast('拿掉了'); if (after) after(); return; }
         LIFE.save(function () { p.mine.forEach(function (r) { LIFE.store.correct('photos', r.id, { void: true }); }); return true; }, { say: '拿掉了', sheet: s }); if (after) after();
       });
     }, 'd')] : null });

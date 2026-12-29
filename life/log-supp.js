@@ -4,9 +4,11 @@
   var G = LIFE.log, T = ['supplements', 'supplement_schedule', 'supplement_logs'], n = function (v) { return LIFE.fmt(v) + ' 顆'; };
   var add = function (x, t, dose) { return LIFE.store.add('supplement_logs', { supplement_code: x.supp.supplement_code, supplement_name: x.supp.supplement_name, schedule_code: x.code, scheduled_at: x.at, dose_count: dose === undefined ? x.dose : dose, occurred_at: t }); };
   var open = function () {
-    var date = LIFE.date(), view = 'day', real = false, d = null, just = '', body = h('div', { class: 'log-supp' }), off = G.listen(function () { draw(); });
-    var s = LIFE.sheet({ title: '保健品', wide: true, body: body, onclose: function () { off(); } });
-    var log = function (x, t, dose) { var r = LIFE.save(function () { return add(x, t, dose); }, { say: x.supp.supplement_name + '，' + LIFE.hm(t) + ' 吃了' }); if (r) { just = r.id; G.tell(); } };
+    var date = LIFE.date(), view = 'day', real = false, d = null, just = '', when = 0, had = 0, body = h('div', { class: 'log-supp' }), off = G.listen(function () { draw(); });
+    var off2 = LIFE.store.onStatus(function (q) { if (had && !q.pending && body.querySelector('.rw em')) draw(); had = q.pending; }); /* 送完了，把「還沒送出」拿掉 */
+    var s = LIFE.sheet({ title: '保健品', wide: true, body: body, onclose: function () { off(); off2(); } });
+    /* 按下就鎖住這一列，連點不會記兩筆 */
+    var log = function (x, t, dose) { if (x.busy) return; x.busy = true; var r = LIFE.save(function () { return add(x, t, dose); }, { say: x.supp.supplement_name + '，' + LIFE.hm(t) + ' 吃了' }); if (r) { just = r.id; when = Date.now(); G.tell(); } else x.busy = false; };
     var back = function (r) { if (LIFE.save(function () { G.drop('supplement_logs', [r]); return true; }, { say: '已復原' })) G.tell(); };
     /* 點一列：今天的記現在；補以前的，記應吃的時刻，或上面選「現在吃的」 */
     var tap = function (x) { log(x, date === LIFE.date() || real ? new Date() : x.at); };
@@ -23,7 +25,7 @@
         first ? h('button', { type: 'button', class: 'log-tip', onclick: function () { date = yes; real = true; draw(); } }, '昨天還有 ' + first + ' 次沒吃，現在補記', LIFE.icon('chev')) : null,
         date === today ? null : LIFE.seg({ label: '補記的時刻', value: real, options: [{ value: false, label: '照應吃的時刻記' }, { value: true, label: '現在才吃' }], onchange: function (v) { real = v; } }),
         L.length ? h('div', { class: 'rows' }, L.map(function (x) {
-          return h('div', { class: 'log-do' + (x.log ? ' done' : x.late ? ' late' : ''), 'data-dose': x.code }, h('button', { type: 'button', class: 'log-tk', onclick: function () { if (x.log) G.open('supplement_logs', x.log); else tap(x); } }, h('i', { class: 'log-ck' }, x.log ? LIFE.icon('ok') : null), h('time', null, LIFE.hm(x.at)), h('span', { class: 'x' }, h('b', null, x.supp.supplement_name), h('small', null, [n(x.dose), x.label].filter(Boolean).join('・'))),
+          return h('div', { class: 'log-do' + (x.log ? ' done' : x.late ? ' late' : ''), 'data-dose': x.code }, h('button', { type: 'button', class: 'log-tk', onclick: function () { if (!x.log) tap(x); else if (x.log.id !== just || Date.now() - when > 700) G.open('supplement_logs', x.log); } }, h('i', { class: 'log-ck' }, x.log ? LIFE.icon('ok') : null), h('time', null, LIFE.hm(x.at)), h('span', { class: 'x' }, h('b', null, x.supp.supplement_name), h('small', null, [n(x.dose), x.label].filter(Boolean).join('・'))),
             h('span', { class: 'rt' }, x.log ? (LIFE.date(x.log.occurred_at) === date ? '' : LIFE.dayName(LIFE.date(x.log.occurred_at)) + ' ') + LIFE.hm(x.log.occurred_at) + ' 吃了' : x.late ? (date === today ? '逾期' : '沒記到') : '還沒到')), x.log ? (x.log.id === just ? LIFE.btn('復原', function () { back(x.log); }, 't s') : null) : LIFE.btn('改時刻', function () { at(x); }, 't s')) /* 面板開著時底下那句話按不到，所以復原放在這一列 */;
         })) : LIFE.empty(d.supplements.length ? '服用時刻表是空的。' : '保健品清單是空的，在「生活數據」填好後按「更多」裡的重新讀取。'),
         more.length ? h('div', { class: 'rows' }, h('p', { class: 'm' }, '時刻表以外多吃的'), more.map(function (r) { return LIFE.row({ dot: 'g', time: LIFE.hm(r.occurred_at), name: r.supplement_name, right: n(r.dose_count), pending: r._pending, onclick: function () { G.open('supplement_logs', r); } }); })) : null];
