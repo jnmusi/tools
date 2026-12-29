@@ -28,7 +28,7 @@
   document.addEventListener('visibilitychange', function () { if (!document.hidden && timer) tick(); });
 
   var pause = function (on) { var s = E.now, P = s.pauses.map(function (p) { return p.slice(); }), t = Date.now(); if (on === E.pausedNow(s)) return; if (on) P.push([t, null]); else P[P.length - 1][1] = t; E.patch({ pauses: P, seen: t }); last = null; LIFE.sound.ready(); if (!on) keepOn(); LIFE.refresh(); };
-  var end = function (early) { E.patch({ end: { at: Date.now(), early: early }, pct: early ? null : 100 }); E.wakeUp(); LIFE.refresh(); };
+  var end = function (early) { var was = E.now.was; E.patch({ end: { at: Date.now(), early: early }, pct: early ? null : typeof was === 'number' ? was : 100 }); /* 本來就記過吃了幾成的，照原本的預選 */ E.wakeUp(); LIFE.refresh(); };
 
   E.renderRun = function (el) {
     live = ''; LIFE.store.read(['meals', 'meal_items', 'meal_pace', 'foods']).then(function (d) { usual = E.usual(d.meal_pace); }).catch(function () { usual = null; }); /* 先讀好，斷線時收尾也寫得成 */
@@ -66,7 +66,7 @@
   /* ---- 收尾：確認吃了多少，按「記下」才寫 ---- */
   function renderEnd(el) {
     var s = E.now, a = E.at(s, s.end.at), diff = Math.round((a.due - s.end.at) / MIN), stat = function (k, v) { return h('div', null, h('small', null, k), h('b', null, v)); };
-    var step = LIFE.stepper({ label: '吃了幾成', value: s.pct === null ? 100 : s.pct, min: 0, max: 100, step: 5, show: function (v) { return s.pct === null ? '還沒選' : v + '%'; }, onchange: function (v) { set(v); } });
+    var step = LIFE.stepper({ label: '吃了幾成', value: s.pct === null ? 100 : s.pct, min: 0, max: 100, step: 5, show: function (v) { return s.pct === null ? '還沒選' : s.pct + '%'; }, onchange: function (v) { set(v); } });
     var quick = LIFE.chips({ label: '吃了多少', value: s.pct, options: [{ value: 100, label: '全部' }, { value: 75, label: '四分之三' }, { value: 50, label: '一半' }, { value: 25, label: '四分之一' }], onchange: function (v) { set(v); } });
     var set = function (v) { E.patch({ pct: v }); s = E.now; step.set(v); quick.set(v); };
     var ate = h('div', { class: 'eat-ate' }, h('b', null, s.late.length ? E.title(s.late) : s.title), s.own && !s.items.length ? LIFE.btn(s.late.length ? '改' : '補上吃了什麼', lateSheet, 's', s.late.length ? null : 'plus') : null);

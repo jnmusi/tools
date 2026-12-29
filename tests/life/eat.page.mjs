@@ -50,6 +50,13 @@ export default ({ demo, google, assert }) => {
     await t.click('.eat-today'); await t.click('dialog .rw', '便當'); await go(t); await t.tick(M); await t.btn('沒吃完'); await t.btn('四分之三'); await t.btn('記下'); await t.tick(400); const r = t.fake.rows('meals')[1]; eq([r.op, r.corrects_id, r.eaten_pct, r.energy_kcal, r.protein_g, r.title], ['correct', 'm1', 75, 450, 15, '便當']);
   }, world({ meals: [meal('m1', { title: '便當', energy_kcal: 600, protein_g: 20 })] }));
 
+  google('吃飯', '自己記過吃了六成的一餐：按「吃完了」預選六成，直接記下不會把熱量改大', async t => {
+    await t.click('.eat-today'); await t.click('dialog .rw', '便當'); await go(t); await t.tick(M); await t.btn('吃完了'); has(await t.text('.eat-pct .stp'), /62%/); await t.btn('記下'); await t.tick(400); eq(t.fake.rows('meals').length, 1); const p = t.fake.rows('meal_pace')[0]; eq([p.finished_pct, p.is_ended_early], [62, false]);
+  }, world({ meals: [meal('m1', { title: '便當', energy_kcal: 372, eaten_pct: 62 })] }));
+  google('吃飯', '提早結束只看按哪顆：吃完了再選四分之三是否，先結束再選全部是「是」', async t => {
+    for (const [b, q] of [['吃完了', '四分之三'], ['沒吃完', '全部']]) { await go(t); await t.tick(M); await t.btn(b); await t.btn(q, '.eat-pct'); await t.btn('記下'); await t.tick(4 * S); } eq(t.fake.rows('meal_pace').map(p => [p.is_ended_early, p.finished_pct]), [[false, 75], [true, 100]]);
+  }, world());
+
   // ---- 多久 ----
   google('吃飯', '幾點前要吃完：換算成剩幾分鐘；過了的時刻不收；記下時兩個欄都有', async t => {
     await t.btn('幾點前'); await t.fill('幾點前吃完', '10:02'); await t.btn('開始吃'); has(await t.text('#toast'), /10:02 已經過了/); eq(t.fake.rows('meals').length, 0); await t.fill('幾點前吃完', '10:40'); has(await t.text('.eat-hint'), /還有 35 分/); await go(t); has(await t.text('.eat-big'), /^34:5\d$/); has(await t.text('.eat-due'), /10:40 前/);
@@ -65,6 +72,12 @@ export default ({ demo, google, assert }) => {
   google('吃飯', '改設定：只寫有改的，下一餐就照新的', async t => {
     await t.click('[aria-label="節奏設定"]'); await t.fill('每一口嚼幾秒', 15); await t.click('dialog .tg', '提示音'); await t.btn('存起來'); await t.tick(400); eq(t.fake.rows('settings').slice(9).map(r => [r.setting_key, r.setting_value, r.source]), [['pace.chew_sec', '15', 'life_page'], ['pace.sound_enabled', 'false', 'life_page']]);
     await go(t); await t.tick(3 * S); has(await t.text('.eat-what'), /慢慢嚼/); has(await t.text('.dial'), /1[45]/); await t.tick(60 * S); eq(await t.run(() => LIFE.sound.log), []); await t.btn('吃完了'); await t.btn('記下'); await t.tick(400); eq(t.fake.rows('meal_pace')[0].chew_sec, 15);
+  }, world());
+
+  google('吃飯', '「存起來」連按三下：只寫一次，第二下不會點到面板底下；填錯時還能再按', async t => {
+    await t.click('[aria-label="節奏設定"]'); await t.fill('每一口嚼幾秒', ''); await t.btn('存起來'); has(await t.text('#toast'), /還沒填/); await t.fill('每一口嚼幾秒', 15);
+    const under = await t.run(() => { const b = [...document.querySelectorAll('dialog button')].find(x => x.textContent === '存起來'), r = b.getBoundingClientRect(); b.click(); b.click(); b.click(); return [b.disabled, b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))]; }); eq(under, [true, true]);
+    await t.tick(600); eq(await t.count('dialog'), 0); eq(t.fake.rows('settings').slice(9).map(r => [r.setting_key, r.setting_value]), [['pace.chew_sec', '15']]);
   }, world());
 
   // ---- 用餐中 ----
@@ -123,9 +136,17 @@ export default ({ demo, google, assert }) => {
     t.fake.mode = 'lost'; const u = await reopen(D); t.fake.mode = ''; await u.tick(70 * S); eq((await u.status()).pending, 0); const m = u.fake.rows('meals'), p = u.fake.rows('meal_pace'), i = u.fake.rows('meal_items'); eq([m.map(r => r.op), i.length, p.length], [['create', 'correct'], 1, 1]); eq([p[0].meal_id, i[0].meal_id, m[1].corrects_id, m[1].energy_kcal], [m[0].id, m[0].id, m[0].id, 150]); has(await u.text('.eat-today'), /150\s*大卡/);
   }, world());
   google('吃飯', '兩個分頁都開著：一邊記下，另一邊跟著結束，不會記兩次', async (t, D) => { await go(t); const u = await reopen(D); eq(await u.count('.eat-run'), 1); await t.btn('吃完了'); await u.tick(200); eq(await u.count('.eat-end'), 1); await t.btn('記下'); await t.tick(300); await u.tick(300); eq(await u.count('.eat-go'), 1); eq(t.fake.rows('meal_pace').length, 1); }, world());
+  google('吃飯', '兩個分頁同一瞬間都按「記下」：只寫一列，兩邊都結束', async (t, D) => {
+    await t.click('.eat-name', '芋頭粥'); await go(t); const u = await reopen(D); await t.btn('沒吃完'); await t.btn('一半'); await u.tick(300); eq(await u.count('.eat-end'), 1); await Promise.all([t, u].map(x => x.run(() => { LIFE.eat.finish(); }))); await t.tick(600); await u.tick(600);
+    eq(t.fake.rows('meal_pace').length, 1); eq(t.fake.rows('meals').map(r => r.op), ['create', 'correct']); eq([await t.count('.eat-go'), await u.count('.eat-go')], [1, 1]);
+  }, world());
   google('吃飯', '吃到一半，餐點那一列被作廢了：記下時補寫一列，節奏連到新的', async t => { await t.click('.eat-name', '芋頭粥'); await go(t); await t.run(() => { LIFE.store.correct('meals', LIFE.eat.now.mealId, { void: true }); }); await t.tick(M); await t.btn('吃完了'); await t.btn('記下'); await t.tick(400); const m = t.fake.rows('meals'); eq(m.map(r => r.op), ['create', 'void', 'create']); eq(t.fake.rows('meal_pace')[0].meal_id, m[2].id); eq(m[2].energy_kcal, 300); }, world());
 
   // ---- 版面 ----
+  for (const size of Object.keys(SIZES)) demo('版面', `吃飯節奏 ${size}：用餐中的訊息不蓋住任何按鈕`, async t => {
+    const clear = async () => eq(await t.run(() => { const a = document.getElementById('toast').getBoundingClientRect(); return [a.height > 0, [...document.querySelectorAll('.pg-eat button')].filter(b => { const r = b.getBoundingClientRect(); return r.left < a.right && a.left < r.right && r.top < a.bottom && a.top < r.bottom; }).map(b => b.textContent || b.title)]; }), [true, []]);
+    if (size === 'phone') await t.page.setViewportSize({ width: 384, height: 690 }); await go(t); await t.click('[aria-label="關掉提示音"]'); await clear(); if (process.env.SHOT) await t.shot(`/home/claude/run/shots/step3/${size}-light-23靜音的訊息.png`); await t.btn('沒吃完'); await t.btn('記下'); await clear();
+  }, { size, at: 'eat' });
   for (const size of Object.keys(SIZES)) for (const scheme of ['light', 'dark']) demo('版面', `吃飯節奏 ${size}、${scheme}：每個畫面不超出、一頁看完`, async t => {
     const see = async n => { await t.fits(n); await t.noScroll(); }, shut = () => t.click('dialog [aria-label="關閉"]'), small = async () => eq(await t.run(() => [...document.querySelectorAll('button')].filter(b => { const r = b.getBoundingClientRect(); return r.width && (r.height < 36 || r.width < 36); }).map(b => b.textContent)), []);
     await see('開吃前'); await small(); await t.click('.eat-today'); await t.fits('今天已記的'); await shut(); await t.click('.eat-name', '番茄麵'); await t.click('.eat-name', '雞胸沙拉'); await t.click('[aria-label="增加番茄麵的份量"]'); eq(await t.count('.eat-warn'), 1); await see('提醒'); await t.btn('手填'); await t.fits('手填'); await shut(); await t.click('[aria-label="節奏設定"]'); await t.fits('設定'); await shut(); await t.btn('幾點前'); await see('幾點前'); await t.btn('有幾分鐘');
