@@ -15,7 +15,7 @@ LIFE.eat = {};
 
   /* ---- 狀態 ----
      { mealId, own 這一餐是不是這裡新增的, title, type, items, start, plan 幾分鐘（或 null）, until 幾點前（或 null）, chew, rest 秒,
-       pauses:[[起, 訖或 null]], mark:{ f 吃了幾分之幾, active 標的時候吃了多久 }, quiet 這一餐不出聲, rang 到點響過, seen 上次還開著的時刻,
+       pauses:[[起, 訖或 null]], mark:{ f 吃了幾分之幾, active 標的時候吃了多久 }, was 這一餐原本記的吃了多少（或 null）, quiet 這一餐不出聲, rang 到點響過, seen 上次還開著的時刻,
        end:{ at, early, stale }（按了結束、還沒記下）, pct, late 收尾時補的品項 } */
   E.now = LIFE.keep(KEY) || null;
   E.set = function (s) { E.now = s; LIFE.keep(KEY, s); return !s || !!LIFE.keep(KEY); };
@@ -35,7 +35,7 @@ LIFE.eat = {};
     return { active: active, paused: paused, pauses: n, nth: k + 1, bites: k + (phase === 'rest' ? 1 : 0), phase: phase, left: left, len: len, due: due, remain: due - t };
   };
   /* 平常一餐幾口：最近 10 餐裡全部吃完的平均，不到 3 餐就不算 */
-  E.usual = function (paces) { var L = paces.filter(function (p) { return p.finished_pct === 100 && p.is_ended_early === false && p.bite_count > 0; }).slice(-10); return L.length < 3 ? null : { bites: Math.round(L.reduce(function (n, p) { return n + p.bite_count; }, 0) / L.length), meals: L.length }; };
+  E.usual = function (paces) { var L = paces.filter(function (p) { return p.finished_pct === 100 && p.bite_count > 0; }).slice(-10); return L.length < 3 ? null : { bites: Math.round(L.reduce(function (n, p) { return n + p.bite_count; }, 0) / L.length), meals: L.length }; };
   /* 照目前速度夠不夠。有兩種依據，都沒有就不猜：
      一、使用者標了「吃了一半」：吃到一半花多久，剩下的照同樣速度；二、平常一餐幾口：還差幾口 × 一口多久。
      回 { need 還要多久, slack 會剩多久（負的是不夠）, why } 或 { more 剩下的時間還能吃幾口 } */
@@ -69,18 +69,21 @@ LIFE.eat = {};
     return LIFE.save(function () {
       var until = o.until ? E.untilAt(o.until, t) : null; if (!until && !(o.plan > 0)) throw new Error('先選這一餐有幾分鐘');
       var m = o.meal || E.addMeal({ start: t, type: o.type, items: o.items });
-      var kept = E.set({ mealId: m.id, own: !o.meal, title: m.title, type: m.meal_type, items: o.meal ? [] : o.items, start: t, plan: until ? null : o.plan, until: until, chew: chew, rest: rest, pauses: [], mark: null, quiet: LIFE.cfg('pace.sound_enabled') === false, rang: false, seen: t, end: null, pct: null, late: [] });
+      var kept = E.set({ mealId: m.id, own: !o.meal, title: m.title, type: m.meal_type, items: o.meal ? [] : o.items, start: t, plan: until ? null : o.plan, until: until, chew: chew, rest: rest, pauses: [], mark: null, was: o.meal ? o.meal.eaten_pct : null, quiet: LIFE.cfg('pace.sound_enabled') === false, rang: false, seen: t, end: null, pct: null, late: [] });
       E.pick = null; E.wakeUp(); if (!kept) setTimeout(function () { LIFE.toast('這台裝置存不下，吃完以前請不要關掉這一頁', { bad: true }); }, 0);
     });
   };
 
   /* ---- 記下 ---- 先確認餐點還在，再寫：補的品項 → 更正餐點（沒全部吃完或補了品項）→ 吃飯節奏一列 */
   var busy = false;
-  E.finish = async function () {
+  /* 兩個分頁同一瞬間按：一次只讓一個做，後面那個重看一次狀態，已經處理過就不再寫 */
+  var alone = function (fn) { return navigator.locks ? navigator.locks.request('life-eat-finish', fn) : fn(); };
+  var mine = function (s) { var k = LIFE.keep(KEY); if (E.kept && (!k || k.mealId !== s.mealId || k.start !== s.start)) { E.now = k || null; throw new Error('這一餐已經在別的分頁處理了'); } };
+  E.finish = function () { return alone(finish); };
+  async function finish() {
     var s = E.now; if (!s || !s.end || busy) return; busy = true;
     try {
-      if (s.pct === null) throw new Error('先選吃了多少');
-      var k = LIFE.keep(KEY); if (k === null || k && k.mealId !== s.mealId) if (E.kept) { E.now = k; throw new Error('這一餐已經在別的分頁處理了'); }
+      mine(s); if (s.pct === null) throw new Error('先選吃了多少');
       var got = null; try { got = await LIFE.store.read(['meals', 'meal_items']); } catch (e) { if (s.pct < 100 || s.late.length) throw new Error('現在讀不到這一餐，等一下再按一次「記下」'); }
       var id = s.mealId, meal = got && got.meals.find(function (m) { return m.id === id; }), a = E.at(s, s.end.at);
       if (got && !meal) { meal = E.addMeal({ start: s.start, type: s.type, title: s.title, items: s.items }); id = meal.id; got = await LIFE.store.read(['meals', 'meal_items']); } /* 吃到一半那一列被作廢了：重寫一列 */
@@ -93,16 +96,18 @@ LIFE.eat = {};
         LIFE.store.correct('meals', id, c);
       }
       LIFE.store.add('meal_pace', { meal_id: id, occurred_at: s.start, ended_at: s.end.at, total_min: E.r1((s.end.at - s.start) / MIN), paused_min: E.r1(a.paused / MIN), planned_min: E.r1(s.until ? (s.until - s.start) / MIN : s.plan), planned_end_at: s.until || null,
-        bite_count: a.bites, pause_count: a.pauses, is_ended_early: s.end.early && s.pct < 100, finished_pct: s.pct, chew_sec: s.chew, rest_sec: s.rest });
+        bite_count: a.bites, pause_count: a.pauses, is_ended_early: !!s.end.early, /* 只看按哪顆結束；吃了多少另看 finished_pct */ finished_pct: s.pct, chew_sec: s.chew, rest_sec: s.rest });
       E.drop(); LIFE.toast('記好了：' + E.about(s.end.at - s.start) + '、' + a.bites + ' 口'); LIFE.refresh();
     } catch (e) { LIFE.toast(e.message || '沒有存成', { bad: true }); if (!E.now) LIFE.refresh(); }
     finally { busy = false; }
-  };
+  }
   /* 不要記：這裡新增的餐點一起作廢；本來就記好的那一餐不動 */
   E.discard = async function () {
     var s = E.now; if (!s || !await LIFE.ask({ title: '這一餐不要記？', text: s.own ? '剛才寫的餐點會一起作廢。' : '只丟掉這次計時，本來記好的餐點還在。', ok: '不要記', no: '留著', danger: true })) return;
-    try { if (s.own) { var got = await LIFE.store.read('meals'); if (got.meals.some(function (m) { return m.id === s.mealId; })) LIFE.store.correct('meals', s.mealId, { void: true }); } E.drop(); LIFE.toast('這一餐沒有記'); LIFE.refresh(); }
-    catch (e) { LIFE.toast('現在讀不到這一餐，等一下再試', { bad: true }); }
+    return alone(async function () {
+      try { mine(s); if (s.own) { var got = await LIFE.store.read('meals'); if (got.meals.some(function (m) { return m.id === s.mealId; })) LIFE.store.correct('meals', s.mealId, { void: true }); } E.drop(); LIFE.toast('這一餐沒有記'); LIFE.refresh(); }
+      catch (e) { if (!E.now) { LIFE.toast(e.message, { bad: true }); LIFE.refresh(); } else LIFE.toast('現在讀不到這一餐，等一下再試', { bad: true }); }
+    });
   };
   E.drop = function () { E.set(null); LIFE.wake.off(); LIFE.live('eat', null); };
   /* 這台存得住東西嗎：存不住時就不拿「存的不見了」當作別的分頁處理過 */
