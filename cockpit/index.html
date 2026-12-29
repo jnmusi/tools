@@ -5,6 +5,7 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src https://fonts.gstatic.com; frame-src https://accounts.google.com; connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com https://sheets.googleapis.com https://api.open-meteo.com; img-src 'self' data:; media-src blob:">
 <title>星星駕駛艙</title>
+<!-- v12.29.3：他連按同一張卡，語音只唸一次 -->
 <!-- v12.29.2：過了聽故事時刻就不再提聽故事，不等到熄燈時刻 -->
 <!-- v12.29.1：過了熄燈時刻、或大人記了今晚沒聽故事，語音不再提聽故事（見 ../star/tablet.js 開頭） -->
 <!-- v12.29.0：設定表標了 wear 的步驟，計時畫面多一塊照氣溫選好的一套衣服，選到或開始時唸一次；氣溫直接向 Open-Meteo 查（connect-src 只有這一頁加了它的網址），衣服對照表在設定試算表（見 ../star/wear.js） -->
@@ -35,8 +36,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="星星駕駛艙">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="stylesheet" href="../star/style.css?v=12.29.2">
-<link rel="stylesheet" href="./kid.css?v=12.29.2">
+<link rel="stylesheet" href="../star/style.css?v=12.29.3">
+<link rel="stylesheet" href="./kid.css?v=12.29.3">
 </head><body class="kid">
 <section id="gate" data-st="first" aria-live="polite">
 <div class="gstar" aria-hidden="true">★</div><h1 data-zy="星星駕駛艙">星星駕駛艙</h1>
@@ -58,12 +59,12 @@
   <div class="tb-settle" id="tb-settle" hidden aria-live="polite"></div>
   <div class="tb-try" id="tb-try" hidden data-zy="試跑">試跑</div>
   <div class="tb-foot" id="tb-foot"></div>
-  <div class="kid-ver" id="kid-ver">v12.29.2</div>
+  <div class="kid-ver" id="kid-ver">v12.29.3</div>
   <button type="button" class="kid-mute" id="kid-mute" hidden aria-label="音樂開關">🔊</button>
   <button type="button" class="kid-out" id="btn-signout" aria-label="登出" data-zy="登出">登出</button>
   <button type="button" class="tb-cover" id="tb-cover" hidden aria-label="點一下繼續" data-zy="點一下繼續">點一下繼續</button>
 </section>
-<script src="../star/zhuyin.js?v=12.29.2"></script>
-<script src="../star/music.js?v=12.29.2"></script>
-<script type="module" src="./boot.js?v=12.29.2"></script>
+<script src="../star/zhuyin.js?v=12.29.3"></script>
+<script src="../star/music.js?v=12.29.3"></script>
+<script type="module" src="./boot.js?v=12.29.3"></script>
 </body></html>

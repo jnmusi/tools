@@ -25,7 +25,7 @@ import { makeLibrary, DRIVE_FILE_SCOPE } from '../star/library.js';
 import { makeMusicFile, makeSfx, PLACES, placeOf } from '../star/music-file.js';
 import * as NEWS from '../star/news.js';
 
-export const VERSION = '14.8.1';
+export const VERSION = '14.9.0';
 const SCOPES = [CAL_SCOPE, SHEETS_SCOPE, APPDATA_SCOPE, DRIVE_FILE_SCOPE];
 const ONLY = { includeGrantedScopes: false };
 // v13.11.0「錢」分頁要寫試算表：這個帳號在「錢」分頁按過同意（MONEY_KEY 記帳號）之後，用記住的帳號繼續時一起要，就不用每次再按。沒按過的人不會多看到這項權限
@@ -46,6 +46,14 @@ const DEV = () => (WIDE.matches ? '這台電腦' : '這支手機');
 function gateWords() { document.querySelectorAll('#gate [data-dev]').forEach(n => { n.textContent = n.dataset.dev.replace('{dev}', DEV()); }); if ($('gate').dataset.st === 'nosync') $('gate-tag').textContent = GATE_TXT.nosync[1].replace('這支手機', DEV()); }
 WIDE.addEventListener('change', () => { pcFont(); gateWords(); });
 pcFont();
+
+/* v14.9.0 深色模式：這台自己記（localStorage mg-theme：auto 跟手機或電腦一樣、dark、light；沒記過＝auto），畫面顏色在 style.css 的 data-theme */
+const THEME_KEY = 'mg-theme', DARK = window.matchMedia('(prefers-color-scheme:dark)');
+function themeGet() { try { const v = localStorage.getItem(THEME_KEY); return v === 'dark' || v === 'light' ? v : 'auto'; } catch (e) { return 'auto'; } }
+function themeApply() { const v = themeGet(), on = v === 'dark' || (v === 'auto' && DARK.matches); document.documentElement.dataset.theme = on ? 'dark' : 'light'; document.querySelector('meta[name="theme-color"]').content = on ? '#15181c' : '#0b5d63'; }
+window.MG_THEME = { get: themeGet, set: v => { try { localStorage.setItem(THEME_KEY, v); } catch (e) { /* 存不了就照系統 */ } themeApply(); } };
+DARK.addEventListener('change', themeApply);
+themeApply();
 
 function gateMsg(text, isErr) { const m = $('gate-msg'); m.textContent = text || ''; m.className = 'gmsg' + (isErr ? ' gerr' : ''); }
 

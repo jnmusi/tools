@@ -205,11 +205,19 @@ function setHtml(el,key,html){ if(S[key]===html)return; S[key]=html; el.innerHTM
 /* ---------- 語音：選 zh-TW 的聲音，沒有就任一 zh，再沒有用預設；utterance.lang 一律 zh-TW ---------- */
 function pickVoice(){ try{ var vs=window.speechSynthesis.getVoices()||[], norm=function(v){return String(v.lang||'').replace('_','-');};
   return vs.filter(function(v){return /^zh-TW/i.test(norm(v))})[0]||vs.filter(function(v){return /^zh/i.test(norm(v))})[0]||null; }catch(e){ return null; } }
-function speak(text,after){ if(text)S.lastSpeakAt=Date.now(); var fired=false, go=function(){ if(fired)return; fired=true; if(after)try{ after(); }catch(e){} };
+function speak(text,after){ if(text){ S.lastSpeakAt=Date.now(); S.sayN=(S.sayN||0)+1; } var fired=false, go=function(){ if(fired)return; fired=true; if(after)try{ after(); }catch(e){} };
   if(!window.speechSynthesis||!window.SpeechSynthesisUtterance){ go(); return; } try{ var u=new SpeechSynthesisUtterance(text); u.lang='zh-TW'; var v=pickVoice(); if(v)u.voice=v;
   u.onend=u.onerror=function(){ if(MU&&text&&!window.speechSynthesis.speaking)MU.duck(false); go(); }; if(MU&&text)MU.duck(true);
   if(after)setTimeout(go,Math.max(2500,String(text).length*350)); /* 有的平板不回 onend：最多等這麼久就接下去 */
   window.speechSynthesis.speak(u); }catch(e){ go(); } }
+/* v12.29.3 他按按鈕才唸的句子（圖卡、暫停、結算選項）：連按同一個，唸完以前（至少 3 秒、最多等 15 秒）不再唸；
+   換按另一個就停掉前一個、只唸新的。前面或中間有別的語音（完成幾顆星、倒數等）時不停，照舊排在後面 */
+var TAP_MIN=3000, TAP_MAX=15000;
+function synthBusy(){ var y=window.speechSynthesis; return !!(y&&(y.speaking||y.pending)); }
+function tapSame(key){ var t=S.tap, d=t?Date.now()-t.at:0; return !!t&&t.key===key&&d>=0&&(d<TAP_MIN||(d<TAP_MAX&&t.n===S.sayN&&synthBusy())); }
+function tapSay(key,say){ if(tapSame(key))return false; var t=S.tap, busy=synthBusy(), own=busy&&!!t&&t.own&&t.n===S.sayN;
+  if(own){ window.speechSynthesis.cancel(); if(t.wear)S.wearSaid=t.wear; } /* 衣服那句被停掉就當作還沒唸 */
+  var wear=Object.assign({},S.wearSaid); say(); S.tap={key:key,at:Date.now(),n:S.sayN,own:own||!busy,wear:wear}; return true; }
 /* iOS／Android 要使用者手勢才放行語音：登入後第一次點擊先講一個空字串 */
 document.addEventListener('click',function(){ if(MU&&MU.blocked)MU.unlock(); if(S.unlocked)return; S.unlocked=true; speak(''); if(MU)MU.unlock(); render(); },true);
 
@@ -769,13 +777,14 @@ setInterval(tick,250);
 /* 他點圖卡：選下一步（大人按開始前都可以換）；只寫 kid.json */
 /* 他自己暫停：暫停 → 選原因（或不用了）→ 繼續；時間到自動繼續 */
 $('tb-kp').addEventListener('click',function(e){ var b=e.target.closest('[data-kp]'), r=S.running; if(!b||!r)return; var a=b.dataset.kp, rk=runKey(r), now=Date.now();
-  if(a==='open'&&!r.paused&&(S.kpUsed[rk]||0)<KP.perStep){ S.kpPicking=rk; speak(T('voice_kid_pause')); }
+  if(a==='open'&&!r.paused&&(S.kpUsed[rk]||0)<KP.perStep){ S.kpPicking=rk; tapSay('kp|'+rk,function(){ speak(T('voice_kid_pause')); }); }
   else if(a==='no')S.kpPicking=null;
   else if(a==='go'&&S.kpPicking===rk&&!r.paused){ S.kpPicking=null; S.kpUsed[rk]=(S.kpUsed[rk]||0)+1; S.kp={id:now.toString(36)+Math.random().toString(36).slice(2,6),date:r.date,slot:r.slot,'try':!!r['try'],k:r.k,rep:r.rep||1,rs:r.s,reason:b.dataset.v,s:now,e:null}; writeKid(); }
   else if(a==='resume'){ var k=kpActive(r,now); if(k){ k.e=now; writeKid(); } }
   tick(); });
 $('tb-main').addEventListener('click',function(e){ if(e.target.closest('.mvgo'))mvPress(); });
-$('tb-tiles').addEventListener('click',function(e){ var b=e.target.closest('.tile'); if(!b||b.disabled||!S.cell)return; S.pick=b.dataset.k; S.pickCell=S.cell.key; writePick(S.pick); speak(T('voice_picked',{step:S.pick})); pickSay(S.cell,defOf(S.cell.slot,S.pick,S.cell.date),true); render(); });
+$('tb-tiles').addEventListener('click',function(e){ var b=e.target.closest('.tile'); if(!b||b.disabled||!S.cell)return; var tk='tile|'+S.cell.key+'|'+b.dataset.k; if(S.pick===b.dataset.k&&S.pickCell===S.cell.key&&tapSame(tk))return; /* v12.29.3 連按同一張：不重唸也不重寫 */
+  S.pick=b.dataset.k; S.pickCell=S.cell.key; writePick(S.pick); tapSay(tk,function(){ speak(T('voice_picked',{step:S.pick})); pickSay(S.cell,defOf(S.cell.slot,S.pick,S.cell.date),true); }); render(); });
 
 /* ---------- v12.18.0 週六結算與存星目標（6-6） ----------
    live.json：kidview（管理室算好：avail 可用、settleWeek 要結算的週六、settled、week 那一週星數、cx 週六加星、tiers 三層、items 上架項目）、goal、kidAck。
@@ -891,7 +900,7 @@ function stAct(a,v){ var now=Date.now(), g=goalNow(), kv=kvOf(); S.stAt=now;
   if(a==='back'){ stClose(); render(); return; }
   if(a==='pick'){ stOpen('pick'); return; }
   if(a==='pickback'){ S.stView='settle'; S.stVoice=''; render(); return; }
-  if(a==='sel'){ S.stSel=v; var it=itemOf(v); if(it)speak(T('settle_voice_picked',{item:it.name})); render(); return; }
+  if(a==='sel'){ S.stSel=v; var it=itemOf(v); if(it)tapSay('goal|'+v,function(){ speak(T('settle_voice_picked',{item:it.name})); }); render(); return; }
   if(!S.kidBaseRead)return; /* 還沒讀到這台之前的 kid.json：不送新的選擇與申請 */
   if(a==='pickok'&&S.stSel&&!(g&&g.id===S.stSel)&&itemOf(S.stSel)){ S.goalPick={id:S.stSel,at:new Date(Math.max(now,(Date.parse((S.live&&S.live.goal&&S.live.goal.at)||'')||0)+1)).toISOString()};
     if(S.req&&S.req.kind==='save')S.req=null; S.result=null; S.stView='settle'; S.stVoice=''; writeKid(); render(); return; }

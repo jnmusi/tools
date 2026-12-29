@@ -186,6 +186,7 @@ function tkPage(){ if(!TL.at||(!TL.busy&&Date.now()-TL.at>120000))tkLoad(); var 
   if(TL.err)h+='<div class="card">'+warn('讀不到工單：'+TL.err)+(TL.ng?btn('repgrant','去選檔授權','opt wide'):btn('tkreload','再試一次','opt wide'))+'</div>';
   else if(!TL.list.length)return h+'<div class="card hsub">'+(TL.busy?'讀取中…':'還沒有工單')+'</div>';
   if(TL.list.length){ h+='<div class="grp cg">還沒好<span class="rv">'+open.length+' 張</span></div><div class="card libc">'+(open.map(tkRow).join('')||'<div class="hsub py">都處理完了</div>')+'</div>';
+    if(TL.mode&&open.length)h+=btn('tkall',open.every(function(t){ return TL.pick[t.id]; })?'全部取消':'全選 '+open.length+' 張','opt wide');
     if(open.length)h+=TL.mode?'<div class="g2">'+btn('tkstart',n?'修這 '+n+' 張':'勾要一起修的','opt pri'+(n?'':' dis'))+btn('tkmode','取消','opt')+'</div>':btn('tkmode','挑幾張一起修','opt wide');
     if(done.length)h+=fold('t-done','處理完的',done.length+' 張',function(){ return done.map(tkRow).join(''); }); }
   return h+'<div class="hint">按「開始修」會複製一段開場白，貼到 Claude 新對話就會開始處理。工單不會自己被處理。</div>'; }
@@ -212,6 +213,7 @@ function drop(files){ (files||[]).forEach(function(x){ URL.revokeObjectURL(x.u);
 A.tkreload=function(){ TL.at=0; APP.render(); };
 A.tkopen=function(el){ APP.openSheet('tk',{k:el.dataset.k}); };
 A.tkmode=function(){ TL.mode=!TL.mode; TL.pick={}; APP.render(); };
+A.tkall=function(){ var L=TL.list.filter(TK.isOpen), all=L.every(function(t){ return TL.pick[t.id]; }); TL.pick={}; if(!all)L.forEach(function(t){ TL.pick[t.id]=1; }); APP.render(); }; /* v14.9.0 全選／全部取消 */
 A.tkpick=function(el){ var k=el.dataset.k; if(TL.pick[k])delete TL.pick[k]; else TL.pick[k]=1; APP.render(); };
 function start(L2){ toast('準備開場白…'); TK.start(L2).then(function(r){ TL.mode=false; TL.pick={}; out('開始修 '+(L2.length>1?L2.length+' 張':L2[0].id),r); tkLoad(); },function(e){ tkLoad(); toast('沒有改成處理中：'+TK.errOf(e).msg,null,'bad'); }); }
 A.tkstart=function(){ var l=TL.list.filter(function(t){ return TL.pick[t.id]; }); if(l.length)start(l); };

@@ -7,12 +7,12 @@
 'use strict';
 var ST=window.STAR, ENV=window.MANAGE_ENV||{}, META=ST.meta||{};
 var SHEETS='https://sheets.googleapis.com/v4/spreadsheets/', DRIVE='https://www.googleapis.com/drive/v3/files', UPLOAD='https://www.googleapis.com/upload/drive/v3/files', TAB='工單', PEND_KEY='mg-ticket-pending', FOLDER='成長管理室｜工單截圖';
-var DEF_PARTS=['計時與完成','暫停與換步驟','平板沒跟上','收尾送出','紀錄與補登','本週與結算','獎勵','新聞','音樂','理財儲蓄','提示音與語音','其他'], SPEC_NAME='星星冒險 規格', MAX_SHOTS=4;
+var DEF_PARTS=['孩子的平板→【六之一】','現在頁→【八之一】第 2、9、14、15 條','紀錄與本週→【八之一】第 4、13 條','理財儲蓄→【八之一】第 1 條','設定→【八之一】第 7、8 條','想加新功能→【連動】'], SPEC_NAME='星星冒險 規格', MAX_SHOTS=4;
 function product(){ return String(META.ticket_product||'').trim()||'成長管理室'; }
 function sheetId(){ return String(ENV.ticketId||META.ticket_sheet_id||'').trim(); }
 function code(){ return String(META.ticket_code||'').trim(); }
 /** 環節選單：[{name, refs}] */
-function parts(){ var t=String((ST.texts||{}).ticket_parts||'').trim(); if(!t)return DEF_PARTS.map(function(n){ return {name:n,refs:''}; });
+function parts(){ var t=String((ST.texts||{}).ticket_parts||'').trim()||DEF_PARTS.join('|'); /* v14.9.0 照看得到的畫面分六個（工單 SK-021） */
   return t.split(/[|｜\n]/).map(function(x){ x=x.trim(); if(!x)return null; var m=x.split(/\s*(?:→|->|＞|>)\s*/); return {name:m[0].trim(),refs:(m[1]||'').trim()}; }).filter(function(o){ return o&&o.name; }); }
 function refsOf(name){ var p=parts().filter(function(q){ return q.name===name; })[0]; return p?p.refs:''; }
 function pad3(n){ return String(n).padStart(3,'0'); }

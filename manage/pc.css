@@ -6,7 +6,7 @@
 .sgp{margin:16px 12px 6px;font-size:13px;color:var(--sub)}
 #side button{display:flex;align-items:center;gap:12px;min-height:46px;padding:0 12px;border-radius:12px;color:var(--sub);font-size:16px;text-align:left;flex:0 0 auto}
 #side button.on{background:var(--accbg);color:var(--acc);font-weight:700}
-#side .dot{width:8px;height:8px;border-radius:50%;background:var(--bad);margin-left:auto}
+#side .dot{width:8px;height:8px;border-radius:50%;background:var(--badf);margin-left:auto}
 .top{grid-column:1;grid-row:5;background:var(--card);border-right:1px solid var(--line);padding:10px 16px 18px;flex-wrap:wrap;gap:8px}
 .top .stat{font-size:14px;padding:8px 14px}
 /* 右邊上面的提醒條：續期、試跑、同步訊息 */
@@ -39,7 +39,7 @@
 .pc .alert{padding:14px 18px;font-size:15px}.pc .link{font-size:15px}
 /* 現在 */
 .pc .hero{gap:14px;padding:26px 28px;border:1px solid var(--line);border-left-width:4px}
-.pc .hero.run{border:2px solid var(--acc)}.pc .hero.pause{border:2px solid var(--warn)}.pc .hero.wait{border:2px solid #5b6bb0}
+.pc .hero.run{border:2px solid var(--acc)}.pc .hero.pause{border:2px solid var(--warn)}.pc .hero.wait{border:2px solid var(--wait)}
 .pc .hname{font-size:34px;line-height:1.25}
 .pc .clock{font-size:88px;font-weight:700;letter-spacing:-1px}.pc .clock small{font-size:28px}
 .pc .hline{align-items:flex-end}
@@ -63,11 +63,11 @@
 .stp1 .st1{font-size:14px;color:var(--sub);text-align:right;font-variant-numeric:tabular-nums}.stp1 .ss1{font-size:15px;font-weight:700;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .stp1 .ss1 small{font-size:14px;font-weight:400;color:var(--sub)}
 .stp1.done .si1{color:var(--ok)}
-.stp1.run{background:var(--acc);color:#fff;font-weight:700}.stp1.run .st1{color:#fff}
+.stp1.run{background:var(--accf);color:#fff;font-weight:700}.stp1.run .st1{color:#fff}
 .stp1.pause{background:var(--warnbg);color:var(--warn);font-weight:700}.stp1.pause .st1{color:var(--warn)}
 .stp1.kidp{box-shadow:inset 0 0 0 2px var(--acc)}.stp1.kidp .st1{color:var(--acc);font-weight:700}
 .stp1.skip .sn1,.stp1.off .sn1{color:var(--sub);text-decoration:line-through}
-.addst{width:100%;min-height:48px;border:1px dashed #8fbfc2;border-radius:10px;font-weight:700}
+.addst{width:100%;min-height:48px;border:1px dashed var(--ln);border-radius:10px;font-weight:700}
 /* 補登、改這一格：放在內容區，不蓋左選單 */
 .page{position:relative;inset:auto;grid-column:2;grid-row:4/6;padding:24px 40px 40px;gap:16px}
 .page>*{width:100%;max-width:760px;margin:0 auto;flex:0 0 auto}
@@ -78,7 +78,7 @@
 .pc .daylist .d{grid-template-columns:minmax(74px,.55fr) minmax(0,1fr) minmax(0,1fr);gap:12px;padding:4px 0}.pc .daylist .dh{padding-bottom:8px}
 .pc .dd{font-size:16px;font-weight:500}.pc .cell{font-size:16px;min-height:38px;padding:4px 8px;border-radius:10px}.pc .cell.none,.pc .cell.ex{font-size:14px;background:transparent;border-color:transparent}.pc button.cell.none{border-color:var(--line)}
 .pc .cell small{font-size:12px}
-.pc .cell.sel{background:var(--acc);border-color:var(--acc);color:#fff}.pc .cell.sel small{color:#fff}
+.pc .cell.sel{background:var(--accf);border-color:var(--acc);color:#fff}.pc .cell.sel small{color:#fff}
 .pcl>.hint{margin:-8px 4px 0}
 .detail .dt{grid-template-columns:minmax(0,1fr) 52px 118px 48px;gap:12px;font-size:15px;padding:5px 0}.detail .dt .tm,.detail .dt .us{font-size:15px;color:var(--sub)}.detail .dt .us.over{color:var(--bad);font-weight:700}.detail .dt .st{white-space:nowrap}
 .detail .dt.h{font-size:14px;color:var(--sub)}.detail .dt small{font-size:12px}.detail .sum{font-size:15px;padding:6px 0}
@@ -125,12 +125,12 @@ svg.rate{overflow:visible}
 #relogin{left:220px;padding:14px 40px}
 /* 滑過去與鍵盤焦點 */
 button:not(:disabled),summary,a{transition:background-color .12s,border-color .12s}
-#side button:not(.on):hover,.stp1:not(.run):not(.pause):hover,.cfgl .row:not(.sel):hover{background:#eef1f3}
-.pc .rows>.row:hover,.sheet .row:not(.dis):hover,.page .lrow:hover,.rwb:not(:disabled):hover,.tkr:hover{background:#f6f8f8}
+#side button:not(.on):hover,.stp1:not(.run):not(.pause):hover,.cfgl .row:not(.sel):hover{background:var(--hov)}
+.pc .rows>.row:hover,.sheet .row:not(.dis):hover,.page .lrow:hover,.rwb:not(:disabled):hover,.tkr:hover{background:var(--hov2)}
 .pc .cfgl .row.sel:hover{background:var(--accbg)}
-.opt:not(:disabled):not(.pri):not(.on):hover,.mini:not(.on):hover,.b-sec:not(:disabled):hover,.nbtn:hover,button.cell:not(.sel):hover,.addst:hover,.phr .slotchip:hover,.stat:hover,.sgb:not(.on):hover,.ckn:not(.on):hover,.num.tap:hover,.sheet .x:hover{background:#f1f5f5;border-color:#9cc3c5}
-.b-pri:not(:disabled):hover,.primary:not(:disabled):hover,.opt.pri:not(:disabled):hover,.stp1.run:hover{background:#094c51}
-.b-warn:hover{background:#984607}.b-dark:hover{background:#2a2e35}
+.opt:not(:disabled):not(.pri):not(.on):hover,.mini:not(.on):hover,.b-sec:not(:disabled):hover,.nbtn:hover,button.cell:not(.sel):hover,.addst:hover,.phr .slotchip:hover,.stat:hover,.sgb:not(.on):hover,.ckn:not(.on):hover,.num.tap:hover,.sheet .x:hover{background:var(--hov3);border-color:var(--plusbd)}
+.b-pri:not(:disabled):hover,.primary:not(:disabled):hover,.opt.pri:not(:disabled):hover,.stp1.run:hover{background:var(--accfh)}
+.b-warn:hover{background:var(--warnfh)}.b-dark:hover{background:var(--inkfh)}
 .link:hover,.alink:hover{text-decoration:underline}
 #app :is(button,a,summary):focus-visible,#relogin button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 #app :is(.b-pri,.primary,.stp1.run,.opt.pri):focus-visible{outline-color:var(--ink)}
