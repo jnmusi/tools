@@ -56,7 +56,7 @@ export function makeFakeLife({ picked = true, seed = {} } = {}) {
         const L = body.values.map(v => Object.fromEntries(heads[m[1]].map((h, i) => [h, v[i]])));
         if (f.mode === 'bad' || (f.refuse && L.some(f.refuse))) return json(400, { error: { message: '不接受這個內容' } });
         body.values.forEach(v => rows[m[1]].push(v)); f.appends.push({ table: m[1], rows: L }); f.calls.push('寫 ' + m[1]);
-        return f.mode === 'lost' ? null : json(200, {});
+        return f.mode === 'lost' || (f.lose && f.lose(L)) ? null : json(200, {});
       }
     }
     f.unknown.push(method + ' ' + url); return json(500, { error: { message: '假 Google 不認得這個請求' } });

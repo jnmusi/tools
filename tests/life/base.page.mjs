@@ -44,6 +44,19 @@ export default ({ demo, google, row, browser, assert }) => {
     t.fake.mode = ''; await Promise.all([t, u].map(x => x.run(() => { LIFE.store.flush(); }))); await t.tick(800); assert.deepEqual(t.fake.rows('water_logs').map(r => r.amount_ml).sort(), [100, 200]); assert.deepEqual([(await t.status()).pending, (await u.status()).pending], [0, 0]);
     assert.equal(await u.run(() => LIFE.store.read('water_logs').then(r => r.water_logs.length)), 2);
   });
+  google('補送', '欄名不對被拒：改回來後按「現在送」就送出，不用清資料', async t => {
+    const H = t.fake.heads.water_logs, i = H.indexOf('amount_ml'); H[i] = 'amount'; await water(t, 100); await t.tick(3000); assert.deepEqual(await t.status(), { pending: 1, stuck: 1, state: 'ok' }); await t.click('.pd'); assert.match(await t.text('dialog'), /修好/); assert.match(await t.text('dialog'), /少了欄位 amount_ml/);
+    H[i] = 'amount_ml'; await t.btn('現在送', 'dialog'); await t.tick(500); assert.equal((await t.status()).pending, 0); assert.deepEqual(t.fake.rows('water_logs').map(r => r.amount_ml), [100]);
+  });
+  google('補送', '欄名不對被拒：改回來後重新開頁就送出', async (t, D) => {
+    const H = t.fake.heads.water_logs, i = H.indexOf('amount_ml'); H[i] = 'amount'; await water(t, 100); await t.tick(3000); assert.equal((await t.status()).stuck, 1); await t.page.close(); H[i] = 'amount_ml';
+    const u = await D.tab(); await u.page.goto(URL0); await u.inside(); await u.tick(1000); assert.equal((await u.status()).pending, 0); assert.equal(t.fake.rows('water_logs').length, 1);
+  });
+  google('補送', '別的分頁替我送過、回應遺失：不會寫兩次', async (t, D) => {
+    const u = await D.tab(); await u.page.goto(URL0); await u.inside(); let go, lost = 0; const gate = new Promise(r => { go = r; }); t.fake.delay = (m, x) => (/append/.test(x) ? gate : null); t.fake.lose = L => L.some(r => r.amount_ml === 200) && !lost++;
+    await water(u, 100); await u.until(() => LIFE.store.status().state === 'sending', '乙開始送'); await u.tick(100); const id = await water(t, 200); await t.tick(100); go(); await t.tick(800); await t.tick(11000);
+    assert.equal(lost, 1); assert.equal(t.fake.rows('water_logs').filter(r => r.id === id).length, 1); assert.equal((await t.status()).pending, 0);
+  });
   google('補送', '權限被收回：留在這台並說明', async t => { t.fake.mode = 'denied'; await water(t, 100); await t.tick(3000); assert.equal((await t.status()).state, 'access'); await t.click('.pd'); assert.match(await t.text('dialog'), /重新選/); });
   google('補送', '試算表以外的（照片）一起提醒，按現在送會叫到它', async t => {
     await t.run(() => { window.__n = 2; LIFE.outbox({ label: '張照片', count: () => window.__n, flush: () => { window.__n = 0; LIFE.pill(); } }); LIFE.pill(); }); assert.match(await t.text('#pill'), /2 張照片還沒送出/); await t.click('.pd'); await t.btn('現在送', 'dialog'); assert.equal(await t.run(() => window.__n), 0); assert.equal(await t.text('#pill'), '');

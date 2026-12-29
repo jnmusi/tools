@@ -64,24 +64,25 @@ if (files.includes('day/version.js')) {
 }
 // 6-3. 生活節奏（life/）：版本號只有一處、檔案都有載入、只有 store.js 碰試算表、只有 photo.js 碰 Drive 檔案、介面不用藍色
 if (files.includes('life/version.js')) {
-  const own = files.filter(f => /^life\/[^/]+$/.test(f)).map(f => f.slice(5)), code = own.filter(f => /\.(js|html|css)$/.test(f)), boot = read('life/boot.js');
+  const own = files.filter(f => /^life\//.test(f)).map(f => f.slice(5)), code = own.filter(f => /\.([mc]?js|html|css|svg)$/.test(f)), boot = read('life/boot.js');
   const v = (read('life/version.js').match(/LIFE_VERSION = '(\d+\.\d+\.\d+)'/) || [])[1], top = (read('life/CHANGELOG.md').match(/^## v(\d+\.\d+\.\d+)/m) || [])[1], out = [];
   if (!v || v !== top) out.push(`改版紀錄最上面是 v${top}，version.js 是 v${v}`);
   code.filter(f => f !== 'version.js').forEach(f => read('life/' + f).split('\n').forEach((l, i) => { if (/\?v=\d+\.\d/.test(l) || (v && l.includes(`'${v}'`))) out.push(`life/${f}:${i + 1} 又寫了一次版本號`); }));
   check('生活節奏的版本號只有一處、和改版紀錄相同', out);
   const list = k => [...(boot.match(new RegExp('const ' + k + ' = \\[([^\\]]*)\\]')) || ['', ''])[1].matchAll(/'([^']+)'/g)].map(x => x[1]), css = [...read('life/version.js').matchAll(/'([\w-]+\.css)'/g)].map(x => x[1]);
-  const mine = [...list('FILES'), ...list('DEMO_FILES'), ...css], have = own.filter(f => /\.(js|css)$/.test(f) && !['boot.js', 'version.js', 'sw.js', 'store.js', 'tables.js'].includes(f));
+  const mine = [...list('FILES'), ...list('DEMO_FILES'), ...css], have = own.filter(f => /\.([mc]?js|css)$/.test(f) && !['boot.js', 'version.js', 'sw.js', 'store.js', 'tables.js'].includes(f));
   check('生活節奏每個檔都有載入、假資料不在正式清單', [...have.filter(f => !mine.includes(f)).map(f => `life/${f} 沒有列進載入清單`), ...mine.filter(f => !have.includes(f)).map(f => `life/${f} 列了但檔案不存在`), ...list('FILES').filter(f => /demo|kit/.test(f)).map(f => f + ' 不能放進正式清單')]);
-  // SHEET：碰試算表的寫法，除了 store.js 誰都不行。NET：自己連網路的寫法，photo.js 傳照片可以，其他都不行
-  const SHEET = /sheets\.googleapis\.com|\/spreadsheets|values:|:append|batchUpdate|batchGet|valueInputOption|SHEET_ID|loadSettings|pickFiles|shared\/(settings|picker)\.js/, NET = /googleFetch|getToken|XMLHttpRequest|sendBeacon|WebSocket|\bfetch\s*\(|www\.googleapis\.com/;
-  const hits = (f, l) => f !== 'store.js' && (SHEET.test(l) || (f !== 'photo.js' && NET.test(l)));
+  // SHEET：碰試算表的寫法，除了 store.js 誰都不行。NET：自己連網路的寫法（fetch 只要出現就算，存成別的名字也抓得到），photo.js 傳照片可以，其他都不行
+  // STORE：把讀寫模組載進來自己用，只有 boot.js 可以；畫面一律用接好的 LIFE.store。AUTH：登入模組只有 boot.js 和 photo.js 用。子資料夾和 .mjs 也一起掃
+  const SHEET = /sheets\.googleapis\.com|\/spreadsheets|values:|:append|batchUpdate|batchGet|valueInputOption|SHEET_ID|loadSettings|pickFiles|shared\/(settings|picker)\.js/, NET = /googleFetch|getToken|XMLHttpRequest|sendBeacon|WebSocket|\bfetch\b|www\.googleapis\.com/, STORE = /(import|from|src|load\w*)\b.*store\.js|sheetBackend|makeStore|openStore/, AUTH = /shared\/auth\.js/;
+  const hits = (f, l) => f !== 'store.js' && (SHEET.test(l) || (!['photo.js', 'sw.js'].includes(f) && NET.test(l)) || (f !== 'boot.js' && STORE.test(l)) || (!['boot.js', 'photo.js'].includes(f) && AUTH.test(l)));
   const DRIVE = "googleFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart')";
-  const bad = [['home.js', "fetch('https://x')"], ['home.js', DRIVE], ['home.js', 'new XMLHttpRequest()'], ...['home.js', 'photo.js'].flatMap(f => ["'https://sheets.googleapis.com/v4/x'", "x + '/values:append?'", 'import { LIFE_SHEET_ID } from', "import('../shared/settings.js')", "scope + '/auth/spreadsheets'"].map(l => [f, l]))];
+  const bad = [['home.js', "fetch('https://x')"], ['home.js', DRIVE], ['home.js', 'new XMLHttpRequest()'], ['home.js', 'var go = window.fetch;'], ['home.js', "import('../shared/auth.js')"], ['sub/x.mjs', DRIVE], ...['home.js', 'photo.js'].flatMap(f => ["'https://sheets.googleapis.com/v4/x'", "x + '/values:append?'", 'import { LIFE_SHEET_ID } from', "import('../shared/settings.js')", "scope + '/auth/spreadsheets'", "import('./store.js').then(m => m)", 'm.sheetBackend().append(t, rows)', "import { makeStore } from './store.js'"].map(l => [f, l]))];
   const fine = [['photo.js', DRIVE], ['photo.js', "LIFE.store.add('photos', {})"], ['home.js', "LIFE.store.add('meals', {})"], ['home.js', 'LIFE.refresh(true)'], ['eat.js', "LIFE.cfg('pace.chew_sec')"]];
   check('試算表與 Drive 的檢查抓得到直接呼叫、不會誤擋', [...bad.filter(x => !hits(...x)).map(x => '沒抓到 ' + x.join('：')), ...fine.filter(x => hits(...x)).map(x => '誤擋 ' + x.join('：'))]);
-  // sw.js 只轉手本站檔案；index.html 的 CSP 那一行一定要列出網域
-  check('生活節奏只有 store.js 碰試算表、只有 photo.js 碰 Drive 檔案', code.filter(f => f !== 'sw.js').flatMap(f => read('life/' + f).split('\n').flatMap((l, i) => (hits(f, l) && !/http-equiv="Content-Security-Policy"/.test(l) ? [`life/${f}:${i + 1}`] : []))));
-  check('生活節奏沒有藍色', files.filter(f => /^life\/.*\.(css|js|html|webmanifest)$/.test(f)).flatMap(f => read(f).split('\n').flatMap((l, i) => blues(l).map(c => `${f}:${i + 1} ${c}`))));
+  // sw.js 只轉手本站檔案，准它用 fetch；index.html 的 CSP 那一行一定要列出網域
+  check('生活節奏只有 store.js 碰試算表、只有 photo.js 碰 Drive 檔案', [...(/export\s+(async\s+)?(function\s+|const\s+|\{[^}]*)sheetBackend/.test(read('life/store.js')) ? ['life/store.js 不能匯出 sheetBackend'] : []), ...code.flatMap(f => read('life/' + f).split('\n').flatMap((l, i) => (hits(f, l) && !/http-equiv="Content-Security-Policy"/.test(l) ? [`life/${f}:${i + 1}`] : [])))]);
+  check('生活節奏沒有藍色', files.filter(f => /^life\/.*\.(css|[mc]?js|html|svg|webmanifest)$/.test(f)).flatMap(f => read(f).split('\n').flatMap((l, i) => blues(l).map(c => `${f}:${i + 1} ${c}`))));
 }
 // 7. 孩子的理財頁：畫面上每顆按鈕都接得到動作（v1.5.1 拿掉離開鈕時，把小帳本換頁的動作一起拿掉了，沒有人發現）
 {

@@ -56,10 +56,10 @@
   function queue() {
     var draw = function () {
       var s = LIFE.store.status(), ex = extra(); if (!s.pending) return [h('p', null, ex.length ? '還有 ' + ex.join('、') + '沒送出，已經存在這台裝置。' : '都送出去了。')];
-      return [h('p', { class: 'mt0' }, s.volatile ? '這台裝置存不下，請先不要關掉這個頁面。' : '已經存在這台裝置，關掉頁面也不會不見。', h('br'), WHY[s.state]),
-        s.items.slice(0, 30).map(function (x) { return LIFE.row({ time: LIFE.hm(x.occurred_at), name: ((LIFE.env.tables[x.table] || {}).label || x.table) + OPS[x.op], sub: x.why ? '試算表不接受：' + x.why : LIFE.dayName(LIFE.date(x.occurred_at)) }); }), s.items.length > 30 ? h('p', { class: 'm' }, '還有 ' + (s.items.length - 30) + ' 筆') : null];
+      return [h('p', { class: 'mt0' }, s.volatile ? '這台裝置存不下，請先不要關掉這個頁面。' : '已經存在這台裝置，關掉頁面也不會不見。', h('br'), WHY[s.state]), s.stuck ? h('p', null, '有 ' + s.stuck + ' 筆試算表不接受。試算表修好後按「現在送」，或重新開頁，會再試一次。') : null,
+        s.items.slice(0, 30).map(function (x) { return LIFE.row({ time: LIFE.hm(x.occurred_at), name: ((LIFE.env.tables[x.table] || {}).label || x.table) + OPS[x.op], sub: x.why ? x.why : LIFE.dayName(LIFE.date(x.occurred_at)) }); }), s.items.length > 30 ? h('p', { class: 'm' }, '還有 ' + (s.items.length - 30) + ' 筆') : null];
     };
-    var s = LIFE.sheet({ title: '還沒送出', body: draw(), foot: [LIFE.store.status().state === 'access' && !LIFE.demo ? LIFE.btn('重新選檔案', function () { LIFE.env.pick().catch(function (e) { LIFE.toast(e.message, { bad: true }); }); }) : null, LIFE.btn('現在送', function () { LIFE.store.flush(); LIFE.sendAll(); }, 'p')], onclose: function () { off(); } });
+    var s = LIFE.sheet({ title: '還沒送出', body: draw(), foot: [LIFE.store.status().state === 'access' && !LIFE.demo ? LIFE.btn('重新選檔案', function () { LIFE.env.pick().catch(function (e) { LIFE.toast(e.message, { bad: true }); }); }) : null, LIFE.btn('現在送', function () { LIFE.store.flush({ retry: true }); LIFE.sendAll(); }, 'p')], onclose: function () { off(); } });
     var off = LIFE.store.onStatus(function () { LIFE.fill(s.body, draw()); });
   }
 

@@ -124,8 +124,8 @@ function makeQueue(storage, space) {
  * @param {string}  o.space   待送清單的名字（正式用試算表 id）
  */
 export function makeStore({ backend, storage, space, now = () => Date.now(), online = () => typeof navigator === 'undefined' || navigator.onLine !== false, locks = typeof navigator !== 'undefined' ? navigator.locks : null, win = typeof window !== 'undefined' ? window : null }) {
-  const Q = makeQueue(storage, space), raw = new Map(), sent = new Map(), fresh = new Set(), subs = new Set();
-  let state = 'ok', note = '', running = null, again = false, timer = null, fails = 0;
+  const Q = makeQueue(storage, space), raw = new Map(), sent = new Map(), subs = new Set();
+  let state = 'ok', note = '', running = null, again = false, timer = null, fails = 0, retry = true; // retry：把被拒過的也再試一次。開頁後第一次補送、按「現在送」時是 true
 
   // ---- 狀況 ----
   function status() { const q = Q.list(), bad = q.filter(x => x.bad); return { pending: q.length, stuck: bad.length, state, note, volatile: Q.volatile(), items: q.map(x => ({ table: x.table, id: x.row.id, op: x.row.op, occurred_at: x.row.occurred_at, why: x.bad || '' })) }; }
@@ -178,7 +178,7 @@ export function makeStore({ backend, storage, space, now = () => Date.now(), onl
       if (T.kind === 'state') { if (empty(fields.is_active)) fields.is_active = true; if (empty(fields.confirm_status)) fields.confirm_status = 'confirmed'; }
     }
     for (const [k, c] of Object.entries(T.cols)) { row[k] = toCell(fields[k], c, k); if (op !== 'void' && c.req && row[k] === '') throw new StoreError(`${k} 沒有填`, 'field'); }
-    fresh.add(id); Q.push({ table, row }, t); state = state === 'ok' ? 'sending' : state; emit();
+    Q.push({ table, row }, t); state = state === 'ok' ? 'sending' : state; emit();
     setTimeout(flush, 0); // 同一個動作連著寫的幾筆（餐點加品項）合在一起送
     return id;
   }
@@ -204,47 +204,55 @@ export function makeStore({ backend, storage, space, now = () => Date.now(), onl
 
   // ---- 送 ----
   const LEASE = QKEY + 'lock:' + space;
-  async function alone(fn) { // 同一時間只有一個分頁在送
-    if (locks && locks.request) return locks.request(LEASE, fn);
+  /* 同一時間只有一個分頁在送。回 false＝別的分頁正在送，等一下再來。fn 拿到 mine()：每送一批前問一次，順便把使用期限往後延 */
+  async function alone(fn) {
+    if (locks && locks.request) { await locks.request(LEASE, () => fn(() => true)); return true; }
     const me = rnd(), cur = () => { try { return JSON.parse(storage.getItem(LEASE)) || {}; } catch { return {}; } };
-    if (cur().until > now()) { wait(5000); return; }
-    storage.setItem(LEASE, JSON.stringify({ me, until: now() + 60_000 })); await new Promise(r => setTimeout(r, 50));
-    if (cur().me !== me) { wait(5000); return; }
-    try { await fn(); } finally { if (cur().me === me) storage.removeItem(LEASE); }
+    if (cur().until > now()) { wait(5000); return false; }
+    const hold = () => { try { storage.setItem(LEASE, JSON.stringify({ me, until: now() + 60_000 })); } catch { /* 存不進去：這台裝置滿了，靠編號比對擋 */ } };
+    hold(); await new Promise(r => setTimeout(r, 50));
+    if (cur().me && cur().me !== me) { wait(5000); return false; }
+    try { await fn(() => { if (cur().me && cur().me !== me) { wait(5000); return false; } hold(); return true; }); return true; } finally { if (cur().me === me) storage.removeItem(LEASE); }
   }
   function wait(t) { clearTimeout(timer); timer = setTimeout(flush, t); }
-  /** 把還沒送出的照順序送。隨時可以叫，重複叫不會重複送。 */
-  function flush() {
+  /** 把還沒送出的照順序送。隨時可以叫，重複叫不會重複送。{ retry: true }＝試算表拒絕過的也再試一次（按「現在送」用） */
+  function flush(o) {
+    if (o && o.retry) retry = true;
     if (running) { again = true; return running; }
     clearTimeout(timer);
-    running = (async () => { do { again = false; await alone(drain); } while (again && state === 'ok'); })().catch(e => { console.error(e); state = 'net'; wait(30_000); }).finally(() => { running = null; emit(); });
+    running = (async () => { let ran; do { again = false; ran = await alone(drain); } while (ran && (retry || (again && state === 'ok'))); })().catch(e => { console.error(e); state = 'net'; wait(30_000); }).finally(() => { running = null; emit(); });
     return running;
   }
-  async function drain() {
-    const there = new Map();
+  async function drain(mine) {
+    if (retry) { retry = false; Q.list().filter(x => x.bad).forEach(x => Q.mark(x)); }
     for (;;) {
+      if (!mine()) return;
       const q = Q.list(), stuck = new Set(q.filter(x => x.bad).map(x => x.row.id)); // 前面那一筆還卡著，指向它的先不送
       const go = q.filter(x => !x.bad && !stuck.has(x.row.corrects_id) && !stuck.has(x.row[TABLES[x.table].parent]));
       if (!go.length) { state = 'ok'; note = ''; fails = 0; return; }
-      if (!online()) { state = 'offline'; note = ''; go.forEach(x => fresh.delete(x.row.id)); return; }
+      if (!online()) { state = 'offline'; note = ''; return; }
       const t = go[0].table, end = go.findIndex(x => x.table !== t), group = go.slice(0, end < 0 ? 100 : Math.min(end, 100));
-      const arrive = L => { L.forEach(x => { Q.drop(x); fresh.delete(x.row.id); if (!sent.has(t)) sent.set(t, []); sent.get(t).push(x.row); }); if (L.length) emit(); };
+      const arrive = L => { L.forEach(x => { Q.drop(x); if (!sent.has(t)) sent.set(t, []); sent.get(t).push(x.row); }); if (L.length) emit(); };
       state = 'sending';
       try {
-        // 除了這個分頁剛按下、第一次送的，都先看試算表有沒有這個編號：上次可能已經寫進去、只是回應沒收到，或別的分頁送過了
-        if (!there.has(t) && group.some(x => !fresh.has(x.row.id))) there.set(t, await backend.ids(t));
-        const ids = there.get(t) || new Set(), todo = group.filter(x => !ids.has(x.row.id));
+        // 每一批送之前一律先看試算表有沒有這些編號：可能上次已經寫進去、只是回應沒收到，也可能別的分頁替這邊送過了
+        let ids;
+        try { ids = await backend.ids(t); }
+        catch (e) { if (kindOf(e) !== 'bad') throw e; group.forEach(x => Q.mark(x, `找不到分頁「${t}」或它的 id 欄`)); emit(); continue; } // 這張表先放著，別張表照送
+        const todo = group.filter(x => !ids.has(x.row.id));
         arrive(group.filter(x => ids.has(x.row.id)));
-        todo.forEach(x => fresh.delete(x.row.id));
         if (!todo.length) continue;
         try { await backend.append(t, todo.map(x => x.row)); arrive(todo); }
         catch (e) {
           if (kindOf(e) !== 'bad') throw e;
           // 試算表說內容不對：一筆一筆送，找出是哪一筆，標起來，其他的照送
-          for (const x of todo) try { await backend.append(t, [x.row]); arrive([x]); } catch (e2) { if (kindOf(e2) !== 'bad') throw e2; Q.mark(x, e2.message || '試算表不接受'); emit(); }
+          for (const x of todo) {
+            if (!mine()) return;
+            try { await backend.append(t, [x.row]); arrive([x]); } catch (e2) { if (kindOf(e2) !== 'bad') throw e2; Q.mark(x, '試算表不接受：' + (e2.message || '沒有說明原因')); emit(); }
+          }
         }
       } catch (e) {
-        state = kindOf(e); note = e && e.message ? e.message : ''; go.forEach(x => fresh.delete(x.row.id));
+        state = kindOf(e); note = e && e.message ? e.message : '';
         if (state === 'net') wait([10_000, 30_000, 60_000][Math.min(fails++, 2)]);
         return;
       }
@@ -277,9 +285,9 @@ async function call(url, init = {}) {
   try { return await googleFetch(url, SCOPE, { ...init, signal: c.signal }); } finally { clearTimeout(t); }
 }
 const ranges = L => L.map(r => 'ranges=' + encodeURIComponent(r)).join('&') + '&majorDimension=ROWS&valueRenderOption=UNFORMATTED_VALUE';
-export function sheetBackend() {
+function sheetBackend() { // 不對外匯出：別的檔拿不到直接寫試算表的方法
   const heads = new Map();
-  const headOf = async t => { if (!heads.has(t)) heads.set(t, ((await call(`${API}/values:batchGet?${ranges([`'${t}'!1:1`])}`)).valueRanges?.[0]?.values?.[0] || []).map(h => String(h).trim())); return heads.get(t); };
+  const get = async L => (await call(`${API}/values:batchGet?${ranges(L)}`)).valueRanges || [], clean = v => (v?.values?.[0] || []).map(h => String(h).trim());
   return {
     async read(tables) {
       const r = await call(`${API}/values:batchGet?${ranges(tables.map(t => `'${t}'`))}`), out = {};
@@ -290,12 +298,15 @@ export function sheetBackend() {
       return out;
     },
     async ids(t) {
-      const at = (await headOf(t)).indexOf('id'); if (at < 0) throw new StoreError(`分頁 ${t} 沒有 id 欄`, 'sheet');
-      const c = letter(at), r = await call(`${API}/values:batchGet?${ranges([`'${t}'!${c}:${c}`])}`);
-      return new Set((r.valueRanges?.[0]?.values || []).map(v => String(v[0] ?? '')));
+      // 欄名每次都重讀（和編號同一個請求）：有人剛改過欄名或搬過欄位，也會寫進對的欄
+      let c = letter(Math.max(0, (heads.get(t) || []).indexOf('id'))), [h, v] = await get([`'${t}'!1:1`, `'${t}'!${c}:${c}`]);
+      const head = clean(h), at = head.indexOf('id'); heads.set(t, head);
+      if (at < 0) { const e = new StoreError(`分頁 ${t} 沒有 id 欄`, 'sheet'); e.status = 400; throw e; }
+      if (letter(at) !== c) { c = letter(at); [v] = await get([`'${t}'!${c}:${c}`]); }
+      return new Set((v?.values || []).map(x => String(x[0] ?? '')));
     },
-    async append(t, rows) {
-      const head = await headOf(t), lost = [...new Set(rows.flatMap(r => Object.keys(r).filter(k => r[k] !== '' && !head.includes(k))))];
+    async append(t, rows) { // 一定先叫過 ids，欄名是剛讀的
+      const head = heads.get(t) || [], lost = [...new Set(rows.flatMap(r => Object.keys(r).filter(k => r[k] !== '' && !head.includes(k))))];
       if (lost.length) { const e = new StoreError(`分頁 ${t} 少了欄位 ${lost.join('、')}`, 'sheet'); e.status = 400; throw e; }
       const values = rows.map(r => head.map(k => r[k] ?? ''));
       await call(`${API}/values/${encodeURIComponent(`'${t}'!A1`)}:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ majorDimension: 'ROWS', values }) });

@@ -11,8 +11,8 @@ function world(o = {}) {
   const net = () => { if (W.mode === 'off') throw new TypeError('斷線'); };
   W.backend = {
     read: async ts => { net(); return Object.fromEntries(ts.map(t => [t, structuredClone(W.rows[t])])); },
-    ids: async t => { net(); W.log.push('ids ' + t); return new Set(W.rows[t].map(r => r.id)); },
-    append: async (t, L) => { net(); if (W.gate) await W.gate; if (L.some(r => W.refuse && W.refuse(r))) throw Object.assign(new Error('不接受'), { status: 400 }); W.rows[t].push(...structuredClone(L)); W.log.push('append ' + t + ' ' + L.length); if (W.mode === 'lost') throw new TypeError('回應沒收到'); },
+    ids: async t => { net(); if (W.noTab === t) throw Object.assign(new Error('Unable to parse range'), { status: 400 }); W.log.push('ids ' + t); return new Set(W.rows[t].map(r => r.id)); },
+    append: async (t, L) => { net(); if (W.gate) await W.gate; if (L.some(r => W.refuse && W.refuse(r))) throw Object.assign(new Error('不接受'), { status: 400 }); W.rows[t].push(...structuredClone(L)); W.log.push('append ' + t + ' ' + L.length); if (W.mode === 'lost' || (W.lose && W.lose(L))) throw new TypeError('回應沒收到'); },
   };
   W.open = (x = {}) => makeStore({ backend: W.backend, storage: W.storage, space: 't', now: () => W.t, online: () => W.on, locks: null, win: null, ...x });
   return W;
@@ -80,7 +80,32 @@ test('試算表不接受其中一筆：標出那一筆，其他照送；指向�
   const x = S.add('meals', { title: '壞' }); S.add('meals', { title: '好' }); S.add('meal_items', { meal_id: x.id, item_name: 'x', servings: 1 }); await S.flush(); W.on = true; await S.flush();
   assert.deepEqual(W.rows.meals.map(r => r.title), ['好']); assert.equal(W.rows.meal_items.length, 0); assert.deepEqual([S.status().pending, S.status().stuck], [2, 1]);
 });
-test('裝置存不下：照樣送，狀況會說', async () => { const st = memory(); st.setItem = () => { throw new Error('滿了'); }; const W = world({ storage: st }); W.on = false; const S = W.open({ locks: { request: (n, f) => f() } }); S.add('water_logs', { amount_ml: 100 }); assert.equal(S.status().volatile, true); W.on = true; await S.flush(); assert.equal(W.rows.water_logs.length, 1); });
+test('被拒的那一筆：修好試算表後，重新開頁或按「現在送」會再試，品項跟著送出；平常的補送不會一直重試', async () => {
+  for (const how of ['重新開頁', '現在送']) {
+    const W = world(), S = W.open(); await S.read('meals'); W.refuse = r => 'title' in r;
+    const m = S.add('meals', { title: '甲' }); S.add('meal_items', { meal_id: m.id, item_name: '甲', servings: 1 }); await S.flush(); assert.deepEqual([S.status().pending, S.status().stuck], [2, 1]);
+    let tries = 0; W.refuse = r => { tries++; return 'title' in r; }; await S.flush(); assert.equal(tries, 0); await S.flush({ retry: true }); assert.ok(tries > 0); assert.deepEqual([S.status().pending, S.status().stuck], [2, 1], '仍被拒就再標起來');
+    W.refuse = null; const X = how === '重新開頁' ? W.open() : S; await X.flush(how === '現在送' ? { retry: true } : undefined);
+    assert.deepEqual([W.rows.meals.length, W.rows.meal_items.length, X.status().pending], [1, 1, 0], how); assert.equal(W.rows.meals[0].id, m.id);
+  }
+});
+test('正在送的時候按「現在送」：這一輪送完會接著重試被拒的', async () => {
+  const W = world(), S = W.open(); W.refuse = r => r.amount_ml === 100; S.add('water_logs', { amount_ml: 100 }); await S.flush(); W.refuse = null;
+  let go; W.gate = new Promise(r => { go = r; }); S.add('water_logs', { amount_ml: 200 }); const p = S.flush(); await wait(90); S.flush({ retry: true }); go(); await p; assert.deepEqual(W.rows.water_logs.map(r => r.amount_ml), [200, 100]);
+});
+test('別的分頁替我送過、回應遺失：輪到我時不會再寫一次（有鎖、沒有鎖都試）', async () => {
+  for (const real of [true, false]) {
+    let tail = Promise.resolve(); const locks = real ? { request: (n, f) => { const p = tail.then(f); tail = p.catch(() => {}); return p; } } : null;
+    const W = world(), A = W.open({ locks }), B = W.open({ locks }); let go, lost = 0; W.gate = new Promise(r => { go = r; }); W.lose = L => L.some(r => r.amount_ml === 200) && !lost++;
+    B.add('water_logs', { amount_ml: 100 }); const p = B.flush(); await wait(90); const id = A.add('water_logs', { amount_ml: 200 }).id; await wait(10); go(); await p; await A.flush(); await B.flush(); await A.flush();
+    assert.equal(lost, real ? 1 : lost); assert.equal(W.rows.water_logs.filter(r => r.id === id).length, 1, real ? '有鎖' : '沒有鎖'); assert.equal(A.status().pending, 0);
+  }
+});
+test('找不到分頁：標起來並用白話說明，別張表照送；分頁補好後再試就送出', async () => {
+  const W = world(), S = W.open(); W.noTab = 'naps'; S.add('naps', { planned_min: 25 }); S.add('water_logs', { amount_ml: 100 }); await S.flush();
+  assert.equal(W.rows.water_logs.length, 1); assert.deepEqual([S.status().pending, S.status().stuck], [1, 1]); assert.match(S.status().items[0].why, /找不到分頁/); W.noTab = ''; await S.flush({ retry: true }); assert.equal(W.rows.naps.length, 1);
+});
+test('裝置存不下：照樣送，狀況會說', async () => { const st = memory(); st.setItem = () => { throw new Error('滿了'); }; const W = world({ storage: st }); W.on = false; const S = W.open(); S.add('water_logs', { amount_ml: 100 }); assert.equal(S.status().volatile, true); W.on = true; await S.flush(); assert.equal(W.rows.water_logs.length, 1); });
 test('品項的日期照所屬餐點；餐點作廢，品項跟著不見', async () => {
   const W = world(); W.rows.meals.push(row('m1', { title: '甲', occurred_at: '2026-03-10T23:55:00+08:00', local_date: '2026-03-10' }), row('m2', { title: '乙' }), row('v', { op: 'void', corrects_id: 'm2' })); W.rows.meal_items.push(row('i1', { meal_id: 'm1', item_name: '甲' }), row('i2', { meal_id: 'm2', item_name: '乙' }));
   const S = W.open(); assert.deepEqual((await S.read('meal_items')).meal_items.map(r => [r.id, r.local_date]), [['i1', '2026-03-10']]); assert.equal((await S.read('meal_items', { from: '2026-03-11' })).meal_items.length, 0);
