@@ -39,7 +39,7 @@
   var changed = async function () { await recount(); if (chan) chan.postMessage(1); redraw(); };
   /* 只重畫首頁（別的頁可能正在計時）。開著面板時先欠著，最後一個面板收起來再畫 */
   var due = false, redraw = P.redraw = function () { if (!document.querySelector('.pg-home')) { due = false; return; } due = !!document.querySelector('dialog[open]'); if (!due) LIFE.refresh(); };
-  document.addEventListener('close', function () { if (due) setTimeout(function () { if (due) redraw(); }, 0); }, true);
+  document.addEventListener('close', function () { if (due) redraw(); }, true);
   /* 拿掉還沒傳的一張：可能正傳到一半，記下來，傳完也不記那一列。別的分頁也要知道 */
   var gone = new Set(), remove = async function (k) { gone.add(k); if (chan) chan.postMessage(k); await del(k); };
   if (chan) chan.onmessage = function (e) { if (typeof e.data === 'string') { gone.add(e.data); return; } recount().then(redraw); };
