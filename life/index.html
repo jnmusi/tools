@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<!-- 比每日行程多的網域都是檔案選擇器要的；blob: 給照片（photo.js）用 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com https://apis.google.com https://www.gstatic.com; font-src https://fonts.gstatic.com; frame-src https://accounts.google.com https://docs.google.com https://drive.google.com https://content.googleapis.com; connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com https://sheets.googleapis.com https://content.googleapis.com; img-src 'self' data: blob: https://ssl.gstatic.com https://www.gstatic.com https://drive-thirdparty.googleusercontent.com https://lh3.googleusercontent.com">
+<title>生活節奏</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@300;400;500;600&family=Noto+Sans+TC:wght@400;500;600&display=swap">
+<link rel="manifest" href="./manifest.webmanifest">
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#F3F6F1">
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#111512">
+<link rel="icon" href="../schedule/icons/icon-192.png">
+<link rel="apple-touch-icon" href="../schedule/icons/apple-180.png">
+<meta name="mobile-web-app-capable" content="yes">
+<script src="./version.js"></script>
+</head><body>
+<section id="gate" data-st="first" aria-live="polite">
+<h1>生活節奏</h1>
+<div class="gst" data-s="first"><p>用 Google 帳號登入，讀取你的紀錄。<br>這台會記住帳號，下次不用再選。</p></div>
+<div class="gst" data-s="back"><p>歡迎回來</p><p class="gwho" id="gate-email"></p></div>
+<div class="gst" data-s="pick"><p class="gwho">還差一步：選一次「生活數據」</p>
+<ol class="gsteps"><li>按下面的「選檔案」</li><li>Google 會問能不能看試算表，按同意（只拿來開檔案清單）</li><li>點「生活數據」，再按「選取」</li></ol>
+<p class="m">這一頁只碰得到你選的這一份。每個帳號選一次就好。</p></div>
+<p class="gmsg" id="gate-msg"></p>
+<div class="gst" data-s="first"><button type="button" class="b p" id="gate-signin">用 Google 登入</button></div>
+<div class="gst" data-s="back"><button type="button" class="b p" id="gate-cont">繼續</button><button type="button" class="b t" data-switch>換一個帳號</button></div>
+<div class="gst" data-s="pick"><button type="button" class="b p" id="gate-pick">選檔案</button><button type="button" class="b t" data-switch>換一個帳號</button></div>
+</section>
+<div class="pre-auth" id="wrap">
+<div id="pin"><span id="pin-r"></span></div>
+<div id="app"><nav id="nav" aria-label="主選單"></nav><div id="col"><div id="live"></div><main id="main" tabindex="-1"></main></div></div>
+</div>
+<div id="lay"></div>
+<div id="toast" role="status" hidden></div>
+</body></html>

@@ -44,6 +44,8 @@ jobs:
         env: { REPORT: /tmp/report.md }
       - run: npm run day
         working-directory: tests
+      - run: npm run life
+        working-directory: tests
       - if: always()
         run: '[ -f /tmp/report.md ] && cat /tmp/report.md >> "$GITHUB_STEP_SUMMARY" || true'
   live:
@@ -63,4 +65,4 @@ jobs:
             done
             echo "等了 10 分鐘，$1 線上是 v${got:-讀不到}，這次是 v$want"; return 1
           }
-          check schedule SCHEDULE_VERSION && check day DAY_VERSION
+          check schedule SCHEDULE_VERSION && check day DAY_VERSION && check life LIFE_VERSION

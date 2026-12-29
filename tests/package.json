@@ -5,7 +5,8 @@
   "scripts": {
     "rules": "node --test schedule/*.test.mjs star/*.test.mjs",
     "page": "node schedule/page.mjs",
-    "day": "node schedule/day.mjs"
+    "day": "node schedule/day.mjs",
+    "life": "node --test life/*.test.mjs && node life/run.mjs"
   },
   "devDependencies": { "playwright-core": "1.63.0" }
 }
