@@ -30,7 +30,7 @@ export async function openPage(browser, { mobile = false, fake = makeFake(), ini
   await page.route('**/*', async route => {
     const q = route.request(), u = q.url(); last = Date.now();
     if (u.startsWith(BASE + '/')) return route.fulfill(siteFile(u));
-    if (/^https:\/\/(accounts\.google\.com|fonts\.googleapis\.com|sheets\.googleapis\.com|www\.googleapis\.com)\//.test(u)) { let b = null; try { b = q.postDataJSON(); } catch { /* 沒有內容 */ } return route.fulfill(fake.handle(q.method(), u, b)); }
+    if (/^https:\/\/(accounts\.google\.com|fonts\.googleapis\.com|sheets\.googleapis\.com|www\.googleapis\.com)\//.test(u)) { let b = null; try { b = q.postDataJSON(); } catch { /* 沒有內容 */ } if (fake.hold) await fake.hold(u); return route.fulfill(fake.handle(q.method(), u, b)); }
     return route.abort();
   });
   const nap = ms => new Promise(r => setTimeout(r, ms));
@@ -38,6 +38,6 @@ export async function openPage(browser, { mobile = false, fake = makeFake(), ini
   const idle = async (quiet = 120) => { const t0 = Date.now(); last = t0; while (Date.now() - last < quiet && Date.now() - t0 < 15000) await nap(10); await page.evaluate(() => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); })); };
   const tick = async ms => { await page.clock.runFor(ms); await idle(70); };
   const until = async (fn, what, ms = 15000) => { const t0 = Date.now(); while (!(await page.evaluate(fn))) { if (Date.now() - t0 > ms) throw new Error('等不到：' + what); await nap(20); } };
-  const signIn = async () => { await page.goto(BASE + at); await page.evaluate(() => document.getElementById('gate-signin').click()); await until(() => !document.getElementById('wrap').classList.contains('pre-auth'), '登入後的畫面'); await until(() => /已更新|讀取失敗/.test(document.getElementById('scan').textContent), '讀完日曆'); await tick(200); };
+  const signIn = async () => { await page.goto(BASE + at); await page.evaluate(() => document.getElementById('gate-signin').click()); await until(() => !document.getElementById('wrap').classList.contains('pre-auth'), '登入後的畫面'); await until(() => /已更新|讀取失敗/.test(document.getElementById('scan').textContent), '讀完日曆'); await tick(200); for (let i = 0; i < 12 && await page.evaluate(() => { const g = document.getElementById('gate'); return !!g && !g.hidden; }); i++) await tick(200); /* 載入畫面走滿、淡出 */ };
   return { ctx, page, errors, fake, tick, idle, until, signIn };
 }
