@@ -159,7 +159,7 @@ only('用量', '剩多少、今天還能用、照理、預估、該更新了，�
   const x = await u.page.evaluate(() => { const o = uzlState(), l = uzLock(model.today, o.E.u); return { n: l.n, ex: uzExp(SM.nowTaipei()), s: uzProj(o.L.u, o.L.dt + ' ' + o.L.at).outS }; }); assert.ok(t.includes('今天用到這裡就停') && t.includes(x.n + '%') && t.includes('照理 ' + x.ex) && t.includes(x.s), JSON.stringify(x));
   await u.nv('pop', 'usage'); assert.equal(await u.count('#lay svg.ch polyline'), 3);
 }, { seed: usage });
-only('用量', '手機一行，點了看全部', async u => { assert.match(await u.text('.ur'), /用量[\s\S]*還剩 \d+ 點/); await u.click('.ur'); assert.match(await u.lay(), /這週走勢/); }, { seed: usage, mobile: true });
+only('用量', '手機右上角小圓圈，點了看全部', async u => { assert.match(await u.page.evaluate(() => document.querySelector('.ug').getAttribute('aria-label')), /還剩 \d+ 點/); assert.equal(await u.text('.ug b'), await u.page.evaluate(() => String(NV.uz().left))); await u.click('.ug'); assert.match(await u.lay(), /這週走勢/); }, { seed: usage, mobile: true });
 only('用量', '用到 70%：多一顆檢討對話', async u => { assert.match(await u.text('.uc'), /開用量檢討對話/); assert.match(await u.text('.uc'), /建議模型會降成/); }, { seed: d => { usage(d); d[CAL.personal].at(-1).description += '\n2026-03-11 09:55｜現況｜週 72%｜x'; } });
 
 // ---- 新增 ----

@@ -6,7 +6,7 @@ const metaValues = m => [['key', 'value'], ...Object.entries(m)];
 
 const GIS = `window.google={accounts:{oauth2:{
  initTokenClient:function(c){return {requestAccessToken:function(){Promise.resolve().then(function(){c.callback({access_token:'fake',expires_in:36000,scope:c.scope})})}}},
- hasGrantedAllScopes:function(){return true}, revoke:function(t,cb){cb&&cb()}}}};`;
+ hasGrantedAllScopes:function(r){var g=String(r.scope||'').split(' '),s=[].slice.call(arguments,1);return s.length>0&&s.every(function(x){return g.indexOf(x)>=0})}, revoke:function(t,cb){cb&&cb()}}}};`;
 
 export function makeFake({ failWrites = false, sheetData } = {}) {
   const db = events(), sheets = sheetData || meetingSheet(), writes = [], unknown = [];

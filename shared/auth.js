@@ -63,8 +63,10 @@ function requestToken(scopes, prompt) {
       ...(loginHint ? { login_hint: loginHint } : {}),
       callback: resp => {
         if (resp.error) { reject(new AuthError(`Google 拒絕授權：${resp.error}${resp.error_description ? '（' + resp.error_description + '）' : ''}`, resp.error)); return; }
-        // 使用者可能在細項同意畫面取消勾選部分權限
-        if (!window.google.accounts.oauth2.hasGrantedAllScopes(resp, ...scopes)) {
+        // 使用者可能在細項同意畫面取消勾選部分權限。到期換新時 scopes 是空的，改核對先前同意過的那幾項：
+        // Google 的 hasGrantedAllScopes 沒給要核對的權限時一律回 false，會誤報「沒有勾選全部」。
+        const need = scopes.length ? scopes : [...granted];
+        if (!window.google.accounts.oauth2.hasGrantedAllScopes(resp, ...need)) {
           reject(new AuthError('登入時沒有勾選全部需要的權限，請重新登入並全部勾選', 'scope_missing'));
           return;
         }
