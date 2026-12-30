@@ -6,7 +6,7 @@ import { mountRenew } from '../shared/renew.js?v=1';
 
 const VERSION = window.LIFE_VERSION, DEMO = new URLSearchParams(location.search).get('demo') === '1';
 // 載入順序有意義：共用的在前、app.js 最後。吃飯節奏改 eat 開頭的檔，首頁與日常紀錄改 home.js、photo.js 和 log 開頭的檔。
-const FILES = ['base.js', 'rules.js', 'ui.js', 'timer.js', 'photo.js', 'eat.js', 'eat-pick.js', 'eat-run.js', 'eat-set.js', 'home.js', 'log-meal.js', 'log-supp.js', 'log-water.js', 'log-body.js', 'log-stretch.js', 'log-nap.js', 'app.js'];
+const FILES = ['base.js', 'rules.js', 'ui.js', 'timer.js', 'fig.js', 'photo.js', 'eat.js', 'eat-pick.js', 'eat-run.js', 'eat-set.js', 'home.js', 'log-meal.js', 'log-supp.js', 'log-water.js', 'log-body.js', 'log-stretch.js', 'log-nap.js', 'app.js'];
 const DEMO_FILES = ['demo.js', 'kit.js']; // 只有假資料模式才載入
 const ONLY = { includeGrantedScopes: false }; // 只拿本頁要的權限，不帶同一用戶端在別頁同意過的範圍
 const $ = id => document.getElementById(id);
