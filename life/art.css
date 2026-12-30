@@ -43,3 +43,4 @@
 /* 首頁小圖 */
 .art-mini{width:38px;height:38px}.art-bowls{display:inline-flex;gap:3px}.art-bowls .art{width:17px;height:14px}.art-box{display:grid;grid-template-columns:repeat(4,11px);gap:4px}.art-box i{width:11px;height:11px;border-radius:4px;background:var(--a-base)}.art-box i.ok{background:var(--a-leaf)}.art-box i.late{background:none;border:2px solid var(--sun)}
 @media(prefers-reduced-motion:reduce){.art,.art *{animation:none!important;transition:none!important}}
+.art-gone{fill:var(--mute);opacity:0;transition:opacity .25s}.art-full .art-gone{opacity:1}
