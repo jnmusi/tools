@@ -3,7 +3,7 @@
 (function (h) {
   var E = LIFE.eat;
   E.pick = null; /* 選到一半的內容：重畫、切到別頁再回來都還在 */
-  var blank = function () { return { day: LIFE.date(), touched: false, n: {}, own: [], type: null, mode: 'min', min: null, hm: null, cut: false, meal: null }; };
+  var blank = function () { return { day: LIFE.date(), touched: false, n: {}, own: [], type: null, mode: 'min', min: null, hm: null, cut: false, meal: null, spent: null }; }; /* spent：花多少 { amount, pay }，可以沒有 */
   E.blank = blank;
   var nums = E.nums = function (kcal, g, less) { var a = less ? '至少 ' : ''; return [kcal === null ? null : a + LIFE.fmt(kcal) + ' 大卡', g === null ? null : '蛋白質 ' + a + LIFE.fmt(g) + ' 克'].filter(Boolean).join('・'); };
   var parts = function (kcal, g) { return (nums(kcal, g) || '沒填熱量').split('・'); };
@@ -93,7 +93,7 @@
     if (arg && arg.mealId) { P.meal = D.meals.find(function (m) { return m.id === arg.mealId; }) || null; P.touched = !!P.meal; delete arg.mealId; }
     if (P.meal) P.meal = D.meals.find(function (m) { return m.id === P.meal.id; }) || null; /* 剛被作廢就不能用了 */
     if (!P.meal && E.ask && E.ask.step === 'done') return E.renderReport(el, P, D, usual); /* 報告貼回來了，還沒開始吃 */
-    var asked = !P.meal && E.ask && E.ask.step === 'asked', mine = P.meal ? D.meal_items.filter(function (x) { return x.meal_id === P.meal.id; }).map(function (x) { return E.fromRow(x); }) : [], T0 = null;
+    var asked = !P.meal && E.ask && E.ask.step === 'asked', mine = P.meal ? D.meal_items.filter(function (x) { return x.meal_id === P.meal.id; }).map(function (x) { return E.fromRow(x); }) : [], T0 = null, paid = null, go;
 
     /* 一、今天 */
     var fact = function (label, v, unit, less) { return h('span', { class: 'eat-fact' }, h('small', null, label), h('b', null, (less && v !== null ? '至少 ' : '') + LIFE.fmt(v), v === null ? null : h('i', null, unit))); };
@@ -112,15 +112,17 @@
     else if (asked) { list = { chosen: function () { return []; } }; food = h('section', { class: 'cd eat-food' }, h('header', null, h('h2', null, '等 AI 的報告'), typeSel()), E.askWait()); }
     else {
       list = E.list(P, D.foods, function () { P.touched = true; tally(); });
-      food = h('section', { class: 'cd eat-food' }, h('header', null, h('h2', null, '這一餐吃什麼'), typeSel()), E.askLine(), list, h('div', { class: 'eat-foot' }, sum, LIFE.btn('手填', list.typeIn, 's', 'plus')), warn);
+      paid = E.payBox(P);
+      food = h('section', { class: 'cd eat-food' }, h('header', null, h('h2', null, '這一餐吃什麼'), typeSel()), E.askLine(), list, paid, h('div', { class: 'eat-foot' }, sum, LIFE.btn('手填', list.typeIn, 's', 'plus')), warn);
     }
     tally();
 
     /* 三、多久 */
     T0 = E.timeCard(P, usual, function () { return P.meal ? mine : list.chosen(); });
 
-    LIFE.put(el, [top, food, T0, h('div', { class: 'eat-go' }, LIFE.btn(asked ? '不等了，直接開始' : '開始吃', function () {
-      var x = P.meal ? {} : E.askMeal(); E.start({ meal: P.meal, type: P.type || E.typeNow(), items: P.meal ? [] : list.chosen(), eat: P.meal ? mine : null, plan: T0.plan(), until: T0.until(), cut: P.cut, title: list && list.chosen().length ? null : x.title, onmeal: x.onmeal });
-    }, 'p', 'play'), LIFE.icBtn('gear', '節奏設定', function () { E.settings(); }))]);
+    LIFE.put(el, [top, food, T0, go = h('div', { class: 'eat-go' }, LIFE.btn(asked ? '不等了，直接開始' : '開始吃', function () {
+      var spent; try { spent = paid && paid.get(); } catch (e) { return LIFE.toast(e.message, { bad: true }); }
+      var x = P.meal ? {} : E.askMeal(); E.start({ spent: spent, meal: P.meal, type: P.type || E.typeNow(), items: P.meal ? [] : list.chosen(), eat: P.meal ? mine : null, plan: T0.plan(), until: T0.until(), cut: P.cut, title: list && list.chosen().length ? null : x.title, onmeal: x.onmeal });
+    }, 'p', 'play'), LIFE.icBtn('gear', '節奏設定', function () { E.settings(); }))]); if (paid) LIFE.money.guard(go, paid);
   };
 })(LIFE.h);

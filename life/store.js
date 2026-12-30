@@ -124,12 +124,12 @@ function makeQueue(storage, space) {
  * @param {string}  o.space   待送清單的名字（正式用試算表 id）
  */
 export function makeStore({ backend, storage, space, now = () => Date.now(), online = () => typeof navigator === 'undefined' || navigator.onLine !== false, locks = typeof navigator !== 'undefined' ? navigator.locks : null, win = typeof window !== 'undefined' ? window : null }) {
-  const Q = makeQueue(storage, space), raw = new Map(), sent = new Map(), subs = new Set();
+  const Q = makeQueue(storage, space), raw = new Map(), sent = new Map(), seen = new Map(), subs = new Set();
   let state = 'ok', note = '', running = null, again = false, timer = null, fails = 0, retry = true; // retry：把被拒過的也再試一次。開頁後第一次補送、按「現在送」時是 true
 
   // ---- 狀況 ----
   function status() { const q = Q.list(), bad = q.filter(x => x.bad); return { pending: q.length, stuck: bad.length, state, note, volatile: Q.volatile(), items: q.map(x => ({ table: x.table, id: x.row.id, op: x.row.op, occurred_at: x.row.occurred_at, why: x.bad || '' })) }; }
-  function emit() { const s = status(); subs.forEach(fn => { try { fn(s); } catch (e) { console.error(e); } }); }
+  function emit() { seen.clear(); const s = status(); subs.forEach(fn => { try { fn(s); } catch (e) { console.error(e); } }); }
   function onStatus(fn) { subs.add(fn); return () => subs.delete(fn); }
 
   // ---- 讀 ----
@@ -148,7 +148,7 @@ export function makeStore({ backend, storage, space, now = () => Date.now(), onl
     const all = [...new Set(want.flatMap(t => (TABLES[t].follow ? [t, TABLES[t].follow] : [t])))], miss = all.filter(t => o.fresh || !raw.has(t));
     let stale = false;
     if (miss.length) {
-      try { const got = await backend.read(miss); miss.forEach(t => { raw.set(t, got[t] || []); read.at.set(t, now()); const ids = new Set(raw.get(t).map(r => String(r.id))); sent.set(t, (sent.get(t) || []).filter(r => !ids.has(r.id))); }); }
+      try { const got = await backend.read(miss); seen.clear(); miss.forEach(t => { raw.set(t, got[t] || []); read.at.set(t, now()); const ids = new Set(raw.get(t).map(r => String(r.id))); sent.set(t, (sent.get(t) || []).filter(r => !ids.has(r.id))); }); }
       catch (e) { if (miss.some(t => !raw.has(t))) throw e; stale = true; }
     }
     const out = { stale, at: Math.min(...all.map(t => read.at.get(t) || 0)) };
@@ -165,6 +165,11 @@ export function makeStore({ backend, storage, space, now = () => Date.now(), onl
     return out;
   }
   read.at = new Map();
+  /** 不等網路，看這台現在知道的有效紀錄（和 read 同一份）。loaded＝這張表從試算表讀成功過；沒有的話 rows 只有這台剛記的。跟著別張表走的（follow）請用 read */
+  function peek(table) { // 整理一次就留著，有新讀到、新記、送出才重算；給出去的是各自一份，改到不影響別人
+    need(table); if (!seen.has(table)) seen.set(table, effective(table, known(table)));
+    return { rows: seen.get(table).map(r => ({ ...r })), loaded: raw.has(table) };
+  }
 
   // ---- 寫 ----
   const rnd = () => { const a = new Uint32Array(8); crypto.getRandomValues(a); return [...a].map(x => 'abcdefghijklmnopqrstuvwxyz0123456789'[x % 36]).join(''); };
@@ -284,7 +289,7 @@ export function makeStore({ backend, storage, space, now = () => Date.now(), onl
     });
     win.document.addEventListener('visibilitychange', () => { if (!win.document.hidden && Q.list().length) flush(); });
   }
-  return { add, read, correct, flush, status, onStatus, watchRead, watchAdd };
+  return { add, read, peek, correct, flush, status, onStatus, watchRead, watchAdd };
 }
 // net 沒送到（等一下再試）、auth 登入過期、access 沒有這個檔的權限、bad 內容不被接受
 function kindOf(e) {

@@ -46,7 +46,7 @@
   };
 
   /* ---------- 首頁 ---------- */
-  var ALL = ['meals', 'meal_pace', 'supplements', 'supplement_schedule', 'supplement_logs', 'water_logs', 'body_feelings', 'body_measurements', 'stretches', 'naps', 'watch_daily', 'photos'];
+  var ALL = ['meals', 'meal_pace', 'supplements', 'supplement_schedule', 'supplement_logs', 'water_logs', 'body_feelings', 'body_measurements', 'stretches', 'naps', 'watch_daily', 'photos', 'expenses'];
   var got = [], back = 0, cat = 'all', top = 0, tried = 0, OLD = 600000; /* got 讀成功過的表；back 往回看幾天；cat 篩選；top 清單捲到哪；tried 上次自己重讀的時間 */
   /* 一次讀全部；有一張讀不到，就一張一張讀，讀得到的照樣看 */
   async function load() {

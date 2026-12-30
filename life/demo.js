@@ -17,6 +17,8 @@ window.LIFE_DEMO = (function () {
   cfg('body.part', 'text', '', ['脖子', '手腕', '小腿', '腳踝']); cfg('body.feeling', 'text', '', ['緊緊的', '悶悶的', '刺刺的', '沒力']); cfg('body.intensity_min', 'integer', '', 0); cfg('body.intensity_max', 'integer', '', 10);
   cfg('stretch.action', 'text', '', [['a1', '踮腳尖'], ['a2', '轉手腕'], ['a3', '伸懶腰']]); cfg('stretch.action_sec', 'integer', 's', [['a1', 10], ['a2', 10], ['a3', 15]]);
   cfg('body.part_spot', 'text', '', [['o1', 'neck'], ['o2', 'wrist'], ['o3', 'calf'], ['o4', 'ankle']]); cfg('stretch.action_motion', 'text', '', [['a1', 'calf_raise'], ['a2', 'wrist_circle'], ['a3', 'reach_up']]); /* 對應到 fig.js 的圖庫 */
+  cfg('money.category', 'text', '', [['dining', '外食'], ['drink', '飲料點心'], ['grocery', '買菜'], ['transport', '交通'], ['daily', '日用品'], ['other', '其他']]); cfg('money.payment', 'text', '', [['cash', '現金'], ['credit', '信用卡'], ['mobile', '行動支付'], ['stored', '儲值卡']]);
+  [['TWD', '台幣', '元'], ['JPY', '日圓', '日圓'], ['USD', '美元', '美元']].forEach(function (x, i) { put('settings', -20, '08:00', { setting_key: 'money.currency', option_code: x[0], value_type: 'text', setting_value: x[1], unit: x[2], sort_order: i + 1, is_active: true, confirm_status: 'confirmed' }, 'manual'); });
   cfg('nap.length_min', 'integer', 'min', [10, 25, 40]); cfg('water.amount_ml', 'integer', 'ml', [120, 240, 360, 480]); cfg('water.custom_enabled', 'boolean', '', true);
 
   [['f01', '燕麥杯', '一杯', 210, 8, ''], ['f02', '烤地瓜', '一條', 180, 3, ''], ['f03', '雞胸沙拉', '一盒', 320, 31, '巷口小館'], ['f04', '味噌湯', '一碗', 60, 4, ''], ['f05', '番茄麵', '一碗', 540, 19, '巷口小館'], ['f06', '每日水果', '一碗', null, null, '']]
@@ -29,6 +31,8 @@ window.LIFE_DEMO = (function () {
   var m = put('meals', -1, '12:20', { meal_type: 'lunch', title: '番茄麵、味噌湯', eaten_pct: 100, energy_kcal: 600, protein_g: 23, is_nutrition_complete: true });
   put('meal_items', -1, '12:20', { meal_id: m, food_code: 'f05', item_name: '番茄麵', servings: 1, energy_kcal: 540, protein_g: 19 }); put('meal_items', -1, '12:20', { meal_id: m, food_code: 'f04', item_name: '味噌湯', servings: 1, energy_kcal: 60, protein_g: 4 });
   put('meals', 0, '07:35', { meal_type: 'breakfast', title: '燕麥杯、每日水果', eaten_pct: 100, energy_kcal: 210, protein_g: 8, is_nutrition_complete: false });
+  [[-1, '12:20', 230, 'dining', '外食', '巷口小館', 'cash', '現金', m], [0, '07:35', 65, 'dining', '外食', '街角早餐', 'mobile', '行動支付', ''], [-1, '15:30', 55, 'drink', '飲料點心', '樹下茶攤', 'cash', '現金', ''], [-2, '18:40', 180, 'dining', '外食', '巷口小館', 'cash', '現金', ''], [-3, '19:05', 320, 'daily', '日用品', '', 'credit', '信用卡', ''], [-5, '12:35', 145, 'dining', '外食', '小麵攤', 'cash', '現金', ''], [-12, '12:15', 210, 'dining', '外食', '巷口小館', 'cash', '現金', '']]
+    .forEach(function (x) { put('expenses', x[0], x[1], { amount: x[2], currency: 'TWD', category_code: x[3], category: x[4], merchant: x[5], payment_code: x[6], payment_method: x[7], meal_id: x[8] }); });
   put('meals', 0, '09:40', { meal_type: 'snack', title: '一小份點心', energy_kcal: 95 }, 'muse');
   put('water_logs', -1, '15:10', { amount_ml: 240 }); put('water_logs', 0, '09:15', { amount_ml: 240 }); put('body_feelings', 0, '08:50', { body_part_code: 'o1', body_part: '脖子', feeling_code: 'o1', feeling: '緊緊的', intensity: 3 }, 'muse');
   [[-1, '16:45', 'o1', '脖子', 'o1', '緊緊的', 5], [-2, '15:20', 'o1', '脖子', 'o2', '悶悶的', 4], [-3, '18:05', 'o2', '手腕', 'o4', '沒力', 2], [-4, '19:50', '', '左肩膀上方', 'o1', '緊緊的', 6]].forEach(function (x) { put('body_feelings', x[0], x[1], { body_part_code: x[2], body_part: x[3], feeling_code: x[4], feeling: x[5], intensity: x[6] }); });

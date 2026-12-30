@@ -81,11 +81,12 @@
     var s = E.now, a = E.at(s, s.end.at), diff = Math.round((a.due - s.end.at) / MIN), stat = function (k, v) { return h('div', null, h('small', null, k), h('b', null, v)); };
     var plate = LIFE.art.ate({ value: s.pct, onchange: function (v) { E.patch({ pct: v }); s = E.now; } });
     var ate = h('div', { class: 'eat-ate' }, h('b', null, s.late.length ? E.title(s.late) : s.title), s.own && !s.items.length ? LIFE.btn(s.late.length ? '改' : '補上吃了什麼', lateSheet, 's', s.late.length ? null : 'plus') : null);
+    var area, paid = LIFE.money.box({ slim: true, meal: s.mealId, at: s.start, value: s.payTouched ? s.spent : null, guess: s.spent, onchange: function (v) { E.patch({ spent: v, payTouched: true }); } });
     LIFE.put(el, h('div', { class: 'eat-end' }, h('header', null, h('h1', null, s.end.stale ? '這一餐還沒收尾' : s.end.early ? '先吃到這裡' : '吃完了'), h('p', { class: 'm' }, s.end.stale ? LIFE.hm(s.start) + ' 開始後沒有按結束，先當作 ' + LIFE.hm(s.end.at) + ' 吃完，不對就改。' : '確認一下再記，還可以改。')),
       h('section', { class: 'cd' }, h('div', { class: 'eat-stats' }, stat('總共', LIFE.mins((s.end.at - s.start) / MIN)), stat('吃了', a.bites + ' 口'), stat('暫停', a.pauses ? a.pauses + ' 次' : '沒有')),
         h('p', { class: 'eat-span' }, h('span', null, LIFE.hm(s.start) + ' 到 ' + LIFE.hm(s.end.at) + (diff ? '，比預計' + (diff > 0 ? '早 ' : '晚 ') + Math.abs(diff) + ' 分鐘' : '，和預計的一樣')), LIFE.btn('改時刻', timeSheet, 's'))),
-      h('section', { class: 'cd' }, LIFE.field('吃了什麼', ate), LIFE.field('端上來的吃了多少（點或拖盤子）', h('div', { class: 'eat-pct' }, plate))),
-      h('div', { class: 'eat-btns' }, LIFE.btn('還沒，繼續吃', function () { E.patch({ end: null, pct: null, seen: Date.now() }); E.wakeUp(); LIFE.refresh(); }), LIFE.btn('記下', function () { E.finish(); }, 'p', 'ok'), LIFE.btn('這一餐不要記', function () { E.discard(); }, 't'))));
+      h('section', { class: 'cd' }, LIFE.field('吃了什麼', ate), LIFE.field('端上來的吃了多少（點或拖盤子）', h('div', { class: 'eat-pct' }, plate)), paid),
+      area = h('div', { class: 'eat-btns' }, LIFE.btn('還沒，繼續吃', function () { E.patch({ end: null, pct: null, seen: Date.now() }); E.wakeUp(); LIFE.refresh(); }), LIFE.btn('記下', function () { try { paid.get(); } catch (e) { return LIFE.toast(e.message, { bad: true }); } E.finish(); }, 'p', 'ok'), LIFE.btn('這一餐不要記', function () { E.discard(); }, 't')))); LIFE.money.guard(area, paid);
   }
   function timeSheet() {
     var s = E.now, t = LIFE.time({ label: '幾點吃完', value: LIFE.hm(s.end.at) });

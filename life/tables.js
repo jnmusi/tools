@@ -19,5 +19,6 @@ export const DEFS = {
   body_measurements: { label: '身體測量', kind: 'event', prefix: 'measure', cols: 'session_id*:t metric_code*:t metric_value*:n unit*:t note:t' },
   watch_daily: { label: '手錶每日數據', kind: 'event', prefix: 'watch', cols: 'sleep_min*:i=0~ deep_sleep_min:i=0~ rem_sleep_min:i=0~ sleep_score:i=0~100 sleep_stress_avg:i=0~100 hrv_last_night_avg:i=0~ hrv_7d_avg:i=0~ hrv_status:t resting_hr:i=0~ resting_hr_7d_avg:i=0~ body_battery_high:i=0~100 body_battery_latest:i=0~100 prev_day_stress_avg:i=0~100 prev_day_battery_charged:i=0~ prev_day_battery_drained:i=0~ readiness_level:t note:t' },
   photos: { label: '照片', kind: 'event', prefix: 'photo', parent: 'target_id', cols: 'target_table*:t=meals|body_feelings target_id*:t drive_file_id*:t status*:t=pending_analysis|analyzed|skipped mime_type:t width_px:i=1~ height_px:i=1~ size_bytes:i=1~ note:t' },
+  expenses: { label: '花費', kind: 'event', prefix: 'exp', parent: 'meal_id', cols: 'amount*:n=0~ currency*:t category_code:t category*:t merchant:t payment_code:t payment_method:t meal_id:t account_code:t project_code:t note:t' },
   settings: { label: '設定', kind: 'state', prefix: 'set', key: ['setting_key', 'option_code'], cols: 'setting_key*:t option_code:t value_type*:t=integer|number|boolean|text setting_value:t unit:t sort_order:i is_active*:b confirm_status*:t=pending|confirmed description:t' },
 };
