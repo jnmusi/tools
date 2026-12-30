@@ -127,3 +127,30 @@ test('契約多加一張表就能用，不必改讀寫模組：檢查、補送�
     W.on = true; await S.flush(); assert.deepEqual(W.log.filter(x => /append/.test(x)), ['append meals 1', 'append trial 1']); S.correct('meals', m.id, { void: true }); assert.equal((await S.read('trial')).trial.length, 0);
   } finally { delete TABLES.trial; }
 });
+
+// ---------- 兩個分頁：同一編號只送一次 ----------
+/** 同一台的兩個分頁：待送清單是同一份，但剛存的那一筆要過一下另一邊才看得到（瀏覽器就是這樣）；鎖是共用的，一次只有一個在送 */
+function twoTabs(W) {
+  const all = new Map(), tab = () => { const hid = new Set(), keys = () => [...all.keys()].filter(k => !hid.has(k)); return { hid, get length() { return keys().length; }, key: i => keys()[i] ?? null, getItem: k => (hid.has(k) ? null : all.get(k) ?? null), setItem: (k, v) => { if (!all.has(k)) tabs.forEach(t => { if (t.hid !== hid) t.hid.add(k); }); all.set(k, String(v)); }, removeItem: k => { all.delete(k); } }; }, tabs = [];
+  tabs.push(tab(), tab()); let last = Promise.resolve(); const locks = { request: (n, fn) => { const p = last.then(fn); last = p.catch(() => {}); return p; } };
+  return { a: W.open({ storage: tabs[0], locks }), b: W.open({ storage: tabs[1], locks }), sync: () => tabs.forEach(t => t.hid.clear()) };
+}
+const wrow = (n = '00') => ({ id: 'watch_20260311_sync_' + n, op: 'create', corrects_id: '', occurred_at: at('07:12'), local_date: '2026-03-11', sleep_min: 400 });
+const both = async (o = {}) => { const W = world(); W.on = false; Object.assign(W, o); const T = twoTabs(W); assert.equal(T.a.watchAdd(wrow()), true); assert.equal(T.b.watchAdd(wrow()), true, '另一個分頁剛存的還看不到'); await wait(5); T.sync(); W.on = true; return { W, ...T }; };
+test('兩個分頁各自算出同一編號：同一批裡只送一列，兩邊的待送都清掉', async () => {
+  const { W, a, b } = await both(); await Promise.all([a.flush(), b.flush()]); assert.deepEqual(W.rows.watch_daily.map(r => r.id), ['watch_20260311_sync_00']); assert.deepEqual([a.status().pending, b.status().pending], [0, 0]);
+});
+test('同編號兩筆、回應遺失：都先留著，再送時認得已經寫進去，還是一列', async () => {
+  const { W, a } = await both({ mode: 'lost' }); await a.flush(); assert.equal(W.rows.watch_daily.length, 1); assert.equal(a.status().pending, 2); W.mode = ''; await a.flush(); assert.equal(W.rows.watch_daily.length, 1); assert.equal(a.status().pending, 0);
+});
+test('同編號兩筆、整批被拒改成一筆一筆送：也只有一列，別筆照送', async () => {
+  const { W, a } = await both(); W.on = false; a.watchAdd({ ...wrow('01'), sleep_min: 77 }); W.refuse = r => r.sleep_min === 77; await wait(5); W.on = true; await a.flush(); assert.deepEqual(W.rows.watch_daily.map(r => r.id), ['watch_20260311_sync_00']); assert.deepEqual([a.status().pending, a.status().stuck], [1, 1]);
+});
+test('同編號的第二筆落在下一批、試算表的編號還沒更新：靠這邊送成功的紀錄擋掉', async () => {
+  const W = world(), T = twoTabs(W), old = W.backend.ids; W.on = false; T.a.watchAdd(wrow()); W.t += 1; T.a.add('water_logs', { amount_ml: 100 }); W.t += 1; T.b.watchAdd(wrow()); await wait(5); T.sync(); W.backend.ids = async t => { await old(t); return new Set(); }; W.on = true; await T.a.flush(); assert.equal(W.rows.watch_daily.length, 1); assert.equal(W.rows.water_logs.length, 1); assert.equal(T.a.status().pending, 0);
+});
+test('送出逾時（不知道寫進去沒有）：隔一分鐘才自動再送，中間新記的也一起等；按「現在送」不用等', async () => {
+  const W = world(), S = W.open(), real = W.backend.append, late = () => { throw Object.assign(new Error('逾時'), { name: 'AbortError' }); }; let n = 0; W.backend.append = async () => { n++; late(); };
+  S.add('water_logs', { amount_ml: 100 }); await S.flush(); assert.equal(n, 1); S.add('water_logs', { amount_ml: 200 }); await wait(5); W.t += 30_000; await S.flush(); assert.equal(n, 1); assert.equal(S.status().state, 'net');
+  await S.flush({ retry: true }); assert.equal(n, 2); W.backend.append = real; W.t += 121_000; await S.flush(); assert.deepEqual(W.rows.water_logs.map(r => r.amount_ml), [100, 200]); assert.equal(S.status().pending, 0);
+});

@@ -125,7 +125,7 @@ function makeQueue(storage, space) {
  */
 export function makeStore({ backend, storage, space, now = () => Date.now(), online = () => typeof navigator === 'undefined' || navigator.onLine !== false, locks = typeof navigator !== 'undefined' ? navigator.locks : null, win = typeof window !== 'undefined' ? window : null }) {
   const Q = makeQueue(storage, space), raw = new Map(), sent = new Map(), seen = new Map(), subs = new Set();
-  let state = 'ok', note = '', running = null, again = false, timer = null, fails = 0, retry = true; // retry：把被拒過的也再試一次。開頁後第一次補送、按「現在送」時是 true
+  let state = 'ok', note = '', running = null, again = false, timer = null, fails = 0, hold = 0, retry = true; // hold：上次送出逾時，這個時刻以前不自動再送。 retry：把被拒過的也再試一次。開頁後第一次補送、按「現在送」時是 true
 
   // ---- 狀況 ----
   function status() { const q = Q.list(), bad = q.filter(x => x.bad); return { pending: q.length, stuck: bad.length, state, note, volatile: Q.volatile(), items: q.map(x => ({ table: x.table, id: x.row.id, op: x.row.op, occurred_at: x.row.occurred_at, why: x.bad || '' })) }; }
@@ -245,36 +245,42 @@ export function makeStore({ backend, storage, space, now = () => Date.now(), onl
     return running;
   }
   async function drain(mine) {
-    if (retry) { retry = false; Q.list().filter(x => x.bad).forEach(x => Q.mark(x)); }
+    if (retry) { retry = false; hold = 0; Q.list().filter(x => x.bad).forEach(x => Q.mark(x)); }
+    if (hold > now()) { wait(hold - now()); return; }
     for (;;) {
       if (!mine()) return;
       const q = Q.list(), stuck = new Set(q.filter(x => x.bad).map(x => x.row.id)); // 前面那一筆還卡著，指向它的先不送
       const go = q.filter(x => !x.bad && !stuck.has(x.row.corrects_id) && !stuck.has(x.row[TABLES[x.table].parent]));
-      if (!go.length) { state = 'ok'; note = ''; fails = 0; return; }
+      if (!go.length) { state = 'ok'; note = ''; fails = hold = 0; return; }
       if (!online()) { state = 'offline'; note = ''; return; }
       const t = go[0].table, end = go.findIndex(x => x.table !== t), group = go.slice(0, end < 0 ? 100 : Math.min(end, 100));
       const arrive = L => { L.forEach(x => { Q.drop(x); if (!sent.has(t)) sent.set(t, []); sent.get(t).push(x.row); }); if (L.length) emit(); };
-      state = 'sending';
+      state = 'sending'; let wrote = false; // wrote：已經發出寫入，結果還不知道
       try {
         // 每一批送之前一律先看試算表有沒有這些編號：可能上次已經寫進去、只是回應沒收到，也可能別的分頁替這邊送過了
         let ids;
         try { ids = await backend.ids(t); }
         catch (e) { if (kindOf(e) !== 'bad') throw e; group.forEach(x => Q.mark(x, `找不到分頁「${t}」或它的 id 欄`)); emit(); continue; } // 這張表先放著，別張表照送
-        const todo = group.filter(x => !ids.has(x.row.id));
-        arrive(group.filter(x => ids.has(x.row.id)));
+        // 兩個分頁會各自算出同一編號（手錶那張表），待送清單就有兩筆：已經寫進去的（試算表有，或這邊剛送成功）直接拿掉，同一批裡的只送第一筆，送成功時雙胞胎一起拿掉
+        const did = new Set((sent.get(t) || []).map(r => String(r.id))), there = x => ids.has(x.row.id) || did.has(x.row.id), seen = new Set();
+        const left = group.filter(x => !there(x)), todo = left.filter(x => !seen.has(x.row.id) && seen.add(x.row.id)), twins = x => left.filter(y => y.row.id === x.row.id);
+        arrive(group.filter(there));
         if (!todo.length) continue;
-        try { await backend.append(t, todo.map(x => x.row)); arrive(todo); }
+        wrote = true;
+        try { await backend.append(t, todo.map(x => x.row)); arrive(left); }
         catch (e) {
           if (kindOf(e) !== 'bad') throw e;
           // 試算表說內容不對：一筆一筆送，找出是哪一筆，標起來，其他的照送
           for (const x of todo) {
             if (!mine()) return;
-            try { await backend.append(t, [x.row]); arrive([x]); } catch (e2) { if (kindOf(e2) !== 'bad') throw e2; Q.mark(x, '試算表不接受：' + (e2.message || '沒有說明原因')); emit(); }
+            try { await backend.append(t, [x.row]); arrive(twins(x)); } catch (e2) { if (kindOf(e2) !== 'bad') throw e2; Q.mark(x, '試算表不接受：' + (e2.message || '沒有說明原因')); emit(); }
           }
         }
       } catch (e) {
         state = kindOf(e); note = e && e.message ? e.message : '';
-        if (state === 'net') wait([10_000, 30_000, 60_000][Math.min(fails++, 2)]);
+        // 寫入逾時：試算表可能其實還在寫，太快再送會多一列，所以等久一點；按「現在送」或重新開頁不用等
+        const slow = wrote && e && e.name === 'AbortError', ms = (slow ? [60_000, 120_000, 300_000] : [10_000, 30_000, 60_000])[Math.min(fails, 2)];
+        if (state === 'net') { fails++; if (slow) hold = now() + ms; wait(ms); }
         return;
       }
     }

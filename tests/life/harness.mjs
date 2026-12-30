@@ -8,7 +8,7 @@ import { WATCH_SHEET_ID } from '../../shared/config.js';
 export { launch, assert };
 export const NOW = '2026-03-11T10:05:00+08:00', TODAY = '2026-03-11';
 export const SIZES = { phone: { width: 390, height: 844, touch: true }, tablet: { width: 1280, height: 800, touch: true }, desktop: { width: 1440, height: 900 } };
-const TYPE = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webmanifest': 'application/json', '.png': 'image/png' };
+const TYPE = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webmanifest': 'application/json', '.png': 'image/png', '.webp': 'image/webp' };
 const nap = ms => new Promise(r => setTimeout(r, ms));
 
 function siteFile(u) {
@@ -17,11 +17,13 @@ function siteFile(u) {
   return { status: 200, contentType: (TYPE[path.extname(f)] || 'text/plain') + '; charset=utf-8', body: fs.readFileSync(f) };
 }
 /** 一個瀏覽器環境（同一台裝置）；裡面可以開好幾個分頁 */
-export async function device(browser, { size = 'phone', fake = makeFakeLife(), init, now = NOW, scheme = 'light' } = {}) {
+export async function device(browser, { size = 'phone', fake = makeFakeLife(), init, now = NOW, scheme = 'light', gl = false } = {}) {
   const s = SIZES[size], ctx = await browser.newContext({ timezoneId: 'Asia/Taipei', locale: 'zh-TW', serviceWorkers: 'block', viewport: { width: s.width, height: s.height }, isMobile: !!s.touch, hasTouch: !!s.touch, colorScheme: scheme });
   const D = { ctx, fake, errors: [], files: [], last: Date.now() };
   await ctx.clock.install({ time: Date.parse(now) - 1000 }); await ctx.clock.pauseAt(Date.parse(now));
   if (init) await ctx.addInitScript(init);
+  /* 平常當作沒有 WebGL（走平面圖，快）；要測 3D 人物的情境加 gl: true */
+  if (!gl) await ctx.addInitScript(() => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return /webgl/.test(k) ? null : g.call(this, k, ...a); }; });
   await ctx.exposeFunction('__pick', o => { const q = JSON.parse(o); fake.picks.push(q); if (fake.pickOk) (q.ids === WATCH_SHEET_ID ? fake.old : fake).picked = true; return fake.pickOk; });
   await ctx.route('**/*', async route => {
     const q = route.request(), u = q.url(); D.last = Date.now();
@@ -38,9 +40,11 @@ export async function device(browser, { size = 'phone', fake = makeFakeLife(), i
     t.tick = async ms => { await ctx.clock.runFor(ms); await t.idle(60); };
     t.until = async (fn, what, arg) => { const t0 = Date.now(); while (!(await page.evaluate(fn, arg))) { if (Date.now() - t0 > 10000) throw new Error('等不到：' + what); await ctx.clock.runFor(20); await nap(15); } };
     t.text = s => page.evaluate(s => { const L = [...document.querySelectorAll(s)]; return L.length ? L[L.length - 1].innerText : ''; }, s);
-    t.count = s => page.evaluate(s => [...document.querySelectorAll(s)].filter(e => e.getClientRects().length).length, s);
+    t.count = async s => { if (/^\.log-list \.rw/.test(s)) await t.list(true); return page.evaluate(s => [...document.querySelectorAll(s)].filter(e => e.getClientRects().length).length, s); };
     /** 真的點下去（看不到、被蓋住就會失敗）；has 是按鈕上的字 */
-    t.click = async (s, has) => { let l = page.locator(s + ':visible'); if (has) l = l.filter({ hasText: has }); await l.last().click({ timeout: 4000 }); await t.tick(120); };
+    /** 首頁的紀錄清單：手機上收在下面，按一下才拉上來。要按清單裡的就先拉上來，要按房間裡的就先收回去 */
+    t.list = async on => { const is = await page.evaluate(() => { const p = document.querySelector('#main .pg-home'), b = p && p.querySelector('[data-list]'); return !b || !b.getClientRects().length || document.querySelector('dialog[open]') ? null : p.classList.contains('list'); }); if (is === null || is === on) return; await page.locator(on ? '[data-list]' : '.room-shut').click({ timeout: 4000 }); await t.tick(500); };
+    t.click = async (s, has) => { if (/^\.log-(list|day)\b|前一天|後一天/.test(s)) await t.list(true); else if (/^#main \[data-entry|^\[data-tile/.test(s)) await t.list(false); let l = page.locator(s + ':visible'); if (has) l = l.filter({ hasText: has }); await l.last().click({ timeout: 4000 }); await t.tick(120); };
     t.btn = (has, within = '') => t.click((within ? within + ' ' : '') + 'button', has);
     t.fill = async (label, v) => { await page.locator(`[aria-label="${label}"]:visible`).last().fill(String(v)); await t.tick(20); };
     t.pick = async (label, text) => { await page.locator(`select[aria-label="${label}"]:visible`).last().selectOption({ label: text }); await t.tick(20); };
@@ -49,7 +53,7 @@ export async function device(browser, { size = 'phone', fake = makeFakeLife(), i
     t.status = () => page.evaluate(() => { const s = LIFE.store.status(); return { pending: s.pending, stuck: s.stuck, state: s.state }; });
     t.shot = async f => { await page.screenshot({ path: f }); };
     /** 版面：不會左右捲、沒有元素超出畫面右邊 */
-    t.fits = async what => { const r = await page.evaluate(() => { const w = innerWidth, scr = e => { for (let p = e.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth + 1) return true; return false; }; const root = document.querySelector('dialog[open]') || document.body; return [...root.querySelectorAll('*')].filter(e => { const b = e.getBoundingClientRect(); return b.width && !e.ownerSVGElement /* 圖裡面被裁掉的部分不算，整張圖還是要在邊界內 */ && (b.right > w + 1 || b.left < -1) && !scr(e); }).slice(0, 3).map(e => e.tagName + '.' + e.className); }); assert.deepEqual(r, [], (what || '畫面') + '超出左右邊界'); };
+    t.fits = async what => { const r = await page.evaluate(() => { const w = innerWidth, scr = e => { for (let p = e.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth + 1) return true; return false; }; const root = document.querySelector('dialog[open]') || document.body; return [...root.querySelectorAll('*')].filter(e => { const b = e.getBoundingClientRect(); return b.width && !e.closest('.room-pic') /* 房間的底圖本來就比畫面大，外框會裁掉 */ && !e.ownerSVGElement /* 圖裡面被裁掉的部分不算，整張圖還是要在邊界內 */ && (b.right > w + 1 || b.left < -1) && !scr(e); }).slice(0, 3).map(e => e.tagName + '.' + e.className); }); assert.deepEqual(r, [], (what || '畫面') + '超出左右邊界'); };
     /** 一頁看完：主要區塊不用捲 */
     t.noScroll = async () => { const r = await page.evaluate(() => { const e = document.querySelector('#main .pg'); return e.scrollHeight - e.clientHeight; }); assert.ok(r <= 1, '要捲 ' + r + 'px 才看得完'); };
     /** 假資料模式 */

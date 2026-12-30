@@ -9,7 +9,7 @@ const one = (motion, sec) => ({ settings: [...without(/stretch\.action/), ...add
 const feel = (id, at, code, name, n, more = {}) => rawRow('body_feelings', id, at, { body_part_code: code, body_part: name, feeling_code: 'f1', feeling: '緊緊的', intensity: n, ...more });
 const pressed = t => t.run(() => [...document.querySelectorAll('dialog [data-spot][aria-pressed=true]')].map(e => e.dataset.spot).filter((x, i, L) => L.indexOf(x) === i).sort());
 const glow = t => t.run(() => Math.max(0, ...[...document.querySelectorAll('.fig-hot circle')].map(e => +e.getAttribute('r'))));
-const shape = t => t.run(() => [...document.querySelectorAll('.fig-stage>.fig-svg path')].map(e => e.getAttribute('d')).join());
+const shape = t => t.run(() => [...document.querySelectorAll('.fig-stage>.fig3-box>.fig-svg path')].map(e => e.getAttribute('d')).join());
 
 export default ({ demo, google, assert }) => {
   for (const height of [844, 700]) google('人形圖', `最快路徑：點部位、點感覺、拖強度、記下，手機高 ${height} 不用捲`, async t => {
@@ -59,7 +59,7 @@ export default ({ demo, google, assert }) => {
     const bad = await t.run(() => { const F = LIFE.fig, out = []; Object.keys(F.MOVES).forEach(k => { const M = F.MOVES[k], v = F.show(k), snap = () => [...v.el.querySelectorAll('path')].map(e => (e.getAttribute('d') || '') + (e.parentNode.getAttribute('transform') || '')).join(); const S = [0, .2, .4, .6, .8, .9999].map(x => { v.draw(x * M.sec); return snap(); }); if (/NaN|undefined|Infinity/.test(S.join())) out.push(k + ' 有壞掉的座標'); if (new Set(S).size < 3) out.push(k + ' 沒有在動'); const a = M.P[0][1], b = M.P[M.P.length - 1][1]; if (Object.keys(a).some(x => Math.abs(a[x] - b[x]) > .01)) out.push(k + ' 頭尾接不起來'); if (k !== 'cheer' && !M.tip) out.push(k + ' 沒有做法'); if (M.P[M.P.length - 1][0] !== 1) out.push(k + ' 沒有走完一輪'); }); if (F.move('nope') !== F.MOVES.breathe) out.push('對不到的沒有換成站著呼吸'); return out; }); assert.deepEqual(bad, []);
   });
   google('示範', '要換邊的：做到一半左右對調、說換邊、出一聲', async t => {
-    await enter(t, 'stretch'); await t.btn('跟著做', 'dialog'); await t.tick(2000); const f = () => t.run(() => document.querySelector('.fig-stage>.fig-svg>g').getAttribute('transform')); assert.match(await t.text('.fig-tell'), /做到一半換邊[\s\S]*會痛就停/); assert.ok(!await f()); assert.match(await t.text('.fig-br'), /吐氣|吸氣/); await t.tick(6500); assert.match(await f(), /scale\(-1 1\)/); assert.match(await t.text('.fig-flip'), /換邊/); assert.match(await t.text('.fig-tell'), /換另一邊/); await t.tick(1800); assert.equal(await t.text('.fig-flip'), ''); assert.deepEqual(await t.run(() => LIFE.sound.log), ['go', 'soft']);
+    await enter(t, 'stretch'); await t.btn('跟著做', 'dialog'); await t.tick(2000); const f = () => t.run(() => document.querySelector('.fig-stage>.fig3-box>.fig-svg>g').getAttribute('transform')); assert.match(await t.text('.fig-tell'), /做到一半換邊[\s\S]*會痛就停/); assert.ok(!await f()); assert.match(await t.text('.fig-br'), /吐氣|吸氣/); await t.tick(6500); assert.match(await f(), /scale\(-1 1\)/); assert.match(await t.text('.fig-flip'), /換邊/); assert.match(await t.text('.fig-tell'), /換另一邊/); await t.tick(1800); assert.equal(await t.text('.fig-flip'), ''); assert.deepEqual(await t.run(() => LIFE.sound.log), ['go', 'soft']);
     await t.tick(7000); assert.match(await t.text('dialog'), /做完了/); assert.equal(t.fake.rows('stretches').length, 1);
   }, fresh(() => one('neck_side', 16)));
   google('示範', '暫停時人偶停住，繼續才動；關掉以後不再重畫', async t => {

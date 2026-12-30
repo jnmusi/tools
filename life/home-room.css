@@ -1,0 +1,49 @@
+/* 首頁的房間（home-room.js 畫圖、home.js 放名稱與按鈕）。只寫 .pg-home 底下與 room- 開頭的類別
+   --rs 縮放、--rx --ry 畫布左上角在畫面的哪裡：由 LIFE.room.fit 算，圖和名稱用同一組 */
+.room{position:fixed;inset:0;overflow:hidden;z-index:-1;pointer-events:none;background:light-dark(#D9C3A3,#2A241B)}
+.room-pic{position:absolute;left:0;top:0;transform-origin:0 0;transform:translate(var(--rx,0),var(--ry,0)) scale(var(--rs,1));background-size:100% 100%}.room-pic.dim{filter:brightness(.64) saturate(1.12)}.room-pic.dim[data-light=night]{filter:brightness(.82)}
+.room-base,.room-l,.room-g{position:absolute}.room-base,.room-g{inset:0}.room-pic img{position:absolute;inset:0;width:100%;height:100%;display:block}
+.room-pic>:is(.room-base,.room-l){opacity:0;transition:opacity .5s}.room-pic.ok>*{opacity:1}
+@keyframes room-in{from{opacity:0}}.room-g.in{animation:room-in .55s ease-out both}.room-l .room-g.out{animation:room-in .55s ease-in .12s reverse both}
+.room-base .room-g.in{animation-duration:.7s}
+.room-late{position:absolute;inset:0;width:100%;height:100%;stroke:#F2B632;stroke-width:2;fill:rgba(242,182,50,.2);stroke-linejoin:round}
+.room-glaze{position:absolute;inset:0;mix-blend-mode:multiply;-webkit-mask-size:100% 100%;mask-size:100% 100%}
+.room-ring{position:absolute;border:3px solid #FFE9B4;border-radius:50%;animation:room-ring .9s ease-out both}@keyframes room-ring{from{opacity:.95;transform:scale(.5)}to{opacity:0;transform:scale(1.25)}}
+
+/* 畫面的明暗跟著圖走：夜裡的圖配深色的字卡，不管裝置是哪一種模式 */
+body[data-tone=dark]:has(.pg-home) :is(#nav,.pg-home,#live,#pin){color-scheme:dark}body[data-tone=light]:has(.pg-home) :is(#nav,.pg-home,#live,#pin){color-scheme:light}
+body:has(.pg-home){--glass:light-dark(rgba(253,248,236,.95),rgba(38,48,39,.94));--gold:light-dark(#E7B75C,#E2BC6C)}
+.pg-home{color:var(--ink);position:relative;overflow:hidden;padding:0;display:block;height:100%}main:has(>.pg-home){position:relative}
+.room-top{position:absolute;left:0;right:0;top:0;padding:10px 14px 0 14px;display:grid;gap:8px;z-index:3;pointer-events:none}.room-top>*{pointer-events:auto}
+.room-hd{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px 8px;pointer-events:none}.room-hd>*{pointer-events:auto}.room-hd h1{font-size:23px;font-weight:500}.room-hd .dt{flex:none;display:flex;align-items:baseline;gap:9px;background:var(--glass);border-radius:99px;padding:3px 17px 5px 16px;margin-right:auto}.room-hd .dt p{margin:0;font-size:14.5px;color:var(--mute)}.room-hd #pill{display:flex;gap:6px;align-items:center;order:2;max-width:100%}.room-hd #pill:empty{display:none}.room-eye{order:1}.room-hd .dm{background:var(--glass);border:0}
+.room-eye{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--glass);flex:none}.room-eye svg{width:21px}.room-eye[aria-pressed=false]{color:var(--mute)}
+.room-hd .pd{min-height:44px;background:light-dark(#FFF0CB,#4A3F22)}
+.pg-home{--w:#2C3227}body[data-tone=dark] .pg-home{--w:#FFF3DC}.pg-home .log-bad{background:light-dark(#FFF0CB,#4A3F22);font-weight:500}
+
+/* 物件：整塊可以按，名稱放在旁邊 */
+.room-ui{position:fixed;inset:0;z-index:1;pointer-events:none}.room-ui>*{pointer-events:auto;position:absolute}
+.room-ui>[data-x]{left:calc(var(--rx) + var(--rs)*var(--x)*1px);top:calc(var(--ry) + var(--rs)*var(--y)*1px);width:max(44px,calc(var(--rs)*var(--wd)*1px));height:max(44px,calc(var(--rs)*var(--ht)*1px));border-radius:22px}
+@media(hover:hover){.room-ui>button[data-x]:hover{background:rgba(255,246,224,.14)}}.room-ui>button[data-x]:active{background:rgba(255,246,224,.22)}.room-ui>button:focus-visible{outline:3px solid #FFF6DF;outline-offset:-1px;box-shadow:0 0 0 6px #2F4A38}
+.room-tag{position:absolute;left:calc(var(--rs)*var(--tx)*1px);top:calc(var(--rs)*var(--ty)*1px);translate:-50% 0;background:var(--glass);border-radius:11px;padding:3px 10px 4px;text-align:center;white-space:nowrap;font-size:13px;line-height:1.35;color:var(--ink);box-shadow:0 2px 8px rgba(70,48,20,.2);display:grid;width:max-content}
+.room-tag{max-width:calc(100vw - 20px)}.room-tag b{font-weight:600;font-size:14.5px}.room-tag b>i{display:inline-block;max-width:9em;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}.room-tag i{font-style:normal;color:var(--mute);margin-right:5px;font-weight:400;font-size:13px}.room-tag small{font-size:12px;color:var(--mute)}.room-tag.no{padding:3px 11px;color:var(--mute);background:light-dark(rgba(253,248,236,.86),rgba(38,48,39,.84))}.room-tag .wa,.room-tag.wa b{color:light-dark(#8A4B00,#F7C766);font-weight:600}.room-tag.on{background:var(--gold);color:#2B2413;padding:5px 13px 6px;box-shadow:0 0 0 4px rgba(255,226,150,.4),0 3px 12px rgba(70,48,20,.3)}.room-tag.on :is(small,i){color:#4B3D18}
+.pg-home.quiet .room-tag:not(.on,.wa){opacity:0}.room-ui>:is(:focus-visible,:hover) .room-tag{opacity:1!important}.room-tag{transition:opacity .3s}
+.room-ui>.room-sleep{left:calc(var(--rx) + var(--rs)*var(--x)*1px);top:calc(var(--ry) + var(--rs)*var(--y)*1px);width:max-content;height:auto;min-width:150px;min-height:76px;padding:2px 10px 6px;text-align:left;color:var(--w);display:grid;align-content:start;gap:0;border-radius:16px}.room-sleep span{font-size:13.5px;font-weight:500}.room-sleep b{font-weight:500;font-size:clamp(25px,calc(var(--rs)*31px),42px);line-height:1.16;letter-spacing:-.01em;white-space:nowrap}.room-sleep b i{font-style:normal;font-size:.5em;font-weight:600;letter-spacing:0}.room-sleep small{font-size:13.5px;font-weight:500}
+body[data-tone=dark] .room-sleep::before{content:"";position:absolute;inset:-46px -70px;background:radial-gradient(closest-side,rgba(38,28,14,.5),rgba(38,28,14,.42) 38%,rgba(38,28,14,.16) 70%,rgba(38,28,14,0));z-index:-1}
+
+/* 傍晚的牆比較深：字再深一點、後面墊一點亮 */
+.pg-home:has(.room-pic[data-light=dusk]:not(.dim)) .room-sleep{color:#17140C}.pg-home:has(.room-pic[data-light=dusk]:not(.dim)) .room-sleep::before{content:"";position:absolute;inset:-40px -60px;background:radial-gradient(closest-side,rgba(255,226,186,.5),rgba(255,226,186,.4) 40%,rgba(255,226,186,.14) 72%,rgba(255,226,186,0));z-index:-1}
+
+/* 手機：下面兩顆，紀錄清單從下面拉上來蓋住房間 */
+.room-dock{position:absolute;left:12px;right:12px;bottom:10px;display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1fr);gap:8px;z-index:3}.room-dock button{min-height:62px;border-radius:21px;box-shadow:0 5px 16px rgba(70,48,20,.24)}
+.room-eat{background:light-dark(#1F6B45,#2D6B49);color:#FFF9EA;font-weight:600;font-size:16.5px;display:flex;align-items:center;justify-content:center;gap:9px;padding:0 10px}.room-eat small{display:block;font-weight:500;font-size:12.5px}.room-eat.on{background:var(--gold);color:#2B2413}
+.room-more{background:var(--glass);text-align:left;padding:7px 16px;display:grid;align-content:center}.room-more b{font-weight:600;font-size:15px}.room-more span{font-size:13px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pg-home .log-day{position:absolute;inset:0 0 0;z-index:5;border-radius:26px 26px 0 0;margin:6px 8px 0;background:var(--sol);padding:10px 16px 0;display:none;box-shadow:0 -6px 30px rgba(40,26,8,.3)}.pg-home.list .log-day{display:flex}.pg-home.list.fresh .log-day{animation:p .42s var(--spr)}.pg-home .log-day h2{padding-left:4px}.log-day .room-shut{display:grid}
+@media(max-width:600px) and (max-height:760px){.room-tag{padding:2px 9px 3px;font-size:12px}.room-tag b{font-size:13.5px}.room-tag i{font-size:12px}.room-hd h1{font-size:21px}.room-top{padding-top:4px;gap:4px}.room-dock button{min-height:54px}.room-dock{bottom:7px}}
+
+/* 記完的那句話放在牆和躺椅中間：不壓到任何一樣東西、也不壓到下面的按鈕，馬上可以接著記。清單或面板開著時照原位 */
+@media(max-width:980px){body:has(.pg-home:not(.list)):not(:has(dialog[open])) #toast{bottom:auto;top:calc(var(--ry) + var(--rs)*398px);translate:-50% -100%}}
+
+/* 橫向平板與電腦：左邊房間，右邊一直攤著當天的紀錄 */
+@media(min-width:981px){.pg-home{display:block}.room-top{right:auto;width:min(560px,calc(100% - 420px));padding:16px 0 0 22px}.pg-home .log-day,.pg-home.list .log-day{display:flex;inset:14px 16px 96px auto;width:clamp(330px,29vw,430px);margin:0;border-radius:26px;background:var(--glass);box-shadow:0 8px 28px rgba(70,48,20,.18);padding:14px 20px 0;animation:none}.log-day .room-shut,.room-more{display:none!important}.room-dock{left:auto;right:16px;bottom:16px;width:clamp(330px,29vw,430px);grid-template-columns:1fr}.room-dock button{min-height:66px;font-size:18px}.room-hd h1{font-size:27px}.room-tag{font-size:14px;padding:4px 12px 5px}.room-tag b{font-size:16px}.room-tag small{font-size:13px}.room-sleep :is(span,small){font-size:15px}
+nav#nav{position:relative;z-index:2}}
+@media(prefers-reduced-motion:reduce){.room-pic *,.room-tag{transition:none!important;animation:none!important}}

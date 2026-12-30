@@ -52,8 +52,9 @@ export default ({ demo, google, assert }) => {
     await t.btn('復原', 'dialog'); await t.tick(400); assert.equal(await t.count('[data-dose=s1_t1] .art-pills'), 1);
   }, fresh());
 
-  google('圖', '首頁小圖：沒有數字就不畫', async t => { eq(await t.run(() => [...document.querySelectorAll('.log-ti')].map(e => e.dataset.tile + !!e.querySelector('.log-pic'))), ['sleepfalse', 'batteryfalse', 'foodfalse', 'supptrue']); }, fresh());
-  demo('圖', '首頁小圖：睡眠、電量、餐數、保健品都跟旁邊的數字一樣', async t => { assert.equal(await t.count('.log-ti .log-pic'), 4); assert.equal(await t.count('.art-bowls svg'), 2); eq(await t.run(() => [...document.querySelectorAll('.art-box i')].map(e => e.className)), ['ok', 'late', '', '']); await t.noScroll(); });
+  const objs = t => t.run(() => Object.fromEntries([...document.querySelectorAll('.room-l')].map(e => [e.dataset.obj, e.dataset.key.replace(/^p-\w+-/, '')])));
+  google('圖', '房間：沒有紀錄的東西都是空的，藥盒照今天的次數', async t => { await t.until(() => document.querySelector('.room-pic.ok'), '圖好了'); eq(await objs(t), { nap: '0', mat: '0', plant: '0', body: '[]', plates: '0', supp: 'late,,', meal: '', water: '0', money: '0' }); }, fresh());
+  demo('圖', '房間：電量、餐、水、藥盒、身體都跟旁邊的字一樣', async t => { await t.until(() => document.querySelector('.room-pic.ok'), '圖好了'); const o = await objs(t); eq([o.plant, o.meal, o.plates, o.water, o.supp], ['4', 'meal-sweet'.slice(5), '1', '3', 'ok,late,,']); has(o.body, /neck_front.*"level":0\.3/); eq(await t.count('.room-l[data-obj=supp] [data-cell]'), 3, '吃過的那格沒有藥'); eq(await t.count('.room-late polygon'), 1); await t.noScroll(); });
   demo('圖', '減少動態效果：沒有任何動畫，操作照舊', async t => {
     await t.page.emulateMedia({ reducedMotion: 'reduce' }); const still = async n => eq(await t.run(() => document.getAnimations().length), 0, n); await enter(t, 'water'); await still('喝水'); await t.btn('記下', 'dialog'); await t.tick(100); assert.equal(await t.count('dialog'), 0); await enter(t, 'nap'); await t.btn('開始午休', 'dialog'); await t.tick(300); await still('午休中'); await t.btn('起來了', 'dialog'); await t.tick(300); assert.equal(await t.count('dialog'), 0); await t.btn('吃飯', 'nav'); await t.btn('開始吃'); await t.tick(5000); await still('用餐中');
   });
