@@ -3,8 +3,9 @@
 (function (h) {
   var E = LIFE.eat;
   E.pick = null; /* 選到一半的內容：重畫、切到別頁再回來都還在 */
-  var blank = function () { return { day: LIFE.date(), touched: false, n: {}, own: [], type: null, mode: 'min', min: null, hm: null, meal: null }; };
-  var nums = function (kcal, g, less) { var a = less ? '至少 ' : ''; return [kcal === null ? null : a + LIFE.fmt(kcal) + ' 大卡', g === null ? null : '蛋白質 ' + a + LIFE.fmt(g) + ' 克'].filter(Boolean).join('・'); };
+  var blank = function () { return { day: LIFE.date(), touched: false, n: {}, own: [], type: null, mode: 'min', min: null, hm: null, cut: false, meal: null }; };
+  E.blank = blank;
+  var nums = E.nums = function (kcal, g, less) { var a = less ? '至少 ' : ''; return [kcal === null ? null : a + LIFE.fmt(kcal) + ' 大卡', g === null ? null : '蛋白質 ' + a + LIFE.fmt(g) + ' 克'].filter(Boolean).join('・'); };
   var parts = function (kcal, g) { return (nums(kcal, g) || '沒填熱量').split('・'); };
 
   /* 常吃清單加手填的品項。sel：{ n:{ 代號: 份數 }, own:[{ name, n, kcal, protein }] }；選的份數 0 或沒有＝沒選 */
@@ -21,7 +22,7 @@
         !foods.length && !sel.own.length ? LIFE.empty('常吃清單還是空的。手填這一餐，順便加進清單，下次點一下就好；也可以不選，直接開始。') : null);
     };
     draw();
-    return { el: box, draw: draw, chosen: function () { return sel.own.filter(function (x) { return x.n; }).concat(foods.filter(function (f) { return sel.n[f.food_code]; }).map(function (f) { return { code: f.food_code, name: f.food_name, n: sel.n[f.food_code], kcal: f.energy_kcal, protein: f.protein_g }; })); },
+    return { el: box, draw: draw, chosen: function () { return sel.own.filter(function (x) { return x.n; }).concat(foods.filter(function (f) { return sel.n[f.food_code]; }).map(function (f) { return Object.assign(E.fromRow(f, true), { n: sel.n[f.food_code] }); })); },
       /* 清單沒有的：手填一樣 */
       typeIn: function () {
         var name = LIFE.text({ label: '名稱', placeholder: '吃的是什麼', required: true }), n = LIFE.stepper({ label: '份量', value: 1, min: .5, max: 20, step: .5, show: function (v) { return v + ' 份'; } });
@@ -40,11 +41,11 @@
   };
 
   /* 超過參考值才說；設定裡沒有填的就不比 */
-  var over = function (meal, day) {
+  var over = E.over = function (meal, day) {
     return [['這一餐', 'meal', meal], ['加上今天已記的', 'day', day]].flatMap(function (x) { return [['energy_kcal', 'energy', '大卡', ''], ['protein_g', 'protein', '克', '蛋白質 ']].map(function (y) {
       var max = LIFE.cfg('meal.ref_' + x[1] + '_' + y[0] + '_max'), v = x[2][y[1]]; return max !== null && v !== null && v > max ? x[0] + ' ' + y[3] + LIFE.fmt(v) + ' ' + y[2] + '，比參考值 ' + LIFE.fmt(max) + ' 多 ' + LIFE.fmt(v - max) : null; }); }).filter(Boolean);
   };
-  var plus = function (a, b) { return a === null ? b : b === null ? a : E.r1(a + b); };
+  var plus = E.plus = function (a, b) { return a === null ? b : b === null ? a : E.r1(a + b); };
 
   /* 今天已記的幾餐；還沒計時過的可以拿來用（例如別的入口剛記好的這一餐） */
   var todaySheet = function (meals, paces, use) {
@@ -59,48 +60,67 @@
     draw(); return { el: h('div', { class: 'stp eat-min', role: 'group', 'aria-label': '這一餐幾分鐘' }, a, out, b), get: get };
   };
 
+  /* 多久吃完：幾分鐘或幾點前，下面一句話說夠不夠。items() 給這一餐的品項；有口數的照順序算，時間不夠就給兩個選擇
+     回 { el, plan() 幾分鐘, until() 幾點前, say() 品項變了重算 } */
+  E.timeCard = function (P, usual, items, tip) {
+    var hint = h('p', { class: 'm eat-hint' }), short = h('div', { class: 'eat-short', role: 'group', 'aria-label': '時間不夠怎麼辦' }), slot = h('div', { class: 'eat-slot' }), keep = function () { P.touched = true; E.askTime(P); };
+    var say = function () {
+      var c = LIFE.cfg('pace.chew_sec'), r = LIFE.cfg('pace.rest_sec'), t = Date.now(), ms = null; short.hidden = true; LIFE.fill(short); if (!(c > 0) || r === null) { hint.textContent = '還沒設定一口嚼幾秒、停幾秒，按右下角的設定。'; return; }
+      try { ms = P.mode === 'min' ? (mins.get() === null ? null : mins.get() * 60000) : E.untilAt(P.hm, t) - t; } catch (e) { hint.textContent = P.hm ? e.message : '選一個時刻'; return; }
+      var S = E.segs(items(), c); if (S) return plan(S, r, ms, t);
+      var cyc = E.cycle(c, r); hint.textContent = ms === null ? '選這一餐有幾分鐘。' : (P.mode === 'min' ? '' : '還有 ' + LIFE.mins(ms / 60000) + '。') + '一口約 ' + Math.round(cyc / 1000) + ' 秒，大約能吃 ' + Math.floor(ms / cyc) + ' 口' + (usual ? '；你最近 ' + usual.meals + ' 餐平均 ' + usual.bites + ' 口' : '') + '。';
+    };
+    var plan = function (S, r, ms, t) {
+      var need = E.planMs(S, r), n = E.planBites(S), miss = S.filter(function (g) { return g.bites === null; }).length, m = Math.ceil(need / 60000), have = ms === null ? 0 : Math.floor(ms / 60000), gap = Math.ceil((need - ms) / 60000);
+      hint.textContent = '照你的節奏，' + n + ' 口要 ' + m + ' 分鐘' + (miss ? '（' + miss + ' 樣沒有口數，沒算進來）' : '') + (ms === null ? '。選這一餐有幾分鐘。' : gap > 0 ? '，你有 ' + have + ' 分鐘，差 ' + gap + ' 分鐘。' : have - m > 0 ? '，你有 ' + have + ' 分鐘，夠。' : '，剛剛好。') + (P.cut && gap > 0 ? '照順序吃 ' + E.fit(S, r, ms).bites + ' 口就停，後面的先不吃。' : gap > 0 ? '' : tip || '');
+      if (ms === null || gap <= 0) return; var F = E.fit(S, r, ms), cut = LIFE.btn('照 ' + have + ' 分鐘，先吃到' + E.tenths(F.pct), function () { P.cut = !P.cut; keep(); say(); }, 's'); cut.setAttribute('aria-pressed', String(!!P.cut));
+      LIFE.fill(short, LIFE.btn(P.mode === 'min' ? '改成 ' + m + ' 分鐘' : '延到 ' + LIFE.hm(t + need + 59999), function () { P.cut = false; if (P.mode === 'min') { P.min = Math.min(180, m); keep(); put(); } else { P.hm = LIFE.hm(t + need + 59999); keep(); put(); } }, 's'), cut); short.hidden = false;
+    };
+    var mins = null, put = function () {
+      mins = minutes(P, function () { keep(); say(); });
+      if (P.mode === 'min') LIFE.fill(slot, mins);
+      else { if (!P.hm) P.hm = LIFE.hm(Math.ceil((Date.now() + (mins.get() || 1) * 60000) / 3e5) * 3e5); LIFE.fill(slot, LIFE.time({ label: '幾點前吃完', value: P.hm, onchange: function (v) { P.hm = v; keep(); say(); } })); }
+      say();
+    };
+    var el = h('section', { class: 'cd eat-time' }, h('header', null, h('h2', null, '多久吃完')), LIFE.seg({ label: '怎麼算', value: P.mode, options: [{ value: 'min', label: '有幾分鐘' }, { value: 'until', label: '幾點前' }], onchange: function (v) { P.mode = v; keep(); put(); } }), slot, hint, short); put();
+    return { el: el, plan: function () { return P.mode === 'min' ? mins.get() : null; }, until: function () { return P.mode === 'until' ? P.hm : null; }, say: say };
+  };
+
   E.renderPick = async function (el, arg) {
     var today = LIFE.date(), D = await LIFE.store.read(['meals', 'meal_items', 'foods', 'meal_pace']);
-    if (!E.pick || E.pick.day !== today) E.pick = blank();
+    if (!E.pick || E.pick.day !== today) E.pick = Object.assign(blank(), E.ask && E.ask.time || {}); /* 去問 AI 時頁面可能被關掉：餐別和時間記在問到一半的那一份裡 */
     var P = E.pick, meals = D.meals.filter(function (m) { return m.local_date === today; }), T = LIFE.rules.dayTotal(meals), usual = E.usual(D.meal_pace);
     if (arg && arg.mealId) { P.meal = D.meals.find(function (m) { return m.id === arg.mealId; }) || null; P.touched = !!P.meal; delete arg.mealId; }
     if (P.meal) P.meal = D.meals.find(function (m) { return m.id === P.meal.id; }) || null; /* 剛被作廢就不能用了 */
+    if (!P.meal && E.ask && E.ask.step === 'done') return E.renderReport(el, P, D, usual); /* 報告貼回來了，還沒開始吃 */
+    var asked = !P.meal && E.ask && E.ask.step === 'asked', mine = P.meal ? D.meal_items.filter(function (x) { return x.meal_id === P.meal.id; }).map(function (x) { return E.fromRow(x); }) : [], T0 = null;
 
     /* 一、今天 */
     var fact = function (label, v, unit, less) { return h('span', { class: 'eat-fact' }, h('small', null, label), h('b', null, (less && v !== null ? '至少 ' : '') + LIFE.fmt(v), v === null ? null : h('i', null, unit))); };
     var top = h('button', { type: 'button', class: 'cd eat-today', onclick: function () { todaySheet(meals, D.meal_pace, function (m) { P.meal = m; P.touched = true; LIFE.refresh(); }); } }, fact('今天已記', T.count, '餐'), fact('熱量', T.energy, '大卡', T.energyAtLeast), fact('蛋白質', T.protein, '克', T.proteinAtLeast), LIFE.icon('chev'));
 
     /* 二、這一餐 */
+    var typeSel = function () { return LIFE.select({ label: '餐別', options: E.TYPES, value: P.type || E.typeNow(), onchange: function (v) { P.type = v; E.askTime(P); } }); };
     var sum = h('div', { class: 'eat-sum', role: 'status' }), warn = h('div', { class: 'eat-warn', role: 'status' }), list = null, food;
     var tally = function () {
       var n = P.meal ? null : LIFE.rules.mealNumbers(E.rows(list.chosen()), 100), c = P.meal ? 0 : list.chosen().length;
       if (n) LIFE.fill(sum, h('b', null, c ? '選了 ' + c + ' 樣' : '還沒選'), h('span', null, c ? nums(n.energy_kcal, n.protein_g, !n.is_nutrition_complete) || '沒填熱量' : '不選也可以直接開始'));
       var W = over(n ? { energy: n.energy_kcal, protein: n.protein_g } : { energy: P.meal.energy_kcal, protein: P.meal.protein_g }, n ? { energy: plus(T.energy, n.energy_kcal), protein: plus(T.protein, n.protein_g) } : T);
-      LIFE.fill(warn, W.map(function (t) { return h('p', null, t); })); warn.hidden = !W.length;
+      LIFE.fill(warn, W.map(function (t) { return h('p', null, t); })); warn.hidden = !W.length; if (T0) T0.say();
     };
     if (P.meal) food = h('section', { class: 'cd eat-food' }, h('h2', null, '這一餐'), h('div', { class: 'eat-used' }, LIFE.row({ time: LIFE.hm(P.meal.occurred_at), name: P.meal.title, sub: nums(P.meal.energy_kcal, P.meal.protein_g, P.meal.is_nutrition_complete === false) || '沒填熱量' }), h('p', { class: 'm' }, '用已經記好的這一餐，只加上計時，不會再記一次。'), LIFE.btn('改選別的', function () { P.meal = null; P.touched = false; LIFE.refresh(); }, 's')), warn);
+    else if (asked) { list = { chosen: function () { return []; } }; food = h('section', { class: 'cd eat-food' }, h('header', null, h('h2', null, '等 AI 的報告'), typeSel()), E.askWait()); }
     else {
       list = E.list(P, D.foods, function () { P.touched = true; tally(); });
-      food = h('section', { class: 'cd eat-food' }, h('header', null, h('h2', null, '這一餐吃什麼'), LIFE.select({ label: '餐別', options: E.TYPES, value: P.type || E.typeNow(), onchange: function (v) { P.type = v; } })), list, h('div', { class: 'eat-foot' }, sum, LIFE.btn('手填', list.typeIn, 's', 'plus')), warn);
+      food = h('section', { class: 'cd eat-food' }, h('header', null, h('h2', null, '這一餐吃什麼'), typeSel()), E.askLine(), list, h('div', { class: 'eat-foot' }, sum, LIFE.btn('手填', list.typeIn, 's', 'plus')), warn);
     }
     tally();
 
     /* 三、多久 */
-    var hint = h('p', { class: 'm eat-hint' }), slot = h('div', { class: 'eat-slot' }), say = function () {
-      var c = LIFE.cfg('pace.chew_sec'), r = LIFE.cfg('pace.rest_sec'), t = Date.now(), ms = null; if (!(c > 0) || r === null) { hint.textContent = '還沒設定一口嚼幾秒、停幾秒，按右下角的設定。'; return; }
-      try { ms = P.mode === 'min' ? (mins.get() === null ? null : mins.get() * 60000) : E.untilAt(P.hm, t) - t; } catch (e) { hint.textContent = P.hm ? e.message : '選一個時刻'; return; }
-      var cyc = E.cycle(c, r); hint.textContent = ms === null ? '選這一餐有幾分鐘。' : (P.mode === 'min' ? '' : '還有 ' + LIFE.mins(ms / 60000) + '。') + '一口約 ' + Math.round(cyc / 1000) + ' 秒，大約能吃 ' + Math.floor(ms / cyc) + ' 口' + (usual ? '；你最近 ' + usual.meals + ' 餐平均 ' + usual.bites + ' 口' : '') + '。';
-    };
-    var mins = minutes(P, function () { P.touched = true; say(); });
-    var put = function () {
-      if (P.mode === 'min') LIFE.fill(slot, mins);
-      else { if (!P.hm) P.hm = LIFE.hm(Math.ceil((Date.now() + (mins.get() || 1) * 60000) / 3e5) * 3e5); LIFE.fill(slot, LIFE.time({ label: '幾點前吃完', value: P.hm, onchange: function (v) { P.hm = v; P.touched = true; say(); } })); }
-      say();
-    };
-    var time = h('section', { class: 'cd eat-time' }, h('header', null, h('h2', null, '多久吃完')), LIFE.seg({ label: '怎麼算', value: P.mode, options: [{ value: 'min', label: '有幾分鐘' }, { value: 'until', label: '幾點前' }], onchange: function (v) { P.mode = v; P.touched = true; put(); } }), slot, hint); put();
+    T0 = E.timeCard(P, usual, function () { return P.meal ? mine : list.chosen(); });
 
-    LIFE.put(el, [top, food, time, h('div', { class: 'eat-go' }, LIFE.btn('開始吃', function () {
-      E.start({ meal: P.meal, type: P.type || E.typeNow(), items: P.meal ? [] : list.chosen(), plan: P.mode === 'min' ? mins.get() : null, until: P.mode === 'until' ? P.hm : null });
+    LIFE.put(el, [top, food, T0, h('div', { class: 'eat-go' }, LIFE.btn(asked ? '不等了，直接開始' : '開始吃', function () {
+      var x = P.meal ? {} : E.askMeal(); E.start({ meal: P.meal, type: P.type || E.typeNow(), items: P.meal ? [] : list.chosen(), eat: P.meal ? mine : null, plan: T0.plan(), until: T0.until(), cut: P.cut, title: list && list.chosen().length ? null : x.title, onmeal: x.onmeal });
     }, 'p', 'play'), LIFE.icBtn('gear', '節奏設定', function () { E.settings(); }))]);
   };
 })(LIFE.h);

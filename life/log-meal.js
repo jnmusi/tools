@@ -7,17 +7,17 @@
     var items = []; if (r) try { items = (await LIFE.store.read('meal_items')).meal_items.filter(function (x) { return x.meal_id === r.id; }); } catch (e) { /* 讀不到品項就照原本的數字換算 */ }
     var title = LIFE.text({ label: '標題', placeholder: '這一餐吃什麼', value: r && r.title, required: true }), type = LIFE.select({ label: '餐別', value: r ? r.meal_type : guess(), options: (r && !r.meal_type ? [{ value: null, label: '沒有填' }] : []).concat(TYPE.map(function (t) { return { value: t[0], label: t[1] }; })) });
     var typed = false, hand = function () { typed = true; }, e = LIFE.num({ label: '熱量', unit: '大卡', min: 0, step: .1, onchange: hand, value: r && r.energy_kcal }), p = LIFE.num({ label: '蛋白質', unit: '公克', min: 0, step: .1, onchange: hand, value: r && r.protein_g }), place = LIFE.text({ label: '店家', placeholder: '可以不寫', value: r && r.place });
-    var was = r ? r.eaten_pct : null;
+    var was = r ? r.eaten_pct : null, more = {}, MORE = LIFE.eat.MORE; /* more：脂肪、碳水、纖維、鈉沒有格子可以填，改「吃了多少」時一起換算 */
     /* 更正「吃了多少」時，熱量與蛋白質跟著換算：有品項照品項，沒有就照原本的比例 */
     var eaten = LIFE.art.ate({ none: true, blank: '沒有填', value: r ? was : 100, onchange: function (v) {
-      if (!r || v === null) return; if (items.length) { var m = LIFE.rules.mealNumbers(items, v); e.set(m.energy_kcal); p.set(m.protein_g); return; }
-      var base = was === null ? 100 : was; if (!base) return; [[e, r.energy_kcal], [p, r.protein_g]].forEach(function (x) { if (x[1] !== null) x[0].set(Math.round(x[1] / base * v * 10) / 10); }); } });
-    G.form({ table: 'meals', title: '餐點', edit: r, photo: true, whenLabel: '什麼時候開始吃', say: '記下了：餐點',
-      fields: [LIFE.field('標題', title), h('div', { class: 'log-two' }, LIFE.field('餐別', type)), LIFE.field('吃了多少（點或拖盤子）', eaten), h('div', { class: 'log-two' }, LIFE.field('熱量', e), LIFE.field('蛋白質', p)), h('p', { class: 'm log-hint' }, '填實際吃下的；不知道就空著。'), LIFE.field('店家', place)],
+      if (!r || v === null) return; if (items.length) { var m = LIFE.eat.numbers(items, v); MORE.forEach(function (f) { more[f] = m[f]; }); e.set(m.energy_kcal); p.set(m.protein_g); return; }
+      var base = was === null ? 100 : was; if (!base) return; MORE.forEach(function (f) { if (r[f] !== null) more[f] = Math.round(r[f] / base * v * 10) / 10; }); [[e, r.energy_kcal], [p, r.protein_g]].forEach(function (x) { if (x[1] !== null) x[0].set(Math.round(x[1] / base * v * 10) / 10); }); } });
+    var form = G.form({ table: 'meals', title: '餐點', edit: r, photo: true, whenLabel: '什麼時候開始吃', say: '記下了：餐點',
+      fields: [r ? null : LIFE.btn('不知道熱量？去問 AI', function () { form.close(); LIFE.go('eat'); }, 's'), LIFE.field('標題', title), h('div', { class: 'log-two' }, LIFE.field('餐別', type)), LIFE.field('吃了多少（點或拖盤子）', eaten), h('div', { class: 'log-two' }, LIFE.field('熱量', e), LIFE.field('蛋白質', p)), h('p', { class: 'm log-hint' }, '填實際吃下的；不知道就空著。'), LIFE.field('店家', place)],
       data: function () { var m = { energy_kcal: e.get(), protein_g: p.get() }, both = m.energy_kcal !== null && m.protein_g !== null, none = m.energy_kcal === null && m.protein_g === null;
-        return Object.assign(m, { title: title.get(), meal_type: type.get(), eaten_pct: eaten.get(), place: place.get(), is_nutrition_complete: none ? null : r && !typed ? r.is_nutrition_complete : both }); } }); /* 沒有動手改數字，齊不齊就照原本的 */
+        return Object.assign(m, more, { title: title.get(), meal_type: type.get(), eaten_pct: eaten.get(), place: place.get(), is_nutrition_complete: none ? null : r && !typed ? r.is_nutrition_complete : both }); } }); /* 沒有動手改數字，齊不齊就照原本的 */
   };
   G.kind('meals', { cat: 'food', dot: 'a', label: '餐點', name: function (r) { return r.title || '沒有標題'; }, sub: function (r) { return [tn(r.meal_type), r.eaten_pct !== null && r.eaten_pct < 100 ? '吃了 ' + r.eaten_pct + '%' : '', r.place].filter(Boolean).join('・'); }, right: function (r) { return r.energy_kcal === null ? '熱量沒填' : LIFE.fmt(r.energy_kcal) + ' 大卡' + (r.is_nutrition_complete === false ? '以上' : ''); },
-    more: function (r) { return [['餐別', tn(r.meal_type)], ['吃了多少', r.eaten_pct === null ? null : r.eaten_pct + '%'], ['熱量', G.unit(r.energy_kcal, '大卡') || '沒填'], ['蛋白質', G.unit(r.protein_g, '公克') || '沒填'], ['數字', r.is_nutrition_complete === false ? '有的沒填，合計只是下限' : null], ['店家', r.place]]; }, edit: sheet });
+    more: function (r) { return [['餐別', tn(r.meal_type)], ['吃了多少', r.eaten_pct === null ? null : r.eaten_pct + '%'], ['熱量', G.unit(r.energy_kcal, '大卡') || '沒填'], ['蛋白質', G.unit(r.protein_g, '公克') || '沒填'], ['脂肪', G.unit(r.fat_g, '公克')], ['碳水', G.unit(r.carb_g, '公克')], ['纖維', G.unit(r.fiber_g, '公克')], ['鈉', G.unit(r.sodium_mg, '毫克')], ['誰估的', r.estimated_by], ['數字', r.is_nutrition_complete === false ? '有的沒填，合計只是下限' : null], ['店家', r.place]]; }, edit: sheet });
   LIFE.entry({ id: 'meal', name: '餐點', icon: 'meal', order: 10, open: function () { sheet(); } });
 })(LIFE.h);

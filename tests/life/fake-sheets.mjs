@@ -1,6 +1,6 @@
 // 假的 Google（生活節奏用）：登入元件、檔案選擇器、設定試算表 meta、「生活數據」。只活在測試的記憶體裡。內容全部是編的。
 import { TABLES } from '../../life/store.js';
-import { LIFE_SHEET_ID, STAR_SETTINGS_SHEET_ID } from '../../shared/config.js';
+import { LIFE_SHEET_ID, STAR_SETTINGS_SHEET_ID, WATCH_SHEET_ID } from '../../shared/config.js';
 
 export const EMAIL = 'me@test.example';
 const COMMON = ['id', 'op', 'corrects_id', 'occurred_at', 'local_date', 'source', 'written_at'];
@@ -13,12 +13,15 @@ const PICKER = `window.gapi={load:function(n,o){window.google=window.google||{};
   build:function(){var o=this.o;return {setVisible:function(){window.__pick(JSON.stringify({ids:o.ids,key:o.key,app:o.app,title:o.title})).then(function(ok){o.cb(ok?{action:'picked',docs:[{id:o.ids,name:'生活數據',mimeType:'x'}]}:{action:'cancel'})})}}}};
  google.picker={DocsView:V,PickerBuilder:B,ViewId:{DOCS:1},DocsViewMode:{LIST:1},Feature:{MULTISELECT_ENABLED:1,NAV_HIDDEN:2},Response:{ACTION:'action',DOCUMENTS:'docs'},Action:{PICKED:'picked',CANCEL:'cancel'},Document:{ID:'id',NAME:'name',MIME_TYPE:'mimeType'}};o.callback()}};`;
 
+/** 手錶舊表「恢復摘要」：欄名照舊表，數字全部是編的。oldRow('2026-03-11', '7:12', { 身體電量目前: 60 }) */
+export const OLD_HEAD = '日期|睡眠分鐘|深睡分鐘|REM 分鐘|睡眠分數|睡眠平均壓力|HRV 昨晚平均|HRV 七日平均|HRV 狀態|靜止心率|靜止心率七日平均|身體電量今日最高|身體電量目前|昨日平均壓力|昨日身體電量充／耗|抓取時間|缺漏|數據級別|亮黃紅燈欄位與數值|缺漏的欄'.split('|');
+export const oldRow = (d, t, o = {}) => { const v = { 日期: d, 睡眠分鐘: 400, 深睡分鐘: 70, 'REM 分鐘': 0, 睡眠分數: 80, 睡眠平均壓力: 20, 'HRV 昨晚平均': 44, 'HRV 七日平均': 45, 'HRV 狀態': 'BALANCED', 靜止心率: 57, 靜止心率七日平均: 58, 身體電量今日最高: 90, 身體電量目前: 88, 昨日平均壓力: 25, '昨日身體電量充／耗': '66／61', 抓取時間: d + ' ' + t, 數據級別: '照常', ...o }; return OLD_HEAD.map(k => String(v[k] ?? '')); };
 /** 一列原始資料：欄名 → 值；沒給的共同欄位補上 */
 export function rawRow(table, id, at, fields = {}, o = {}) {
   return { id, op: 'create', corrects_id: '', occurred_at: at, local_date: at.slice(0, 10), source: 'life_page', written_at: at, ...fields, ...o };
 }
 export function makeFakeLife({ picked = true, seed = {} } = {}) {
-  const heads = {}, rows = {}, f = { picked, pickOk: true, picks: [], calls: [], appends: [], files: new Map(), unknown: [], mode: '', heads, delay: null };
+  const heads = {}, rows = {}, f = { picked, pickOk: true, picks: [], calls: [], appends: [], files: new Map(), unknown: [], mode: '', heads, delay: null, old: { picked: true, rows: [OLD_HEAD], asked: [] } };
   // 欄位順序故意和程式裡的不同、最右邊多一欄：讀寫都要照欄名，不能照位置
   for (const [t, d] of Object.entries(TABLES)) { heads[t] = [...COMMON.slice(0, 3), ...Object.keys(d.cols).reverse(), ...COMMON.slice(3), 'later_added']; rows[t] = []; }
   /** 試算表現在的列，轉成物件 */
@@ -39,6 +42,11 @@ export function makeFakeLife({ picked = true, seed = {} } = {}) {
     if (u.host === 'www.googleapis.com' && p === '/drive/v3/about') return json(200, { user: { emailAddress: EMAIL } });
     if (u.host === 'www.googleapis.com' && /^\/(upload\/)?drive\/v3\/files/.test(p)) { const r = f.drive(method, u, bytes, p); if (r) return r; }
     if (u.host === 'sheets.googleapis.com' && p.includes(STAR_SETTINGS_SHEET_ID)) { f.calls.push('設定'); return json(200, { valueRanges: [{ values: [['key', 'value'], ['schema_version', '1'], ['picker_api_key', 'fake-key'], ['picker_app_id', '123456']] }] }); }
+    // 舊表：只認 GET。任何別的方法都記進 unknown，情境就會紅
+    if (u.host === 'sheets.googleapis.com' && p.includes(WATCH_SHEET_ID) && method === 'GET' && p.endsWith('/values:batchGet')) {
+      if (!f.old.picked) return json(404, { error: { message: 'Requested entity was not found.' } }); if (f.mode === 'busy') return json(503, { error: { message: 'busy' } }); if (u.searchParams.get('valueRenderOption') !== 'FORMATTED_VALUE') return json(400, { error: { message: 'valueRenderOption' } });
+      return json(200, { valueRanges: u.searchParams.getAll('ranges').map(x => { const m = x.match(/^'恢復摘要'!([A-Z]*)(\d*):([A-Z]*)(\d*)$/); f.old.asked.push(x.split('!')[1]); const v = f.old.rows.slice(m[2] ? m[2] - 1 : 0, m[4] ? +m[4] : undefined).map(r => cut(r.slice(m[1] ? col(m[1]) : 0, m[3] ? col(m[3]) + 1 : undefined))); while (v.length && !v[v.length - 1].length) v.pop(); return v.length ? { values: v } : {}; }) });
+    }
     if (u.host === 'sheets.googleapis.com' && p.includes(LIFE_SHEET_ID)) {
       if (!f.picked || f.mode === 'denied') return json(404, { error: { message: 'Requested entity was not found.' } });
       if (f.mode === 'busy') return json(503, { error: { message: 'busy' } });

@@ -27,27 +27,35 @@ LIFE.dial = function (o) {
 LIFE.sound = { ctx: null, ready: function () { try { var A = window.AudioContext || window.webkitAudioContext; if (!A) return false; if (!LIFE.sound.ctx) LIFE.sound.ctx = new A(); if (LIFE.sound.ctx.state === 'suspended') LIFE.sound.ctx.resume(); return true; } catch (e) { return false; } } };
 LIFE.sound.TONES = { soft: [[660, 0, .16]], go: [[523, 0, .12], [784, .14, .2]], rest: [[523, 0, .24]], done: [[523, 0, .16], [659, .18, .16], [784, .36, .34]], wake: [[587, 0, .22], [784, .26, .22], [587, .52, .22], [784, .78, .4]] };
 LIFE.sound.log = []; /* 測試看得到響過什麼 */
-LIFE.beep = function (kind) {
+LIFE.beep = function (kind, mute) { /* mute：只記一筆，不出聲（鈴聲已經由午休的長音軌在播） */
   LIFE.sound.log.push(kind || 'soft'); if (LIFE.sound.log.length > 200) LIFE.sound.log.shift();
-  if (!LIFE.sound.ready()) return; var c = LIFE.sound.ctx;
+  if (mute || !LIFE.sound.ready()) return; var c = LIFE.sound.ctx;
   (LIFE.sound.TONES[kind] || LIFE.sound.TONES.soft).forEach(function (n) { var o = c.createOscillator(), g = c.createGain(), t = c.currentTime + n[1]; o.type = 'sine'; o.frequency.value = n[0]; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.32, t + .02); g.gain.exponentialRampToValueAtTime(.001, t + n[2] + .12); o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + n[2] + .16); });
 };
 /* 震動：不支援的裝置（電腦、iPhone）回 false */
 LIFE.buzz = function (p) { try { return !!(navigator.vibrate && navigator.vibrate(p || 60)); } catch (e) { return false; } };
 
-/* ---- 螢幕保持亮：LIFE.wake.on().then(function(ok){ 不行就在畫面說明 })；切出去再回來會自己重拿 ---- */
-LIFE.wake = { want: false, lock: null, WHY: '這台裝置不能讓螢幕保持亮著，請把自動熄滅的時間調長一點。' };
-LIFE.wake.get = function () { if (!('wakeLock' in navigator)) return Promise.resolve(false); return navigator.wakeLock.request('screen').then(function (l) { if (!LIFE.wake.want) { l.release(); return false; } LIFE.wake.lock = l; return true; }).catch(function () { return false; }); };
-LIFE.wake.on = function () { LIFE.wake.want = true; return LIFE.wake.get(); };
-LIFE.wake.off = function () { LIFE.wake.want = false; if (LIFE.wake.lock) { LIFE.wake.lock.release().catch(function () {}); LIFE.wake.lock = null; } };
-document.addEventListener('visibilitychange', function () { if (LIFE.wake.want && !document.hidden) LIFE.wake.get(); });
+/* ---- 螢幕保持亮：LIFE.wake.on('誰').then(function(ok){ 不行就在畫面說明 })、LIFE.wake.off('誰')。用餐、午休、伸展可能同時要，全部都放掉才真的關；切出去再回來會自己重拿 ---- */
+LIFE.wake = { who: new Set(), lock: null, asking: null, WHY: '這台裝置不能讓螢幕保持亮著，請把自動熄滅的時間調長一點。' };
+LIFE.wake.held = function () { return !!LIFE.wake.lock && !LIFE.wake.lock.released; };
+LIFE.wake.drop = function () { var l = LIFE.wake.lock; LIFE.wake.lock = null; if (l && !l.released) Promise.resolve(l.release()).catch(function () {}); };
+LIFE.wake.get = function () {
+  if (!('wakeLock' in navigator)) return Promise.resolve(false); if (LIFE.wake.held()) return Promise.resolve(true); if (LIFE.wake.asking) return LIFE.wake.asking;
+  return LIFE.wake.asking = navigator.wakeLock.request('screen').then(function (l) { LIFE.wake.asking = null; LIFE.wake.lock = l; if (!LIFE.wake.who.size) { LIFE.wake.drop(); return false; } return true; }, function () { LIFE.wake.asking = null; return false; });
+};
+LIFE.wake.on = function (who) { LIFE.wake.who.add(who); return LIFE.wake.get(); };
+LIFE.wake.off = function (who) { LIFE.wake.who.delete(who); if (!LIFE.wake.who.size) LIFE.wake.drop(); };
+document.addEventListener('visibilitychange', function () { if (LIFE.wake.who.size && !document.hidden) LIFE.wake.get(); });
 
-/* ---- 到點：蓋滿畫面，一直響到按下為止。回傳 Promise，按下才完成 ---- */
-LIFE.alarm = function (title, text, ok) {
-  return new Promise(function (res) {
-    var ring = function () { LIFE.beep('wake'); LIFE.buzz([300, 150, 300]); }, id = setInterval(ring, 2500);
-    var b = LIFE.h('button', { type: 'button', class: 'b', autofocus: true, onclick: function () { el.close(); } }, ok || '知道了');
-    var el = LIFE.h('dialog', { class: 'alarm', role: 'alertdialog', 'aria-label': title, onclose: function () { clearInterval(id); LIFE.buzz(1); el.remove(); res(); } }, LIFE.h('h2', null, title), text ? LIFE.h('p', null, text) : null, b);
+/* ---- 到點：蓋滿畫面，一直響到按下為止。回傳 Promise，按下才完成，值是按了哪一顆（'ok' 或 o.more 的 value）；p.press('ok') 從別處按下（通知、鎖屏）
+   o：{ mute() → 鈴聲已經由別處在播就不再嗶, more: { label, value } 第二顆按鈕 } ---- */
+LIFE.alarm = function (title, text, ok, o) {
+  o = o || {}; var press, p = new Promise(function (res) {
+    var how = 'ok', ring = function () { LIFE.beep('wake', !!(o.mute && o.mute())); LIFE.buzz([300, 150, 300]); }, id = setInterval(ring, 2500);
+    press = function (v) { how = v; if (el.open) el.close(); };
+    var el = LIFE.h('dialog', { class: 'alarm', role: 'alertdialog', 'aria-label': title, onclose: function () { clearInterval(id); LIFE.buzz(1); el.remove(); res(how); } }, LIFE.h('h2', null, title), text ? LIFE.h('p', null, text) : null,
+      LIFE.h('button', { type: 'button', class: 'b', autofocus: true, onclick: function () { press('ok'); } }, ok || '知道了'), o.more ? LIFE.h('button', { type: 'button', class: 'b more', onclick: function () { press(o.more.value); } }, o.more.label) : null);
     document.getElementById('lay').append(el); el.showModal(); ring();
   });
+  p.press = press; return p;
 };

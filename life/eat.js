@@ -1,4 +1,4 @@
-/* 吃飯節奏（第 3 步）：這一餐的狀態、算法、開始與記下。選餐畫面在 eat-pick.js、用餐中與收尾在 eat-run.js、設定在 eat-set.js、樣式在 eat.css
+/* 吃飯節奏（第 3 步）：這一餐的狀態、算法、開始與記下。選餐畫面在 eat-pick.js、問 AI 與看報告在 eat-ask.js（開場白與讀報告 eat-report.js、照順序吃的算法 eat-plan.js）、用餐中與收尾在 eat-run.js、設定在 eat-set.js、樣式在 eat.css
    ---- 這一餐存在哪 ----
    按「開始吃」：馬上寫一列餐點（有選品項再加品項列），這一餐的狀態用 LIFE.keep('eat') 記在這台。按「記下」才寫一列吃飯節奏。
    畫面上的每個數字都由「開始時刻、暫停的起訖、現在時刻」算出來，不靠一格一格累加，所以鎖屏、放到背景、重新整理都不會走鐘。 */
@@ -16,7 +16,8 @@ LIFE.eat = {};
   /* ---- 狀態 ----
      { mealId, own 這一餐是不是這裡新增的, title, type, items, start, plan 幾分鐘（或 null）, until 幾點前（或 null）, chew, rest 秒,
        pauses:[[起, 訖或 null]], mark:{ f 吃了幾分之幾, active 標的時候吃了多久 }, was 這一餐原本記的吃了多少（或 null）, quiet 這一餐不出聲, rang 到點響過, seen 上次還開著的時刻,
-       end:{ at, early, stale }（按了結束、還沒記下）, pct, late 收尾時補的品項 } */
+       end:{ at, early, stale }（按了結束、還沒記下）, pct, late 收尾時補的品項,
+       segs 照順序吃的一段一段（沒有口數就是 null）, jumps 自己換段的紀錄, cut 時間不夠先吃到幾成（{ pct, bites, all } 或 null）, extra 餐點表另外要記的欄 } */
   E.now = LIFE.keep(KEY) || null;
   E.set = function (s) { E.now = s; LIFE.keep(KEY, s); return !s || !!LIFE.keep(KEY); };
   E.patch = function (o) { if (E.now) E.set(Object.assign({}, E.now, o)); };
@@ -29,19 +30,21 @@ LIFE.eat = {};
   /* 到某一刻為止：吃了多久（不含暫停）、第幾口、這一口在做什麼、離預計吃完還有多久 */
   E.at = function (s, t) {
     var paused = 0, n = 0; s.pauses.forEach(function (p) { if (p[0] > t) return; n++; paused += Math.min(p[1] === null ? t : p[1], t) - p[0]; });
-    var active = Math.max(0, t - s.start - paused), cyc = E.cycle(s.chew, s.rest), k = Math.floor(active / cyc), r = active - k * cyc, chew = s.chew * 1000;
+    var active = Math.max(0, t - s.start - paused), w = s.segs ? E.walk(s, active) : null, sec = w ? s.segs[w.seg].chew : s.chew, cyc = E.cycle(sec, s.rest), k = Math.floor(active / cyc), r = w ? w.r : active - k * cyc, chew = sec * 1000;
     var phase = r < E.BITE ? 'bite' : r < E.BITE + chew ? 'chew' : 'rest', len = { bite: E.BITE, chew: chew, rest: s.rest * 1000 }[phase], left = { bite: E.BITE, chew: E.BITE + chew, rest: cyc }[phase] - r;
     var due = s.until || s.start + s.plan * MIN + paused; /* 給幾分鐘的，暫停時跟著停；約好幾點前的，暫停時照走 */
-    return { active: active, paused: paused, pauses: n, nth: k + 1, bites: k + (phase === 'rest' ? 1 : 0), phase: phase, left: left, len: len, due: due, remain: due - t };
+    var ate = w ? w.bites : k + (phase === 'rest' ? 1 : 0);
+    return { active: active, paused: paused, pauses: n, nth: ate + (phase === 'rest' ? 0 : 1), bites: ate, phase: phase, left: left, len: len, due: due, remain: due - t, walk: w };
   };
   /* 平常一餐幾口：最近 10 餐裡全部吃完的平均，不到 3 餐就不算 */
   E.usual = function (paces) { var L = paces.filter(function (p) { return p.finished_pct === 100 && p.bite_count > 0; }).slice(-10); return L.length < 3 ? null : { bites: Math.round(L.reduce(function (n, p) { return n + p.bite_count; }, 0) / L.length), meals: L.length }; };
-  /* 照目前速度夠不夠。有兩種依據，都沒有就不猜：
+  /* 照目前速度夠不夠。照順序吃的，用剩下的口數算（E.walk）。其他的有兩種依據，都沒有就不猜：
      一、使用者標了「吃了一半」：吃到一半花多久，剩下的照同樣速度；二、平常一餐幾口：還差幾口 × 一口多久。
      回 { need 還要多久, slack 會剩多久（負的是不夠）, why } 或 { more 剩下的時間還能吃幾口 } */
   E.guess = function (s, t, usual) {
     var a = E.at(s, t), cyc = E.cycle(s.chew, s.rest), need = null, why = '';
-    if (s.mark) { need = s.mark.active / s.mark.f * (1 - s.mark.f) - (a.active - s.mark.active); why = '吃到' + E.part(s.mark.f) + '用了 ' + E.about(s.mark.active) + '，剩下的照一樣的速度算'; }
+    if (a.walk) { need = a.walk.need; why = need ? '照排好的，還有 ' + a.walk.more + ' 口' + (s.segs.some(function (g, i) { return g.bites === null && i >= a.walk.seg; }) ? '，沒有口數的沒算進來' : '') : '排好的都吃完了'; }
+    else if (s.mark) { need = s.mark.active / s.mark.f * (1 - s.mark.f) - (a.active - s.mark.active); why = '吃到' + E.part(s.mark.f) + '用了 ' + E.about(s.mark.active) + '，剩下的照一樣的速度算'; }
     else if (usual && usual.bites > a.bites) { need = usual.bites * cyc - a.active; why = '你最近 ' + usual.meals + ' 餐平均 ' + usual.bites + ' 口，照這個算'; }
     if (need === null) return { more: Math.max(0, Math.floor(a.remain / cyc)) };
     need = Math.max(0, need); return { need: need, slack: a.remain - need, why: why };
@@ -52,15 +55,24 @@ LIFE.eat = {};
   E.untilAt = function (hm, now) { var t = LIFE.at(LIFE.date(now), hm).getTime(); if (t > now) return t; var n = LIFE.at(LIFE.addDays(LIFE.date(now), 1), hm).getTime(); if (n - now <= 6 * 60 * MIN) return n; throw new Error(hm + ' 已經過了，換一個時刻'); };
 
   /* ---- 寫餐點 ---- items：[{ code, name, n 份, kcal 一份, protein 一份 }] */
-  E.rows = function (items) { return items.map(function (x) { return { food_code: x.code || null, item_name: x.name, servings: x.n, energy_kcal: x.kcal === null ? null : E.r1(x.kcal * x.n), protein_g: x.protein === null ? null : E.r1(x.protein * x.n) }; }); };
+  /* 另外可以有 AI 報告來的（沒有就是空的）：fat、carb、fiber、sodium、bites 一份幾口、chew 難嚼、chewSec 每口嚼幾秒、order 順序、conf 把握、portion 份量說明、why */
+  E.rows = function (items) {
+    return items.map(function (x) { var by = function (v) { return typeof v === 'number' ? E.r1(v * x.n) : null; };
+      return { food_code: x.code || null, item_name: x.name, servings: x.n, energy_kcal: by(x.kcal), protein_g: by(x.protein), fat_g: by(x.fat), carb_g: by(x.carb), fiber_g: by(x.fiber), sodium_mg: by(x.sodium), portion_desc: x.portion || null, est_bite_count: x.bites > 0 ? Math.max(1, Math.round(x.bites * x.n)) : null, chew_level: x.chew || null, est_chew_sec: x.chewSec > 0 ? x.chewSec : null, eat_order: x.order > 0 ? x.order : null, confidence: x.conf || null, note: x.why || null }; });
+  };
+  /* 反過來：已經記好的品項、常吃清單的一份 → 上面那種寫法 */
+  E.fromRow = function (r, food) { return { code: r.food_code, name: food ? r.food_name : r.item_name, n: 1, kcal: r.energy_kcal, protein: r.protein_g, fat: r.fat_g, carb: r.carb_g, fiber: r.fiber_g, sodium: r.sodium_mg, bites: r.est_bite_count, chew: r.chew_level, chewSec: r.est_chew_sec, order: r.eat_order, conf: r.confidence, portion: food ? r.serving_desc : r.portion_desc }; };
+  /* 品項＋吃了幾成 → 餐點表的數字。熱量與蛋白質照共用算法；脂肪、碳水、纖維、鈉要每一樣都有才寫，缺一樣就留空，不寫偏低的合計 */
+  E.MORE = ['fat_g', 'carb_g', 'fiber_g', 'sodium_mg'];
+  E.numbers = function (rows, pct) { var o = LIFE.rules.mealNumbers(rows, pct); E.MORE.forEach(function (f) { o[f] = rows.length && rows.every(function (r) { return typeof r[f] === 'number'; }) ? E.r1(rows.reduce(function (n, r) { return n + r[f]; }, 0) * (typeof pct === 'number' ? pct : 100) / 100) : null; }); return o; };
   E.title = function (items, type) { return items.length ? items.map(function (x) { return x.name; }).join('、') : E.typeName(type); };
   E.addItems = function (id, items) { E.rows(items).forEach(function (r) { LIFE.store.add('meal_items', Object.assign({ meal_id: id }, r)); }); };
   E.addMeal = function (o) { /* 開吃時先當作會全部吃完；沒吃完的，記下時再更正 */
-    var m = LIFE.store.add('meals', Object.assign({ occurred_at: o.start, meal_type: o.type, title: o.title || E.title(o.items, o.type), eaten_pct: 100 }, LIFE.rules.mealNumbers(E.rows(o.items), 100)));
+    var m = LIFE.store.add('meals', Object.assign({ occurred_at: o.start, meal_type: o.type, title: o.title || E.title(o.items, o.type), eaten_pct: 100 }, E.numbers(E.rows(o.items), 100), o.extra || {}));
     E.addItems(m.id, o.items); return m;
   };
 
-  /* ---- 開始 ---- o：{ meal 已經記好的一餐（可沒有）, type, items, plan, until } */
+  /* ---- 開始 ---- o：{ meal 已經記好的一餐（可沒有）, type, items, plan, until, title, extra, eat 拿來排順序的品項（不給就是 items）, cut 時間不夠先吃到幾成, onmeal(餐點) 寫好餐點以後 } */
   E.start = function (o) {
     if (E.now) return LIFE.refresh();
     var chew = LIFE.cfg('pace.chew_sec'), rest = LIFE.cfg('pace.rest_sec'), t = Date.now();
@@ -68,8 +80,9 @@ LIFE.eat = {};
     LIFE.sound.ready();
     return LIFE.save(function () {
       var until = o.until ? E.untilAt(o.until, t) : null; if (!until && !(o.plan > 0)) throw new Error('先選這一餐有幾分鐘');
-      var m = o.meal || E.addMeal({ start: t, type: o.type, items: o.items });
-      var kept = E.set({ mealId: m.id, own: !o.meal, title: m.title, type: m.meal_type, items: o.meal ? [] : o.items, start: t, plan: until ? null : o.plan, until: until, chew: chew, rest: rest, pauses: [], mark: null, was: o.meal ? o.meal.eaten_pct : null, quiet: LIFE.cfg('pace.sound_enabled') === false, rang: false, seen: t, end: null, pct: null, late: [] });
+      var S = E.segs(o.eat || o.items, chew), ms = until ? until - t : o.plan * MIN, F = S && o.cut && E.planMs(S, rest) > ms ? E.fit(S, rest, ms) : null;
+      var m = o.meal || E.addMeal({ start: t, type: o.type, items: o.items, title: o.title, extra: o.extra }); if (o.onmeal) o.onmeal(m);
+      var kept = E.set({ mealId: m.id, own: !o.meal, title: m.title, type: m.meal_type, items: o.meal ? [] : o.items, start: t, plan: until ? null : o.plan, until: until, chew: chew, rest: rest, pauses: [], mark: null, was: o.meal ? o.meal.eaten_pct : null, quiet: LIFE.cfg('pace.sound_enabled') === false, rang: false, seen: t, end: null, pct: null, late: [], segs: F ? F.segs : S, jumps: [], cut: F ? { pct: F.pct, bites: F.bites, all: F.all } : null, extra: o.extra || null, named: !!o.title });
       E.pick = null; E.wakeUp(); if (!kept) setTimeout(function () { LIFE.toast('這台裝置存不下，吃完以前請不要關掉這一頁', { bad: true }); }, 0);
     });
   };
@@ -86,13 +99,13 @@ LIFE.eat = {};
       mine(s); if (s.pct === null) throw new Error('先選吃了多少');
       var got = null; try { got = await LIFE.store.read(['meals', 'meal_items']); } catch (e) { if (s.pct < 100 || s.late.length) throw new Error('現在讀不到這一餐，等一下再按一次「記下」'); }
       var id = s.mealId, meal = got && got.meals.find(function (m) { return m.id === id; }), a = E.at(s, s.end.at);
-      if (got && !meal) { meal = E.addMeal({ start: s.start, type: s.type, title: s.title, items: s.items }); id = meal.id; got = await LIFE.store.read(['meals', 'meal_items']); } /* 吃到一半那一列被作廢了：重寫一列 */
+      if (got && !meal) { meal = E.addMeal({ start: s.start, type: s.type, title: s.title, items: s.items, extra: s.extra }); id = meal.id; got = await LIFE.store.read(['meals', 'meal_items']); } /* 吃到一半那一列被作廢了：重寫一列 */
       if (s.late.length) E.addItems(id, s.late);
       if (meal && meal.source === 'life_page' && (s.late.length || s.pct !== (meal.eaten_pct === null ? 100 : meal.eaten_pct))) {
         var L = got.meal_items.filter(function (x) { return x.meal_id === id; }).concat(E.rows(s.late)), c = { eaten_pct: s.pct };
-        if (L.length) Object.assign(c, LIFE.rules.mealNumbers(L, s.pct));
-        else if (meal.eaten_pct !== 0) ['energy_kcal', 'protein_g'].forEach(function (f) { if (meal[f] !== null) c[f] = E.r1(meal[f] * s.pct / (meal.eaten_pct || 100)); });
-        if (s.late.length) c.title = E.title(s.late);
+        if (L.length) Object.assign(c, E.numbers(L, s.pct));
+        else if (meal.eaten_pct !== 0) ['energy_kcal', 'protein_g'].concat(E.MORE).forEach(function (f) { if (meal[f] !== null) c[f] = E.r1(meal[f] * s.pct / (meal.eaten_pct || 100)); });
+        if (s.late.length && !s.named) c.title = E.title(s.late);
         LIFE.store.correct('meals', id, c);
       }
       LIFE.store.add('meal_pace', { meal_id: id, occurred_at: s.start, ended_at: s.end.at, total_min: E.r1((s.end.at - s.start) / MIN), paused_min: E.r1(a.paused / MIN), planned_min: E.r1(s.until ? (s.until - s.start) / MIN : s.plan), planned_end_at: s.until || null,
@@ -109,14 +122,14 @@ LIFE.eat = {};
       catch (e) { if (!E.now) { LIFE.toast(e.message, { bad: true }); LIFE.refresh(); } else LIFE.toast('現在讀不到這一餐，等一下再試', { bad: true }); }
     });
   };
-  E.drop = function () { E.set(null); LIFE.wake.off(); LIFE.live('eat', null); };
+  E.drop = function () { E.set(null); LIFE.wake.off('eat'); LIFE.live('eat', null); };
   /* 這台存得住東西嗎：存不住時就不拿「存的不見了」當作別的分頁處理過 */
   E.kept = (function () { LIFE.keep('eat-try', 1); var ok = LIFE.keep('eat-try') === 1; LIFE.keep('eat-try', null); return ok; })();
 
   LIFE.page('eat', { title: '吃飯節奏', nav: '吃飯', icon: 'eat', order: 20,
     get tables() { return E.now ? [] : ['meals', 'meal_items', 'foods', 'meal_pace']; }, /* 正在吃的時候不等試算表，讀不到也接得回來 */
     get bare() { return !!E.now; },
-    sub: function () { return '選好吃什麼、多久吃完，就開始'; },
+    sub: function () { return E.ask && E.ask.step === 'done' ? '看一下 AI 估的，沒問題就開始' : '打點了什麼去問 AI，或直接選'; },
     still: function () { return !!E.now || !!(E.pick && E.pick.touched); },
     leave: function () { E.leave(); },
     render: async function (el, arg) { LIFE.live('eat', null); if (E.now) E.renderRun(el); else await E.renderPick(el, arg); } });

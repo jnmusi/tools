@@ -20,7 +20,12 @@ function world(o = {}) {
 const row = (id, o = {}) => ({ id, op: 'create', corrects_id: '', occurred_at: '2026-03-11T09:00:00+08:00', local_date: '2026-03-11', source: 'life_page', written_at: '2026-03-11T09:00:00+08:00', ...o });
 const at = hm => `2026-03-11T${hm}:00+08:00`;
 
-test('對外的動作只有新增、讀取、更正，其餘是送出狀況', () => { assert.deepEqual(Object.keys(world().open()).sort(), ['add', 'correct', 'flush', 'onStatus', 'read', 'status']); });
+test('對外的動作只有新增、讀取、更正，其餘是送出狀況；手錶另有一讀一加', () => { assert.deepEqual(Object.keys(world().open()).sort(), ['add', 'correct', 'flush', 'onStatus', 'read', 'status', 'watchAdd', 'watchRead']); });
+test('手錶那一加：只寫 watch_daily、來源固定、編號格式固定、同編號只加一次、不能作廢', async () => {
+  const W = world(), s = W.open(), r = { id: 'watch_20260311_sync_00', op: 'create', corrects_id: '', occurred_at: at('07:12'), local_date: '2026-03-11', sleep_min: 400, note: 'x' }; await s.read('watch_daily');
+  assert.equal(s.watchAdd(r), true); assert.equal(s.watchAdd(r), false); const L = (await s.read('watch_daily')).watch_daily; assert.deepEqual(L.map(x => [x.id, x.source, x.sleep_min]), [[r.id, 'watch_script', 400]]); assert.deepEqual(s.status().items.map(x => x.table), ['watch_daily']);
+  for (const bad of [{ id: 'watch_1' }, { id: 'watch_20260311_sync_01', op: 'void', corrects_id: r.id }, { id: 'watch_20260311_sync_01', op: 'correct' }, { id: 'watch_20260311_sync_01', sleep_min: null }]) assert.throws(() => s.watchAdd({ ...r, ...bad })); await assert.rejects(s.watchRead(), e => e.code === 'none'); await s.flush();
+});
 test('時間寫成帶時區的標準格式', () => { assert.equal(iso(T0), '2026-03-11T10:05:00+08:00'); });
 test('有效紀錄：同編號只留第一列；更正取最晚、一樣晚取較下面；作廢不出現', () => {
   const L = [row('a', { amount_ml: 100 }), row('a', { amount_ml: 999 }), row('a2', { op: 'correct', corrects_id: 'a', amount_ml: 150, written_at: at('09:30') }), row('a1', { op: 'correct', corrects_id: 'a', amount_ml: 120, written_at: at('09:10') }), row('a3', { op: 'correct', corrects_id: 'a', amount_ml: 160, written_at: at('09:30') }), row('b', { amount_ml: 200 }), row('b1', { op: 'void', corrects_id: 'b', written_at: at('09:40') })];

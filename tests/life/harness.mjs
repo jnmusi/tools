@@ -4,6 +4,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { launch, ROOT, BASE } from '../schedule/browser.mjs';
 import { makeFakeLife } from './fake-sheets.mjs';
+import { WATCH_SHEET_ID } from '../../shared/config.js';
 export { launch, assert };
 export const NOW = '2026-03-11T10:05:00+08:00', TODAY = '2026-03-11';
 export const SIZES = { phone: { width: 390, height: 844, touch: true }, tablet: { width: 1280, height: 800, touch: true }, desktop: { width: 1440, height: 900 } };
@@ -21,7 +22,7 @@ export async function device(browser, { size = 'phone', fake = makeFakeLife(), i
   const D = { ctx, fake, errors: [], files: [], last: Date.now() };
   await ctx.clock.install({ time: Date.parse(now) - 1000 }); await ctx.clock.pauseAt(Date.parse(now));
   if (init) await ctx.addInitScript(init);
-  await ctx.exposeFunction('__pick', o => { fake.picks.push(JSON.parse(o)); if (fake.pickOk) fake.picked = true; return fake.pickOk; });
+  await ctx.exposeFunction('__pick', o => { const q = JSON.parse(o); fake.picks.push(q); if (fake.pickOk) (q.ids === WATCH_SHEET_ID ? fake.old : fake).picked = true; return fake.pickOk; });
   await ctx.route('**/*', async route => {
     const q = route.request(), u = q.url(); D.last = Date.now();
     if (u.startsWith(BASE + '/')) { D.files.push(new URL(u).pathname); return route.fulfill(siteFile(u)); }

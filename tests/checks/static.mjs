@@ -82,6 +82,13 @@ if (files.includes('life/version.js')) {
   check('試算表與 Drive 的檢查抓得到直接呼叫、不會誤擋', [...bad.filter(x => !hits(...x)).map(x => '沒抓到 ' + x.join('：')), ...fine.filter(x => hits(...x)).map(x => '誤擋 ' + x.join('：'))]);
   // sw.js 只轉手本站檔案，准它用 fetch；index.html 的 CSP 那一行一定要列出網域
   check('生活節奏只有 store.js 碰試算表、只有 photo.js 碰 Drive 檔案', [...(/export\s+(async\s+)?(function\s+|const\s+|\{[^}]*)sheetBackend/.test(read('life/store.js')) ? ['life/store.js 不能匯出 sheetBackend'] : []), ...code.flatMap(f => read('life/' + f).split('\n').flatMap((l, i) => (hits(f, l) && !/http-equiv="Content-Security-Policy"/.test(l) ? [`life/${f}:${i + 1}`] : [])))]);
+  // 手錶的舊表只能讀：整個 life/ 只有 store.js 認得它，網址只用在一個讀取裡，那一行不能帶方法或內容；總出口另外擋掉帶方法的請求
+  const OLD = src => { const L = src.split('\n'), used = L.filter(l => /OLD_BOOK/.test(l) && !/^const OLD_BOOK = /.test(l)), ids = L.filter(l => /WATCH_SHEET_ID/.test(l)), fn = (src.match(/async function readOldBook\(\) \{[\s\S]*?\n\}/) || [''])[0], o = [];
+    if (used.length !== 1 || !/await call\(`\$\{OLD_BOOK\}\/values:batchGet\?[^`]*(`[^`]*`[^`]*)*`\)/.test(used[0] || '')) o.push('舊表的網址只能出現在一個 values:batchGet');
+    if (!fn || /method|body|POST|PUT|PATCH|DELETE|append|batchUpdate|:clear/i.test(fn)) o.push('讀舊表的函式裡有寫入的寫法');
+    if (ids.length !== 4 || !ids.some(l => /^import /.test(l)) || !ids.some(l => /^const OLD_BOOK = /.test(l)) || !ids.some(l => /pickOne\(WATCH_SHEET_ID/.test(l)) || !ids.some(l => /url\.includes\(WATCH_SHEET_ID\) && \(init\.method \|\| init\.body\)\) throw/.test(l))) o.push('舊表編號用在別的地方，或少了擋寫入的那一行'); return o; };
+  const st = read('life/store.js'), broke = [s => s.replace('FORMATTED_VALUE`)', "FORMATTED_VALUE`, { method: 'POST' })"), s => s + '\ncall(`${OLD_BOOK}/values/A1:append`, {});', s => s + '\nfoo(WATCH_SHEET_ID);', s => s.replace(/.*url\.includes\(WATCH_SHEET_ID\).*\n/, '')];
+  check('手錶舊表只有讀取，檢查抓得到偷加的寫入', [...OLD(st), ...broke.flatMap((f, i) => (OLD(f(st)).length ? [] : ['第 ' + (i + 1) + ' 種寫入沒抓到'])), ...code.filter(f => f !== 'store.js' && /WATCH_SHEET_ID|1HdEDn5BWWh9/.test(read('life/' + f))).map(f => 'life/' + f + ' 認得舊表')]);
   check('生活節奏沒有藍色', files.filter(f => /^life\/.*\.(css|[mc]?js|html|svg|webmanifest)$/.test(f)).flatMap(f => read(f).split('\n').flatMap((l, i) => blues(l).map(c => `${f}:${i + 1} ${c}`))));
 }
 // 7. 孩子的理財頁：畫面上每顆按鈕都接得到動作（v1.5.1 拿掉離開鈕時，把小帳本換頁的動作一起拿掉了，沒有人發現）

@@ -59,11 +59,12 @@
   /* 6 小時 55 分：數字大、單位小 */
   var hours = function (m) { return LIFE.mins(m).split(' ').map(function (x, i) { return i % 2 ? h('i', null, ' ' + x + ' ') : x; }); };
   var lost = function (id, name) { return tile({ id: id, name: name, big: '—', foot: '讀不到', warn: true, cls: 'off' }); };
+  var newest = function (d) { var today = LIFE.date(); return d.watch_daily.filter(function (r) { return r.local_date <= today; }).sort(function (a, b) { return a.local_date < b.local_date ? -1 : a.local_date > b.local_date ? 1 : Date.parse(a.occurred_at) - Date.parse(b.occurred_at); }).pop(); };
   function tiles(d) {
     var today = LIFE.date(), out = [], no = function (L) { return L.some(function (t) { return d.bad.includes(t); }); };
     if (no(['watch_daily'])) out.push(lost('sleep', '睡眠'), lost('battery', '身體電量'));
     else {
-      var w = d.watch_daily.filter(function (r) { return r.local_date <= today; }).sort(function (a, b) { return a.local_date < b.local_date ? -1 : a.local_date > b.local_date ? 1 : Date.parse(a.occurred_at) - Date.parse(b.occurred_at); }).pop(), old = w && w.local_date !== today, go = w && function () { G.open('watch_daily', w); };
+      var w = newest(d), old = w && w.local_date !== today, go = w && function () { G.open('watch_daily', w); };
       if (!w) out.push(tile({ id: 'sleep', name: '睡眠', big: '—', foot: '還沒有手錶資料' }), tile({ id: 'battery', name: '身體電量', big: '—', foot: '還沒有手錶資料' }));
       else {
         var day = LIFE.dayName(w.local_date);
@@ -104,8 +105,8 @@
       var d = await load(), old = !!d.at && Date.now() - d.at > OLD, L = listing(d), g = LIFE.entryGrid();
       if (old && Date.now() - tried > OLD) { tried = Date.now(); old = false; setTimeout(function () { if (!document.querySelector('dialog[open]')) LIFE.refresh(true); }, 0); } /* 開著很久：自己重讀一次，讀不到才說是舊的 */
       g.prepend(h('button', { type: 'button', class: 'log-eat', 'data-entry': 'eat', onclick: function () { LIFE.go('eat'); } }, LIFE.icon('eat'), h('span', null, '吃飯節奏')));
-      LIFE.put(el, [d.bad.length ? h('p', { class: 'log-bad' }, h('span', null, d.bad.length === ALL.length ? '讀不到「生活數據」。還是可以記，連上後會自己送。' : '有些資料讀不到，其他的照常。'), LIFE.btn('再讀一次', function () { LIFE.refresh(true); }, 's')) : old ? h('p', { class: 'log-bad m' }, h('span', null, '這是 ' + LIFE.hm(d.at) + ' 讀到的資料'), LIFE.btn('重新讀', function () { LIFE.refresh(true); }, 's')) : null, tiles(d), h('section', { class: 'log-in', 'aria-label': '記一筆' }, g), L.el]);
-      setTimeout(function () { L.box.scrollTop = top; }, 0);
+      LIFE.put(el, [d.bad.length ? h('p', { class: 'log-bad' }, h('span', null, d.bad.length === ALL.length ? '讀不到「生活數據」。還是可以記，連上後會自己送。' : '有些資料讀不到，其他的照常。'), LIFE.btn('再讀一次', function () { LIFE.refresh(true); }, 's')) : old ? h('p', { class: 'log-bad m' }, h('span', null, '這是 ' + LIFE.hm(d.at) + ' 讀到的資料'), LIFE.btn('重新讀', function () { LIFE.refresh(true); }, 's')) : null, d.bad.includes('watch_daily') ? null : LIFE.watch.bar(newest(d)), tiles(d), h('section', { class: 'log-in', 'aria-label': '記一筆' }, g), L.el]);
+      setTimeout(function () { L.box.scrollTop = top; LIFE.watch.sync(); }, 0); /* 先畫再抓手錶，不擋畫面；有新的會自己重畫 */
     } });
 
   /* ---------- 只在這裡看得到、沒有自己入口的紀錄 ---------- */
@@ -115,6 +116,6 @@
   var METRIC = { weight: '體重', body_fat: '體脂率', waist: '腰圍', bp_systolic: '收縮壓', bp_diastolic: '舒張壓', pulse: '脈搏' }, mt = function (r) { return (METRIC[r.metric_code] || r.metric_code) + ' ' + LIFE.fmt(r.metric_value) + ' ' + r.unit; };
   G.bySession = function (rows) { var m = new Map(); rows.forEach(function (r) { var k = r.source + '|' + r.session_id; if (!m.has(k)) m.set(k, []); m.get(k).push(r); }); return Array.from(m.values()).map(function (L) { return Object.assign({}, L[0], { _rows: L }); }); };
   G.kind('body_measurements', { cat: 'body', dot: 'r', label: '身體測量', group: G.bySession, name: function (r) { return (r._rows || [r]).map(mt).join('、'); } });
-  G.kind('watch_daily', { cat: 'watch', dot: 'g', label: '手錶每日數據', name: function (r) { return '睡眠 ' + LIFE.mins(r.sleep_min || 0); }, right: function (r) { return r.body_battery_latest === null ? '' : '電量 ' + r.body_battery_latest; },
+  G.kind('watch_daily', { group: LIFE.watch.oneADay, cat: 'watch', dot: 'g', label: '手錶每日數據', name: function (r) { return '睡眠 ' + LIFE.mins(r.sleep_min || 0); }, right: function (r) { return r.body_battery_latest === null ? '' : '電量 ' + r.body_battery_latest; },
     more: function (r) { return [['資料日期', LIFE.dayName(r.local_date)], ['睡眠分數', r.sleep_score === null ? null : r.sleep_score + '/100'], ['深睡', r.deep_sleep_min === null ? null : LIFE.mins(r.deep_sleep_min)], ['快速動眼', r.rem_sleep_min === null ? null : LIFE.mins(r.rem_sleep_min)], ['身體電量', r.body_battery_latest === null ? null : r.body_battery_latest + '/100（' + G.stamp(r.occurred_at) + '）'], ['當日最高電量', r.body_battery_high === null ? null : r.body_battery_high + '/100'], ['靜止心率', G.unit(r.resting_hr, '下／分')], ['昨晚平均心率變異', G.unit(r.hrv_last_night_avg, 'ms')], ['運動建議', r.readiness_level]]; } });
 })(LIFE.h);

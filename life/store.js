@@ -5,7 +5,7 @@
 // 只附加、不改不刪：更正與作廢都是新的一列，用 corrects_id 指向最初那一列。清單與設定改內容＝同代號再新增一列。
 // 每一筆先存進這台裝置才送。用 localStorage：存檔是同步的，按下去當場就存好，馬上關掉頁面也不會掉；
 // 一筆只有幾百個位元組，離線一整天也用不到上限；一筆一個鍵，兩個分頁同時寫不會互相蓋掉。
-import { LIFE_SHEET_ID, STAR_SETTINGS_SHEET_ID } from '../shared/config.js';
+import { LIFE_SHEET_ID, STAR_SETTINGS_SHEET_ID, WATCH_SHEET_ID } from '../shared/config.js';
 import { googleFetch, getState, signIn } from '../shared/auth.js';
 import { loadSettings, SHEETS_READONLY } from '../shared/settings.js';
 import { pickFiles, PICKER_SCOPE } from '../shared/picker.js';
@@ -168,9 +168,9 @@ export function makeStore({ backend, storage, space, now = () => Date.now(), onl
 
   // ---- 寫 ----
   const rnd = () => { const a = new Uint32Array(8); crypto.getRandomValues(a); return [...a].map(x => 'abcdefghijklmnopqrstuvwxyz0123456789'[x % 36]).join(''); };
-  function put(table, op, target, at, date, fields) {
-    const T = need(table), t = now(), id = `${T.prefix}_${at.slice(0, 10).replace(/-/g, '')}_${at.slice(11, 19).replace(/:/g, '')}_${rnd()}`;
-    const row = { id, op, corrects_id: target || '', occurred_at: at, local_date: date, source: SOURCE, written_at: iso(t) };
+  function put(table, op, target, at, date, fields, own = {}) { // own：手錶那張表自己帶編號與來源
+    const T = need(table), t = now(), id = own.id || `${T.prefix}_${at.slice(0, 10).replace(/-/g, '')}_${at.slice(11, 19).replace(/:/g, '')}_${rnd()}`;
+    const row = { id, op, corrects_id: target || '', occurred_at: at, local_date: date, source: own.source || SOURCE, written_at: iso(t) };
     const extra = Object.keys(fields).filter(k => !T.cols[k]); if (extra.length) throw new StoreError(`${table} 沒有這個欄位：${extra.join('、')}`, 'field');
     if (op === 'create') { // 自己這一列的編號就是代號或同次編號
       if (T.cols.session_id && empty(fields.session_id)) fields.session_id = id;
@@ -200,6 +200,22 @@ export function makeStore({ backend, storage, space, now = () => Date.now(), onl
     const { occurred_at, ...f } = change, at = toIso(empty(occurred_at) ? src.occurred_at : occurred_at, 'occurred_at');
     put(table, 'correct', id, at, at.slice(0, 10), { ...Object.fromEntries(Object.keys(T.cols).map(k => [k, src[k]])), ...f });
     return one(table, id);
+  }
+
+  // ---- 手錶（規格書第五節）：舊表只讀，算法在 watch.js ----
+  /** 舊表最後兩百列，加上 watch_daily 的全部原始列（含還沒送出的）。讀不到就丟錯；code 是 access 表示這個帳號還沒選過舊表 */
+  async function watchRead() {
+    if (!backend.watchOld) throw new StoreError('試用資料沒有舊表', 'none');
+    let old; try { old = await backend.watchOld(); } catch (e) { throw new StoreError(e.message, kindOf(e)); }
+    let mine; try { mine = await read('watch_daily', { fresh: true }); } catch (e) { throw new StoreError(e.message, 'net'); } // 這是「生活數據」的問題，不是舊表的
+    if (mine.stale) throw new StoreError('沒有連上「生活數據」', 'net');
+    return { ...old, rows: known('watch_daily').map(r => ({ ...r })) };
+  }
+  /** 加一列手錶數據。編號由日期與「第幾列」推得出：兩台裝置、頁面與 Apps Script 同時算到同一列，編號也相同，只會留一列。已經有這個編號就不加，回 false */
+  function watchAdd({ id, op, corrects_id, occurred_at, local_date, ...fields }) {
+    if (!/^watch_\d{8}_sync_\d\d$/.test(id) || !['create', 'correct'].includes(op) || (op === 'correct') !== !!corrects_id) throw new StoreError('手錶數據的列不對', 'field');
+    if (known('watch_daily').some(r => String(r.id) === id)) return false;
+    put('watch_daily', op, corrects_id, toIso(occurred_at, 'occurred_at'), local_date, fields, { id, source: 'watch_script' }); return true;
   }
 
   // ---- 送 ----
@@ -268,7 +284,7 @@ export function makeStore({ backend, storage, space, now = () => Date.now(), onl
     });
     win.document.addEventListener('visibilitychange', () => { if (!win.document.hidden && Q.list().length) flush(); });
   }
-  return { add, read, correct, flush, status, onStatus };
+  return { add, read, correct, flush, status, onStatus, watchRead, watchAdd };
 }
 // net 沒送到（等一下再試）、auth 登入過期、access 沒有這個檔的權限、bad 內容不被接受
 function kindOf(e) {
@@ -281,14 +297,26 @@ const SCOPE = [PICKER_SCOPE], API = 'https://sheets.googleapis.com/v4/spreadshee
 const letter = i => (i > 25 ? letter(Math.floor(i / 26) - 1) : '') + String.fromCharCode(65 + (i % 26));
 async function call(url, init = {}) {
   if (!getState().signedIn) { const e = new Error('登入已過期'); e.name = 'AuthError'; throw e; } // 背景補送不跳登入視窗，等使用者點續期
+  if (url.includes(WATCH_SHEET_ID) && (init.method || init.body)) throw new StoreError('舊表只能讀', 'readonly');
   const c = new AbortController(), t = setTimeout(() => c.abort(), 20_000);
   try { return await googleFetch(url, SCOPE, { ...init, signal: c.signal }); } finally { clearTimeout(t); }
 }
 const ranges = L => L.map(r => 'ranges=' + encodeURIComponent(r)).join('&') + '&majorDimension=ROWS&valueRenderOption=UNFORMATTED_VALUE';
+// 舊表：只有這一個函式碰得到，只會用 GET 讀。call 另外擋住任何帶方法或內容的請求（static.mjs 也查）
+const OLD_BOOK = 'https://sheets.googleapis.com/v4/spreadsheets/' + WATCH_SHEET_ID, OLD_TAB = '恢復摘要', OLD_ROWS = 200;
+async function readOldBook() {
+  const get = async L => (await call(`${OLD_BOOK}/values:batchGet?${L.map(a => 'ranges=' + encodeURIComponent(`'${OLD_TAB}'!${a}`)).join('&')}&majorDimension=ROWS&valueRenderOption=FORMATTED_VALUE`)).valueRanges || [];
+  let [h, d] = await get(['1:1', 'A:A']); const head = (h?.values?.[0] || []).map(x => String(x).trim()), at = head.indexOf('日期');
+  if (at > 0) [d] = await get([`${letter(at)}:${letter(at)}`]); // 日期欄被搬走了：照欄名再找一次，才知道最後一列在哪
+  const last = (d?.values || []).length, first = Math.max(2, last - OLD_ROWS + 1);
+  if (at < 0 || last < 2) return { head, first, old: [] };
+  const [v] = await get([`A${first}:${letter(head.length - 1)}${last}`]); return { head, first, old: v?.values || [] };
+}
 function sheetBackend() { // 不對外匯出：別的檔拿不到直接寫試算表的方法
   const heads = new Map();
   const get = async L => (await call(`${API}/values:batchGet?${ranges(L)}`)).valueRanges || [], clean = v => (v?.values?.[0] || []).map(h => String(h).trim());
   return {
+    watchOld: readOldBook,
     async read(tables) {
       const r = await call(`${API}/values:batchGet?${ranges(tables.map(t => `'${t}'`))}`), out = {};
       tables.forEach((t, i) => {
@@ -330,9 +358,12 @@ export async function canOpen() {
  * 開檔案選擇器選一次「生活數據」（要在點擊裡呼叫）。選擇器的金鑰與專案編號在設定試算表 meta，
  * 所以只有這一次多要「試算表唯讀」；選過以後登入只要 drive.file。回傳有沒有選到。
  */
-export async function pickSource() {
+export const pickSource = () => pickOne(LIFE_SHEET_ID, '選取「生活數據」');
+/** 選一次手錶的舊表。選過以後，每次打開頁面只用 drive.file 讀它 */
+export const pickWatch = () => pickOne(WATCH_SHEET_ID, '選取手錶數據的舊表');
+async function pickOne(id, title) {
   await signIn([SHEETS_READONLY, ...SCOPE], { includeGrantedScopes: false });
   const { meta } = await loadSettings([], STAR_SETTINGS_SHEET_ID);
-  const r = await pickFiles({ fileIds: [LIFE_SHEET_ID], apiKey: meta.picker_api_key, appId: meta.picker_app_id, title: '選取「生活數據」', mimeTypes: ['application/vnd.google-apps.spreadsheet'] });
-  return r.action === 'picked' && r.docs.some(d => d.id === LIFE_SHEET_ID);
+  const r = await pickFiles({ fileIds: [id], apiKey: meta.picker_api_key, appId: meta.picker_app_id, title, mimeTypes: ['application/vnd.google-apps.spreadsheet'] });
+  return r.action === 'picked' && r.docs.some(d => d.id === id);
 }

@@ -1,0 +1,26 @@
+// 伸展的語音引導（語音是假的，跟著測試時鐘走）：排稿不相撞、暫停與跳過、換邊、開關與快慢、沒有中文語音時退回提示音。
+import { fresh, rawRow } from './log-seed.mjs';
+import { fakeVoice } from './fake-voice.mjs';
+const T0 = '2026-02-01T09:00:00+08:00', set = (key, vals, type = 'text') => vals.map((v, i) => rawRow('settings', key + i, T0, { setting_key: key, option_code: 'z' + (i + 1), value_type: type, setting_value: String(v), sort_order: i, is_active: true, confirm_status: 'pending' }, { source: 'claude' }));
+const acts = (names, secs, motions) => () => ({ settings: [...set('stretch.action', names), ...set('stretch.action_sec', secs, 'integer'), ...set('stretch.action_motion', motions)] });
+const world = (more, pre = '') => ({ get fake() { return fresh(more).fake; }, init: `(${fakeVoice})();` + pre });
+export default ({ google, assert }) => {
+  const eq = assert.deepEqual, has = assert.match, start = async t => { await t.click('#main [data-entry=stretch]'); await t.tick(200); await t.btn('跟著做', 'dialog'); }, said = t => t.run(() => __tts.said.map(x => x.text)), beeps = t => t.run(() => LIFE.sound.log);
+  google('語音', '一輪：開場與做法、吸吐、換邊、還有十秒、收尾、下一個；用台灣中文，沒有一句被切斷', async t => {
+    await start(t); await t.tick(30000); const s = await said(t); has(s[0], /^我們開始。第一個，脖子動作。頭慢慢往旁邊倒/); assert.ok(s.some(x => /吸氣|吐氣/.test(x))); assert.ok(s.some(x => /^換邊/.test(x))); assert.ok(s.includes('還有十秒')); assert.ok(s.some(x => /回到中間/.test(x))); await t.tick(3000); has((await said(t)).find(x => /^最後一個/.test(x)) || '', /走路動作/); await t.tick(28000); eq((await said(t)).pop(), '做完了，辛苦了'); eq(await t.run(() => __tts.cut), 0);
+    const x = await t.run(() => __tts.said); assert.ok(x.every(y => y.voice === 'TW' && y.lang === 'zh-TW' && y.rate < 1)); const gaps = x.slice(1).map((y, i) => y.t - x[i].t - x[i].text.length * 200 / x[i].rate); assert.ok(Math.min(...gaps) >= 400, '兩句太近 ' + Math.min(...gaps)); const half = x.find(y => /^換邊/.test(y.text)); assert.ok(Math.abs(half.t - x[0].t - 14600) < 1200, '換邊晚了 ' + (half.t - x[0].t));
+  }, world(acts(['脖子動作', '走路動作'], [30, 30], ['neck_side', 'march_swing'])));
+  google('語音', '暫停就停嘴、倒數也停；繼續時接著念；跳過馬上換下一個；關掉就安靜', async t => {
+    await start(t); await t.tick(2500); await t.btn('暫停', 'dialog'); eq(await t.run(() => [speechSynthesis.speaking, __tts.cut]), [false, 1]); const n = (await said(t)).length; await t.tick(8000); eq((await said(t)).length, n); await t.btn('繼續', 'dialog'); await t.tick(300); has((await said(t)).pop(), /^我們繼續/); await t.btn('跳過', 'dialog'); await t.tick(700); has((await said(t)).pop(), /^最後一個，走路動作/); await t.btn('結束', 'dialog'); await t.tick(300); eq(await t.run(() => speechSynthesis.speaking), false); const m = (await said(t)).length; await t.tick(20000); eq((await said(t)).length, m);
+  }, world(acts(['脖子動作', '走路動作'], [30, 30], ['neck_side', 'march_swing'])));
+  google('語音', '圖庫沒有的動作用通用口白；很短的動作只念名稱', async t => { await start(t); await t.tick(21000); let s = await said(t); has(s[0], /第一個，自訂動作。照著畫面慢慢做/); await t.tick(4500); has((await said(t)).filter(x => /短的/.test(x)).pop(), /短的。?$/); }, world(acts(['自訂動作', '短的'], [20, 4], ['no_such_motion', 'also_none'])));
+  google('語音', '開關與快慢記在這台；試聽；關掉後只剩提示音', async t => {
+    await t.click('#main [data-entry=stretch]'); await t.tick(200); await t.fits('選動作'); await t.btn('慢', '.log-talk'); await t.btn('試聽', '.log-talk'); await t.tick(200); eq(await t.run(() => __tts.said.pop().rate), .78); await t.click('.log-talk .tg'); await t.btn('跟著做', 'dialog'); await t.tick(5000); eq(await said(t), []); eq(await beeps(t), ['go', 'go']); eq(await t.run(() => LIFE.keep('stretch-voice')), { on: false, rate: 'slow' });
+  }, world());
+  for (const [name, pre, why] of [['沒有中文語音', '__tts.voices = __tts.voices.slice(0, 2);', /沒有中文語音/], ['語音被擋', "__tts.mode = 'deny';", /擋住了語音/], ['語音沒有回應', "__tts.mode = 'dead';", /語音沒有回應/]]) google('語音', name + '：退回提示音並說明，倒數照走', async t => {
+    await t.click('#main [data-entry=stretch]'); await t.tick(1800); await t.btn('跟著做', 'dialog'); await t.tick(4500); has(await t.text('.fig-tell'), why); await t.tick(7000); eq(await beeps(t), ['go', 'go', 'done']); eq(t.fake.rows('stretches').length, 2);
+  }, world(() => ({ settings: acts(['踮腳', '手腕'], [5, 6], ['calf_raise', 'wrist_circle'])().settings }), pre));
+  google('語音', '稿子：圖庫每個動作都排得進 20、30、45 秒，三種快慢都不相撞，一定有開場做法與收尾', async t => {
+    const bad = await t.run(() => { const out = []; Object.keys(LIFE.fig.MOVES).filter(k => k !== 'cheer').forEach(k => { const M = LIFE.fig.MOVES[k]; if (!LIFE.VOICE.moves[k]) out.push(k + ' 沒有口白'); ['slow', 'mid', 'fast'].forEach(r => { LIFE.voice.keep({ rate: r }); [20, 30, 45].forEach(sec => { const P = LIFE.voice.plan({ code: 'x', name: '站起來放下肩膀', motion: k, known: true, sec, side: M.side, paced: !!M.breath }, { first: true }), end = c => c.at + LIFE.voice.guess(c.items.map(x => x[1]).join('，')); P.forEach((c, i) => { if (end(c) > (P[i + 1] ? P[i + 1].at : sec + .1) - (P[i + 1] ? .3 : 0)) out.push([k, r, sec, c.k, end(c).toFixed(1)].join()); }); const K = P.map(c => c.k); if (!K.includes('open') || !K.includes('end') || (M.side && !K.includes('half'))) out.push(k + sec + K); if (sec >= 30 && P[0].items.length < 3) out.push([k, r, sec, '念不到做法'].join()); }); }); }); return out; }); eq(bad, []);
+  }, world());
+};

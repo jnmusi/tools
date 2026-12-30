@@ -8,6 +8,8 @@ export const STAR_SETTINGS_SHEET_ID = '1e4sSiRKm1_R6VLlaCYmwRt27tt8XUorncY7zoBql
 export const MONEY_SETTINGS_SHEET_ID = '1yIHc1dqokgaVXOWwcCJqAt1wO50V3Kng1J3x4qDrcD4';
 // 生活節奏的試算表「生活數據」（紀錄、清單、設定都在裡面；沒權限的人讀不到）
 export const LIFE_SHEET_ID = '1XVJemCAnZ_LAIdBfvk7WxAPFdHdUyg7sd9WqQ7MZyr8';
+// 手錶小程式寫的舊表：生活節奏頁只讀它的一個分頁，不寫
+export const WATCH_SHEET_ID = '1HdEDn5BWWh9NRBKj7wY-KVSk5HdanbxlG-wC3Tn_68k';
 
 // 設定試算表 meta 分頁 schema_version 必須等於這個值，否則停下來報錯。
 export const SCHEMA_VERSION = 1;
