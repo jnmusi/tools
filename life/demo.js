@@ -16,6 +16,7 @@ window.LIFE_DEMO = (function () {
   cfg('meal.ref_meal_energy_kcal_max', 'number', 'kcal', 900); cfg('meal.ref_day_energy_kcal_max', 'number', 'kcal', null); cfg('meal.ref_meal_protein_g_max', 'number', 'g', null); cfg('meal.ref_day_protein_g_max', 'number', 'g', null);
   cfg('body.part', 'text', '', ['脖子', '手腕', '小腿', '腳踝']); cfg('body.feeling', 'text', '', ['緊緊的', '悶悶的', '刺刺的', '沒力']); cfg('body.intensity_min', 'integer', '', 0); cfg('body.intensity_max', 'integer', '', 10);
   cfg('stretch.action', 'text', '', [['a1', '踮腳尖'], ['a2', '轉手腕'], ['a3', '伸懶腰']]); cfg('stretch.action_sec', 'integer', 's', [['a1', 10], ['a2', 10], ['a3', 15]]);
+  cfg('body.part_spot', 'text', '', [['o1', 'neck'], ['o2', 'wrist'], ['o3', 'calf'], ['o4', 'ankle']]); cfg('stretch.action_motion', 'text', '', [['a1', 'calf_raise'], ['a2', 'wrist_circle'], ['a3', 'reach_up']]); /* 對應到 fig.js 的圖庫 */
   cfg('nap.length_min', 'integer', 'min', [10, 25, 40]); cfg('water.amount_ml', 'integer', 'ml', [120, 240, 360, 480]); cfg('water.custom_enabled', 'boolean', '', true);
 
   [['f01', '燕麥杯', '一杯', 210, 8, ''], ['f02', '烤地瓜', '一條', 180, 3, ''], ['f03', '雞胸沙拉', '一盒', 320, 31, '巷口小館'], ['f04', '味噌湯', '一碗', 60, 4, ''], ['f05', '番茄麵', '一碗', 540, 19, '巷口小館'], ['f06', '每日水果', '一碗', null, null, '']]
@@ -30,6 +31,7 @@ window.LIFE_DEMO = (function () {
   put('meals', 0, '07:35', { meal_type: 'breakfast', title: '燕麥杯、每日水果', eaten_pct: 100, energy_kcal: 210, protein_g: 8, is_nutrition_complete: false });
   put('meals', 0, '09:40', { meal_type: 'snack', title: '一小份點心', energy_kcal: 95 }, 'muse');
   put('water_logs', -1, '15:10', { amount_ml: 240 }); put('water_logs', 0, '09:15', { amount_ml: 240 }); put('body_feelings', 0, '08:50', { body_part_code: 'o1', body_part: '脖子', feeling_code: 'o1', feeling: '緊緊的', intensity: 3 }, 'muse');
+  [[-1, '16:45', 'o1', '脖子', 'o1', '緊緊的', 5], [-2, '15:20', 'o1', '脖子', 'o2', '悶悶的', 4], [-3, '18:05', 'o2', '手腕', 'o4', '沒力', 2], [-4, '19:50', '', '左肩膀上方', 'o1', '緊緊的', 6]].forEach(function (x) { put('body_feelings', x[0], x[1], { body_part_code: x[2], body_part: x[3], feeling_code: x[4], feeling: x[5], intensity: x[6] }); });
   put('supplement_logs', 0, '08:20', { supplement_code: 's01', supplement_name: '保健品甲', schedule_code: 's01_t1', scheduled_at: iso(when(0, '08:10')), dose_count: 1 });
 
   var copy = function (x) { return JSON.parse(JSON.stringify(x)); }, net = function () { if (D.offline) throw new TypeError('沒有網路'); };
