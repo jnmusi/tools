@@ -2,8 +2,8 @@
 // 純函式、不碰畫面與網路，可在 node 測試。缺鍵或格式錯一律丟出 SettingsMapError，列出全部問題，不默默用預設值。
 // 程式碼不含任何家庭資料：名字、日曆、步驟、價目、提醒文字與家規時刻全部來自擁有者私人的設定試算表。
 
-export const VERSION = '12.29.3';
-export const SPEC_VERSION = '1.48';
+export const VERSION = '12.30.0';
+export const SPEC_VERSION = '1.49';
 export const TABS = ['steps', 'prices', 'library', 'old_prices', 'situations', 'texts'];
 export const TIERS = ['home', 'half', 'day'];
 export const KINDS = { new: ['anchor', 'point', 'story', 'timed', 'untimed', 'wait'], old: ['anchor', 'point', 'story', 'step', 'legacy'] };
@@ -23,6 +23,7 @@ export const TEXT_KEYS = ['voice_start', 'voice_start_untimed', 'voice_half', 'v
 // v12.29.1（選填，沒填用內建通用說法）：voice_sleep_late＝晚上不再提故事（v12.29.2 到了聽故事時刻，或記了沒聽）、還有沒好的步驟時每分鐘一句（可用 {n}）；voice_over_zero_sleep＝那時正在做的步驟已經 0 顆（可用 {step}）
 // v12.29.0（選填，沒填就不顯示／不唸那一句，沒有內建說法）：kid_wear_today、kid_wear_tomorrow＝標了 wear 的步驟，計時畫面衣服上面那一行（可用 {lo}、{hi}）；
 //   voice_wear_today、voice_wear_tomorrow、voice_wear_changed＝選到或開始那一步時唸的（可用 {lo}、{hi}、{say}）；衣服對照表在 wear 分頁，見 wear.js
+// v12.30.0（選填，沒填用內建通用說法）：voice_cd_start、voice_cd_warn、voice_cd_stop＝倒數型步驟開始、剩幾分、時間到各唸一次（可用 {step}、{min}）
 export const KID_TEXT_KEYS = ['kid_wait_title', 'tablet_idle', 'kid_pick_hint', 'kid_picked', 'pause_reasons', 'kid_pause_reasons', 'kid_leave_cap', 'kid_now_stars',
   'kid_wear_today', 'kid_wear_tomorrow'];
 // v12.16.0（選填）：news_1–news_3＝等候步驟（steps news=1）時駕駛艙輪流顯示的新聞，每則一句話（text 欄；zhuyin 欄一字一音節）；
@@ -193,6 +194,11 @@ function mapStep(r, P) {
     const day = k => { const t = String(r[k] ?? '').trim(); if (t && !validDate(t)) { P.push(`${where} ${k}「${t}」不是 YYYY-MM-DD 日期，或留白`); return null; } return only(k, t); };
     o.from = day('from'); o.until = day('until'); if (o.from && o.until && o.from > o.until) P.push(`${where} from「${o.from}」晚於 until「${o.until}」`);
     const t = String(r.arrive_by ?? '').trim(), v = normTime(t); if (t && !v) P.push(`${where} arrive_by「${t}」不是 H:MM 時刻，或留白`); o.arriveBy = only('arrive_by', v); }
+  // v12.30.0（選填）：countdown＝倒數型（只能用在新制 timed）：駕駛艙的碼表從 ref_min 倒數到 0 就停，只在開始、剩這麼多分鐘、時間到各講一次；填 0＝中間不講；留白＝照舊往上數
+  { const t = String(r.countdown ?? '').trim(); o.countdown = null; if (t) { if (!/^\d+(\.\d+)?$/.test(t)) P.push(`${where} countdown「${t}」要是 0 以上的分鐘數，或留白`);
+    else if (!(mode === 'new' && kind === 'timed')) P.push(`${where} countdown 只能用在新制 timed 的步驟`);
+    else if (o.ref != null && +t >= o.ref) P.push(`${where} countdown「${t}」要比 ref_min 小`);
+    else o.countdown = +t; } }
   // v12.16.0（選填）：quiet＝1 表示安靜模式（只能用在新制 timed 或 untimed）：這一步計時中駕駛艙不唸計時進度類的提醒（過一半、快到、到參考時間、超時鼓勵、
   // 定時重複提醒、分段引導、問一句），也不放這一步的計時音樂；開始、暫停、繼續、完成與離家倒數照講，畫面與星數不變；留白或 0＝照舊
   { const t = String(r.quiet ?? '').trim(); o.quiet = t === '1'; if (t && t !== '1' && t !== '0') P.push(`${where} quiet「${t}」只能留白、0 或 1`);

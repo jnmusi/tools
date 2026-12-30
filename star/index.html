@@ -5,7 +5,7 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com; font-src https://fonts.gstatic.com; frame-src https://accounts.google.com; connect-src https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com https://sheets.googleapis.com; img-src 'self' data:">
 <title>星星管理室</title>
-<!-- 星星管理室 GitHub 版 v12.29.3（v12.29.3 只改駕駛艙：連按語音只唸一次。v12.29.2：駕駛艙過了聽故事時刻不再提聽故事；本頁畫面與行為不變，不查天氣） -->
+<!-- 星星管理室 GitHub 版 v12.30.0（v12.30.0：設定多倒數型步驟，只有駕駛艙和成長管理室會倒數。v12.29.3 只改駕駛艙：連按語音只唸一次。v12.29.2：駕駛艙過了聽故事時刻不再提聽故事；本頁畫面與行為不變，不查天氣） -->
 <!-- 星星管理室 GitHub 版 v12.28.0（步驟可以分平日和放假日；國定假日從 since 起載入；算法在 engine.js） -->
 <!-- 星星管理室 GitHub 版 v12.27.0（照成長管理室的當天調整與長期調整計算，這一頁沒有操作畫面；算法在 engine.js） -->
 <!-- 星星管理室 GitHub 版 v12.26.0（步驟設定照那一格的日期拿、分級給星、起點太晚不出現的步驟、不給星的步驟不寫 0 顆、平板暫停不限時的原因；算法見 engine.js 開頭） -->
@@ -23,7 +23,7 @@
 <link rel="icon" href="./icons/icon-192.png">
 <link rel="apple-touch-icon" href="./icons/apple-180.png">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="./style.css?v=12.29.3">
+<link rel="stylesheet" href="./style.css?v=12.30.0">
 </head><body>
 <section id="gate" aria-live="polite">
 <h1><span class="star" aria-hidden="true">★</span> 星星管理室</h1>
@@ -59,8 +59,8 @@
   <h2 class="sec">平板背景音樂</h2>
   <div id="pane-music"></div>
 </section>
-<footer>說明與規則見 <a href="#" data-url="spec" target="_blank" rel="noopener">星星管理室 規格 ↗</a>｜GitHub 版 v12.29.3</footer>
+<footer>說明與規則見 <a href="#" data-url="spec" target="_blank" rel="noopener">星星管理室 規格 ↗</a>｜GitHub 版 v12.30.0</footer>
 </div>
 <div id="relogin" hidden><span id="relogin-msg">登入已過期</span><button type="button" id="relogin-btn">重新登入</button></div>
-<script type="module" src="./boot.js?v=12.29.3"></script>
+<script type="module" src="./boot.js?v=12.30.0"></script>
 </body></html>

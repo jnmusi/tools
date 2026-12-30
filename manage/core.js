@@ -486,11 +486,11 @@ function ensureSt(d,k,rep){ var st=findSt(d,k+'|'+(rep||1)); if(!st){ st=newStep
 function kindOf(x,k){ var df=E.defOf(ST,x.slot,k,x.date,x.d); return df?df.kind:''; }
 function runningOf(d,x){ for(var i=0;i<d.steps.length;i++){ var st=d.steps[i], kd=kindOf(x,st.k); if((kd==='timed'||kd==='untimed')&&st.s&&!st.e&&!st.st&&!st.hold)return st; } return null; }
 function waitingOf(d,x){ for(var i=0;i<d.steps.length;i++){ var st=d.steps[i]; if(kindOf(x,st.k)==='wait'&&st.s&&!st.e&&!st.st)return st; } return null; }
-function isDl(x,k){ var df=E.defOf(ST,x.slot,k,x.date,x.d); return !!(df&&df.deadline); }
+function isDl(x,k){ var df=E.defOf(ST,x.slot,k,x.date,x.d); return !!(df&&(df.deadline||df.countdown!=null)); } /* v14.10.0 倒數型跟截止型一樣讓路 */
 function askRun(d,x,sk){ var ru=runningOf(d,x); return ru&&skey(ru)!==sk&&!isDl(x,ru.k)?ru:null; }
 function autoYield(x,d,df,t0){ d.steps.forEach(function(q){ var qd=E.defOf(ST,x.slot,q.k,x.date,x.d); if(!qd||q.k===df.k||!q.s||q.e||q.st)return;
   if(qd.kind==='wait'&&(E.endsOn(qd,d)?qd.endsOn===df.k:(df.kind==='timed'||df.deadline))){ q.e=nowTP(t0).hm; q.eAt=t0; clearRunIf(x,q); }
-  else if(qd.deadline&&!q.hold){ q.hold=t0; clearRunIf(x,q); } }); }
+  else if((qd.deadline||qd.countdown!=null)&&!q.hold){ if(q.pausedAt)nResume(x,q); q.hold=t0; clearRunIf(x,q); } }); }
 function markOf(d,x){ var m=0, busy=false; d.steps.forEach(function(q){ var qd=E.defOf(ST,x.slot,q.k,x.date,x.d); if(!qd)return;
   [q.mAt,q.eAt,q.hold].forEach(function(v){ if(v&&+v>m)m=+v; }); E.segsOf(q).forEach(function(g){ if(g.eAt&&+g.eAt>m)m=+g.eAt; });
   if(q.s&&!q.e&&!q.st&&(qd.kind==='wait'||(qd.deadline&&!q.hold)))busy=true; }); return busy?null:(m||null); }
@@ -564,7 +564,9 @@ function unfix(st){ if(st){ delete st.starsFixed; delete st.starsFixedSig; } }
 /* v13.1.0：比對加上試跑旗標（試跑那格與今天的真格同日同時段，不能互相清掉或改到對方的 running） */
 function runCell(x){ var r=RUN.running; return !!(r&&r.date===x.date&&r.slot===x.slot&&!!r['try']===!!x.isTry); }
 function isRunOf(x,st){ return runCell(x)&&RUN.running.k===st.k&&(RUN.running.rep||1)===E.repOf(st); }
-function nDoFinish(x,d,st){ var df=E.defOf(ST,x.slot,st.k,x.date,x.d); unfix(st); if(st.pausedAt)nResume(x,st); delete st.hold; var t1=Date.now(); st.e=nowTP(t1).hm; st.eAt=t1; if(x.live&&st.sAt)UI.nundoF={fkey:UI.fkey,sk:skey(st),at:Date.now()};
+/* v14.10.0 倒數型被別的步驟暫停的那一段算暫停，接著倒數時剩下的時間不變 */
+function unhold(st){ if(st.hold)st.pausedMs=(+st.pausedMs||0)+Math.max(0,Date.now()-st.hold); }
+function nDoFinish(x,d,st){ var df=E.defOf(ST,x.slot,st.k,x.date,x.d); unfix(st); if(st.pausedAt)nResume(x,st); if(df.kind==='timed')unhold(st); delete st.hold; var t1=Date.now(); st.e=nowTP(t1).hm; st.eAt=t1; if(x.live&&st.sAt)UI.nundoF={fkey:UI.fkey,sk:skey(st),at:Date.now()};
   var r=sStars(x,df,st,false);
   if(isRunOf(x,st))RUN.running=null;
   RUN.lastDone={date:x.date,slot:x.slot,k:E.nameOf(st),stars:r.stars,at:nowIso(),rs:st.sAt?new Date(+st.sAt).toISOString():null}; if(x.isTry)RUN.lastDone['try']=true; }
@@ -626,7 +628,7 @@ function act0(a,ds){ var x=nctx(), d=x.d, sk=ds.k||'', st=sk?findSt(d,sk):null, 
   if(a==='nmakeup'){ if(!canUnfin(x,st)){ H.toast('這一步不能補做了'); H.render(); return; } var tm=Date.now(); unfix(st);
     st.segs=(st.segs||[]).concat([{s:st.s,e:st.e,sAt:st.sAt,eAt:st.eAt!=null?st.eAt:null,pms:runPms(st)}]); st.s=nowTP(tm).hm; st.sAt=tm; st.e=null; delete st.eAt; st.pausedAt=null; st.pzReason='';
     RUN.running=runOfSt(x,st); if(RUN.lastDone&&RUN.lastDone.k===E.nameOf(st)&&RUN.lastDone.date===x.date&&RUN.lastDone.slot===x.slot)RUN.lastDone=null; UI.nundoF=null; if(UI.nflash)UI.nflash[UI.fkey]=null; feed('你','接著補做 '+E.nameOf(st)); saveND(d,true); return; }
-  if(a==='ndlgo'){ if(!st||!st.hold||st.e)return; var rdl=runningOf(d,x); if(rdl){ H.toast('先完成「'+E.nameOf(rdl)+'」再繼續'); return; } delete st.hold; if(x.live&&st.sAt)RUN.running=dlRun(x,st); UI.kidPick=null; saveND(d,true); return; }
+  if(a==='ndlgo'){ if(!st||!st.hold||st.e)return; var rdl=runningOf(d,x); if(rdl){ H.toast('先完成「'+E.nameOf(rdl)+'」再繼續'); return; } var hdf=E.defOf(ST,x.slot,st.k,x.date,x.d); if(hdf&&hdf.kind==='timed')unhold(st); delete st.hold; if(x.live&&st.sAt)RUN.running=hdf&&hdf.kind==='timed'?runOfSt(x,st):dlRun(x,st); UI.kidPick=null; saveND(d,true); return; }
   /* v14.8.0 今晚（今早）到這裡：還沒做完的一次記「沒做」，做完的不動；故事不動，收尾時另外問 */
   if(a==='nendrest'){ if(!x.live)return; var rest=restOf(x), sb1=standbyOf(d); if(!rest.length)return; if(sb1)mvCancel(x,d,sb1);
     rest.forEach(function(q){ var s2=ensureSt(d,q.k,q.rep); unfix(s2); clearRunIf(x,s2); s2.st='skip'; s2.s=null; s2.e=null; s2.pausedAt=null; ['mv','hold','sAt','eAt','segs','kpb'].forEach(function(f){ delete s2[f]; }); });

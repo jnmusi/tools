@@ -170,22 +170,26 @@ function echoHtml(){ var ok=NET.actAt&&Date.now()-NET.actAt<120000; if(!ok)retur
   var tg=MG.tabletGot(), a='<span class="ok">'+IC.chk+'另一台已同步</span>';
   if(tg===true)a+='<span class="ok">'+IC.chk+'平板已收到</span>'; else if(tg===false&&MG.tabletState().known)a+='<span class="dim">平板還沒收到</span>';
   return '<div class="echo">'+a+'</div>'; }
-function clockTick(id,s0,pms,pat,refMin){ V.tick.push(function(){ var el=$(id); if(!el)return; var sec=((pat||Date.now())-s0-pms)/1000; el.textContent=mmss(sec); el.classList.toggle('over',!!refMin&&sec>refMin*60); }); }
+function clockTick(id,s0,pms,pat,refMin,cd){ V.tick.push(function(){ var el=$(id); if(!el)return; var sec=((pat||Date.now())-s0-pms)/1000; el.textContent=cd?cdTxt(sec,refMin):mmss(sec); el.classList.toggle('over',!!refMin&&sec>refMin*60);
+  if(cd&&$('hproj'))$('hproj').textContent=cdMsg(sec,refMin); }); }
+/* v14.10.0 倒數型步驟（steps countdown）：主卡顯示剩下的時間，到 0:00 停住、提醒檢查進度 */
+function cdTxt(sec,ref){ return mmss(Math.max(0,Math.ceil(ref*60-sec))); }
+function cdMsg(sec,ref){ return sec>=ref*60?'檢查進度':'時間到就停'; }
 function runCard(x,st){ var df=E.defOf(ST,x.slot,st.k,x.date,x.d), kd=df.kind, ref=kd==='timed'?E.refOf(df,st):null, paused=!!st.pausedAt, sk=MG.skey(st), s0=+st.sAt-MG.segNet(st), pms=MG.runPms(st);
-  var refL=ref!=null?'參考 '+refTxt(ref)+(df.refAlt!=null&&st['var']==='alt'?'（'+esc(df.refAltLabel)+'）':''):(df.deadline&&ST.dl&&ST.dl.stop?'收尾 '+ST.dl.stop:'不計時');
+  var cd=ref!=null&&df.countdown!=null, refL=cd?'倒數 '+refTxt(ref)+(x.slot==='M'&&ST.dl&&ST.dl.stop?'，最晚 '+ST.dl.stop+' 收':''):ref!=null?'參考 '+refTxt(ref)+(df.refAlt!=null&&st['var']==='alt'?'（'+esc(df.refAltLabel)+'）':''):(df.deadline&&ST.dl&&ST.dl.stop?'收尾 '+ST.dl.stop:'不計時');
   var ck=MG.checksOf(x,st), got=(st.chk||[]).filter(function(i){return i<ck.length}).length;
   var ckl=ck.length?'<div class="ckline">檢查 '+got+'/'+ck.length+'<span class="dots">'+ck.map(function(c,i){ return '<i class="'+((st.chk||[]).indexOf(i)>=0?'on':'')+'"></i>'; }).join('')+'</span><span>按完成時逐項確認</span></div>':'';
-  clockTick('hclock',s0,pms,st.pausedAt||0,ref);
+  clockTick('hclock',s0,pms,st.pausedAt||0,ref,cd);
   var p=projStars(x,st), lv=pastLeave(x);
-  V.tick.push(function(){ var el=$('hproj'); if(!el)return; var q=projStars(x,st); el.textContent=projTxt(q); });
+  if(!cd)V.tick.push(function(){ var el=$('hproj'); if(!el)return; var q=projStars(x,st); el.textContent=projTxt(q); });
   var sec0=((st.pausedAt||Date.now())-s0-pms)/1000;
   if(paused){ var why=st.pzReason||((st.reasons||[]).slice(-1)[0])||'', kpb=st.kpb&&st.kpo===st.kpb.id;
     V.tick.push(function(){ var el=$('hpz'); if(el)el.textContent=mmss((Date.now()-st.pausedAt)/1000); });
     return '<div class="card hero pause" id="hero"><div><div class="hname">'+esc(nm(st))+'</div><div class="hsub">暫停中'+(why?' · '+esc(why):'')+(kpb?' · 平板的暫停，'+MG.kpbNote(st):'')+' · 已停 <span id="hpz" class="num">'+mmss((Date.now()-st.pausedAt)/1000)+'</span></div></div>'
-      +'<div class="hline"><div class="clock" id="hclock">'+mmss(sec0)+'</div><div class="proj">碼表停住<b>'+esc(refL)+'</b></div></div>'
+      +'<div class="hline"><div class="clock" id="hclock">'+(cd?cdTxt(sec0,ref):mmss(sec0))+'</div><div class="proj">碼表停住<b>'+esc(refL)+'</b></div></div>'
       +'<div class="acts">'+btn('act','繼續','big b-warn',dA({act:'nresume',k:sk}))+btn('step','其他','big b-sec',dA({k:sk}))+'</div>'+echoHtml()+'</div>'; }
   return '<div class="card hero run" id="hero"><div><div class="hname">'+esc(nm(st))+'</div><div class="hsub">'+esc(st.s)+' 開始'+(E.segsOf(st).length?'（補做）':'')+' · '+esc(refL)+'</div></div>'
-    +'<div class="hline"><div class="clock'+(ref&&sec0>ref*60?' over':'')+'" id="hclock">'+mmss(sec0)+'</div><div class="proj">現在完成'+(lv?' <span class="tagw">'+esc(lv)+'</span>':'')+'<b id="hproj">'+projTxt(p)+'</b></div></div>'
+    +'<div class="hline"><div class="clock'+(ref&&sec0>ref*60?' over':'')+'" id="hclock">'+(cd?cdTxt(sec0,ref):mmss(sec0))+'</div><div class="proj">'+(cd?'不計星':'現在完成')+(lv&&!cd?' <span class="tagw">'+esc(lv)+'</span>':'')+'<b id="hproj">'+(cd?cdMsg(sec0,ref):projTxt(p))+'</b></div></div>'
     +ckl+'<div class="acts">'+btn('done','完成','big b-pri',dA({k:sk}))+(kd==='timed'?btn('sheet','暫停','big b-sec',dA({s:'pause',k:sk})):'')+btn('step','其他','big b-sec',dA({k:sk}))+'</div>'+echoHtml()+'</div>'; }
 function moveCard(x,st){ var sk=MG.skey(st), go=st.mv&&st.mv.go, df=E.defOf(ST,x.slot,st.k,x.date,x.d), ref=df.kind==='timed'?E.refOf(df,st):null;
   if(!go){ var au=MG.mvAuto(st); V.tick.push(function(){ var el=$('hmv'); if(el)el.textContent=String(Math.max(0,Math.ceil((au-Date.now())/1000))); });
@@ -193,7 +197,7 @@ function moveCard(x,st){ var sk=MG.skey(st), go=st.mv&&st.mv.go, df=E.defOf(ST,x
   var at=+st.sAt; V.tick.push(function(){ var el=$('hmv'); if(el)el.textContent=String(Math.max(0,Math.ceil((at-Date.now())/1000))); if(Date.now()>=at)render(); });
   return '<div class="card hero wait" id="hero"><div><div class="hname">'+esc(nm(st))+'</div><div class="hsub">平板倒數中，'+esc(hmsOf(at))+' 開始計時</div></div><div class="hline"><div class="clock"><span id="hmv">'+Math.max(0,Math.ceil((at-Date.now())/1000))+'</span><small> 秒</small></div><div class="proj">後開始'+(ref!=null?'<b>參考 '+refTxt(ref)+'</b>':'')+'</div></div><div class="acts">'+btn('act','取消開始','big b-sec wide',dA({act:'nmvx',k:sk}))+'</div>'+echoHtml()+'</div>'; }
 function stepSub(x,df){ if(df.kind==='wait')return '等候，不計星'+(E.endsOn(df,x.d)?'，「'+esc(df.endsOn)+'」開始時結束':'');
-  var a=[]; if(df.kind==='timed'){ var ref=E.refOf(df,{'var':x.d.refVar==='alt'?'alt':null}); a.push('參考 '+refTxt(ref)+(df.refBy==='day'?'（今天改的）':'')); } else a.push(df.deadline?'截止型'+(ST.dl&&ST.dl.stop?'，收尾 '+ST.dl.stop:''):'不計時，做完按一下');
+  var a=[]; if(df.kind==='timed'){ var ref=E.refOf(df,{'var':x.d.refVar==='alt'?'alt':null}); a.push((df.countdown!=null?'倒數 ':'參考 ')+refTxt(ref)+(df.refBy==='day'?'（今天改的）':'')); } else a.push(df.deadline?'截止型'+(ST.dl&&ST.dl.stop?'，收尾 '+ST.dl.stop:''):'不計時，做完按一下');
   if(df.move)a.push('要先搬平板'); return a.join(' · '); }
 function waitLine(x){ var w=MG.waitingOf(x.d,x); if(!w)return ''; return '<div class="waitln">等候「'+esc(nm(w))+'」中 · '+esc(w.s)+' 起'+btn('act','結束等候','mini',dA({act:'nfinish',k:MG.skey(w)}))+'</div>'; }
 function heroHtml(x){ var d=x.d, ru=MG.runningOf(d,x), sb=MG.standbyOf(d);
