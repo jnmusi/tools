@@ -1,0 +1,74 @@
+/* 人偶、人形圖、伸展示範的樣式。類別一律 fig- 開頭。明暗各調一套：深色時衣服和頭髮提亮，才不會融進背景 */
+:root{--fig-skin:light-dark(#E2A884,#D79F7C);--fig-skin2:light-dark(#D3977A,#BC8767);--fig-hair:light-dark(#2B4436,#6E8D79);--fig-top:light-dark(#A3B594,#B4C6A2);--fig-pant:light-dark(#33564A,#4F7D64);--fig-pant2:light-dark(#284639,#3E6650);--fig-sand:light-dark(#F3ECDD,#2B3128);--fig-sand2:light-dark(#DECFB2,#5C5D47);--fig-clay:light-dark(#C4603A,#F09069)}
+.fig-svg{display:block;width:100%;height:100%;fill:none;overflow:hidden}.fig-defs{position:absolute;stroke:none;pointer-events:none}
+.fig-svg :is(path,circle,ellipse,rect){stroke:none}
+.fig-skin{fill:var(--fig-skin)}.fig-neck,.fig-far{fill:var(--fig-skin2)}.fig-hair{fill:var(--fig-hair)}.fig-top{fill:var(--fig-top)}.fig-pant{fill:var(--fig-pant)}.fig-farp{fill:var(--fig-pant2)}.fig-nail{fill:light-dark(#F0C6AA,#EDC4A6)}
+.fig-svg .fig-grain{fill:url(#fig-grain)}.fig-g1{fill:light-dark(rgba(255,255,255,.2),rgba(255,255,255,.13))}.fig-g2{fill:rgba(20,30,20,.12)}.fig-shade{fill:url(#fig-sh)}.fig-s0{stop-color:#1E2D1E;stop-opacity:0}.fig-s1{stop-color:#1E2D1E;stop-opacity:.15}
+.fig-svg pattern circle{stroke:none}.fig-svg :is(.fig-line,.fig-fold,.fig-blade,.fig-bark){fill:none;stroke-width:1.1}.fig-svg .fig-line{stroke:light-dark(#B97A59,#9A6A4D)}.fig-svg .fig-fold{stroke:light-dark(#24402F,#3A604A);stroke-width:1}.fig-svg .fig-blade{stroke:light-dark(#7F9471,#8BA27A);stroke-width:1.4;fill:var(--fig-clay);fill-opacity:.2}.fig-svg .fig-near{stroke:var(--fig-skin2);stroke-width:.9}.fig-svg .fig-ear{stroke:var(--fig-skin2);stroke-width:.8}
+.fig-floor{fill:light-dark(#E3DAC5,#1D221C)}.fig-stool{color:light-dark(#C9A679,#A58A62)}.fig-stool rect{fill:currentColor}.fig-svg .fig-stool path{stroke:currentColor;stroke-width:6;fill:none}
+.fig-tree path{fill:light-dark(#C7AE8A,#8A7656)}.fig-svg .fig-tree .fig-leaf{fill:light-dark(#7F9A6C,#8FAE7C)}.fig-svg .fig-tree .fig-bark{fill:none;stroke:light-dark(#A58A63,#B39E79);stroke-width:2}
+.fig-svg .fig-ar{stroke:var(--fig-clay);stroke-width:4;fill:none;transition:opacity .35s}.fig-svg .fig-tipp,.fig-tipp{stroke:var(--fig-clay);stroke-width:2;fill:none}
+
+/* 示範的底：一塊沙色的地 */
+.fig-stage,.fig-card,.fig-pc .fig-th{background:var(--fig-sand);border-radius:22px;position:relative;overflow:hidden}
+.fig-svg .fig-as{transition:opacity .35s}
+
+/* 人形圖 */
+.fig-map{position:relative;min-height:0;height:100%;perspective:900px}.fig-card{height:100%;transform-style:preserve-3d}
+.fig-face{position:absolute;inset:0;backface-visibility:hidden;transition:transform .55s cubic-bezier(.3,.9,.3,1),opacity .3s;cursor:pointer;touch-action:manipulation}
+.fig-map[data-view=f] .fig-face:last-child{transform:rotateY(180deg);opacity:0;pointer-events:none}.fig-map[data-view=b] .fig-face:first-child{transform:rotateY(-180deg);opacity:0;pointer-events:none}
+.fig-lr{position:absolute;bottom:8px;min-width:26px;text-align:center;font-size:13px;line-height:26px;border-radius:99px;background:color-mix(in srgb,var(--sol) 78%,transparent);color:var(--ink);pointer-events:none}.fig-l{left:66px}.fig-r{right:66px}
+.fig-hit{fill:transparent}.fig-svg .fig-dot{fill:var(--fig-pant);opacity:0}.fig-svg .fig-mine .fig-dot{fill:#FFFFFF;stroke:var(--fig-clay);stroke-width:1;opacity:.95}.fig-sp{outline:0;cursor:pointer}.fig-svg .fig-sp:focus-visible .fig-hit{stroke:var(--acc);stroke-width:1.6}.fig-svg .fig-sp[aria-pressed=true] .fig-dot{opacity:0}
+.fig-lay{pointer-events:none}.fig-w0,.fig-w1,.fig-w2{stop-color:light-dark(#C93F1C,#FF6B3D)}.fig-w0{stop-opacity:.95}.fig-w1{stop-opacity:.6}.fig-w2{stop-opacity:0}.fig-p0,.fig-p1,.fig-p2{stop-color:light-dark(#B5533A,#F58A60)}.fig-p0{stop-opacity:.5}.fig-p1{stop-opacity:.32}.fig-p2{stop-opacity:0}
+.fig-svg .fig-rim{fill:none;stroke:light-dark(#A93A1A,#FFB294);stroke-width:1.3}.fig-hot{animation:fig-in .5s var(--spr)}.fig-hot .fig-rim{animation:fig-pulse 1.8s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes fig-in{from{transform:scale(.2);opacity:0}}@keyframes fig-pulse{50%{transform:scale(1.14);opacity:.45}}
+/* 圖旁邊的兩排按鈕 */
+.fig-rail{position:absolute;top:8px;display:grid;gap:4px}.fig-rail.fig-z{left:8px}.fig-rail.fig-t{right:8px}.fig-rail button{min-width:48px;min-height:44px;padding:0 8px;border-radius:14px;font-size:13.5px;color:var(--mute);background:color-mix(in srgb,var(--sol) 72%,transparent);transition:scale .4s var(--spr),background-color .18s}.fig-rail button:active{scale:.92}.fig-rail button[aria-pressed=true]{background:var(--pri);color:var(--pi);font-weight:600}
+.fig-turn{display:grid;justify-items:center;align-content:center;gap:1px;line-height:1.2}.fig-turn svg{width:20px;height:20px}.fig-rail .fig-turn{min-height:56px;color:var(--ink);background:var(--sol);box-shadow:var(--sh)}
+
+/* 身體感覺這張面板：手機上下排，寬的畫面左右排，都不用捲 */
+.fig-body{display:grid;gap:10px;grid-template-rows:minmax(150px,1fr) auto;height:100%}.fig-side{display:grid;gap:10px;align-content:start}
+.sheet:has(.fig-body) .sw{height:min(86dvh,760px)}.sheet:has(.fig-body) .sb{padding-block:2px 12px}
+.fig-at{display:flex;align-items:center;gap:8px;min-height:44px}.fig-at b{flex:1;font-weight:500;font-size:19px;line-height:1.25}.fig-at b.fig-no{color:var(--mute);font-weight:400;font-size:16px}.fig-at .b.s{padding:0 12px;font-size:13.5px}.fig-hist{background:color-mix(in srgb,var(--fig-clay) 15%,transparent)!important}
+.fig-words{overflow:auto;height:100%;align-content:start;padding:4px 0}
+.fig-fes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}.fig-fe{display:grid;justify-items:center;align-content:center;gap:1px;min-height:62px;padding:4px 2px;border-radius:16px;background:var(--two);font-size:13px;line-height:1.25;transition:scale .4s var(--spr),background-color .18s}.fig-fe:active{scale:.92}.fig-fe span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fig-fe[aria-pressed=true]{background:var(--pri);color:var(--pi);font-weight:600}
+.fig-ic{width:32px;height:32px;stroke-width:2.3;color:var(--fig-clay);overflow:visible}.fig-fe[aria-pressed=true] .fig-ic{color:inherit}.fig-ic .fig-solid{fill:currentColor;stroke:none}.fig-ic .fig-fill{fill:currentColor;fill-opacity:.28}
+/* 小圖示的動作：打開時動三次，選到的一直動 */
+.fig-ic *{animation-duration:1.6s;animation-timing-function:ease-in-out;animation-iteration-count:3;transform-box:fill-box;transform-origin:center}.fig-fe[aria-pressed=true] .fig-ic *{animation-iteration-count:infinite}
+.fig-soft{fill:currentColor;fill-opacity:.2;stroke:none}.fig-i1{animation-name:fig-breath}.fig-i2{animation-name:fig-breath;animation-delay:.2s}@keyframes fig-breath{50%{transform:scale(1.28);opacity:.5}}
+.fig-beat{stroke-dasharray:100;animation-name:fig-beat}@keyframes fig-beat{0%{stroke-dashoffset:100}45%,100%{stroke-dashoffset:0}}
+.fig-tw{animation-name:fig-tw}.fig-ic .fig-tw{animation-duration:.9s;animation-iteration-count:5}@keyframes fig-tw{50%{opacity:.15;transform:scale(.6)}}
+.fig-jab{animation-name:fig-jab}@keyframes fig-jab{0%,55%,100%{transform:scale(1)}65%{transform:scale(.55)}75%{transform:scale(1.2)}}
+.fig-jam{animation-name:fig-jam}@keyframes fig-jam{0%,100%{transform:translateX(3.5px)}20%,34%,48%{transform:none}27%,41%{transform:translateX(1.5px)}}
+.fig-sqa{animation-name:fig-sqa}.fig-sqb{animation-name:fig-sqb}.fig-sqm{animation-name:fig-sqm}@keyframes fig-sqa{50%{transform:translateX(4px)}}@keyframes fig-sqb{50%{transform:translateX(-4px)}}@keyframes fig-sqm{50%{transform:scaleX(.55)}}
+.fig-w1a,.fig-w2a,.fig-w3a{animation-name:fig-wave}.fig-w2a{animation-delay:.15s}.fig-w3a{animation-delay:.3s}@keyframes fig-wave{50%{transform:translateY(3px) scaleY(.6)}}
+.fig-bub{animation-name:fig-bub}@keyframes fig-bub{0%{transform:translateY(4px) scale(.5);opacity:.2}60%{opacity:1}100%{transform:translateY(-17px);opacity:0}}
+.fig-press{animation-name:fig-press}@keyframes fig-press{50%{transform:translateY(5px)}}.fig-puff{animation-name:fig-puff}@keyframes fig-puff{50%{transform:scale(1.45)}}.fig-lick{transform-origin:bottom!important;animation-name:fig-lick}@keyframes fig-lick{25%{transform:scale(.92,1.08) skewX(4deg)}60%{transform:scale(1.05,.92) skewX(-4deg)}}.fig-sag{animation-name:fig-sag}@keyframes fig-sag{50%{transform:translateY(-3px)}}
+
+/* 強度：楔形軌道，拖到哪裡塗到哪裡 */
+.fig-lv{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;column-gap:14px}.fig-lv output{display:grid;width:86px;line-height:1.15}.fig-lv output b{font-weight:400;font-size:34px;letter-spacing:-.02em}.fig-lv output small{font-size:13px;color:var(--mute);min-height:2.4em;display:flex;align-items:center}
+.fig-rg{position:relative;height:60px;display:grid;align-items:center}.fig-rg::before,.fig-rg::after{content:"";position:absolute;inset:16px 4px;clip-path:polygon(0 72%,100% 0,100% 100%,0 100%);border-radius:0 8px 8px 0;background:var(--two)}.fig-rg::after{background:linear-gradient(90deg,var(--fig-sand2),var(--fig-clay));clip-path:polygon(0 72%,calc(var(--v)*100%) calc(72% - var(--v)*72%),calc(var(--v)*100%) 100%,0 100%)}
+.fig-rg input{appearance:none;position:relative;z-index:1;width:100%;height:60px;margin:0;background:none;cursor:grab;touch-action:pan-y}.fig-rg input:active{cursor:grabbing}.fig-rg input::-webkit-slider-thumb{appearance:none;width:34px;height:34px;border-radius:50%;background:var(--sol);border:4px solid var(--fig-clay);box-shadow:0 3px 10px rgba(20,30,20,.28);transition:scale .35s var(--spr)}.fig-rg input:active::-webkit-slider-thumb{scale:1.22}.fig-rg input::-moz-range-thumb{width:28px;height:28px;border-radius:50%;background:var(--sol);border:4px solid var(--fig-clay)}.fig-rg.fig-un input::-webkit-slider-thumb{border-style:dashed;border-color:var(--mute);animation:fig-nudge 1.5s ease-in-out 2}@keyframes fig-nudge{50%{transform:translateX(16px)}}
+.fig-more{border-top:1px solid var(--line)}.fig-more summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--mute);font-size:14px;list-style:none}.fig-more summary::-webkit-details-marker{display:none}.fig-more summary svg{width:18px;transition:rotate .25s}.fig-more[open] summary svg{rotate:180deg}.fig-more .fd{margin:4px 0 14px}
+@media(min-width:900px){.fig-body{grid-template:minmax(0,1fr)/minmax(0,1.05fr) minmax(0,1fr);gap:24px}.fig-side{gap:16px;overflow:auto;padding:2px}.sheet:has(.fig-body) .sw{height:min(84dvh,620px)}.fig-fe{min-height:72px;font-size:13.5px}}
+@media(max-width:600px) and (max-height:760px){.fig-body,.fig-side{gap:6px}.fig-fe{min-height:54px}.fig-ic{width:26px;height:26px}.fig-rg,.fig-rg input{height:50px}.fig-at{min-height:40px}.fig-rail{gap:2px}.fig-lv output b{font-size:28px}.fig-body{grid-template-rows:minmax(190px,1fr) auto}}
+
+/* 記完之後那句話裡的小人 */
+.fig-tiny{width:44px;height:52px;margin:-6px 0 -6px -8px;flex:none}#toast.fig-say{gap:10px;border-radius:26px}#toast.fig-say .fig-go{background:#8FD6A6;color:#10231A;border-radius:99px;padding:0 14px;min-height:44px;margin:0}
+
+/* 選動作 */
+.fig-pick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.fig-pc{position:relative;display:grid;gap:5px;justify-items:stretch;text-align:center;border-radius:20px;padding:5px 5px 9px;background:var(--two);transition:scale .4s var(--spr),background-color .18s}.fig-pc:active{scale:.95}.fig-pc .fig-th{display:block;height:128px;border-radius:16px;transition:opacity .2s}.fig-pc b{font-weight:500;font-size:14px;line-height:1.3;min-height:2.6em;display:grid;place-items:center;text-wrap:balance}.fig-pc small{font-size:12.5px;color:var(--mute)}.fig-pc i{position:absolute;z-index:1;right:11px;top:11px;width:26px;height:26px;border-radius:50%;border:2px solid var(--mute);background:var(--sol);display:grid;place-items:center;color:transparent}.fig-pc i svg{width:16px;stroke-width:3}
+.fig-pc[aria-pressed=true]{background:color-mix(in srgb,var(--pri) 20%,var(--sol));box-shadow:inset 0 0 0 2px var(--pri)}.fig-pc[aria-pressed=true] i{background:var(--pri);border-color:var(--pri);color:var(--pi)}.fig-pc[aria-pressed=false] .fig-th{opacity:.55}
+.fig-sum{margin:12px 0 0}
+
+/* 跟著做 */
+.fig-run{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:10px;height:100%}.sheet:has(.fig-run) .sw{height:min(88dvh,780px)}.fig-seg{display:flex;gap:5px}.fig-seg i{flex:1;height:6px;border-radius:9px;background:var(--two);overflow:hidden}.fig-seg i::before{content:"";display:block;height:100%;width:calc(var(--v,0)*100%);background:var(--acc);border-radius:9px}.fig-seg .fig-skip::before{display:none}
+.fig-stage{min-height:200px}.fig-stage>.fig-svg{position:absolute;inset:0;animation:fig-swap .5s ease-out}@keyframes fig-swap{from{opacity:0;transform:translateX(24px)}}
+.fig-stage .dial{position:absolute;left:12px;top:12px;background:color-mix(in srgb,var(--sol) 78%,transparent);border-radius:50%}.fig-run .dial b{font-size:32px}.fig-run .dial span{font-size:12px}.fig-run .dial circle{stroke-width:6}
+.fig-next{position:absolute;right:12px;top:12px;width:84px;border-radius:16px;background:color-mix(in srgb,var(--sol) 78%,transparent);padding:5px 5px 7px;text-align:center;font-size:12.5px;line-height:1.3}.fig-next .fig-svg{height:62px}.fig-next span{color:var(--mute);display:block}
+.fig-br{justify-self:center;display:flex;align-items:center;gap:9px;min-height:40px;padding:0 17px 0 9px;border-radius:99px;background:var(--two);font-size:18px;font-weight:600;white-space:nowrap}.fig-br i{width:26px;height:26px;border-radius:50%;background:var(--fig-pant);scale:var(--v,.5)}.fig-br.fig-free{font-size:14px;font-weight:500;color:var(--mute);padding-left:17px}.fig-br.fig-free i{display:none}
+.fig-flip{position:absolute;inset:0;display:grid;place-items:center;pointer-events:none}.fig-flip b{background:var(--pri);color:var(--pi);border-radius:99px;padding:12px 26px;font-size:24px;font-weight:600;animation:fig-in .5s var(--spr)}
+.fig-tell{text-align:center;display:grid;gap:4px;align-content:start;min-height:152px}.fig-tell p{margin:0;font-size:16px;line-height:1.5}.fig-tell .m{font-size:13.5px}.fig-tell .fig-care{color:light-dark(#8A4A14,#F2B48E);font-weight:500}
+.fig-done{display:grid;justify-items:center;gap:8px;text-align:center}.fig-done .fig-stage{width:100%;height:280px}.fig-done h3{font-size:26px;font-weight:400}.fig-done p{margin:0}.fig-did{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:6px}.fig-did span{width:56px;height:64px;border-radius:14px;background:var(--fig-sand);overflow:hidden}
+@media(min-width:900px){.fig-tell{min-height:130px}.sheet:has(.fig-run){width:min(640px,calc(100vw - 40px))}.fig-stage .dial{--d:108px!important}.fig-next{width:104px}.fig-next .fig-svg{height:80px}}
+@media(max-height:760px) and (max-width:600px){.fig-pc .fig-th{height:98px}.fig-pc b{min-height:1.3em}.fig-tell{min-height:128px}.fig-tell p{font-size:15px}}
