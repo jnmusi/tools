@@ -15,18 +15,18 @@
   var tell = G.tell = function () { document.dispatchEvent(new Event('life-log')); };
   G.listen = function (fn) { document.addEventListener('life-log', fn); return function () { document.removeEventListener('life-log', fn); }; };
 
-  /* 登記與更正用同一張表單：{ table, title, sub, edit:要更正的那筆, fields:[…], data() → 欄位, photo:可以附照片, say, body:取代 fields 的外層 } */
+  /* 登記與更正用同一張表單：{ table, title, sub, edit:要更正的那筆, fields:[…], data() → 欄位, photo:可以附照片, say, bye() → 存好後演完一小段動作要幾毫秒，再收面板 } */
   G.form = function (o) {
     var when = LIFE.when(o.edit ? { value: new Date(o.edit.occurred_at) } : { label: '時刻' }), note = LIFE.text({ label: '備註', placeholder: '可以不寫', value: o.edit && o.edit.note }), pic = o.photo ? LIFE.photo.picker() : null;
-    var s = LIFE.sheet({ title: (o.edit ? '更正：' : '') + o.title, sub: o.sub, body: [o.fields, pic ? LIFE.field(o.edit ? '加照片' : '照片', pic) : null, LIFE.field(o.whenLabel || '什麼時候', when), LIFE.field('備註', note)],
+    var done = false, s = LIFE.sheet({ title: (o.edit ? '更正：' : '') + o.title, sub: o.sub, body: [o.fields, pic ? LIFE.field(o.edit ? '加照片' : '照片', pic) : null, LIFE.field(o.whenLabel || '什麼時候', when), LIFE.field('備註', note)],
       foot: [LIFE.btn(o.edit ? '存更正' : '記下', function () {
-        var shots = [], row = LIFE.save(function () {
+        if (done) return; var shots = [], row = LIFE.save(function () {
           if (pic) shots = pic.get(); var v = Object.assign(o.data(), { note: note.get() }), t = when.get();
           if (o.save) return o.save(v, t);
           if (!o.edit) return LIFE.store.add(o.table, Object.assign(v, { occurred_at: t }));
           if (t.getTime() !== Date.parse(o.edit.occurred_at)) v.occurred_at = t; return LIFE.store.correct(o.table, o.edit.id, v);
-        }, { say: o.edit ? '改好了' : o.say, sheet: s, undo: o.edit ? null : o.undo || function (r) { G.drop(o.table, [r]); } });
-        if (row) { if (shots.length) LIFE.photo.attach(o.table, row, shots); tell(); }
+        }, { say: o.edit ? '改好了' : o.say, sheet: o.bye ? null : s, undo: o.edit ? null : o.undo || function (r) { G.drop(o.table, [r]); } });
+        if (row) { done = true; if (shots.length) LIFE.photo.attach(o.table, row, shots); tell(); if (o.bye) setTimeout(s.close, o.bye()); }
       }, 'p')] });
     return s;
   };
@@ -55,7 +55,9 @@
     catch (e) { console.warn(e); await Promise.all(ALL.map(async function (t) { try { var r = await LIFE.store.read(t); d[t] = r[t]; d.at = Math.min(d.at || Infinity, r.at); } catch (x) { d.bad.push(t); d.why = x.message; } })); }
     got = ALL.filter(function (t) { return !d.bad.includes(t); }); return d;
   }
-  var tile = function (o) { return h(o.go ? 'button' : 'div', { type: o.go ? 'button' : null, class: 'log-ti' + (o.cls ? ' ' + o.cls : ''), 'data-tile': o.id, onclick: o.go }, h('span', { class: 'k' }, o.name), h('b', null, o.big, o.unit ? h('i', null, o.unit) : null), h('small', { class: o.warn ? 'wa' : '' }, o.foot)); };
+  var tile = function (o) { return h(o.go ? 'button' : 'div', { type: o.go ? 'button' : null, class: 'log-ti' + (o.cls ? ' ' + o.cls : ''), 'data-tile': o.id, onclick: o.go }, h('span', { class: 'k' }, o.name), h('b', null, o.big, o.unit ? h('i', null, o.unit) : null), h('small', { class: o.warn ? 'wa' : '' }, o.foot), o.pic ? h('span', { class: 'log-pic' }, o.pic) : null); }, M = LIFE.art.mini;
+  /* 6 小時 55 分：數字大、單位小 */
+  var hours = function (m) { return LIFE.mins(m).split(' ').map(function (x, i) { return i % 2 ? h('i', null, ' ' + x + ' ') : x; }); };
   var lost = function (id, name) { return tile({ id: id, name: name, big: '—', foot: '讀不到', warn: true, cls: 'off' }); };
   function tiles(d) {
     var today = LIFE.date(), out = [], no = function (L) { return L.some(function (t) { return d.bad.includes(t); }); };
@@ -65,16 +67,16 @@
       if (!w) out.push(tile({ id: 'sleep', name: '睡眠', big: '—', foot: '還沒有手錶資料' }), tile({ id: 'battery', name: '身體電量', big: '—', foot: '還沒有手錶資料' }));
       else {
         var day = LIFE.dayName(w.local_date);
-        out.push(tile({ id: 'sleep', name: old ? '睡眠（' + day + '）' : '昨晚睡眠', big: w.sleep_min === null ? '—' : LIFE.mins(w.sleep_min), foot: old ? '今天的還沒進來' : w.sleep_score === null ? '沒有睡眠分數' : '睡眠分數 ' + w.sleep_score + '/100', warn: old, go: go }),
-          tile({ id: 'battery', name: '身體電量' + (old ? '（' + day + '）' : ''), big: w.body_battery_latest === null ? '—' : String(w.body_battery_latest), unit: w.body_battery_latest === null ? '' : '/100', foot: G.stamp(w.occurred_at) + ' 的資料', warn: old, go: go }));
+        out.push(tile({ id: 'sleep', name: old ? '睡眠（' + day + '）' : '昨晚睡眠', big: w.sleep_min === null ? '—' : hours(w.sleep_min), pic: w.sleep_score === null ? null : M.sleep(w.sleep_score), foot: old ? '今天的還沒進來' : w.sleep_score === null ? '沒有睡眠分數' : '睡眠分數 ' + w.sleep_score + '/100', warn: old, go: go }),
+          tile({ id: 'battery', name: '身體電量' + (old ? '（' + day + '）' : ''), big: w.body_battery_latest === null ? '—' : String(w.body_battery_latest), unit: w.body_battery_latest === null ? '' : '/100', pic: w.body_battery_latest === null ? null : M.battery(w.body_battery_latest), foot: G.stamp(w.occurred_at) + ' 的資料', warn: old, go: go }));
       }
     }
     if (no(['meals'])) out.push(lost('food', '今日飲食'));
     else { var m = LIFE.rules.dayTotal(d.meals.filter(function (r) { return r.local_date === today; })), at = function (v, least, u) { return v === null ? null : (least ? '至少 ' : '') + LIFE.fmt(v) + ' ' + u; };
-      out.push(tile({ id: 'food', name: '今日飲食 ' + m.count + ' 餐', big: m.energy === null ? '—' : LIFE.fmt(m.energy), unit: m.energy === null ? '' : ' 大卡' + (m.energyAtLeast ? '以上' : ''), foot: !m.count ? '今天還沒記' : m.energy === null && m.protein === null ? '熱量都還沒填' : '蛋白質 ' + (at(m.protein, m.proteinAtLeast, 'g') || '還沒填'), go: function () { cat = 'food'; back = 0; LIFE.refresh(); } })); }
+      out.push(tile({ id: 'food', name: '今日飲食 ' + m.count + ' 餐', cls: 'top', pic: m.count ? M.meals(m.count) : null, big: m.energy === null ? '—' : LIFE.fmt(m.energy), unit: m.energy === null ? '' : ' 大卡' + (m.energyAtLeast ? '以上' : ''), foot: !m.count ? '今天還沒記' : m.energy === null && m.protein === null ? '熱量都還沒填' : '蛋白質 ' + (at(m.protein, m.proteinAtLeast, 'g') || '還沒填'), go: function () { cat = 'food'; back = 0; LIFE.refresh(); } })); }
     if (no(['supplements', 'supplement_schedule', 'supplement_logs'])) out.push(lost('supp', '今日保健品'));
     else { var L = LIFE.rules.dayDoses(today, d.supplements, d.supplement_schedule, d.supplement_logs), ate = L.filter(function (x) { return x.log; }).length, late = L.filter(function (x) { return x.late; }).length, next = L.find(function (x) { return !x.log; });
-      out.push(tile({ id: 'supp', name: '今日保健品', big: L.length ? ate + '/' + L.length : '—', unit: L.length ? ' 次' : '', foot: !L.length ? '清單是空的' : late ? late + ' 次過了時刻還沒吃' : next ? '下一次 ' + LIFE.hm(next.at) : '今天的都吃了', warn: late > 0, go: function () { LIFE.open('supp'); } })); }
+      out.push(tile({ id: 'supp', name: '今日保健品', pic: L.length ? M.doses(L.map(function (x) { return x.log ? 'ok' : x.late ? 'late' : ''; })) : null, big: L.length ? ate + '/' + L.length : '—', unit: L.length ? ' 次' : '', foot: !L.length ? '清單是空的' : late ? late + ' 次過了時刻還沒吃' : next ? '下一次 ' + LIFE.hm(next.at) : '今天的都吃了', warn: late > 0, go: function () { LIFE.open('supp'); } })); }
     return h('section', { class: 'log-sum', 'aria-label': '今日摘要' }, out);
   }
   function listing(d) {

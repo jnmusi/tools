@@ -1,0 +1,45 @@
+/* 兩頁共用的圖（art.js）的顏色與動作。類別一律 art- 開頭。沒有藍色：水用綠、夜色用墨綠 */
+:root{--a-sage:light-dark(#9DA381,#8C9572);--a-leaf:light-dark(#7C9A68,#7F9C6C);--a-deep:light-dark(#384A39,#C3CDB4);--a-deep2:light-dark(#4B6149,#5D7558);--a-clay:light-dark(#C27850,#B46F4B);--a-clay2:light-dark(#A9623E,#8F5236);--a-skin:light-dark(#DF9E70,#C98C62);--a-skin2:light-dark(#CB8759,#AF7650);--a-hair:light-dark(#2F382E,#151A14);--a-hair2:light-dark(#4B5747,#343D33);
+--a-rice:light-dark(#F6EFDD,#DDD5C0);--a-rice2:light-dark(#E2D7BD,#BFB69F);--a-sand2:light-dark(#DCC7A0,#C2AE88);--a-wood:light-dark(#A5825A,#8E7150);--a-wood2:light-dark(#DCC9A8,#5B5040);--a-stick:light-dark(#7A4B31,#D9B88C);--a-egg:light-dark(#F1DFB4,#CDB987);--a-yolk:light-dark(#E3A93F,#DDA743);--a-white:light-dark(#FFFCF3,#EFE8D7);
+--a-plate:light-dark(#EFE8D8,#4A4D41);--a-plate2:light-dark(#F8F3E7,#565A4C);--a-shade:light-dark(rgba(56,74,57,.13),rgba(0,0,0,.3));--a-air:light-dark(#E6ECDD,#37422F);--a-shine:light-dark(rgba(255,255,255,.55),rgba(255,255,255,.12));--a-steam:light-dark(#FFFFFF,#D9E0CF);
+--a-glass:light-dark(rgba(157,163,129,.16),rgba(214,224,200,.08));--a-rim:light-dark(rgba(255,255,255,.6),rgba(214,224,200,.1));--a-line:light-dark(#8F9A83,#7E8A75);--a-water:light-dark(#8DB08A,#6E9670);--a-water2:light-dark(#B7CDAF,#4F6F53);
+--a-track:light-dark(#E3E9DC,#333C32);--a-base:light-dark(#D3DAC8,#454F43);--a-night:light-dark(#384A39,#5B7359);--a-moon:light-dark(#F7E9C4,#F0DFB4);--a-moon2:light-dark(#E2CE9C,#D3BE8A);--a-moon3:light-dark(#DDB866,#D9B768);--a-crater:light-dark(rgba(56,74,57,.14),rgba(20,26,20,.2))}
+.art{display:block;width:100%;height:auto;stroke:none;stroke-width:1;overflow:visible}
+.art-pad{position:relative;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;border-radius:20px}.art-pad.art-hold{cursor:grabbing}
+/* 看不到就不動 */
+.art-off *,.art-away .art *{animation-play-state:paused!important}
+
+/* 杯子 */
+.art-cup{display:grid;grid-template-columns:160px 30px minmax(96px,120px);justify-content:center;width:100%}.art-cup .art-pad{width:160px;height:224px}.art-lead{width:30px}.art-ticks{position:relative}.art-tick{position:absolute;left:0}
+.art-lv{transition:transform .55s var(--spr)}.art-hold .art-lv{transition-duration:.16s;transition-timing-function:ease-out}.art-sip .art-lv{transition:transform .42s ease-in}
+.art-w1{animation:art-wave 5s linear infinite}.art-w2{animation:art-wave 8s linear infinite reverse}.art-slosh .art-lv>*{animation-duration:1.3s,.9s;animation-name:art-wave,art-slosh;animation-iteration-count:infinite,1;animation-timing-function:linear,ease-out;animation-composition:add}
+@keyframes art-wave{to{transform:translateX(-70px)}}@keyframes art-slosh{25%{transform:scaleY(1.03) skewY(2deg)}60%{transform:skewY(-1.2deg)}}
+.art-cups{display:flex;align-items:flex-end;gap:5px}.art-cups .art{width:22px;height:27px}.art-cups small{color:var(--mute);margin-right:2px}
+
+/* 盤子 */
+.art-ate{display:flex;align-items:center;gap:14px;width:100%}.art-plate{width:158px;flex:none;border-radius:50%}.art-side{flex:1;display:grid;gap:8px;max-width:230px}.art-side .chs{display:grid;grid-template-columns:1fr 1fr}.art-side .chp{padding:0 8px}.art-side .stp{justify-content:space-between}
+.art-food,.art-knob{transition:opacity .3s}.art-none .art-food{opacity:.5}
+
+/* 用餐的人：動作都放慢，不搶眼 */
+.art-diner g{transform-box:view-box}.art-fore{transform-origin:164px 138px;transition:transform 1.15s cubic-bezier(.45,.05,.3,1)}.art-wrist{transform-origin:139px 96px;transition:transform 1.15s cubic-bezier(.45,.05,.3,1)}.art-morsel{transition:opacity .35s}.art-sticks{transition:opacity .45s}.art-laid{opacity:0;transition:opacity .45s .5s}.art-body{transition:transform 1.4s ease-in-out}
+[data-pose=dip] .art-fore{transform:rotate(-48deg)}[data-pose=dip] .art-wrist{transform:rotate(-26deg)}[data-pose=dip] .art-morsel{opacity:0}
+[data-pose=chew] .art-fore{transform:rotate(-44deg)}[data-pose=chew] .art-wrist{transform:rotate(30deg)}[data-pose=chew] .art-morsel{opacity:0}
+:is([data-pose=rest],[data-pose=stop]) .art-fore{transform:rotate(-98deg)}:is([data-pose=rest],[data-pose=stop]) .art-sticks{opacity:0}:is([data-pose=rest],[data-pose=stop]) .art-laid{opacity:1}:is([data-pose=rest],[data-pose=stop]) .art-body{transform:translateY(3px)}
+.art-ck{opacity:.28;transform-box:fill-box!important;transform-origin:center}[data-pose=chew] .art-jaw{animation:art-jaw 1.7s ease-in-out infinite}[data-pose=chew] .art-ck1{animation:art-ck 3.4s ease-in-out infinite}[data-pose=chew] .art-ck2{animation:art-ck 3.4s ease-in-out infinite -1.7s}
+@keyframes art-jaw{50%{transform:translateY(3px)}}@keyframes art-ck{0%,55%,100%{transform:scale(1);opacity:.28}28%{transform:scale(1.5);opacity:.5}}
+[data-pose=rest] .art-body{animation:art-breath 4.6s ease-in-out infinite}@keyframes art-breath{0%,100%{transform:translateY(3px)}50%{transform:translateY(1px)}}
+.art-steam path{opacity:.75;animation:art-steam 5.5s ease-in-out infinite}.art-steam path+path{animation-delay:-2.6s}@keyframes art-steam{0%{opacity:0;transform:translateY(7px)}45%{opacity:.75}100%{opacity:0;transform:translateY(-7px)}}
+[data-pose=stop]{filter:saturate(.55);opacity:.8}[data-pose=stop] .art-steam{display:none}
+
+/* 午休的旋鈕 */
+.art-moon{position:relative;width:min(280px,100%);margin:0 auto}.art-moon .art-pad{border-radius:50%}.art-mid{position:absolute;inset:23%;display:grid;place-content:center;justify-items:center;text-align:center;pointer-events:none}
+/* 夜色：暗、慢 */
+.art-stars circle{animation:art-star 9s ease-in-out infinite}@keyframes art-star{50%{opacity:.25}}.art-orb{transition:transform 1.2s linear}.art-sleep{transform-box:fill-box;transform-origin:50% 100%;animation:art-sleep 6s ease-in-out infinite}@keyframes art-sleep{50%{transform:scaleY(1.05)}}
+
+/* 藥盒與藥瓶 */
+.art-pills{transition:transform .4s var(--spr)}.art-bottle{width:38px;flex:none}.art-sky{width:24px;height:24px;flex:none}
+.art-gulp g{transform-box:view-box}.art-gulp{animation:art-gulp .62s cubic-bezier(.4,0,.7,.4) both}@keyframes art-gulp{0%{transform:none;opacity:1}32%{transform:translateY(-15px) scale(1.18)}100%{transform:translateY(-46px) scale(.25);opacity:0}}
+
+/* 首頁小圖 */
+.art-mini{width:38px;height:38px}.art-bowls{display:inline-flex;gap:3px}.art-bowls .art{width:17px;height:14px}.art-box{display:grid;grid-template-columns:repeat(4,11px);gap:4px}.art-box i{width:11px;height:11px;border-radius:4px;background:var(--a-base)}.art-box i.ok{background:var(--a-leaf)}.art-box i.late{background:none;border:2px solid var(--sun)}
+@media(prefers-reduced-motion:reduce){.art,.art *{animation:none!important;transition:none!important}}
