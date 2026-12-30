@@ -25,6 +25,7 @@ export function makeFake({ failWrites = false, sheetData } = {}) {
       const w = p.match(/\/values\/'([^']+)'!([A-Z]+)(\d+)/), unq = v => String(v).replace(/^'/, '');
       if (w && method === 'POST' && p.endsWith(':append')) { body.values.forEach(r => sheets[w[1]].push(r.map(unq))); writes.push({ op: 'append', tab: w[1], values: body.values }); return json(200, {}); }
       if (w && method === 'PUT') { if (f.failWrites) return json(403, { error: { message: 'forbidden' } }); const c0 = [...w[2]].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1; body.values.forEach((r, i) => r.forEach((v, j) => { const R = +w[3] - 1 + i; (sheets[w[1]][R] = sheets[w[1]][R] || [])[c0 + j] = unq(v); })); writes.push({ op: 'cells', tab: w[1], at: w[2] + w[3], values: body.values }); return json(200, {}); }
+      if (/\/values\/'轉文字稿'/.test(p) && !sheets['轉文字稿']) return json(200, { values: [['會議 id', '段', '內容']] }); // 會議開頁就讀，情境沒給就當空的
       const m = p.match(/\/values\/'([^']+)'/); if (m && sheets[m[1]]) return json(200, { range: m[1], values: sheets[m[1]] });
     }
     const mv = p.match(/^\/calendar\/v3\/calendars\/(.+?)\/events\/([^/]+)\/move$/);

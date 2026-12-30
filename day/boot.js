@@ -1,15 +1,16 @@
 // 每日行程（day/）的啟動，做法照 schedule/boot.js：登入 → 讀設定試算表（驗 schema_version）→ 整理成 SETTINGS → 接上 Google API 轉接層 → 才載入頁面程式。
 // 權杖只在 shared/auth.js 的記憶體裡；這裡與頁面程式都不把權杖寫進任何 storage。
 import { isConfigured } from '../shared/config.js';
-import { signIn, signOut, getState, onChange, googleFetch, AuthError, setLoginHint } from '../shared/auth.js';
-import { loadSettings, SettingsError } from '../shared/settings.js';
+import { signIn, signOut, getState, getToken, onChange, googleFetch, AuthError, setLoginHint } from '../shared/auth.js';
+import { loadSettings, SettingsError, SHEETS_RW } from '../shared/settings.js';
 import { mountRenew } from '../shared/renew.js?v=1';
 import { mountLoading } from '../shared/loading.js?v=1';
 import { buildSettings, TABS, SettingsMapError } from '../schedule/settings-map.js';
 import { makeGapi, CAL_SCOPE, SHEETS_SCOPE } from '../schedule/gapi.js';
 
-const SCOPES = [CAL_SCOPE, SHEETS_SCOPE];
-// 只拿本頁要的權限（include_granted_scopes=false），不帶同一用戶端在別頁同意過的範圍（會議頁的可寫試算表、星星的雲端硬碟等）
+// 會議放在同一個框裡、共用這一次登入（v0.10.0），所以連會議要的可寫試算表一起要；行程這邊只有 ticket.js 寫試算表，而且只寫工單表
+const SCOPES = [CAL_SCOPE, SHEETS_SCOPE, SHEETS_RW];
+// 只拿本頁要的權限（include_granted_scopes=false），不帶同一用戶端在別頁同意過的範圍（星星的雲端硬碟等）
 const ONLY = { includeGrantedScopes: false };
 const $ = id => document.getElementById(id);
 let appLoaded = false;
@@ -17,7 +18,7 @@ let appLoaded = false;
 // 舊版的 main.js 只負責畫舊畫面與開頁，不載入，由 app.js 接手。順序有意義，不要對調。
 const VERSION = window.DAY_VERSION;
 const SHARED = ['parse.js', 'rules.js', 'state.js', 'api.js', 'scan.js', 'model.js', 'ui-now.js', 'ui-hub.js', 'ui-daytools.js', 'ui-chat.js', 'ui-card.js', 'ui-ask.js', 'ui-usage.js', 'ui-plan.js', 'ui-grid.js', 'ui-wait.js', 'ui-meet.js', 'ui-rest.js', 'ui-fix.js', 'archive.js', 'ui-planpage.js', 'ops-move.js', 'ops-day.js', 'write.js', 'events.js', 'ui-find.js', 'ui-menu.js'];
-const FILES = ['base.js', 'usage.js', 'today.js', 'inbox.js', 'detail.js', 'add.js', 'plan.js', 'look.js', 'meet.js', 'move.js', 'app.js'];
+const FILES = ['base.js', 'usage.js', 'today.js', 'inbox.js', 'detail.js', 'add.js', 'plan.js', 'look.js', 'meet.js', 'move.js', 'app.js', 'ticket.js'];
 // 共用程式的快取參數跟著舊版的版本號走：舊版發新版，這裡也拿得到新的那一份
 async function sharedVersion() {
   const t = await (await fetch('../schedule/version.js', { cache: 'no-cache' })).text();
@@ -126,6 +127,10 @@ async function start(how, auto) {
     window.GAPI = makeGapi({ googleFetch, tz: S.tz, onAuthLost: () => showRelogin('Google 登入已失效，按這裡重新登入後再按「重新讀取」') });
     // 換日曆：Google 的搬移，事件編號不變
     window.DAYMOVE = (cal, id, dest) => googleFetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(cal)}/events/${encodeURIComponent(id)}/move?destination=${encodeURIComponent(dest)}&sendUpdates=none`, [CAL_SCOPE], { method: 'POST' });
+    // 工單（ticket.js）：表的 id、代號、環節選單在設定試算表 meta；硬碟權限只在附截圖那一下才要
+    const mt = raw.meta || {};
+    window.DAYTK = { sheet: mt.day_ticket_sheet_id || '', code: mt.day_ticket_code || 'DAY', parts: mt.day_ticket_parts || '',
+      sheets: (url, init) => googleFetch(url, [SHEETS_RW], init), drive: (url, init) => googleFetch(url, ['https://www.googleapis.com/auth/drive.file'], init) };
     $('wrap').inert = true; $('wrap').classList.remove('pre-auth'); // 先排版、還蓋著，讀完日曆才掀開
     loadOn(26, '準備畫面', 36);
     const sv = await sharedVersion();
@@ -184,6 +189,24 @@ function watch() {
   renewUi.refresh();
 }
 onChange(watch);
+
+// ---------- 會議借用這裡的登入（v0.10.0）：權杖只在記憶體裡交給同一個網站的會議框，不寫進任何 storage ----------
+// click＝使用者剛按了什麼（可以開 Google 視窗）；bad＝手上這把被 Google 退回，要換新的
+const FULL = 55, LOW = 6; // 分鐘：按「開始會議」時不到 55 分就換一把滿的；背景換新時至少要剩 6 分
+let taking = null;
+const pack = async () => ({ access_token: await getToken(SCOPES), expires_in: getState().minutesLeft * 60, scope: getState().scopes.join(' ') });
+window.DAYAUTH = {
+  ready: () => getState().signedIn,
+  async take(click, bad) {
+    const st = getState();
+    if (!bad && st.signedIn && st.minutesLeft >= (click ? FULL : LOW)) return pack();
+    if (click) { if (!taking) taking = signIn(SCOPES, ONLY).finally(() => { taking = null; }); await taking; return pack(); }
+    // 沒有點擊時不自己開視窗，等這一頁換到新的再給；換不到就回報，兩邊都出現「續期」
+    return new Promise((ok, no) => { const off = onChange(s => { if (s.signedIn && s.minutesLeft >= LOW) { off(); ok(pack()); } else if (!s.signedIn) { off(); no(new AuthError('登入已過期', 'expired')); } }); });
+  },
+  async out() { forgetAccount(); await signOut(); location.reload(); },
+};
+onChange(s => { const f = document.querySelector('#mt iframe'), w = f && f.contentWindow; if (s.signedIn && s.minutesLeft >= LOW && w && w.mtgToken) w.mtgToken(); });
 
 // 註冊 service worker，讓瀏覽器可把本頁安裝到主畫面（sw.js 不快取）
 if ('serviceWorker' in navigator) { navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(function(){}); }

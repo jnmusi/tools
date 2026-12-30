@@ -21,5 +21,5 @@ NV.ask=function(){ if(NV.ov)return ''; var l=lvHtml(), c=CP&&NV.pop!=='day'?cpHt
 NV.askX=function(){ LVP=null; CP=null; };
 /* 日期格與說明的框都不自己寫，借維修那一套 */
 NV.fixPop=function(){ return '<p class="m">會開一條維修對話，開場白自動帶上你現在看的畫面和最近的錯誤；你再補一句看到什麼。</p><div class="acts"><button type="button" class="b p" id="btn-fix">開維修對話</button><div id="fixbox" hidden></div></div>'; };
-(function(){ var f0=fixOpener, s0=fixScreen; fixScreen=function(){ return NV.ov==='plan'?'規劃：'+({ask:'先問過期的',pick:'挑幾件',see:'看排法',rest:'剩下的'}[NV.P.s]||''):NV.ov==='shut'?'收尾':NV.v==='find'?s0():NV.v==='inbox'?'待排':NV.sid?'點開一件事':'今天'; };
+(function(){ var f0=fixOpener, s0=fixScreen; fixScreen=function(){ return NV.ov==='plan'?'規劃：'+({ask:'先問過期的',pick:'挑幾件',see:'看排法',rest:'剩下的'}[NV.P.s]||''):NV.ov==='shut'?'收尾':NV.v==='find'?s0():NV.v==='inbox'?'待排':NV.v==='meet'?'會議':NV.sid?'點開一件事':'今天'; };
   fixOpener=function(){ return f0().replace(/維修行程管理器/g,'維修每日行程').replace('上游：行程管理器','上游：每日行程').replace('修行程管理器的','修每日行程的').replace(/頁面：行程管理器 GitHub 版 v[\d.]+/,'頁面：每日行程 v'+window.DAY_VERSION+'（共用程式 v'+window.SCHEDULE_VERSION+'）').replace('repo jnmusi/tools 的 schedule/，','repo jnmusi/tools 的 day/（畫面）與 schedule/（讀寫日曆），'); }; })();

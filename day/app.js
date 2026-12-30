@@ -96,9 +96,10 @@ NV.first=function(last){ var D=window.DAYLOAD, s0=status, h0=shTry, t; if(!D||!D
   status=function(h){ s0(h); var m=String(h).match(/讀取 (\d+)\/(\d+)/); if(/正在檢查星星提醒/.test(h))D.to(40,'檢查提醒',48); else if(m)D.to(48+44*m[1]/m[2],'讀取日曆 '+m[1]+'／'+m[2],48+44*(+m[1]+1)/m[2]); };
   shTry=function(f){ D.to(93,'讀取會議資料',99); return h0(f); };
   t=setTimeout(function(){ if(last)D.slow('網路比較慢，還在讀。','先看 '+last+' 讀到的',D.off); else D.slow('網路比較慢，還在讀，請再等一下。'); },12000);
-  return function(){ clearTimeout(t); status=s0; shTry=h0; if(/class="err"/.test($('scan').innerHTML)&&/讀取失敗/.test($('scan').textContent))D.off(); else D.done(); }; };
+  return function(){ clearTimeout(t); status=s0; shTry=h0; if(/class="err"/.test($('scan').innerHTML)&&/讀取失敗/.test($('scan').textContent)){ D.off(); return; }
+    /* 日曆好了，等會議的四張表；讀不到就不等，最多再等 8 秒，之後在背後繼續讀 */
+    var t2, end=function(){ clearTimeout(t2); NV.meetCb=null; if(D.on())D.done(); }, go=function(){ if(NV.meetSt)return end(); D.to(94,'準備會議 '+NV.meetN+'／4',99); };
+    t2=setTimeout(end,8000); NV.meetCb=go; go(); }; };
 (function(){ var m=location.hash.match(/^#meet(?:=(.+))?$/); if(m){ NV.v='meet'; NV.meetId=m[1]||''; NV.meetWant=true; history.replaceState(null,'',location.pathname); } SH=shLoad(); var c=load(), age=c?ageMin(c.fullTime||c.stampTime):1e9;
-  if(c&&c.today){ state=c; if(!state.events.company)state.events.company=[]; render(); if(c.today===SM.nowTaipei().slice(0,10)&&age<FRESH_MIN){ status('<span class="ok">已更新</span><span>'+esc(c.stampTime||'')+'（'+age+' 分鐘前）</span>'); NV.first('')(); return; } status('<span class="st">先顯示上次的結果，正在重新讀取</span>'); }
-  else render(); var end=NV.first(c&&c.today?(c.today===SM.nowTaipei().slice(0,10)?'':md(c.today)+' ')+String(c.stampTime||'').slice(11,16):''); scan().then(end,end); })();
-/* 開頁幾秒後先把會議準備好，按下去才不用等 */
-setTimeout(function(){ NV.meetLoad(); },4000);
+  if(c&&c.today){ state=c; if(!state.events.company)state.events.company=[]; render(); if(c.today===SM.nowTaipei().slice(0,10)&&age<FRESH_MIN){ status('<span class="ok">已更新</span><span>'+esc(c.stampTime||'')+'（'+age+' 分鐘前）</span>'); NV.meetLoad(); window.DAYLOAD.done(); return; } status('<span class="st">先顯示上次的結果，正在重新讀取</span>'); }
+  else render(); NV.meetLoad(); var end=NV.first(c&&c.today?(c.today===SM.nowTaipei().slice(0,10)?'':md(c.today)+' ')+String(c.stampTime||'').slice(11,16):''); scan().then(end,end); })();
