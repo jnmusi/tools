@@ -36,14 +36,14 @@
     var s = E.now, stop = E.pausedNow(s), born = Date.now(), q = function (x) { return h('span', { class: x }); };
     /* 剛換到這個畫面的半秒不收：連點「開始吃」時，第二下不會按到別的 */
     var safe = function (fn) { return function () { if (Date.now() - born > 500) fn(); }; };
-    var big = h('b', { class: 'eat-big', role: 'timer' }), cap = q('eat-cap'), due = q('eat-due'), verdict = h('p', { class: 'eat-verdict' }), why = h('p', { class: 'm eat-why' }), what = h('h2', { class: 'eat-what' }), nth = h('p', { class: 'eat-nth' }), dial = LIFE.dial({ size: 200, label: '還要' }), note = h('p', { class: 'm eat-note' });
+    var big = h('b', { class: 'eat-big', role: 'timer' }), cap = q('eat-cap'), due = q('eat-due'), verdict = h('p', { class: 'eat-verdict' }), why = h('p', { class: 'm eat-why' }), what = h('h2', { class: 'eat-what' }), nth = h('p', { class: 'eat-nth' }), dial = LIFE.dial({ size: 200, label: '還要' }), him = LIFE.art.diner(), note = h('p', { class: 'm eat-note' });
     var mark = LIFE.chips({ label: '吃了多少了', none: true, value: s.mark ? s.mark.f : null, options: [{ value: .25, label: '四分之一' }, { value: .5, label: '一半' }, { value: .75, label: '四分之三' }], onchange: function (f) { E.patch({ mark: f ? { f: f, active: E.at(E.now, Date.now()).active } : null }); tick(); } });
     var hush = LIFE.icBtn('sound', '', function () { E.patch({ quiet: !E.now.quiet }); LIFE.sound.ready(); face(); LIFE.toast(E.now.quiet ? '這一餐不出聲' : '這一餐會出聲'); });
     var face = function () { var on = !E.now.quiet; LIFE.fill(hush, LIFE.icon(on ? 'sound' : 'mute')); hush.setAttribute('aria-label', on ? '關掉提示音' : '打開提示音'); hush.title = on ? '關掉提示音' : '打開提示音'; }; face();
     var box = h('div', { class: 'eat-run' + (stop ? ' stop' : '') },
       h('header', null, h('p', null, h('b', null, E.typeName(s.type)), s.title === E.typeName(s.type) ? null : h('span', null, s.title)), hush),
       h('section', { class: 'eat-left' }, cap, big, due, verdict, why),
-      h('section', { class: 'eat-bite' }, what, dial, nth),
+      h('section', { class: 'eat-bite' }, what, h('div', { class: 'eat-duo' }, him, dial), nth),
       h('section', { class: 'eat-mark' }, h('span', { class: 'fl' }, '吃到哪了？標一下，來不來得及算得更準'), mark),
       h('section', { class: 'eat-btns' }, stop ? LIFE.btn('繼續吃', safe(function () { pause(false); }), 'p', 'play') : LIFE.btn('暫停', safe(function () { pause(true); }), '', 'pause'), LIFE.btn('吃完了', safe(function () { end(false); }), stop ? '' : 'p', 'ok'), LIFE.btn('沒吃完，先結束', safe(function () { end(true); }), 't')), note);
     LIFE.put(el, box);
@@ -56,7 +56,7 @@
       else if (g.slack === undefined) { verdict.textContent = '剩下的時間大約還能吃 ' + g.more + ' 口'; why.textContent = '夠不夠還不知道：在下面標一下吃到哪了就會算。'; }
       else { bad = g.slack < 0 && m >= 1; verdict.textContent = g.need === 0 ? '照這樣差不多要吃完了' : m < 1 ? '照這樣剛好來得及' : g.slack > 0 ? '夠，照這樣會早 ' + m + ' 分鐘吃完' : '不太夠，照這樣會晚 ' + m + ' 分鐘'; why.textContent = '算法：' + g.why + '。'; }
       verdict.classList.toggle('bad', bad);
-      what.textContent = stop ? '暫停中' : SAY[a.phase]; box.dataset.phase = stop ? 'stop' : a.phase; dial.tone(!stop && a.phase === 'rest' ? 'rest' : '');
+      what.textContent = stop ? '暫停中' : SAY[a.phase]; box.dataset.phase = stop ? 'stop' : a.phase; him.set(stop ? 'stop' : a.phase === 'bite' ? (a.len - a.left < 900 ? 'dip' : 'lift') : a.phase); /* 先夾、再送到嘴邊 */ dial.tone(!stop && a.phase === 'rest' ? 'rest' : '');
       if (stop) { dial.label('已經停了'); dial.set(0, LIFE.clock(t - s.pauses[s.pauses.length - 1][0]), ''); } else { dial.label('還要'); dial.set(a.left / a.len, String(Math.ceil(a.left / 1000)), '秒'); }
       nth.textContent = '第 ' + a.nth + ' 口・吃完 ' + a.bites + ' 口';
     } };
@@ -66,14 +66,12 @@
   /* ---- 收尾：確認吃了多少，按「記下」才寫 ---- */
   function renderEnd(el) {
     var s = E.now, a = E.at(s, s.end.at), diff = Math.round((a.due - s.end.at) / MIN), stat = function (k, v) { return h('div', null, h('small', null, k), h('b', null, v)); };
-    var step = LIFE.stepper({ label: '吃了幾成', value: s.pct === null ? 100 : s.pct, min: 0, max: 100, step: 5, show: function (v) { return s.pct === null ? '還沒選' : s.pct + '%'; }, onchange: function (v) { set(v); } });
-    var quick = LIFE.chips({ label: '吃了多少', value: s.pct, options: [{ value: 100, label: '全部' }, { value: 75, label: '四分之三' }, { value: 50, label: '一半' }, { value: 25, label: '四分之一' }], onchange: function (v) { set(v); } });
-    var set = function (v) { E.patch({ pct: v }); s = E.now; step.set(v); quick.set(v); };
+    var plate = LIFE.art.ate({ value: s.pct, onchange: function (v) { E.patch({ pct: v }); s = E.now; } });
     var ate = h('div', { class: 'eat-ate' }, h('b', null, s.late.length ? E.title(s.late) : s.title), s.own && !s.items.length ? LIFE.btn(s.late.length ? '改' : '補上吃了什麼', lateSheet, 's', s.late.length ? null : 'plus') : null);
     LIFE.put(el, h('div', { class: 'eat-end' }, h('header', null, h('h1', null, s.end.stale ? '這一餐還沒收尾' : s.end.early ? '先吃到這裡' : '吃完了'), h('p', { class: 'm' }, s.end.stale ? LIFE.hm(s.start) + ' 開始後沒有按結束，先當作 ' + LIFE.hm(s.end.at) + ' 吃完，不對就改。' : '確認一下再記，還可以改。')),
       h('section', { class: 'cd' }, h('div', { class: 'eat-stats' }, stat('總共', LIFE.mins((s.end.at - s.start) / MIN)), stat('吃了', a.bites + ' 口'), stat('暫停', a.pauses ? a.pauses + ' 次' : '沒有')),
         h('p', { class: 'eat-span' }, h('span', null, LIFE.hm(s.start) + ' 到 ' + LIFE.hm(s.end.at) + (diff ? '，比預計' + (diff > 0 ? '早 ' : '晚 ') + Math.abs(diff) + ' 分鐘' : '，和預計的一樣')), LIFE.btn('改時刻', timeSheet, 's'))),
-      h('section', { class: 'cd' }, LIFE.field('吃了什麼', ate), LIFE.field('端上來的吃了多少', h('div', { class: 'eat-pct' }, quick.el, step.el))),
+      h('section', { class: 'cd' }, LIFE.field('吃了什麼', ate), LIFE.field('端上來的吃了多少（點或拖盤子）', h('div', { class: 'eat-pct' }, plate))),
       h('div', { class: 'eat-btns' }, LIFE.btn('還沒，繼續吃', function () { E.patch({ end: null, pct: null, seen: Date.now() }); E.wakeUp(); LIFE.refresh(); }), LIFE.btn('記下', function () { E.finish(); }, 'p', 'ok'), LIFE.btn('這一餐不要記', function () { E.discard(); }, 't'))));
   }
   function timeSheet() {
