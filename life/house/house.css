@@ -26,7 +26,7 @@
 
 /* 一句話、角落的小選單、星星的介紹 */
 .h-room{position:absolute;z-index:3;left:24px;right:24px;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 58px);text-align:center;font-size:21px;letter-spacing:.2em;text-indent:.2em;text-shadow:0 1px 6px rgba(30,16,6,.75),0 0 2px rgba(30,16,6,.6);opacity:0;transition:opacity .7s ease;pointer-events:none}.h-room.on{opacity:1}.h-room small{display:block;font-size:16px;letter-spacing:.06em;text-indent:0;margin-top:8px;line-height:1.6}
-.h-room.must{bottom:auto;top:44%}
+.h-room.must{bottom:max(96px,15%)}
 .h-sub{position:absolute;z-index:3;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:7px;opacity:0;visibility:hidden;transition:opacity .5s}.h-sub.on{opacity:1;visibility:visible}
 #house .h-sub button{min-width:104px;height:56px;padding:0 14px;font-size:16px;letter-spacing:.06em;white-space:nowrap;background:linear-gradient(165deg,rgba(var(--c),.50),rgba(var(--c),.68))}
 .h-note{position:absolute;z-index:3;left:0;right:0;bottom:calc(max(20px,env(safe-area-inset-bottom)) + 74px);text-align:center;font-size:16px;letter-spacing:.06em;text-shadow:0 1px 6px rgba(20,14,8,.8);opacity:0;transition:opacity .6s;pointer-events:none}.h-note.on{opacity:1}
