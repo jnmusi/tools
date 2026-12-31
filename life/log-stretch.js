@@ -53,5 +53,5 @@
   var acts = function (r) { return (r._rows || [r]).filter(function (x) { return x.action_name; }); };
   G.kind('stretches', { cat: 'stretch', dot: 'o', label: '起身伸展', group: G.bySession, name: function () { return '起身伸展'; }, sub: function (r) { var L = acts(r); return L.length > 2 ? L[0].action_name + '等' : L.map(function (x) { return x.action_name; }).join('、'); }, right: function (r) { var L = acts(r); return L.length ? L.length + ' 個動作' : '一次'; },
     more: function (r) { return acts(r).map(function (x) { return [x.action_name, x.duration_sec === null ? '有做' : x.duration_sec + ' 秒']; }); }, edit: edit });
-  LIFE.entry({ id: 'stretch', name: '伸展', icon: 'stretch', order: 50, open: open });
+  LIFE.entry({ id: 'stretch', name: '伸展', icon: 'stretch', order: 50, open: function () { if (LIFE.rehab.open) LIFE.rehab.open(open); else open(); } });
 })(LIFE.h);

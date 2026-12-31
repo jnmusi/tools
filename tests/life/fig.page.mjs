@@ -1,7 +1,7 @@
 // 人形圖與伸展示範的情境：點圖記身體感覺、強度滑桿、最近七天、人偶每個動作、換邊、暫停、完成畫面、鍵盤、減少動態。
 import { SIZES } from './harness.mjs';
 import { fresh, last, rawRow, settings } from './log-seed.mjs';
-const T0 = '2026-02-01T09:00:00+08:00', enter = async (t, id) => { await t.click(`#main [data-entry=${id}]`); await t.tick(300); };
+const T0 = '2026-02-01T09:00:00+08:00', enter = async (t, id) => { await t.click(`#main [data-entry=${id}]`); await t.tick(300); if (id === 'stretch' && await t.count('.log-rh-sum')) { await t.btn('起身動一動', 'dialog'); await t.tick(200); } };
 const add = (key, vals, type = 'text') => vals.map((v, i) => rawRow('settings', `fig_${key}_${i}`, T0, { setting_key: key, option_code: v[0], value_type: type, setting_value: String(v[1]), unit: '', sort_order: i, is_active: true, confirm_status: 'pending' }, { source: 'claude' }));
 const without = re => settings().filter(r => !re.test(JSON.stringify(r)));
 /** 只有一個動作、sec 秒、示範用 motion */

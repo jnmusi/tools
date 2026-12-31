@@ -2,7 +2,7 @@
 import { SIZES } from './harness.mjs';
 import { fresh, last, rawRow } from './log-seed.mjs';
 const COMMON = ['op', 'corrects_id', 'occurred_at', 'local_date', 'source'], NOW = ['create', '', '2026-03-11T10:05', '2026-03-11', 'life_page'];
-const enter = async (t, id) => { await t.click(`#main [data-entry=${id}]`); await t.tick(200); };
+const enter = async (t, id) => { await t.click(`#main [data-entry=${id}]`); await t.tick(200); if (id === 'stretch' && await t.count('.log-rh-sum')) { await t.btn('起身動一動', 'dialog'); await t.tick(200); } };
 const save = async (t, b = '記下') => { await t.btn(b, 'dialog'); await t.tick(500); };
 const row = async (t, has) => { await t.tick(4000); await t.click('.log-list .rw', has); await t.tick(200); };
 

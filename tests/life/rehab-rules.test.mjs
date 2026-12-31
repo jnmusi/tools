@@ -7,11 +7,11 @@ const LIFE = {}; vm.runInContext(fs.readFileSync(new URL('../../life/rehab-rules
 const R = LIFE.rehab, D = '2026-03-11', now = Date.parse(D + 'T08:00:00+08:00'), row = (l, o) => ({ local_date: D, occurred_at: D + 'T07:00:00+08:00', readiness_level: l, ...o });
 const lv = (l, s = {}) => R.level(R.fromWatch(row(l), D, now), { feeling: 'same', ...s }).level;
 
-test('手錶的四種級別都對得到；昨天的、過時的、認不得的都只做恢復並寫原因', () => {
+test('手錶的四種級別都對得到；昨天的、認不得的都只做恢復並寫原因', () => {
   assert.deepEqual(['休息', '只做恢復', '減量', '照常'].map(l => lv(l)), ['rest', 'recovery', 'lighter', 'normal']);
   const w = (r, t = now) => { const x = R.fromWatch(r, D, t); return [x.level, x.why]; };
   assert.deepEqual(w(null), ['recovery', 'none']); assert.deepEqual(w(row('照常', { local_date: '2026-03-10' })), ['recovery', 'none']); assert.deepEqual(w(row('今天沒有數據')), ['recovery', 'unknown']);
-  assert.deepEqual(w(row('照常'), Date.parse(D + 'T15:01:00+08:00')), ['recovery', 'stale']); assert.deepEqual(w(row('照常'), Date.parse(D + 'T15:00:00+08:00')), ['normal', null]);
+  assert.deepEqual(w(row('照常'), Date.parse(D + 'T23:50:00+08:00')), ['normal', null]); /* 當天的用到當天結束 */
 });
 test('緊痛的分界：3 最高減量、4 最高恢復、7 休息；本來就更低的不會被拉高', () => {
   assert.deepEqual([0, 2, 3, 4, 6, 7, 10].map(tight => lv('照常', { tight })), ['normal', 'normal', 'lighter', 'recovery', 'recovery', 'rest', 'rest']); assert.equal(lv('休息', { tight: 3 }), 'rest');
@@ -31,4 +31,14 @@ test('課表：治療沒去才改做別套，沒按就照課表；臨時改做�
 test('換段與找流程：換掉、補在最後；找不到剛好的一套回 null', () => {
   const S = [{ move: 'a' }, { move: 'b' }], m = L => Array.from(L, s => s.move).join(''); assert.equal(m(R.change(S, { replace: 'b', segs: [{ move: 'c' }, { move: 'd' }] })), 'acd'); assert.equal(m(R.change(S, { append: true, segs: [{ move: 'c' }] })), 'abc'); assert.equal(m(R.change(S, null)), 'ab');
   assert.equal(R.flow([{ mode: 'x', level: 'rest' }], 'x', 'normal'), null); assert.equal(R.worst(['good', 'pain'], ['dizzy', 'pain', 'good']), 'pain');
+});
+
+test('下一段秒數：60 秒以下加 15、更長加 30；會痛減 30、太難減 15，最短 15；頭暈 60；多選取最需要保護的', () => {
+  const s = (sec, ...k) => R.next(sec, k).sec; assert.deepEqual(['easy', 'tight', 'stuck'].map(k => [s(30, k), s(60, k), s(90, k)]), Array(3).fill([45, 75, 120])); assert.deepEqual([s(30, 'pain'), s(90, 'pain'), s(30, 'tooHard'), s(90, 'tooHard'), s(180, 'dizzy'), s(30, 'justRight'), s(30)], [15, 60, 15, 75, 60, 30, 30]);
+  assert.equal(R.next(90, ['easy', 'pain']).feel, 'pain'); assert.equal(R.next(90, ['tooHard']).alt, true); assert.equal(R.next(90, ['pain', 'dizzy']).stop, true);
+});
+test('計時中的口令：一輪一輪照秒數，姿勢提醒、換方向、剩三十秒、收尾不被擠掉；放慢時整輪拉長；低調版短的不念收尾', () => {
+  const m = { move: 'x', cycle: 20, cues: R.pairs('0=u|5=f|10=d|15=b'), marks: R.pairs('0.5=turn'), swap: ['f', 'b'] }, P = Array.from(R.cues(m, 90)), at = k => P.filter(x => x.key === k).map(x => x.at).join();
+  assert.deepEqual([at('turn'), at('remain30'), at('mid-x'), at('final10')], ['45', '60', '36', '82.5']); assert.deepEqual(P.filter(x => !x.must).map(x => x.at + x.key).join(' '), '0u 5f 10d 15b 20u 25f 30d 40u 50d 55f 65b 70d 75f'); /* 換方向以後 f、b 對調；跟一定要念的撞在一起就讓開 */
+  assert.deepEqual(Array.from(R.cues({ move: 'x', cycle: 10, cues: [[0, 'a']] }, 30, { tempo: 1.35 }), x => x.at), [0, 13.5, 22.5]); assert.deepEqual(Array.from(R.cues({ move: 'x', cycle: 12, cues: [[0, 'a']] }, 30, { low: true }), x => x.key), ['a', 'a', 'a']);
 });

@@ -3,12 +3,12 @@
    級別由低到高：rest 休息、recovery 只做恢復、lighter 減量、normal 照常 */
 'use strict';
 LIFE.rehab = (function () {
-  var ORDER = ['rest', 'recovery', 'lighter', 'normal'], NAMES = { '休息': 'rest', '只做恢復': 'recovery', '減量': 'lighter', '照常': 'normal' }, STALE_H = 8;
+  var ORDER = ['rest', 'recovery', 'lighter', 'normal'], NAMES = { '休息': 'rest', '只做恢復': 'recovery', '減量': 'lighter', '照常': 'normal' };
   var lower = function (a, b) { return ORDER.indexOf(a) <= ORDER.indexOf(b) ? a : b; }, step = function (l, n) { return ORDER[Math.max(0, Math.min(3, ORDER.indexOf(l) + n))]; };
-  /* 手錶那一列 → 級別。不是今天的、超過 8 小時的、認不得的都不拿來用：只做恢復，並回報原因 */
-  var fromWatch = function (row, today, now) {
+  /* 手錶那一列 → 級別。當天的用到當天結束；不是今天的、認不得的不拿來用：只做恢復，並回報原因 */
+  var fromWatch = function (row, today) {
     if (!row || row.local_date !== today) return { level: 'recovery', why: 'none' }; if (!NAMES[row.readiness_level]) return { level: 'recovery', why: 'unknown' };
-    return now - Date.parse(row.occurred_at) > STALE_H * 36e5 ? { level: 'recovery', why: 'stale' } : { level: NAMES[row.readiness_level], why: null };
+    return { level: NAMES[row.readiness_level], why: null };
   };
   /* s：{ tight 緊痛 0–10, symptom 有沒有頭暈等症狀, feeling 'same'|'better'|'worse', treated 今天做過外部治療 }。升只升一級，治療日、緊痛與症狀的上限最後才套，升級蓋不過去 */
   var level = function (w, s) {
@@ -29,5 +29,25 @@ LIFE.rehab = (function () {
   /* 流程表找一套：模式＋級別要剛好對到，對不到就回 null，不拿別套頂替 */
   var flow = function (flows, mode, lv) { return flows.find(function (f) { return f.mode === mode && f.level === lv; }) || null; };
   var worst = function (keys, order) { return order.find(function (k) { return keys.includes(k); }) || null; };
-  return { ORDER: ORDER, fromWatch: fromWatch, level: level, base: base, change: change, flow: flow, worst: worst };
+  /* 做完一段的感受 → 下一段幾秒、口令放慢多少。多選時照 FEEL 的順序，最需要保護的先 */
+  var FEEL = ['dizzy', 'pain', 'tooHard', 'stuck', 'tight', 'easy', 'justRight'], TEMPO = { easy: 1.15, tight: 1.35, stuck: 1.35, pain: 1.3, tooHard: 1.3, dizzy: 1.3 };
+  var next = function (sec, keys) {
+    var k = worst(keys || [], FEEL) || 'justRight', more = sec <= 60 ? 15 : 30, d = { easy: more, tight: more, stuck: more, pain: -30, tooHard: -15 }[k] || 0;
+    return { feel: k, sec: k === 'dizzy' ? 60 : d ? Math.max(15, sec + d) : sec, tempo: TEMPO[k] || 1, alt: k === 'tooHard', stop: k === 'dizzy' };
+  };
+  /* '0=甲|8=乙' → [[0,'甲'],[8,'乙']] */
+  var pairs = function (t) { return String(t || '').split('|').map(function (x) { var i = x.indexOf('='); return i < 0 ? null : [Number(x.slice(0, i)), x.slice(i + 1).trim()]; }).filter(function (x) { return x && isFinite(x[0]) && x[1]; }); };
+  /* 計時中哪一秒念哪一句。m：{ move, cycle 一輪幾秒, cues 一輪裡的 [[秒, 鍵]], marks [[走到幾成, 鍵]], swap 換方向後對調的兩個鍵 }；o：{ low 早上低調版, tempo }。
+     must 是一定要念的（姿勢提醒、換邊、剩三十秒、收尾），一輪一輪的呼吸口令碰到它們就讓開 */
+  var cues = function (m, sec, o) {
+    o = o || {}; var k = Math.max(1, o.tempo || 1), out = [], end = sec, turn = null, has = function (x) { return !o.has || o.has(x); };
+    if (sec > 20 && !(o.low && sec <= 30)) { end = sec - 7.5; out.push({ at: end, key: 'final10', must: true }); }
+    if (sec > 60) out.push({ at: sec - 30, key: 'remain30', must: true }); if (sec >= 75 && has('mid-' + m.move)) out.push({ at: sec * .4, key: 'mid-' + m.move, must: true });
+    (m.marks || []).forEach(function (x) { if (sec < 50) return; out.push({ at: sec * x[0], key: x[1], must: true }); if (m.swap) turn = sec * x[0]; });
+    var must = out.slice(), C = (m.cycle || 0) * k; if (C > 0) for (var t = 0; t < end; t += C) m.cues.forEach(function (x) {
+      var at = t + x[0] * k, key = x[1]; if (at > end - 3 || must.some(function (y) { return at > y.at - 3 && at < y.at + 3.5; })) return;
+      if (turn !== null && at > turn) key = key === m.swap[0] ? m.swap[1] : key === m.swap[1] ? m.swap[0] : key; out.push({ at: at, key: key, must: false }); });
+    return out.sort(function (a, b) { return a.at - b.at; });
+  };
+  return { FEEL: FEEL, next: next, pairs: pairs, cues: cues, ORDER: ORDER, fromWatch: fromWatch, level: level, base: base, change: change, flow: flow, worst: worst };
 })();
