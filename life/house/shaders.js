@@ -1,5 +1,5 @@
 /* 每個材質共用的著色器片段：亂數紋路、調色、鏡子裡的鏡頭位置；以及鏡子用的遮罩設定 */
-export const TONE = `uniform float sat,lsat; uniform vec3 wb; vec3 lcol(vec3 l){ return mix(vec3(dot(l,vec3(.3,.59,.11))),l,lsat);
+export const TONE = `uniform float sat,lsat,ov; uniform vec3 wb; vec3 lcol(vec3 l){ l=mix(l,l*1.3/(1.+l*.7),ov); return mix(vec3(dot(l,vec3(.3,.59,.11))),l,lsat);
   } vec3 tone(vec3 c){ c*=expo*wb; c=mix(vec3(dot(c,vec3(.3,.59,.11))),c,sat); c=c*(1.0+c*0.10)/(1.0+c);
   c=c*1.06; c=pow(clamp(c,0.,1.),vec3(1./2.2)); return mix(c,c*c*(3.-2.*c),.22); }`;
 export const NOISE = `float hash(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}

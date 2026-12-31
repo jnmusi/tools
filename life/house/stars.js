@@ -388,6 +388,8 @@ export function makeStars(H, SD) {
   let wait = 0,
     hinted = false;
   function step(dt) {
+    const k = H.renderer.getPixelRatio();
+    starU.px.value.set(stage.clientWidth * k, stage.clientHeight * k, k); // 星星的大小用實際像素算
     wait -= dt;
     if (wait <= 0) {
       wait = 20;

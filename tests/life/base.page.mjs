@@ -8,13 +8,13 @@ const water = (t, ml) => t.run(ml => LIFE.store.add('water_logs', { amount_ml: m
 export default ({ demo, google, row, browser, assert }) => {
   google('登入', '只要 drive.file、進到首頁、記住帳號、不載入假資料', async (t, D) => {
     const g = await t.run(() => __gis.asked); assert.deepEqual(g.map(x => [x.scope, x.all]), [[FILE, false]]);
-    assert.equal(await t.run(() => localStorage.getItem('life-last-account')), EMAIL); assert.match(await t.text('#main h1'), /今天/); assert.ok(!t.fake.calls.includes('設定'));
+    assert.equal(await t.run(() => localStorage.getItem('life-last-account')), EMAIL); assert.equal(await t.run(() => document.documentElement.dataset.at), 'home'); assert.equal(await t.count('#gate'), 0); assert.ok(!t.fake.calls.includes('設定'));
     assert.deepEqual(D.files.filter(f => /demo|kit/.test(f)), []);
   });
   row('登入', '還沒選過檔：白話說明，選一次就進去；只有選檔那次多要試算表唯讀', async () => {
     const D = await device(browser, { fake: makeFakeLife({ picked: false }) }), t = await D.tab();
     try {
-      await t.page.goto(URL0); await t.until(() => window.google && document.getElementById('gate-signin'), '登入'); await t.click('#gate-signin'); await t.until(() => document.getElementById('gate').dataset.st === 'pick', '選檔說明');
+      await t.page.goto(URL0); await t.until(() => window.google && document.getElementById('gate-signin'), '登入'); await t.click('#knock'); await t.click('#gate-signin'); await t.until(() => document.getElementById('gate').dataset.st === 'pick', '選檔說明'); await t.tick(200); if (!await t.count('#gate')) assert.fail('選檔說明沒有出來');
       assert.match(await t.text('#gate'), /選一次「生活數據」/); D.fake.pickOk = false; await t.click('#gate-pick'); await t.until(() => /還沒有選到/.test(document.getElementById('gate-msg').textContent), '取消的說明');
       D.fake.pickOk = true; await t.click('#gate-pick'); await t.inside(); assert.deepEqual(D.fake.picks[1], { ids: LIFE_SHEET_ID, key: 'fake-key', app: '123456', title: '選取「生活數據」' });
       const A = (await t.run(() => __gis.asked)).map(x => x.scope.split(' ').sort().join()); assert.equal(A[0], FILE); assert.ok(A.slice(1).every(x => x === [FILE, RO].sort().join())); assert.deepEqual(D.errors, []);
@@ -22,7 +22,7 @@ export default ({ demo, google, row, browser, assert }) => {
   });
   google('登入', '再打開會自己繼續，不用再選帳號；被瀏覽器擋下就點一下畫面', async (t, D) => {
     const u = await D.tab(); await u.page.goto(URL0); await u.inside(); assert.deepEqual((await u.run(() => __gis.asked)).map(x => [x.prompt, x.hint]), [['', EMAIL]]);
-    await D.ctx.addInitScript(() => { window.__gis = { asked: [], block: true, expires: 36000 }; }); const w = await D.tab(); await w.page.goto(URL0); await w.until(() => /點一下/.test(document.getElementById('gate-msg').textContent), '點一下畫面繼續'); await w.run(() => { __gis.block = false; }); await w.click('#gate h1'); await w.inside();
+    await D.ctx.addInitScript(() => { window.__gis = { asked: [], block: true, expires: 36000 }; }); const w = await D.tab(); await w.page.goto(URL0); await w.until(() => /點一下/.test(document.getElementById('gate-msg').textContent), '點一下畫面繼續'); await w.run(() => { __gis.block = false; }); assert.equal(await w.count('#gate'), 0); await w.click('#knock', '接著登入'); await w.inside();
   });
   google('登入', '過期時照樣能記，續期後接著送', async (t, D) => {
     await t.run(() => { __gis.block = true; }); await D.ctx.clock.fastForward(36001e3); await t.tick(21000); await water(t, 210); await t.tick(500); assert.deepEqual(await t.status(), { pending: 1, stuck: 0, state: 'auth' }); assert.match(await t.text('.renew-bar'), /1 筆還沒送出/);

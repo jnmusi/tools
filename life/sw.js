@@ -1,31 +1,64 @@
-// 讓瀏覽器把本頁認成可安裝的 App。頁面本身不快取、不離線；只有首頁房間的圖（room/）和 3D 人物的檔（body3d/）用過一次就留著，下次不用再下載，斷線、換日夜時照樣有。
-// 只經手本站的請求、照常走網路；Google 登入與 API 的請求完全不經手。
+// 讓瀏覽器把本頁認成可安裝的 App，也讓它斷線時開得起來。只經手本站 life/ 與 shared/ 的檔；Google 登入、試算表、天氣的請求完全不經手，紀錄也不會存在這裡。
+// 三種做法：
+//   一、首頁房間的資料（house/，網址帶內容代號）與 3D 人物（body3d/，網址帶版本）：存過就直接用，不再下載；內容變了網址就變，舊的那份刪掉。
+//   二、頁面與程式：照常走網路拿最新的，順便留一份；斷線時用留著的那份。
+//   三、版本號檔：每次都向伺服器確認有沒有新的，免得拿到 10 分鐘內的舊版本號。
+const DATA = 'life-house', BODY = 'life-body3d', SHELL = 'life-shell', MINE = [DATA, BODY, SHELL];
 self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener('activate', (e) => e.waitUntil((async () => {
+  for (const k of await caches.keys()) if (/^life-/.test(k) && !MINE.includes(k)) await caches.delete(k); // 舊首頁的圖
+  await self.clients.claim();
+})()));
+const isData = (u) => u.searchParams.has('v') && /\/life\/house\/[\w.-]+\.(bin|webp|jpg|json|woff2)$/.test(u.pathname);
+const isBody = (u) => u.searchParams.has('v') && /\/life\/body3d\/[\w.-]+$/.test(u.pathname);
+const isShell = (u) => /\/(life|shared)\/([\w./-]*\.(js|css|webmanifest|html))?$/.test(u.pathname);
 self.addEventListener('fetch', (e) => {
-  if (new URL(e.request.url).origin !== self.location.origin) return;
   const u = new URL(e.request.url);
-  if (u.pathname.includes('/life/room/')) { e.respondWith(picture(e.request)); return; }
-  if (e.request.method === 'GET' && /\/life\/body3d\/[\w.-]+$/.test(u.pathname) && u.searchParams.has('v')) { e.respondWith(keep(e.request, u)); return; }
-  // 版本號檔每次都向伺服器確認有沒有新的，免得瀏覽器拿 10 分鐘內的舊版本號、看不到剛上線的版本
-  const fresh = /\/version\.js$/.test(new URL(e.request.url).pathname);
-  e.respondWith(fetch(e.request, fresh ? { cache: 'no-cache' } : undefined));
+  if (u.origin !== self.location.origin || e.request.method !== 'GET') return;
+  if (isData(u)) e.respondWith(keep(DATA, e.request, u));
+  else if (isBody(u)) e.respondWith(keep(BODY, e.request, u));
+  else if (isShell(u)) e.respondWith(shell(e.request, u));
 });
-// 圖的網址帶內容的代號（?v=），內容變了網址就變，所以快取裡有就直接用；存新的時候把同一張的舊版拿掉
-async function picture(req) {
-  const box = await caches.open('life-room'), hit = await box.match(req); if (hit) return hit;
-  const res = await fetch(req); if (!res.ok) return res;
-  const copy = res.clone(), name = new URL(req.url).pathname;
-  box.put(req, copy).then(async () => { for (const k of await box.keys()) if (new URL(k.url).pathname === name && k.url !== req.url) await box.delete(k); }).catch(() => { /* 存不下就下次再抓 */ });
-  return res;
+// 存的名字：路徑加 v（重試時多帶的參數不算）；頁面本身不看參數
+const nameOf = (u) => u.origin + u.pathname + (u.searchParams.has('v') ? '?v=' + u.searchParams.get('v') : '');
+async function store(box, key, res) { // 同一個檔只留最新的一份
+  try {
+    await box.put(key, res);
+    const path = new URL(key).pathname;
+    for (const k of await box.keys()) if (new URL(k.url).pathname === path && k.url !== key) await box.delete(k);
+  } catch { /* 空間不夠就不留，照樣能用 */ }
 }
-// 網址帶版本號，同一版的內容不會變（載入失敗重試時多帶的 try 不算進去）：有存就用存的；拿到新版時把同一個檔的舊版刪掉
-async function keep(req, u) {
-  const key = u.origin + u.pathname + '?v=' + u.searchParams.get('v'), box = await caches.open('life-body3d'), had = await box.match(key); if (had) return had;
+async function keep(name, req, u) {
+  const box = await caches.open(name), key = nameOf(u), had = await box.match(key);
+  if (had) return had;
   const r = await fetch(req);
-  if (r.ok) { try { await box.put(key, r.clone()); for (const k of await box.keys()) { if (new URL(k.url).pathname === u.pathname && k.url !== key) await box.delete(k); } } catch { /* 空間不夠就不留，照樣能用 */ } }
+  if (r.ok) await store(box, key, r.clone());
   return r;
 }
+async function shell(req, u) {
+  const key = nameOf(u), fresh = /\/version\.js$/.test(u.pathname);
+  try {
+    const r = await fetch(req, fresh ? { cache: 'no-cache' } : undefined);
+    if (r.ok) { const copy = r.clone(); caches.open(SHELL).then((box) => store(box, key, copy)); }
+    return r;
+  } catch (err) {
+    const had = await (await caches.open(SHELL)).match(key);
+    if (had) return had;
+    throw err;
+  }
+}
+// 第一次來的時候這支還沒接手：頁面開好後把用到的檔名交過來，補存一次（多半從瀏覽器自己的快取拿，不用再下載）
+self.addEventListener('message', (e) => {
+  if (!e.data || !Array.isArray(e.data.keep)) return;
+  e.waitUntil(Promise.all(e.data.keep.map(async (x) => {
+    const u = new URL(x), name = isData(u) ? DATA : isBody(u) ? BODY : isShell(u) ? SHELL : '';
+    if (!name || u.origin !== self.location.origin) return;
+    const box = await caches.open(name), key = nameOf(u);
+    if (await box.match(key)) return;
+    const r = await fetch(x).catch(() => null);
+    if (r && r.ok) await store(box, key, r);
+  })));
+});
 // 午休通知按下去：告訴正在開的頁面按了哪一顆（起來了、再 5 分鐘），並把頁面叫到前面。頁面已經被關掉就重新打開。
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();

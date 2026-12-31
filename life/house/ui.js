@@ -42,7 +42,7 @@ export function makeUI(root, on) {
     <div class="h-menu away" role="navigation" aria-label="選單">${TILES.map(([go, name, c, cls]) => `<button type="button" data-go="${go}" class="${cls || ''}" style="--c:${c}"><b>${name}</b>${cls === 'soon' ? '<small>還沒開放</small>' : ''}</button>`).join('')}</div>
     <div class="h-left"><button type="button" class="h-home" aria-label="回到門口">${svg(ICON.home)}</button><button type="button" class="h-eye" aria-label="選單">${svg(ICON.tiles)}</button><button type="button" class="h-sound" aria-label="海浪聲">${svg(ICON.sound)}</button></div>
     <div class="h-sub"></div><div class="h-note" aria-live="polite"></div><div class="h-star" aria-live="polite"></div>
-    <button type="button" class="h-now" aria-label="現在時間，按一下看窗外的天氣"><span class="t">--:--</span><span class="d"><span class="dd"></span><span class="ic"></span><span class="tp"></span></span></button>`,
+    <button type="button" class="h-now" aria-label="現在時間，按一下看窗外的天氣"><span class="t">--:--</span><span class="d"><span class="dd"></span><span class="wi"></span><span class="tp"></span></span></button>`,
   );
   const $ = c => root.querySelector('.h-' + c),
     menu = $('menu'),
@@ -130,7 +130,7 @@ export function makeUI(root, on) {
       const k = w ? w.kind + w.temp + night : '';
       if (k === sky) return;
       sky = k;
-      root.querySelector('.h-now .ic').innerHTML = w ? svg(SKY[w.kind](night), 1.5) : '';
+      root.querySelector('.h-now .wi').innerHTML = w ? svg(SKY[w.kind](night), 1.5) : '';
       root.querySelector('.h-now .tp').textContent = w && w.temp !== null ? Math.round(w.temp) + '°' : '';
     },
   };

@@ -96,7 +96,7 @@ const words = e => (e && e.name === 'ApiError' ? `讀不到「生活數據」（
 async function enter() { // 已登入：確認看得到檔案，看不到就停在「選一次」
   say('讀取生活數據…');
   S.account().then(em => { if (em) { setLoginHint(em); rememberAccount(em); } });
-  if (!await S.canOpen()) { gate('pick'); if (want || !atHome()) door(true); return; }
+  if (!await S.canOpen()) { gate('pick'); door(true); return; } // 只有第一次、換帳號才會到這裡
   inside = true; attach();
   await show(FILES);
   store.flush(); // 上次沒送完的
@@ -154,10 +154,13 @@ if (DEMO) {
   // 「歡迎回來」時點畫面任何地方（換一個帳號除外）都繼續，「繼續」鈕也走這裡
   document.addEventListener('click', e => { if ($('gate').hidden || $('gate').dataset.st !== 'back' || run.busy || e.target.closest('[data-switch]')) return; start('back'); });
   $('gate-home').addEventListener('click', e => { e.stopPropagation(); want = ''; if (atHome()) door(false); else history.replaceState(null, '', location.pathname + location.search), dispatchEvent(new Event('hashchange')); });
-  $('knock').addEventListener('click', () => { const st = $('gate').dataset.st; if (st === 'back') start('back'); else if (st === 'pick') pick(); else door(true); });
+  $('knock').addEventListener('click', () => { const st = $('gate').dataset.st; if (st === 'back') start('back'); else door(true); });
   gate(home()); door(!atHome());
   if (lastAccount() && isConfigured()) start('back', true); else gisPatch().catch(() => { /* 按登入時再載一次 */ });
 }
 // 讓瀏覽器可以把本頁裝到主畫面。sw.js 存首頁房間的檔，斷線也開得起來
-void house;
-if ('serviceWorker' in navigator && !DEMO) navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+if ('serviceWorker' in navigator && !DEMO) {
+  navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+  const files = () => [location.origin + location.pathname, ...performance.getEntriesByType('resource').map(r => r.name).filter(n => n.startsWith(location.origin))];
+  house.then(() => setTimeout(() => navigator.serviceWorker.ready.then(r => r.active && r.active.postMessage({ keep: files() })).catch(() => {}), 6000)); // 第一次來：把用到的檔交給 sw.js 存
+}
