@@ -172,12 +172,14 @@
 
   /* 人形圖：F.map({ mine:[有設定的點], onpick(點) }) → { el, view(v), area(a), mark({sel, level}), past({點:{n, max}}), pick } */
   F.map = function (o) {
+    var tapped = null, again = function (e) { var t = performance.now(), y = tapped && t - tapped[2] < 400 && Math.hypot(e.clientX - tapped[0], e.clientY - tapped[1]) < 40; tapped = y ? [tapped[0], tapped[1], t] : [e.clientX, e.clientY, t]; return y; }; /* 拉近的動畫中，同一處連點只算第一下 */
     var V = {}, view = o.view || 'f', area = o.area || 'all', raf = 0, now = F.AREAS[area].slice(), sel = [], level = null, past = {};
     ['f', 'b'].forEach(function (v) {
       var pu = F.puppet({ view: v, box: F.AREAS.all, floor: true }), low = s('g', { class: 'fig-lay' }), hot = s('g', { class: 'fig-lay' }), pts = s('g'); pu.set(pose({})); V[v] = { pu: pu, low: low, hot: hot, pts: pts, by: {} };
       Object.keys(F.SPOTS).forEach(function (k) { var S = F.SPOTS[k]; if (!S.on.includes(v)) return; var mine = o.mine.includes(k), g = s('g', { class: 'fig-sp' + (mine ? ' fig-mine' : ''), 'data-spot': k, role: 'button', tabindex: mine ? 0 : -1, 'aria-label': o.nameOf ? o.nameOf(k) : S.name, 'aria-pressed': 'false' }, [s('circle', { cx: S.x, cy: S.y, r: S.r, class: 'fig-hit' }), s('circle', { cx: S.x, cy: S.y, r: 1.7, class: 'fig-dot' })]); g.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); o.onpick(k); } }); pts.append(g); V[v].by[k] = g; });
       pu.over.append(low, hot, pts); pu.el.removeAttribute('aria-hidden'); pu.el.setAttribute('role', 'group'); pu.el.setAttribute('aria-label', v === 'f' ? '身體正面' : '身體背面'); pu.el.classList.add('fig-face');
-      pu.el.addEventListener('click', function (e) { var m = pu.el.getScreenCTM(); if (!m) return; var p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse()), best = null, far = Infinity; Object.keys(V[v].by).forEach(function (k) { var S = F.SPOTS[k], d = Math.hypot(p.x - S.x, p.y - S.y) * (o.mine.includes(k) ? .85 : 1); if (d < far) { far = d; best = k; } }); if (best && far < 26) o.onpick(best); });
+      pu.el.addEventListener('click', function (e) { if (again(e)) return; var m = pu.el.getScreenCTM(); if (!m) return; var p = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse()), best = null, far = Infinity; Object.keys(V[v].by).forEach(function (k) { var S = F.SPOTS[k], d = Math.hypot(p.x - S.x, p.y - S.y) * (o.mine.includes(k) ? .85 : 1); if (d < far) { far = d; best = k; } }); var on = e.target.closest && e.target.closest('path,ellipse,rect,circle'); /* 近看時點人的旁邊不硬湊到最近的點 */
+        if (best && far < (area === 'all' || on ? 26 : F.SPOTS[best].r + 3)) o.onpick(best); else if (!on && area !== 'all' && o.onblank) o.onblank(); });
     });
     var el = h('div', { class: 'fig-map' }, h('div', { class: 'fig-card' }, V.f.pu.el, V.b.pu.el), h('span', { class: 'fig-lr fig-l', 'aria-hidden': 'true' }, '左'), h('span', { class: 'fig-lr fig-r', 'aria-hidden': 'true' }, '右'));
     var box = function (b) { ['f', 'b'].forEach(function (v) { V[v].pu.el.setAttribute('viewBox', b.map(n1).join(' ')); }); };

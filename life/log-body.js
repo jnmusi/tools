@@ -2,7 +2,7 @@
    選項與「哪個選項在圖上的哪裡」都從設定讀（body.part、body.part_spot、body.feeling）；3D 在 fig3d.js 與 body3d/，沒有 WebGL 或載不到時用 fig.js 的平面圖 */
 'use strict';
 (function (h) {
-  var G = LIFE.log, F = LIFE.fig, OWN = '\u0000own', DAYS = 7;
+  var DRAFT = null, G = LIFE.log, F = LIFE.fig, OWN = '\u0000own', DAYS = 7;
   /* 強度的白話，照範圍的比例分 */
   var WORDS = [[0, '沒有感覺'], [.2, '一點點'], [.4, '有感覺，不礙事'], [.6, '會分心'], [.8, '很不舒服'], [1, '非常強烈']];
   var word = function (k) { return WORDS.find(function (x) { return k <= x[0] + .001; })[1]; };
@@ -25,6 +25,15 @@
   var sheet = function (r) {
     var a = LIFE.cfg('body.intensity_min'), b = LIFE.cfg('body.intensity_max'); if (a === null || b === null || b <= a) { LIFE.sheet({ title: '身體感覺', body: G.noList('強度範圍') }); return; }
     var P = parts(), D = D2, rows = [], pick = null, map = null, lv = null, solid = null, spotsOf = function (x) { return D.at(rawOf(x, P, D)); }, off = P.filter(function (p) { return !D2.at(p.raw).length; });
+    /* 上次放大時面板被瀏覽器關掉、還沒存的，同一筆重開時接回 */
+    var kept = DRAFT && DRAFT.id === (r ? r.id : null) ? DRAFT : null; DRAFT = null;
+    /* 瀏覽器限制 dialog 的 cancel 能攔幾次，所以放大時另開一個 CloseWatcher 接走返回與 Esc；沒有 CloseWatcher 的瀏覽器才靠下面的 stepBack */
+    var watch = null, freed = null, meant = false, forced = false, zoomed = function () { return !!(map && !pic0.hidden && (map.is3d ? map.now().near : map.near && map.near())); };
+    var hold = function (y) {
+      if (!y || shut || pic0.hidden) { var w = watch; watch = null; if (w) w.destroy(); return; }
+      if (watch || !window.CloseWatcher) return; try { watch = new window.CloseWatcher(); } catch (e) { return; }
+      watch.onclose = function (e) { watch = null; freed = e.timeStamp; if (zoomed()) map.free(); };
+    };
     /* ---- 哪裡 ---- */
     var where = h('b'), term = h('small'), place = h('div', { class: 'fig3-nm', 'aria-live': 'polite' }, where, term), hist = LIFE.btn('', function () { past(); }, 's fig-hist'), own = LIFE.text({ label: '自己寫部位', placeholder: '寫下部位' });
     /* 選到的是分區表裡的哪一塊；畫面上的主標用白話，術語（紀錄用的名稱）放小字。設定裡自己取的名稱照原樣當主標 */
@@ -52,7 +61,7 @@
     };
     var fine = function () { return solid || (Z && P.some(function (p) { return Z.ZONES.some(function (z) { return z.fine && same(p, z.id, Z); }); }) ? Z : null); };
     var pad = h('div'), text = h('div', { class: 'fig-words', hidden: true }, h('p', { class: 'm mt0' }, off.length && P.length > off.length ? '圖上沒有的部位也在這裡。' : '用文字選部位。'), pad, h('div', { style: 'height:8px' }), own), pic0 = h('div', { class: 'fig3-pane' }), relist = function () { var m = fine(); words = m ? many(m) : few(); LIFE.fill(pad, words.el); };
-    var swap = LIFE.btn('用文字選', function () { show(text.hidden); }, 's'), show = function (y) { text.hidden = !y; pic0.hidden = y; swap.textContent = y ? '看圖選' : '用文字選'; seat(); name(); };
+    var swap = LIFE.btn('用文字選', function () { show(text.hidden); }, 's'), show = function (y) { text.hidden = !y; pic0.hidden = y; swap.textContent = y ? '看圖選' : '用文字選'; seat(); name(); hold(!y && zoomed()); };
     /* 「7 天幾筆」：看 3D 圖時放圖的上緣，名稱那一行才放得下 */
     var seat = function () { var on = !!(solid && !pic0.hidden); hist.classList.toggle('fig3-hist', on); if (on) map.el.append(hist); else swap.before(hist); };
     /* 名稱左右滑、或按兩邊的箭頭，換到隔壁那一塊 */
@@ -63,13 +72,16 @@
     var flat = function () {
       solid = null; D = D2; relist(); var mine = []; P.forEach(function (p) { mine = mine.concat(D.at(p.raw)); });
       var homes = mine.length ? mine : F.spots('shoulder_front'), f1 = D.at(first), seen = f1.length ? f1 : homes, area = seen.every(function (k) { return F.areaOf(k) === F.areaOf(seen[0]); }) && (mine.length || f1.length) ? F.areaOf(seen[0]) : 'all', fronts = seen.filter(function (k) { return F.SPOTS[k].on.includes('f'); }).length, backs = seen.filter(function (k) { return F.SPOTS[k].on.includes('b'); }).length;
-      map = F.map({ mine: mine, view: backs > fronts ? 'b' : 'f', area: area, nameOf: label, onpick: function (k) { var x = from(k); choose(x); if (map.now().area === 'all') go(F.areaOf(k)); } });
-      var zoom = [['all', '全身'], ['neck', '肩頸'], ['up', '上身'], ['leg', '下身']].map(function (z) { return h('button', { type: 'button', 'data-area': z[0], onclick: function () { go(z[0]); } }, z[1]); }), turn = h('span'), go = function (x) { map.area(x); zoom.forEach(function (z) { z.setAttribute('aria-pressed', String(z.dataset.area === x)); }); }, side = function (v) { map.view(v); turn.textContent = v === 'f' ? '看背面' : '看正面'; };
+      map = F.map({ mine: mine, view: backs > fronts ? 'b' : 'f', area: area, nameOf: label, onpick: function (k) { var x = from(k); choose(x); if (map.now().area === 'all') go(F.areaOf(k)); near(true); }, onblank: function () { map.free(true); } });
+      var zoom = [['all', '全身'], ['neck', '肩頸'], ['up', '上身'], ['leg', '下身']].map(function (z) { return h('button', { type: 'button', 'data-area': z[0], onclick: function () { go(z[0]); } }, z[1]); }), turn = h('span'), close = false, near = function (y) { close = y; map.el.classList.toggle('fig3-near', y); hold(y); }, go = function (x) { near(false); map.area(x); zoom.forEach(function (z) { z.setAttribute('aria-pressed', String(z.dataset.area === x)); }); }, side = function (v) { map.view(v); turn.textContent = v === 'f' ? '看背面' : '看正面'; };
+      /* 退回全身；選到的那一塊只畫在另一面時順便翻過去 */
+      map.near = function () { return close; };
+      map.free = function (any) { if (!close && !any) return false; go('all'); var K = pick ? D.at(pick.raw) : [], v = map.now().view; if (K.length && !K.some(function (k) { return F.SPOTS[k].on.includes(v); })) side(v === 'f' ? 'b' : 'f'); return true; };
       zoom.forEach(function (z) { z.setAttribute('aria-pressed', String(z.dataset.area === area)); }); side(map.now().view);
-      map.el.append(h('div', { class: 'fig-rail fig-z', role: 'group', 'aria-label': '看哪一段' }, zoom), h('div', { class: 'fig-rail fig-t' }, h('button', { type: 'button', class: 'fig-turn', onclick: function () { side(map.now().view === 'f' ? 'b' : 'f'); } }, turnIcon(), turn))); settle();
+      map.el.append(h('div', { class: 'fig-rail fig-z', role: 'group', 'aria-label': '看哪一段' }, zoom), h('div', { class: 'fig-rail fig-t' }, h('button', { type: 'button', class: 'fig-turn', onclick: function () { side(map.now().view === 'f' ? 'b' : 'f'); } }, turnIcon(), turn)), h('button', { type: 'button', class: 'fig3-free', onclick: function () { map.free(true); } }, '看全身')); settle();
     };
     var full = function (m) {
-      solid = m; Z = Z || m; D = D3(m); var k0 = D.at(first), last = LIFE.keep('body-side'); map = m.map({ side: k0[0] ? (k0[0].charAt(0) === 'l' ? 'L' : 'R') : last || 'R', nameOf: label, onpick: function (k) { choose(from(k)); map.look(k); }, onlost: function () { map.stop(); flat(); } }); relist(); settle(); if (k0[0]) map.look(k0[0]);
+      solid = m; Z = Z || m; D = D3(m); var k0 = D.at(first), last = LIFE.keep('body-side'); map = m.map({ side: k0[0] ? (k0[0].charAt(0) === 'l' ? 'L' : 'R') : last || 'R', nameOf: label, onpick: function (k) { choose(from(k)); map.look(k); }, onnear: function (y) { hold(y); }, onlost: function () { map.stop(); hold(false); flat(); } }); relist(); settle(); if (k0[0]) map.look(k0[0]);
     };
     /* 換圖時把已經選的、強度、最近七天都接過去 */
     var settle = function () { LIFE.fill(pic0, map.el); seat(); if (pick) choose(pick, true); else name(); map.mark({ level: lv }); trace(); };
@@ -78,19 +90,23 @@
     var here = function () { var S = pick ? D.at(pick.raw) : []; return S.length ? rows.filter(function (x) { return spotsOf(x).some(function (k) { return S.includes(k); }); }) : pick && pick.name ? rows.filter(function (x) { return x.body_part === pick.name; }) : rows; };
     var count = function () { var n = here().length; hist.hidden = !n; hist.textContent = DAYS + ' 天 ' + n + ' 筆'; hist.setAttribute('aria-label', (pick && pick.name ? title(pick).main : '全部') + '最近 ' + DAYS + ' 天記過 ' + n + ' 筆，看是哪幾筆'); }; hist.hidden = true;
     /* ---- 什麼感覺 ---- */
-    var L = LIFE.cfgList('body.feeling'), known = r && L.find(function (x) { return x.code === r.feeling_code && x.value === r.feeling; }), feel = r ? [known ? known.code : OWN] : [], other = LIFE.text({ label: '自己寫感覺', placeholder: '寫下感覺', value: r && !known ? r.feeling : '' });
+    var L = LIFE.cfgList('body.feeling'), known = r && L.find(function (x) { return x.code === r.feeling_code && x.value === r.feeling; }), feel = kept ? kept.feel : r ? [known ? known.code : OWN] : [], other = LIFE.text({ label: '自己寫感覺', placeholder: '寫下感覺', value: kept ? kept.other : r && !known ? r.feeling : '' });
     var fes = L.map(function (x) { return [x.code, x.value, F.feelKey(x.value)]; }).concat([[OWN, '自己寫', 'pen']]).map(function (x) { return h('button', { type: 'button', class: 'fig-fe', 'data-code': x[0] === OWN ? 'own' : x[0], onclick: function () { feel = r ? [x[0]] : feel.includes(x[0]) ? feel.filter(function (y) { return y !== x[0]; }) : feel.concat([x[0]]); LIFE.buzz(12); drawFeel(); if (x[0] === OWN && feel.includes(OWN)) other.el.focus(); } }, F.icon(x[2]), h('span', null, x[1])); });
     var drawFeel = function () { fes.forEach(function (e) { e.setAttribute('aria-pressed', String(feel.includes(e.dataset.code === 'own' ? OWN : e.dataset.code))); }); other.el.hidden = !feel.includes(OWN); }; drawFeel();
-    var deg = slider(a, b, r ? r.intensity : null, function (k) { lv = k; if (map) map.mark({ level: k }); });
+    var deg = slider(a, b, kept ? kept.v : r ? r.intensity : null, function (k) { lv = k; if (map) map.mark({ level: k }); });
     /* ---- 收在下面的：時刻、照片、備註 ---- */
-    var when = LIFE.when(r ? { value: new Date(r.occurred_at) } : { label: '時刻' }), note = LIFE.text({ label: '備註', placeholder: '可以不寫', value: r && r.note }), pic = LIFE.photo.picker(), more = h('details', { class: 'fig-more', open: !!(r && r.note) }, h('summary', null, LIFE.icon('chev'), '時刻、照片、備註'), LIFE.field('什麼時候', when), LIFE.field(r ? '加照片' : '照片', pic), LIFE.field('備註', note));
+    var when = LIFE.when(r ? { value: new Date(r.occurred_at) } : { label: '時刻' }), note = LIFE.text({ label: '備註', placeholder: '可以不寫', value: kept ? kept.note : r && r.note }), pic = LIFE.photo.picker(), more = h('details', { class: 'fig-more', open: !!(r && r.note) }, h('summary', null, LIFE.icon('chev'), '時刻、照片、備註'), LIFE.field('什麼時候', when), LIFE.field(r ? '加照片' : '照片', pic), LIFE.field('備註', note));
     more.addEventListener('toggle', function () { if (more.open) more.scrollIntoView({ block: 'start', behavior: F.calm() ? 'auto' : 'smooth' }); });
     var s = LIFE.sheet({ title: r ? '更正：身體感覺' : '身體感覺', wide: true, body: h('div', { class: 'fig-body' }, h('div', { class: 'fig3-hold' }, pic0, text), h('div', { class: 'fig-side' }, h('div', { class: 'fig-at' }, bar, hist, swap), h('div', { class: 'fig-fes', role: 'group', 'aria-label': r ? '感覺' : '感覺，可以選好幾個' }, fes), other, deg, more)),
-      foot: [LIFE.btn(r ? '存更正' : '記下', function () { save(); }, 'p')], onclose: function () { shut = true; if (map && map.stop) map.stop(); } }), shut = false;
-    var past = function () { var l = here(), q = LIFE.sheet({ title: (pick && pick.name ? title(pick).main : '身體感覺') + '，最近 ' + DAYS + ' 天', sub: '一共 ' + l.length + ' 筆', body: l.map(function (x) { return LIFE.row({ dot: 'r', name: x.body_part + ' ' + x.feeling, sub: G.stamp(x.occurred_at) + (x.note ? '・' + x.note : ''), right: '強度 ' + x.intensity, pending: x._pending, onclick: function () { q.close(); s.close(); G.open('body_feelings', x); } }); }) }); };
+      foot: [LIFE.btn(r ? '存更正' : '記下', function () { save(); }, 'p')], onclose: function () { if (!meant && (zoomed() || forced)) DRAFT = { id: r ? r.id : null, pick: pick, feel: feel, v: deg.get(), other: other.get(), note: note.get() }; shut = true; hold(false); if (map && map.stop) map.stop(); } }), shut = false;
+    /* 返回手勢、Esc、點面板外面：正放大看某一塊就先退回自由視角，再一次才關面板 */
+    var stepBack = function (e) { var just = e.type === 'cancel' && freed !== null && e.timeStamp - freed < 50; if (e.target === s.el && just && !e.cancelable) forced = true; if (e.target !== s.el || (e.type === 'cancel' && !e.cancelable) || !(just || zoomed() && map.free())) return; e.preventDefault(); e.stopImmediatePropagation(); };
+    ['cancel', 'click'].forEach(function (k) { s.el.addEventListener(k, stepBack, true); }); s.el.querySelector('header .ic').addEventListener('click', function () { meant = true; }, true); /* 按叉叉是真的不要了 */
+    var past = function () { var l = here(), q = LIFE.sheet({ title: (pick && pick.name ? title(pick).main : '身體感覺') + '，最近 ' + DAYS + ' 天', sub: '一共 ' + l.length + ' 筆', body: l.map(function (x) { return LIFE.row({ dot: 'r', name: x.body_part + ' ' + x.feeling, sub: G.stamp(x.occurred_at) + (x.note ? '・' + x.note : ''), right: '強度 ' + x.intensity, pending: x._pending, onclick: function () { q.close(); meant = true; s.close(); G.open('body_feelings', x); } }); }) }); };
     /* 有 3D 就等它載好（通常一秒內），載不到或沒有 WebGL 就用平面圖 */
     var begin = function () {
       if (r) { var code = P.find(function (p) { return p.code === r.body_part_code && p.name === r.body_part; }), drawn = !code && !!first && r.body_part_code === null; lv = (r.intensity - a) / (b - a); pick = code ? { code: code.code, name: code.name, raw: code.raw } : { code: null, name: r.body_part, raw: first, own: !drawn }; own.set(code || drawn ? '' : r.body_part); }
+      if (kept) { lv = kept.v === null ? null : (kept.v - a) / (b - a); pick = kept.pick && Object.assign({}, kept.pick, { key: undefined }); if (pick && pick.own) own.set(pick.name); if (pick) LIFE.toast('接回剛才還沒存的'); }
     };
     begin(); relist(); if (pick) choose(pick, true); else name(); var none = r ? !D2.at(first).length && !/^([lr]_)?[a-z_]+$/.test(first) : P.length && off.length === P.length;
     LIFE.fig3.again(); if (LIFE.fig3.can()) { LIFE.fill(pic0, h('div', { class: 'fig3-map fig3-wait' }, h('span', null, '準備中'))); LIFE.fig3.ready().then(function (m) { if (shut) return; if (m) full(m); else flat(); if (none && r) show(true); }); } else flat();
@@ -106,10 +122,10 @@
         shots = pic.get(); if (!pick) throw new Error('還沒選部位'); if (!pick.name) throw new Error('自己寫的部位還沒填'); if (!feel.length) throw new Error('還沒選感覺');
         var list = feel.map(function (k) { if (k !== OWN) return { code: k, name: L.find(function (x) { return x.code === k; }).value }; var t = other.get(); if (!t) throw new Error('自己寫的感覺還沒填'); return { code: null, name: t }; }), v = deg.get(), t = when.get(); if (v === null) throw new Error('還沒選多強');
         var out = list.map(function (f) { return { body_part_code: pick.code, body_part: pick.name, feeling_code: f.code, feeling: f.name, intensity: v, note: note.get() }; });
-        if (r) return LIFE.store.correct('body_feelings', r.id, Object.assign(out[0], t.getTime() !== Date.parse(r.occurred_at) ? { occurred_at: t } : {}));
-        out = out.map(function (x) { return LIFE.store.add('body_feelings', Object.assign(x, { occurred_at: t })); }); return Object.assign(out[0], { _all: out });
+        if (r) meant = true; if (r) return LIFE.store.correct('body_feelings', r.id, Object.assign(out[0], t.getTime() !== Date.parse(r.occurred_at) ? { occurred_at: t } : {}));
+        out = out.map(function (x) { return LIFE.store.add('body_feelings', Object.assign(x, { occurred_at: t })); }); meant = true; return Object.assign(out[0], { _all: out });
       }, { say: r ? '改好了' : '記下了：' + title(pick).main, sheet: s, undo: r ? null : function (x) { G.drop('body_feelings', x._all); } });
-      if (!row) return; if (shots.length) LIFE.photo.attach('body_feelings', row, shots); if (pick.key && /^[lr]_/.test(pick.key)) LIFE.keep('body-side', pick.key.charAt(0) === 'l' ? 'L' : 'R'); G.tell(); if (!r) relax();
+      if (!row) { meant = false; return; } if (shots.length) LIFE.photo.attach('body_feelings', row, shots); if (pick.key && /^[lr]_/.test(pick.key)) LIFE.keep('body-side', pick.key.charAt(0) === 'l' ? 'L' : 'R'); G.tell(); if (!r) relax();
     };
   };
   var turnIcon = function () { var e = LIFE.icon('back'); e.innerHTML = '<path d="M4 12c0-3 3.6-5 8-5s8 2 8 5-3.6 5-8 5M12 17l3-3M12 17l3 3"/>'; return e; };
