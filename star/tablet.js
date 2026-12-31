@@ -110,7 +110,14 @@
             正在做的那一步已經 0 顆時改唸 voice_over_zero_sleep。兩句都選填，沒填用內建說法。
    v12.29.2：界線提前到聽故事時刻（和熄燈時刻看先到的）：到點只講那一句「聽故事時間到了」，倒數條多留 1 分鐘就收起，之後都不提故事；texts voice_story_late 不再用。
    v12.30.0：倒數型步驟（steps countdown）：碼表從參考時間倒數到 0:00 就停住，下面換成「時間到，請大人來看」；只在開始、剩 countdown 分、時間到各講一次（texts voice_cd_start／voice_cd_warn／voice_cd_stop），
-            過一半、前 1 分、定時提醒、超時鼓勵都不講。早上還沒倒數完就到了收尾時刻（meta dl_stop）也講一次。完成照舊由大人在手機按。 */
+            過一半、前 1 分、定時提醒、超時鼓勵都不講。早上還沒倒數完就到了收尾時刻（meta dl_stop）也講一次。完成照舊由大人在手機按。
+   v12.31.0（工單 SK-025～SK-027）：① 整格的總結：新管理端送出的正式格（lastSlotDone.hold）留到大人按「結束回顧」（live.json sumEnd.of＝那一次送出的時刻）才收，
+            手機開始記別的格、有步驟在計時、換日也收；他點畫面只在數字和明細之間翻。試跑與平板自己跳的總結照舊 60／75 秒。
+            ② 送出那一刻上一步的完成畫面還在演：等它演完才進總結（sumWaitTick）；收尾演到一半換成正式數字時，那一句照講。
+            ③ 會問一句的暫停（engine kidAsk；meta kid_pause_ask_min／_wait_min／_from）：滿幾分唸一次 texts voice_kp_ask，再過一下大人沒有按「繼續暫停」（running.kpx）
+            就到期：平板的碼表從到期那一刻接著走，結束由手機記（running.kpd），平板不寫結束時刻。
+            ④ live.json goalLock：選目標、換目標的鈕與選目標頁收起來，目標牌與進度照舊。
+            ⑤ 過了離家時刻可以扣到 0 顆（engine leaveCapOf 的 floor；meta leave_floor0_from）：「最多 N 顆星」那一行 N 可以是 0。 */
 (function(){
 'use strict';
 var ST=window.STAR, SY=window.SYNC, KF=window.KIDFILE, AUTH=window.STAR_AUTH, fillT=window.STAR_TEXT, E=window.STAR_ENGINE, ZY=window.ZY, MU=window.KIDMUSIC||null, SC=window.KIDSCENE||null; /* v12.23.0 場景（../cockpit/scene.js）：沒載入時畫面與行為照舊 */
@@ -123,6 +130,7 @@ function isOff(d){ var o=S.live&&S.live.off; return Array.isArray(o)&&o.indexOf(
 E.setOffDays(isOff); /* v12.13.0 放假日（手機寫進 live.json） */
 var T_DEFAULT={voice_picked:'{step}',voice_leave:'還有 {min} 分鐘就要出門了。',voice_leave_now:'出門時間到了！',voice_story_leave:'還有 {min} 分鐘就要聽故事了。',voice_story_now:'聽故事時間到了！',voice_kid_pause:'要暫停嗎？一次只能暫停一下。',voice_slot_sum:'你拿到 {stars} 顆星！',voice_streak:'連續 {days} 天達標，太厲害了！',voice_try_more:'明天再加油！'};
 T_DEFAULT.voice_done_nostar='{step}完成！'; /* v12.26.0 不給星的步驟 */
+T_DEFAULT.voice_kp_ask='暫停比較久了，好了就按繼續。'; /* v12.31.0 暫停滿幾分問一句（可用 {reason}、{step}） */
 T_DEFAULT.voice_dl_warn='快要收尾了，準備收拾。'; T_DEFAULT.voice_dl_stop='時間到，收起來。'; /* v12.10.0 截止型步驟的兩句（texts 可自訂） */
 T_DEFAULT.voice_sleep_soon='再 {min} 分鐘就要熄燈睡覺了。'; T_DEFAULT.voice_sleep_now='熄燈睡覺的時間到了。'; /* v12.27.0 */
 T_DEFAULT.voice_cd_start='{step}，{min} 分鐘，開始。'; T_DEFAULT.voice_cd_warn='還有 {min} 分鐘。'; T_DEFAULT.voice_cd_stop='時間到，停下來，請大人來看。'; /* v12.30.0 倒數型步驟 */
@@ -232,14 +240,21 @@ document.addEventListener('visibilitychange',function(){ if(document.visibilityS
 function runKey(r){ return [r.date,r.slot,r.k,r.rep||1,r.s].join('|'); }
 function kpFor(r){ var k=S.kp; return k&&r&&k.date===r.date&&k.slot===r.slot&&k.k===r.k&&(k.rep||1)===(r.rep||1)&&k.rs===r.s?k:null; }
 function kpCap(k){ return E.kidCapMs(ST,k.date,k.reason); } /* v12.26.0 這次暫停最長幾毫秒（不限時＝Infinity） */
-function kpActive(r,now){ var k=kpFor(r); return k&&!k.e&&now<k.s+kpCap(k)?k:null; }
+/* v12.31.0 會問一句的暫停（engine kidAsk；meta kid_pause_ask_*）：滿幾分講一句，再過一下大人沒有按「繼續暫停」（running.kpx）就到期。
+   到期由手機記（running.kpd 有這一段才算結束），平板不寫結束時刻，只照到期時刻先讓碼表接著走（kpE）；還沒讀到同步檔以前不自己判斷到期 */
+function kpAsk(k){ return k?E.kidAsk(ST,k.date,k.reason):null; }
+function kpEnd(k,r){ return E.kidEndMs(ST,k.date,k,r&&r.kpx); }
+function kpE(k,r,now){ if(k.e)return k.e; if(!kpAsk(k)||S.first)return null; var d=kpEnd(k,r); return now>=d?d:null; }
+function kpActive(r,now){ var k=kpFor(r); return k&&!k.e&&now<kpEnd(k,r)?k:null; }
+function kpAskTick(now){ var r=S.running, k=r?kpFor(r):null, a=k&&!k.e?kpAsk(k):null; if(!a||S.first||(r.kpd||[]).indexOf(k.id)>=0)return;
+  var end=kpEnd(k,r), at=end-a.waitMs, key=k.id+'|'+end; if(now<at||S.kpAsked===key)return; S.kpAsked=key; if(now-at<60000)speak(T('voice_kp_ask',{reason:k.reason,step:stepName(r)})); }
 /* 這一步實際經過的毫秒：照手機的暫停（actualMs），再扣掉手機還沒扣到的他自己暫停 */
-function elMs(r,now){ var k=kpFor(r);
+function elMs(r,now){ var k=kpFor(r), e=k?kpE(k,r,now):null;
   if(!k||(r.kpd||[]).indexOf(k.id)>=0)return actualMs(r,now);
-  if(r.paused&&r.kpo===k.id)return k.e?Math.max(0,now-Date.parse(r.s)-(+r.pausedMs||0)-(k.e-(+r.pausedAt||k.s))):actualMs(r,now);
+  if(r.paused&&r.kpo===k.id)return e?Math.max(0,now-Date.parse(r.s)-(+r.pausedMs||0)-(e-(+r.pausedAt||k.s))):actualMs(r,now);
   if(r.paused)return actualMs(r,now);
-  return k.e?Math.max(0,actualMs(r,now)-(k.e-k.s)):actualMs(r,Math.min(now,k.s)); }
-function pausedEff(r,now){ var k=kpFor(r); if(kpActive(r,now))return true; if(r.paused&&k&&r.kpo===k.id&&k.e)return false; return !!r.paused; }
+  return e?Math.max(0,actualMs(r,now)-(e-k.s)):actualMs(r,Math.min(now,k.s)); }
+function pausedEff(r,now){ var k=kpFor(r); if(kpActive(r,now))return true; if(r.paused&&k&&r.kpo===k.id&&kpE(k,r,now))return false; return !!r.paused; }
 function kpHtml(r,now){ if(!KP_ON||!r)return ''; var rk=runKey(r), k=kpActive(r,now);
   if(k)return '<button type="button" class="kpbtn go" data-kp="resume" aria-label="繼續">'+ZY.fixed('繼續')+'</button>';
   if(r.paused)return '';
@@ -326,7 +341,7 @@ function projRaw(r,df,el){ if(!df||df.kind!=='timed')return null; var d=draftOfR
   ((d&&d.steps)||[]).forEach(function(x){ if(x.k===r.k&&E.repOf(x)===(+r.rep||1))st=x; });
   if(r.ref!=null&&r.ref!==df.ref)df=Object.assign({},df,{ref:+r.ref,refAlt:null}); /* v12.27.0 分鐘照手機開始那一刻寫的（當天調整過也對） */
   return E.stepStars(ST,df,{k:r.k,rep:1,s:E.hmOfMs(0),e:E.hmOfMs(el),sAt:0,eAt:el,came:st&&st.came==='no'?'no':'yes','var':st?st['var']:null,pausedMs:0},false,{date:r.date}).stars; } /* 只給日期、不給時段：離家扣星在 projStars 才算 */
-function projStars(r,df,el){ var n=projRaw(r,df,el); return n!=null&&leaveOn(r,df,Date.now())?E.leaveCut(n):n; }
+function projStars(r,df,el){ var n=projRaw(r,df,el), lc=n!=null?leaveOn(r,df,Date.now()):null; return lc?E.leaveCut(n,lc.floor):n; }
 function lowCap(df){ var c=E.capOf(df); return c!=null&&c<=1; } /* star_max 0 或 1：不因時間扣星 */
 /* v12.26.0 分級給星的日期：現在完成拿幾顆（計時步驟、第一次、star_max 不是 0 或 1）；不適用回 null */
 function nowStars(r,df,el){ return df&&df.kind==='timed'&&!((+r.rep||1)>1)&&!lowCap(df)&&E.bandOf(ST,r.date)?projStars(r,df,el):null; }
@@ -338,12 +353,14 @@ function encOf(r,df,el){ var ps=projStars(r,df,el), zero=ps===0&&!lowCap(df), lo
 /* v12.26.0 不給星的步驟（star_max 0，大人沒有改過星數） */
 function noStarDone(ld){ var df=defOf(ld.slot,ld.k,ld.date); return !!df&&E.capOf(df)===0&&!(+ld.stars>0); }
 /* v12.15.0 這一步適用離家規則、而且已經過了離家時刻（離家那一分鐘內完成仍算準時，下一分鐘起才算過；同 engine pastLeave） */
-function leaveOn(r,df,now){ if(!r||r.wait||r.dl||(+r.rep||1)>1)return false; var lc=E.leaveCapOf(ST,r.slot,r.date,draftOfRun(r)); if(!lc||!E.leaveCapDef(df))return false;
-  return now>=Date.parse(r.date+'T'+lc.at+':00+08:00')+60000; }
+/* v12.31.0 回離家設定（lc.floor＝最少留幾顆，那天起可以扣到 0 的話是 0）或 null */
+function leaveOn(r,df,now){ if(!r||r.wait||r.dl||(+r.rep||1)>1)return null; var lc=E.leaveCapOf(ST,r.slot,r.date,draftOfRun(r)); if(!lc||!E.leaveCapDef(df))return null;
+  return now>=Date.parse(r.date+'T'+lc.at+':00+08:00')+60000?lc:null; }
 /* v12.13.0 過了離家時刻、這一步現在完成最多幾顆（不適用回 0）。
-   v12.15.0 n＝現在完成會拿幾顆（計時步驟照碼表 el 毫秒算、不計時步驟照 maxOf，再扣一顆）；扣之前就不到兩顆（不會真的扣）回 0 */
-function capNow(r,now,el){ if(!r)return 0; var df=defOf(r.slot,r.k,r.date); if(!leaveOn(r,df,now))return 0;
-  var pre=df.kind==='timed'?projRaw(r,df,el):E.maxOf(ST,df); return pre!=null&&pre>1?E.leaveCut(pre):0; }
+   v12.15.0 n＝現在完成會拿幾顆（計時步驟照碼表 el 毫秒算、不計時步驟照 maxOf，再扣一顆）；扣之前就不到兩顆（不會真的扣）回 0
+   v12.31.0 不適用改回 null（可以扣到 0 的日子，0 也是要顯示的數字）：扣之前的星數要比最少留的多才算會被扣 */
+function capNow(r,now,el){ if(!r)return null; var df=defOf(r.slot,r.k,r.date), lc=leaveOn(r,df,now); if(!lc)return null;
+  var pre=df.kind==='timed'?projRaw(r,df,el):E.maxOf(ST,df); return pre!=null&&pre>lc.floor?E.leaveCut(pre,lc.floor):null; }
 function capHtml(n){ return ST.texts.kid_leave_cap?TZ('kid_leave_cap',{n:n}):ZY.join(['現在最多',' '+n+' ','顆','星']); }
 /* v12.10.0 截止型：開始講一次，之後只在 dl_warn、dl_stop 各講一次（每一格每一步一次，到點後 1 分鐘內） */
 S.dlSpoken={};
@@ -523,10 +540,10 @@ function render(){ var now=Date.now(), r=S.running, showDone=S.doneUntil>now;
       dn.hidden=true; $('tb-ring').hidden=false; var cdn=cdOf(r,df), sh=cdn?Math.ceil(cdLeft(r,now)/1000):el; /* v12.30.0 */ clk.textContent=Math.floor(sh/60)+':'+pad(sh%60); clk.classList.toggle('over',!cdn&&!r.untimed&&!!r.ref&&el>r.ref*60); clk.classList.toggle('paused',pz);
       ringDraw(r,now);
       var lcap=capNow(r,now,elMs(r,now)); /* v12.13.0 過了離家時刻：參考下面一行最多幾顆（v12.15.0 現在完成會拿幾顆，帶碼表毫秒） */
-      var nst=lcap?null:nowStars(r,df,elMs(r,now)); /* v12.26.0 現在完成拿幾顆（上面那一行出現時只顯示它） */
-      ref.hidden=!(pz||(!r.untimed&&r.ref)||lcap);
+      var nst=lcap!=null?null:nowStars(r,df,elMs(r,now)); /* v12.26.0 現在完成拿幾顆（上面那一行出現時只顯示它） */
+      ref.hidden=!(pz||(!r.untimed&&r.ref)||lcap!=null);
       var kcap=kidPz?kpCap(kk):0, left=kidPz?Math.max(0,Math.ceil((kk.s+kcap-now)/1000)):0;
-      setHtml(ref,'refSig',kidPz?ZY.join(['暫停中','（',kidReasonSeg(kk.reason),'）'].concat(kcap===Infinity?[]:[' ','還有',' '+Math.floor(left/60)+':'+pad(left%60)])):pz?ZY.join(['暫停中'].concat(r.reason?['（',reasonSeg(r.reason),'）']:[])):(cdn?ZY.fixed(sh>0?'剩下的時間':'時間到，請大人來看'):!r.untimed&&r.ref?(refSec(r.ref)?ZY.join(['參考 ',refSec(r.ref)+' ','秒']):ZY.join(['參考 ',r.ref+' ','分鐘'])):'')+(lcap||nst!=null?'<span class="rcap">'+(lcap?capHtml(lcap):nowHtml(nst))+'</span>':'')); $('tb-main').classList.toggle('paused',pz);
+      setHtml(ref,'refSig',kidPz?ZY.join(['暫停中','（',kidReasonSeg(kk.reason),'）'].concat(kcap===Infinity?[]:[' ','還有',' '+Math.floor(left/60)+':'+pad(left%60)])):pz?ZY.join(['暫停中'].concat(r.reason?['（',reasonSeg(r.reason),'）']:[])):(cdn?ZY.fixed(sh>0?'剩下的時間':'時間到，請大人來看'):!r.untimed&&r.ref?(refSec(r.ref)?ZY.join(['參考 ',refSec(r.ref)+' ','秒']):ZY.join(['參考 ',r.ref+' ','分鐘'])):'')+(lcap!=null||nst!=null?'<span class="rcap">'+(lcap!=null?capHtml(lcap):nowHtml(nst))+'</span>':'')); $('tb-main').classList.toggle('paused',pz);
       setHtml($('tb-kp'),'kpSig',kpHtml(r,now)); } }
   else if(S.cell){ show('tiles'); var tl=tilesHtml(S.cell);
     if(S.pick&&!tl.pick.some(function(df){return df.k===S.pick}))S.pick=null;
@@ -699,11 +716,11 @@ function goalVoice(sm){ var g=sm&&sm.goal; if(!g||!(g.price>0))return ''; var n=
 /* 顯示總結頁：quiet＝平板自己跳的總結還在畫面上、大人接著送出，只換成正式的數字，不再講一次 */
 function showSum(x,quiet){ var now=Date.now();
   x.prev=x['try']?null:sumPrev(x.date,x.slot); if(!x['try'])sumRecord(x.date,x.slot,x.sum.stars,x.sum.full);
-  x.conf=quiet&&S.slotSum&&S.slotSum.conf?S.slotSum.conf:confHtml(); S.slotSum=x; S.sumUntil=now+(SCON()?75000:60000); S.doneUntil=0; S.pendSum=null;
+  x.conf=quiet&&S.slotSum&&S.slotSum.conf?S.slotSum.conf:confHtml(); S.slotSum=x; S.sumUntil=x.hold?Infinity:now+(SCON()?75000:60000); S.doneUntil=0; S.pendSum=null; /* v12.31.0 x.hold：留到大人按「結束回顧」（sumHoldCheck） */
   if(x.auto)autoSumSet(sumKey(x),true); /* v12.21.0 記下這一格已經自己跳過總結 */
   if(quiet){ if(SCON())SC.finale({slot:x.slot,key:sumKey(x),sum:x.sum},null,true); return; } /* v12.21.0 同一格自己跳過總結、正式送出時只換成正式數字：不講話、不放煙火（v12.10.0 原本會補講本週目標那一句） */
   var sm=x.sum, line=T('voice_slot_done',{slotname:x.slot==='M'?'早上':'晚上'})+' '+T('voice_slot_sum',{stars:sm.stars})+(sm.met&&sm.streak>=2?' '+T('voice_streak',{days:sm.streak}):'')+(sm.met?'':' '+T('voice_try_more'))+goalVoice(sm);
-  if(SCON()){ SC.finale({slot:x.slot,key:sumKey(x),sum:sm},function(){ if(S.slotSum===x)speak(line); }); return; } /* v12.23.0 數字浮出來時才講，不蓋過音效；慶祝由場景演 */
+  if(SCON()){ SC.finale({slot:x.slot,key:sumKey(x),sum:sm},function(){ var y=S.slotSum; if(y&&sumKey(y)===sumKey(x))speak(line); }); return; } /* v12.31.0 收尾還在演、大人就送出（總結換成正式那一份）：那一句照講，不再因為換了一份就不講 */ /* v12.23.0 數字浮出來時才講，不蓋過音效；慶祝由場景演 */
   fwStart(5); speak(line,function(){ if(MU)MU.celebrate(); }); }
 /* v12.21.0 平板自己跳過總結的格，記在這台的 localStorage（AUTO_SUM_KEY：{'[try|]日期|時段': 跳的毫秒}，只留今天的；試跑那格的草稿不見了就刪）：
    同一格的正式送出（lastSlotDone）來了，不管自己跳的總結頁還開著或已經收起來，都只安靜地換成正式數字，不再講話、不放煙火；平板中途重開也一樣 */
@@ -720,10 +737,16 @@ function leftOf(c){ var t=E.kidTiles(ST,c.slot,c.date,c.d,hmTP()), a=t.pick.conc
 function autoCheck(){ var c=S.cell; if(!HAS_MINOR||!c)return; var lf=leftOf(c), was=S.majorLeft[c.key]; S.majorLeft[c.key]=lf.major;
   if(!(was>0)||lf.major>0||!lf.n||S.autoDone[c.key]||autoSumHas(c.key))return;
   S.autoDone[c.key]=1; S.pendSum={key:c.key,at:Date.now()}; }
-function pendTick(now){ var p=S.pendSum; if(!p)return; if(now-p.at>15*60000){ S.pendSum=null; return; } if(S.doneUntil>now||S.running||S.authLost)return;
+/* v12.31.0 整格送出那一刻，上一步的完成畫面（短音、往前走、迸星星、講幾顆星）還在演：先讓它演完再進總結（工單 SK-025 補充；原本一送出就切掉） */
+function sumWaitTick(now){ var w=S.sumWait; if(!w||S.doneUntil>now)return; S.sumWait=null; showSum(w.x,w.quiet); }
+/* v12.31.0 留著的總結什麼時候收：大人按了「結束回顧」（live.json sumEnd.of＝那一次送出的時刻）、手機開始記別的格（cur 換了）、有步驟在計時、或換日 */
+function sumClose(){ S.sumUntil=0; S.slotSum=null; S.sumSig=''; }
+function sumHoldCheck(f){ var x=S.slotSum; if(!x||!x.hold)return; var e=f&&f.sumEnd, c=JSON.stringify((f&&f.cur)||null); if(x.cur0===undefined)x.cur0=c;
+  if((e&&e.of&&e.of===x.sdAt)||(c!=='null'&&c!==x.cur0)||S.running||todayTP()!==x.date)sumClose(); }
+function pendTick(now){ sumWaitTick(now); var p=S.pendSum; if(!p)return; if(now-p.at>15*60000){ S.pendSum=null; return; } if(S.doneUntil>now||S.running||S.authLost)return;
   S.pendSum=null; var d=S.live&&S.live.drafts?S.live.drafts[p.key]:null; if(!d||d.submitted)return; var c=cellOf(S.live,p.key); if(leftOf(c).major>0)return;
   showSum({date:c.date,slot:c.slot,'try':c['try'],sum:localSum(c.slot,c.date,d),bars:barsOf(c.slot,c.date,d,false),auto:true}); }
-$('tb-sum').addEventListener('click',function(){ if(SCON()&&SC.tap())return; S.sumUntil=0; S.slotSum=null; S.sumSig=''; tick(); });
+$('tb-sum').addEventListener('click',function(){ if(SCON()&&SC.tap())return; if(S.slotSum&&S.slotSum.hold){ if(SCON()&&SC.back)SC.back(); return; } /* v12.31.0 留著的總結他收不掉：在明細點一下回去看數字，過幾秒又回明細 */ sumClose(); tick(); });
 /* ---------- v12.6.0 等待畫面的流星 ---------- */
 var MET_NEXT=0;
 function meteorTick(now){ if(SCON()||(S.view!=='wait'&&S.view!=='tiles')||now<MET_NEXT)return; MET_NEXT=now+700+Math.random()*1600; var box=$(S.view==='tiles'?'tb-meteors2':'tb-meteors'); if(!box)return; /* v12.6.1 圖卡畫面也有流星 */
@@ -783,7 +806,7 @@ function sceneTick(now){ if(!SCON())return; var c=S.cell, r=S.running, today=tod
     var dk=today+'|'+sl; if(s.first&&S.waitN>0&&S.unlocked&&!S.authLost&&afterOpen(sl)&&!DAYW[dk]&&!storySaid(dk)&&now-(S.lastSpeakAt||0)>4000){ DAYW[dk]=1; storySaid(dk,true); speak(s.t); } } }
 function storySaid(k,on){ var K='star12-story-said'; try{ if(on)localStorage.setItem(K,k); return localStorage.getItem(K)===k; }catch(e){ return !!DAYW[k]; } }
 if(SC){ var stEl=document.createElement('button'); stEl.type='button'; stEl.className='tb-story'; stEl.id='tb-story'; $('tb-wl').appendChild(stEl); stEl.addEventListener('click',function(){ if(window.speechSynthesis&&window.speechSynthesis.speaking)return; speak(SC.story(todayTP(),S.waitSlot||'M').t); }); }
-function tick(){ var now=Date.now(); if(S.rawRun&&S.rawRun.mv)S.running=effRun(S.rawRun,now); kpTick(now); voiceTick(now); pendTick(now); render(); nwoRender(now); fitAll(); if(S.fitWant){ S.fitWant=false; fitData($('tablet')); } themeTick(false); musicTick(now); leaveTick(now); sleepTick(now); fwTick(now); meteorTick(now); sceneTick(now); wrTick(now); }
+function tick(){ var now=Date.now(); if(S.rawRun&&S.rawRun.mv)S.running=effRun(S.rawRun,now); kpTick(now); kpAskTick(now); voiceTick(now); pendTick(now); render(); nwoRender(now); fitAll(); if(S.fitWant){ S.fitWant=false; fitData($('tablet')); } themeTick(false); musicTick(now); leaveTick(now); sleepTick(now); fwTick(now); meteorTick(now); sceneTick(now); wrTick(now); }
 setInterval(tick,250);
 /* 他點圖卡：選下一步（大人按開始前都可以換）；只寫 kid.json */
 /* 他自己暫停：暫停 → 選原因（或不用了）→ 繼續；時間到自動繼續 */
@@ -836,6 +859,9 @@ function dayDiff(a,b){ return Math.round((Date.parse(b+'T00:00:00Z')-Date.parse(
 function settleOpen(){ var kv=kvOf(), td=todayTP(); if(!kv||!kv.settleWeek||kv.settled)return false; var dd=dayDiff(kv.settleWeek,td); return dd>=0&&dd<7; }
 function itemName(it,cls){ return ZY.html(it.name,it.zy||'',cls); }
 function portH(emo,cls){ return '<span class="port'+(cls?' '+cls:'')+'"><span class="art emo">'+esc(emo)+'</span></span>'; }
+/* v12.31.0 大人在管理室關掉「孩子可以自己選目標」（live.json goalLock）：目標牌與進度照舊，選目標、換目標的鈕與選目標頁都收起來 */
+function goalLock(){ return !!(S.live&&S.live.goalLock); }
+function pkBtn(cls,inner,dis){ return goalLock()?'':stBtn('pick',cls,inner,dis); }
 function stBtn(act,cls,inner,dis){ return '<button type="button" class="kpbtn '+cls+'" data-st="'+act+'"'+(dis?' disabled':'')+'>'+inner+'</button>'; }
 function stLine(cls,inner){ return '<div class="'+cls+'" data-fit>'+inner+'</div>'; }
 var SKY_H='<div class="sky" aria-hidden="true">'+'<i></i>'.repeat(14)+'</div>';
@@ -870,15 +896,16 @@ function chestHtml(pic){ var b=''; for(var i=0;i<12;i++){ var a=i/12*Math.PI*2, 
     +'<span class="chest-glow"></span><span class="chest-burst">'+b+'</span><span class="art emo chest-item">'+esc(pic)+'</span></span></span>'; }
 function stState(){ var g=goalNow(), r=S.result, open=settleOpen(), kv=kvOf(), wk=SXt(todayTP()!==(kv&&kv.settleWeek)?'settle_last_week':'settle_this_week'), wkv=T('settle_voice_week',{wk:wk,n:(kv&&+kv.week)||0}), ro=!S.kidBaseRead;
   if(r&&r.kind==='redeemed'){ var it={id:r.id,name:r.name||'',icon:r.icon||'',zy:(itemOf(r.id)||{}).zy||''};
-    return {done:true,item:it,pic:goalPic(it),right:stLine('st-msg big',SX('settle_done'))+stLine('st-goal','<span class="st-name">'+itemName(it)+'</span>')+(g||!shelfN()?'':'<div class="st-btns">'+stBtn('pick','',SX('settle_next'))+'</div>'),v:T('settle_voice_done')}; }
-  if(r)return {pic:g?goalPic(g):'🎯',right:(g?goalBlock(g):'')+stLine('st-msg calm',SX('settle_saved'))+(g||!shelfN()?'':'<div class="st-btns">'+stBtn('pick','sec',SX('settle_pick_one'))+'</div>'),v:T('settle_voice_saved')};
+    return {done:true,item:it,pic:goalPic(it),right:stLine('st-msg big',SX('settle_done'))+stLine('st-goal','<span class="st-name">'+itemName(it)+'</span>')+(g||!shelfN()?'':'<div class="st-btns">'+pkBtn('',SX('settle_next'))+'</div>'),v:T('settle_voice_done')}; }
+  if(r)return {pic:g?goalPic(g):'🎯',right:(g?goalBlock(g):'')+stLine('st-msg calm',SX('settle_saved'))+(g||!shelfN()?'':'<div class="st-btns">'+pkBtn('sec',SX('settle_pick_one'))+'</div>'),v:T('settle_voice_saved')};
   if(S.req&&S.req.kind==='redeem'&&g)return {pic:goalPic(g),right:goalBlock(g)+stLine('st-msg',SX('settle_sent')),v:T('settle_voice_sent')};
-  if(S.req&&S.req.kind==='save'&&g)return {pic:goalPic(g),right:goalBlock(g)+stLine('st-msg calm',SX('settle_saved'))+'<div class="st-btns">'+stBtn('pick','sec',SX('settle_btn_change'),ro)+'</div>',v:T('settle_voice_saved')};
+  if(S.req&&S.req.kind==='save'&&g)return {pic:goalPic(g),right:goalBlock(g)+stLine('st-msg calm',SX('settle_saved'))+'<div class="st-btns">'+pkBtn('sec',SX('settle_btn_change'),ro)+'</div>',v:T('settle_voice_saved')};
   if(!g&&!shelfN())return {pic:'🎯',right:stLine('st-msg calm',SX('settle_noshelf'))+stLine('st-sub',SX('settle_noshelf_sub')),v:wkv+T('settle_voice_noshelf')};
-  if(!g)return {pic:'🎯',right:stLine('st-name solo',SX('settle_nogoal'))+'<div class="st-btns">'+stBtn('pick','go',SX('settle_pick_one'),ro)+'</div>',v:wkv+T('settle_voice_nogoal')};
+  if(!g&&goalLock())return {pic:'🎯',right:stLine('st-name solo',SX('settle_nogoal'))+stLine('st-sub',SX('settle_noshelf_sub')),v:wkv+T('settle_voice_noshelf')}; /* v12.31.0 大人關掉自己選目標：等爸媽選 */
+  if(!g)return {pic:'🎯',right:stLine('st-name solo',SX('settle_nogoal'))+'<div class="st-btns">'+pkBtn('go',SX('settle_pick_one'),ro)+'</div>',v:wkv+T('settle_voice_nogoal')};
   if(!leftOf2(g)&&open)return {pic:goalPic(g),right:goalBlock(g)+stLine('st-ask',SX('settle_ask'))+'<div class="st-btns">'+stBtn('redeem','go',SX('settle_btn_redeem'),ro)+stBtn('keep','sec',SX('settle_btn_keep'),ro)+'</div>'
-    +'<div class="st-btns alt">'+stBtn('pick','no',SX('settle_btn_change'),ro)+'</div>',v:wkv+T('settle_voice_met')};
-  return {pic:goalPic(g),right:goalBlock(g)+'<div class="st-btns">'+stBtn('pick','sec',SX('settle_btn_change'),ro)+'</div>',v:wkv+T('settle_voice_left',{have:availOf(),left:leftOf2(g)})}; }
+    +'<div class="st-btns alt">'+pkBtn('no',SX('settle_btn_change'),ro)+'</div>',v:wkv+T('settle_voice_met')};
+  return {pic:goalPic(g),right:goalBlock(g)+'<div class="st-btns">'+pkBtn('sec',SX('settle_btn_change'),ro)+'</div>',v:wkv+T('settle_voice_left',{have:availOf(),left:leftOf2(g)})}; }
 function confOnce(){ if(!S.result.conf)S.result.conf=confHtml(); return S.result.conf; }
 function reduceMotion(){ try{ return !!(window.matchMedia&&window.matchMedia('(prefers-reduced-motion: reduce)').matches); }catch(e){ return false; } }
 function ackShown(){ try{ return localStorage.getItem(ACK_KEY)||''; }catch(e){ return ''; } }
@@ -900,7 +927,7 @@ function stPickHtml(){ var g=goalNow(), sel=S.stSel, can=!!sel&&!(g&&g.id===sel)
         +(g&&g.id===i.id?'<span class="st-ib" data-fit="24"><span class="st-badge">'+SX('settle_cur_goal')+'</span></span>':'')+'</button>'; });
     h+='</div></section>'; });
   return h+'</div></div>'; }
-function stRender(now){ var el=$('tb-settle'), o=S.stView==='pick'?{h:stPickHtml(),v:''}:stSettleHtml(now);
+function stRender(now){ if(S.stView==='pick'&&goalLock()){ S.stView='settle'; S.stSel=null; S.stVoice=''; } var el=$('tb-settle'), o=S.stView==='pick'?{h:stPickHtml(),v:''}:stSettleHtml(now);
   if(S.stSig!==o.h){ S.stSig=o.h; el.innerHTML=o.h; fitData(el); }
   if(o.v&&S.stVoice!==o.v){ S.stVoice=o.v; speak(o.v); } }
 function stOpen(view){ S.stView=view||'settle'; S.stAt=Date.now(); if(S.stView==='pick'){ var g=goalNow(); S.stSel=g?g.id:null; S.stVoice=''; speak(T('settle_voice_pick')); S.stVoice='pick'; } else S.stVoice=''; render(); }
@@ -909,6 +936,7 @@ function stClose(){ S.stView=null; S.stSel=null; S.result=null; S.animUntil=0; S
 function stAct(a,v){ var now=Date.now(), g=goalNow(), kv=kvOf(); S.stAt=now;
   if(a==='open'){ stOpen('settle'); return; }
   if(a==='back'){ stClose(); render(); return; }
+  if(goalLock()&&(a==='pick'||a==='sel'||a==='pickok'))return; /* v12.31.0 */
   if(a==='pick'){ stOpen('pick'); return; }
   if(a==='pickback'){ S.stView='settle'; S.stVoice=''; render(); return; }
   if(a==='sel'){ S.stSel=v; var it=itemOf(v); if(it)tapSay('goal|'+v,function(){ speak(T('settle_voice_picked',{item:it.name})); }); render(); return; }
@@ -969,9 +997,10 @@ async function poll(){ clearTimeout(S.timer); if(S.authLost)return;
     if(S.first&&sd&&sd.sum&&!sd['try'])sumRecord(sd.date,sd.slot,sd.sum.stars,sd.sum.full); /* v12.8.2 開機時看到的最近一次送出也記下來，給下一次比 */
     if(!S.first&&sk&&sk!==S.slotDoneKey&&sd.date===todayTP()){ var sm=sd.sum||null, sdk=sumKey({date:sd.date,slot:sd.slot,'try':!!sd['try']}), hadAuto=autoSumHas(sdk); if(hadAuto)autoSumSet(sdk,false); /* v12.21.0 這一格自己跳過總結：安靜換數字（用掉這個記號） */
       if(sm){ var ss=S.slotSum, quiet=hadAuto||!!(ss&&ss.auto&&S.sumUntil>Date.now()&&ss.date===sd.date&&ss.slot===sd.slot&&!!ss['try']===!!sd['try']);
-        showSum({date:sd.date,slot:sd.slot,'try':!!sd['try'],sum:sm,bars:barsOf(sd.slot,sd.date,S.seen[(sd['try']?'try|':'')+sd.date+'|'+sd.slot],true)},quiet); }
+        var xs={date:sd.date,slot:sd.slot,'try':!!sd['try'],sum:sm,bars:barsOf(sd.slot,sd.date,S.seen[(sd['try']?'try|':'')+sd.date+'|'+sd.slot],true),hold:!!sd.hold&&!sd['try'],sdAt:String(sd.at||'')};
+        if(S.doneUntil>Date.now()){ S.sumWait={x:xs,quiet:quiet}; S.pendSum=null; } else { S.sumWait=null; showSum(xs,quiet); } } /* v12.31.0 完成畫面還在演就等它演完（sumWaitTick）；hold＝新管理端送出的正式格，留到大人按結束 */
       else if(!hadAuto)speak(T('voice_slot_done',{slotname:sd.slot==='M'?'早上':'晚上'})); }
-    S.slotDoneKey=sk; S.first=false; tick();
+    S.slotDoneKey=sk; S.first=false; sumHoldCheck(f); tick();
   }catch(e){
     if(AUTH.isAuthLost(e)){ authLost(); return; }
     S.hb=new Date().toISOString(); S.pollWrote=false; /* v12.15.0 讀失敗也算一次心跳（seen 留上一次成功讀到的） */

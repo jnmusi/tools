@@ -167,15 +167,16 @@
     var L = STAR.leaveCap;
     if (!L || !L.cap || slot !== 'M' || !date) return null;
     if (L.from && date < L.from) return null;
-    var at = goalAt(STAR, 'leave', date, draft); return at ? { at: at, cap: L.cap } : null;
+    var at = goalAt(STAR, 'leave', date, draft); return at ? { at: at, cap: L.cap, floor: L.zeroFrom && date >= L.zeroFrom ? 0 : LEAVE_FLOOR } : null;
   }
   /** v12.13.0 會被離家扣星影響的步驟：計時與不計時（截止型、等候、起點終點、故事不算） */
   function leaveCapDef(def) { return !!def && (def.kind === 'timed' || def.kind === 'untimed') && !def.deadline; }
   /** v12.13.0 完成時刻（時:分）過了離家時刻：離家那一分鐘內完成仍算準時，下一分鐘起才算過（跟截止型「到了就算」的界線不同） */
   function pastLeave(lc, e) { var m = hm2m(normHM(e)); return !!lc && m != null && m > hm2m(lc.at); }  /* 1A：離家那一分鐘內完成仍算準時，下一分鐘起才算過 */
-  /** v12.15.0 過了離家時刻的扣星：扣 LEAVE_MINUS 顆、最少留 LEAVE_FLOOR 顆；本來就不到兩顆（1、0）或沒有星數的不動 */
+  /** v12.15.0 過了離家時刻的扣星：扣 LEAVE_MINUS 顆、最少留 LEAVE_FLOOR 顆；本來就不到兩顆（1、0）或沒有星數的不動
+      v12.31.0 floor＝最少留幾顆（leaveCapOf 回的 floor；meta leave_floor0_from 那天的格起是 0，可以扣到 0 顆，只有 1 顆的也扣）；沒給照 LEAVE_FLOOR */
   var LEAVE_MINUS = 1, LEAVE_FLOOR = 1;
-  function leaveCut(stars) { if (stars == null) return null; return stars > LEAVE_FLOOR ? Math.max(LEAVE_FLOOR, stars - LEAVE_MINUS) : stars; }
+  function leaveCut(stars, floor) { if (stars == null) return null; var f = floor == null ? LEAVE_FLOOR : +floor; return stars > f ? Math.max(f, stars - LEAVE_MINUS) : stars; }
   /** v12.10.0 截止型步驟：照完成時刻給星（meta dl_line3 之前 star_full、dl_line2 之前 2、之後 1；到了 dl_stop（大人收起來）一律 1）
       v12.14.0 meta dl_judge＝0（dl.judge false）：不看完成時刻，一律 untimed_star */
   function dlJudge(STAR) { return !(STAR.dl && STAR.dl.judge === false); }
@@ -259,7 +260,7 @@
     /* v12.13.0 早上過了離家時刻才完成（只有照規則完成的；早醒先做、沒做、前晚做好、大人代做不算）。
        v12.15.0 從取 min(星數, leave_cap_m) 改成照規則算完（超時、沒來叫、star_max）再扣一顆、最少留一顆（leaveCut），可與超時疊加 */
     var lc = at && r.state === 'done' && leaveCapDef(def) ? leaveCapOf(STAR, at.slot, at.date, at.draft) : null, late = !!(lc && step && pastLeave(lc, step.e));
-    if (late) { var cut = leaveCut(r.stars); if (cut !== r.stars) { r.stars = cut; r.leaveCap = true; } }
+    if (late) { var cut = leaveCut(r.stars, lc.floor); if (cut !== r.stars) { r.stars = cut; r.leaveCap = true; } }
     /* 重開已送出的格：沒改過的步驟照日曆說明寫的「N顆」，不用整分鐘重算（說明只存時:分，秒級超時重算會不一樣） */
     if (r.stars != null && (r.state === 'done' || r.state === 'early') && fixedOk(step)) {
       var computed = r.stars; /* v12.15.0 改成說明的星數之前算出的星數（判斷扣星標記用） */
@@ -535,6 +536,16 @@
   /** v12.26.0 他在平板的暫停最長幾毫秒：meta kid_pause_nocap 列的原因（去掉表情符號比），從 kid_pause_nocap_from 那天的格起不限時（Infinity）；其他照 kid_pause_max_min */
   function kidCapMs(STAR, date, reason) { var p = STAR.kidPause || {}, w = String(reason || ''), k = w.replace(/[^\p{Script=Han}]/gu, '') || w;
     return p.nocapFrom && date >= p.nocapFrom && p.nocap.indexOf(k) >= 0 ? Infinity : (+p.maxMin || 0) * 60000; }
+  /** v12.31.0 不限時的暫停改成「會問一句」：meta kid_pause_ask_min、kid_pause_ask_from 都填了，那天的格起，
+      暫停滿 askMs 提醒一次，再過 waitMs 大人沒有按「繼續暫停」就接著計時。不適用回 null（照 kidCapMs） */
+  function kidAsk(STAR, date, reason) { var p = STAR.kidPause || {};
+    if (!p.askFrom || !(date >= p.askFrom) || !(+p.askMin > 0) || kidCapMs(STAR, date, reason) !== Infinity) return null;
+    return { askMs: +p.askMin * 60000, waitMs: (+p.waitMin || 0) * 60000 }; }
+  /** v12.31.0 這一段暫停最晚停到哪一刻（毫秒；不限時＝Infinity）：k＝{id, s 開始毫秒, reason}；
+      kpx＝大人按「繼續暫停」記下的 {id, until}（同一段才算） */
+  function kidEndMs(STAR, date, k, kpx) { var a = kidAsk(STAR, date, k.reason);
+    if (!a) return +k.s + kidCapMs(STAR, date, k.reason);
+    return kpx && kpx.id === k.id && +kpx.until > 0 ? +kpx.until : +k.s + a.askMs + a.waitMs; }
   /** v12.28.0 步驟的歌單：內建的（steps music 的代碼，照填的順序）在前、上傳的（ups＝[{id, createdTime, …}]）接在後面；
       conf＝live.json bgm['s|M或N|步驟']＝{order:[歌的 id], off:[關掉的內建歌]}，沒排過的照原順序接在排過的後面。
       回 [{id, key 帶上傳時間（同一格換過歌認得是新的）, up 上傳的那筆或 null, off 關掉了}] */
@@ -548,7 +559,7 @@
   /** 這一天的這一格有沒有晚歸也要做的步驟（steps late=1） */
   function hasLate(STAR, slot, date) { return stepsOn(STAR, slot, date).some(function (o) { return o.late; }); }
   var api = { freeDay: freeDay, kindOn: kindOn, songList: songList, nextSong: nextSong, setPlan: setPlan, planVal: planVal, mergePlan: mergePlan, planPut: planPut, normMin: normMin, goalAt: goalAt, storyState: storyState, nightMin: nightMin, msOf: msOf, offSteps: offSteps, waitIdle: waitIdle, started: started, fixMin: fixMin, endsOn: endsOn, addable: addable, adjHas: adjHas, addedIn: addedIn, adjLine: adjLine, parseAdj: parseAdj, planLeft: planLeft, planOver: planOver, overSay: overSay, sleepCue: sleepCue, ADJ_LINE: ADJ_LINE,
-    stepsOn: stepsOn, bandOf: bandOf, kidCapMs: kidCapMs, hasLate: hasLate, dayListOf: dayListOf, SYS_LINE: SYS_LINE, LATE_LINE: LATE_LINE, WED_LINE: WED_LINE, recorded: recorded, capOf: capOf, fullOf: fullOf, maxOf: maxOf, dlStars: dlStars, lateCut: lateCut, segsOf: segsOf, pauseMin: pauseMin, rawDur: rawDur, exactMs: exactMs, hmOfMs: hmOfMs, fixSig: fixSig, fixedOk: fixedOk, overOf: overOf, settled: settled, blockedBy: blockedBy, blockedAll: blockedAll, aftersOf: aftersOf, kidTiles: kidTiles, kidShows: kidShows, setOffDays: setOffDays, leaveCapOf: leaveCapOf, leaveCapDef: leaveCapDef, pastLeave: pastLeave, leaveCut: leaveCut, WHO: WHO, isNew: isNew, daySteps: daySteps, defOf: defOf, refOf: refOf, durOf: durOf, nameOf: nameOf, repOf: repOf,
+    stepsOn: stepsOn, bandOf: bandOf, kidCapMs: kidCapMs, kidAsk: kidAsk, kidEndMs: kidEndMs, hasLate: hasLate, dayListOf: dayListOf, SYS_LINE: SYS_LINE, LATE_LINE: LATE_LINE, WED_LINE: WED_LINE, recorded: recorded, capOf: capOf, fullOf: fullOf, maxOf: maxOf, dlStars: dlStars, lateCut: lateCut, segsOf: segsOf, pauseMin: pauseMin, rawDur: rawDur, exactMs: exactMs, hmOfMs: hmOfMs, fixSig: fixSig, fixedOk: fixedOk, overOf: overOf, settled: settled, blockedBy: blockedBy, blockedAll: blockedAll, aftersOf: aftersOf, kidTiles: kidTiles, kidShows: kidShows, setOffDays: setOffDays, leaveCapOf: leaveCapOf, leaveCapDef: leaveCapDef, pastLeave: pastLeave, leaveCut: leaveCut, WHO: WHO, isNew: isNew, daySteps: daySteps, defOf: defOf, refOf: refOf, durOf: durOf, nameOf: nameOf, repOf: repOf,
     stepStars: stepStars, cellScore: cellScore, firstOf: firstOf, lineOrder: lineOrder, stepLine: stepLine, cellLines: cellLines, parseStepLine: parseStepLine, parseCell: parseCell, hm2m: hm2m, wdOf: wdOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.STAR_ENGINE = api;
 })(this);

@@ -2,8 +2,8 @@
 // 純函式、不碰畫面與網路，可在 node 測試。缺鍵或格式錯一律丟出 SettingsMapError，列出全部問題，不默默用預設值。
 // 程式碼不含任何家庭資料：名字、日曆、步驟、價目、提醒文字與家規時刻全部來自擁有者私人的設定試算表。
 
-export const VERSION = '12.30.0';
-export const SPEC_VERSION = '1.49';
+export const VERSION = '12.31.0';
+export const SPEC_VERSION = '1.50';
 export const TABS = ['steps', 'prices', 'library', 'old_prices', 'situations', 'texts'];
 export const TIERS = ['home', 'half', 'day'];
 export const KINDS = { new: ['anchor', 'point', 'story', 'timed', 'untimed', 'wait'], old: ['anchor', 'point', 'story', 'step', 'legacy'] };
@@ -23,6 +23,7 @@ export const TEXT_KEYS = ['voice_start', 'voice_start_untimed', 'voice_half', 'v
 // v12.29.1（選填，沒填用內建通用說法）：voice_sleep_late＝晚上不再提故事（v12.29.2 到了聽故事時刻，或記了沒聽）、還有沒好的步驟時每分鐘一句（可用 {n}）；voice_over_zero_sleep＝那時正在做的步驟已經 0 顆（可用 {step}）
 // v12.29.0（選填，沒填就不顯示／不唸那一句，沒有內建說法）：kid_wear_today、kid_wear_tomorrow＝標了 wear 的步驟，計時畫面衣服上面那一行（可用 {lo}、{hi}）；
 //   voice_wear_today、voice_wear_tomorrow、voice_wear_changed＝選到或開始那一步時唸的（可用 {lo}、{hi}、{say}）；衣服對照表在 wear 分頁，見 wear.js
+// v12.31.0（選填，沒填用內建通用說法）：voice_kp_ask＝暫停滿 kid_pause_ask_min 分時平板唸一次（可用 {reason}、{step}）；mgr_voice_kpask＝同一刻手機唸的（可用 {step}）
 // v12.30.0（選填，沒填用內建通用說法）：voice_cd_start、voice_cd_warn、voice_cd_stop＝倒數型步驟開始、剩幾分、時間到各唸一次（可用 {step}、{min}）
 export const KID_TEXT_KEYS = ['kid_wait_title', 'tablet_idle', 'kid_pick_hint', 'kid_picked', 'pause_reasons', 'kid_pause_reasons', 'kid_leave_cap', 'kid_now_stars',
   'kid_wear_today', 'kid_wear_tomorrow'];
@@ -349,12 +350,14 @@ export function buildStar(raw) {
   // v12.13.0（選填）：leave_cap_m＝離家扣星的開關（v12.15.0 起：填 1 以上＝啟用，平日早上過了 leave_m 才完成的步驟照規則算完再扣一顆、最少留一顆；
   // 0 或留白＝不啟用；數值不再是上限，扣幾顆、最少留幾顆寫死在 engine.js。驗證照舊收 0 到 star_full 的整數）；
   // leave_cap_from＝從哪一天的格開始套用（YYYY-MM-DD；留白＝不限日期，已送出的格沒改過的步驟照說明寫的星數）
-  const leaveCap = (() => { const t = String(meta.leave_cap_m ?? '').trim(), f = String(meta.leave_cap_from ?? '').trim();
+  // v12.31.0 leave_floor0_from（選填）＝從哪一天的格起可以扣到 0 顆（只有 1 顆的也扣）；留白＝照舊最少留 1 顆
+  const leaveCap = (() => { const t = String(meta.leave_cap_m ?? '').trim(), f = String(meta.leave_cap_from ?? '').trim(), z = String(meta.leave_floor0_from ?? '').trim();
     if (f && !validDate(f)) P.push(`meta 分頁 leave_cap_from「${f}」不是 YYYY-MM-DD 日期，或留白`);
+    if (z && !validDate(z)) P.push(`meta 分頁 leave_floor0_from「${z}」不是 YYYY-MM-DD 日期，或留白`);
     if (!t || t === '0') return null;
     if (!/^\d+$/.test(t) || !(+t <= m.star_full)) { P.push(`meta 分頁 leave_cap_m「${t}」要是 0 到 star_full 的整數，或留白`); return null; }
     if (!normTime(meta.leave_m)) { P.push('meta 分頁有 leave_cap_m，也要有 leave_m（H:MM）'); return null; }
-    return { cap: +t, from: f && validDate(f) ? f : null }; })();
+    return { cap: +t, from: f && validDate(f) ? f : null, zeroFrom: z && validDate(z) ? z : null }; })();
 
   // v12.26.0（選填）：分級給星。over_band_from＝從哪一天的格開始（YYYY-MM-DD；留白＝不啟用），啟用時另外三個都要填：
   // 一級的寬限＝參考分鐘 × over_band_ratio，最少 over_band_min 分、最多 over_band_max 分（算法在 engine bandStars）。那天起不看 over_tolerance_min、也不看有沒有來叫
@@ -367,6 +370,13 @@ export function buildStar(raw) {
   // v12.26.0（選填）：他在平板暫停、原因在 kid_pause_nocap（「、」分隔，去掉表情符號比）裡的，從 kid_pause_nocap_from 那天的格起不限時、不自動繼續；兩個都填才啟用
   const nocap = split(meta.kid_pause_nocap).map(x => x.replace(/[^\p{Script=Han}]/gu, '') || x), nocapFrom = String(meta.kid_pause_nocap_from ?? '').trim();
   if (nocapFrom && !validDate(nocapFrom)) P.push(`meta 分頁 kid_pause_nocap_from「${nocapFrom}」不是 YYYY-MM-DD 日期，或留白`);
+  // v12.31.0（選填）：不限時的那些原因改成會問一句。kid_pause_ask_min＝暫停滿幾分提醒、kid_pause_ask_wait_min＝提醒後再等幾分（留白＝0）、
+  // kid_pause_ask_from＝從哪天的格開始；前後兩個都填才啟用（算法在 engine kidAsk、kidEndMs）
+  const askMinT = String(meta.kid_pause_ask_min ?? '').trim(), askWaitT = String(meta.kid_pause_ask_wait_min ?? '').trim(), askFrom = String(meta.kid_pause_ask_from ?? '').trim();
+  if (askFrom && !validDate(askFrom)) P.push(`meta 分頁 kid_pause_ask_from「${askFrom}」不是 YYYY-MM-DD 日期，或留白`);
+  if (askMinT && !(/^\d+(\.\d+)?$/.test(askMinT) && +askMinT > 0)) P.push(`meta 分頁 kid_pause_ask_min「${askMinT}」要是大於 0 的數字，或留白`);
+  if (askWaitT && !/^\d+(\.\d+)?$/.test(askWaitT)) P.push(`meta 分頁 kid_pause_ask_wait_min「${askWaitT}」要是 0 以上的數字，或留白`);
+  const askOn = !!(askFrom && validDate(askFrom) && +askMinT > 0);
 
   // 6-4（選填）：帳號與同步檔，見 parseAccess
   const access = parseAccess(meta, P);
@@ -397,7 +407,7 @@ export function buildStar(raw) {
     // v12.11.0（選填）：搬平板的待命。move_wait_sec＝等幾秒沒按就自動開始（預設 30）、move_warn_sec＝待命第幾秒提醒一次（預設 15）、
     // move_lead_sec＝按下（或自動）到真正開始計時的固定秒數（預設 8，給語音與倒數）
     move, managerPollSec, musicQuietRatio, leaveCap, alertRepeat, overSayMin, overBand,
-    kidPause: { maxMin: m.kid_pause_max_min || 0, perStep: m.kid_pause_per_step || 0, reasons: split(texts.kid_pause_reasons), nocap, nocapFrom: nocap.length && nocapFrom ? nocapFrom : null },
+    kidPause: { maxMin: m.kid_pause_max_min || 0, perStep: m.kid_pause_per_step || 0, reasons: split(texts.kid_pause_reasons), nocap, nocapFrom: nocap.length && nocapFrom ? nocapFrom : null, askMin: askOn ? +askMinT : 0, waitMin: askOn && +askWaitT > 0 ? +askWaitT : 0, askFrom: askOn ? askFrom : null },
     urls: { dashboard: m.url_dashboard, schedule: m.url_schedule, self: m.url_self },
     reportProject: m.report_project,
     files: access.files, accounts: access.accounts, picker: access.picker,

@@ -103,7 +103,7 @@ function chimeBeep(rep){ var c=CH.ctx; if(!chimeReady())return false; try{ var t
   for(var r=0;r<rep;r++)CH_NOTES.forEach(function(n){ var o=c.createOscillator(), g=c.createGain(), t=t0+r*CH_CYCLE+n[1]; o.type='triangle'; o.frequency.value=n[0]; g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(CH_PEAK,t+0.015); g.gain.exponentialRampToValueAtTime(0.0001,t+0.3); o.connect(g); g.connect(out); o.start(t); o.stop(t+0.32); });
   return true; }catch(e){ return false; } }
 function say(t){ if(!t||!onKey(VOICE_KEY)||!('speechSynthesis' in window))return false; try{ window.speechSynthesis.cancel(); var u=new SpeechSynthesisUtterance(t); u.lang='zh-TW'; u.rate=1.05; window.speechSynthesis.speak(u); return true; }catch(e){ return false; } }
-var EV_TXT={req:['mgr_voice_kidreq','平板送來結算申請','他在平板送出結算申請'],pick:['mgr_voice_kidpick','選了{step}','他選了「{step}」'],kpause:['mgr_voice_kidpause','平板按了暫停','他在平板按了暫停'],offline:['mgr_voice_offline','平板沒有回應','平板沒有回應'],move:['mgr_voice_move','','平板開始計時']};
+var EV_TXT={req:['mgr_voice_kidreq','平板送來結算申請','他在平板送出結算申請'],pick:['mgr_voice_kidpick','選了{step}','他選了「{step}」'],kpause:['mgr_voice_kidpause','平板按了暫停','他在平板按了暫停'],offline:['mgr_voice_offline','平板沒有回應','平板沒有回應'],move:['mgr_voice_move','','平板開始計時'],kpask:['mgr_voice_kpask','{step}暫停很久了','{step} 暫停很久了，還要停就按「繼續暫停」']}; /* v14.11.0 kpask：會問一句的暫停到了提醒那一刻（工單 SK-026） */
 /* v14.2.0 照參考時間會來不及：這支手機每一格唸一次（記在本機，重新整理不重唸），照語音開關；別的話還在唸或排著就等一下。剛打開時先等同步檔讀到，免得拿舊草稿算 */
 var OVER_KEY='mg-overplan', BOOT=Date.now();
 function overTick(){ var key=MG.M&&MG.liveKey(), d=key&&MG.fdGet(key), kp, n, o={}; if(!d||d.sys!==12||d.submitted||!onKey(VOICE_KEY)||document.visibilityState!=='visible'||(!NET.liveReadAt&&Date.now()-BOOT<15000))return; kp=MG.fkParts(key);
@@ -184,10 +184,11 @@ function runCard(x,st){ var df=E.defOf(ST,x.slot,st.k,x.date,x.d), kd=df.kind, r
   if(!cd)V.tick.push(function(){ var el=$('hproj'); if(!el)return; var q=projStars(x,st); el.textContent=projTxt(q); });
   var sec0=((st.pausedAt||Date.now())-s0-pms)/1000;
   if(paused){ var why=st.pzReason||((st.reasons||[]).slice(-1)[0])||'', kpb=st.kpb&&st.kpo===st.kpb.id;
-    V.tick.push(function(){ var el=$('hpz'); if(el)el.textContent=mmss((Date.now()-st.pausedAt)/1000); });
-    return '<div class="card hero pause" id="hero"><div><div class="hname">'+esc(nm(st))+'</div><div class="hsub">暫停中'+(why?' · '+esc(why):'')+(kpb?' · 平板的暫停，'+MG.kpbNote(st):'')+' · 已停 <span id="hpz" class="num">'+mmss((Date.now()-st.pausedAt)/1000)+'</span></div></div>'
+    var ka=MG.kpAskOf(x,st), asked=!!ka&&Date.now()>=ka.ask, left=function(){ return mmss(Math.max(0,ka.end-Date.now())/1000); }; /* v14.11.0 會問一句的暫停：到了提醒那一刻多一顆「繼續暫停」，並寫還有多久接著計時 */
+    V.tick.push(function(){ var el=$('hpz'); if(el)el.textContent=mmss((Date.now()-st.pausedAt)/1000); if(ka){ var e2=$('hpk'); if(e2)e2.textContent=left(); if(!asked&&Date.now()>=ka.ask)renderAll(); } });
+    return '<div class="card hero pause" id="hero"><div><div class="hname">'+esc(nm(st))+'</div><div class="hsub">暫停中'+(why?' · '+esc(why):'')+(kpb?' · 平板的暫停，'+MG.kpbNote(st):'')+' · 已停 <span id="hpz" class="num">'+mmss((Date.now()-st.pausedAt)/1000)+'</span>'+(asked?' · <b><span id="hpk" class="num">'+left()+'</span> 後接著計時</b>':'')+'</div></div>'
       +'<div class="hline"><div class="clock" id="hclock">'+(cd?cdTxt(sec0,ref):mmss(sec0))+'</div><div class="proj">碼表停住<b>'+esc(refL)+'</b></div></div>'
-      +'<div class="acts">'+btn('act','繼續','big b-warn',dA({act:'nresume',k:sk}))+btn('step','其他','big b-sec',dA({k:sk}))+'</div>'+echoHtml()+'</div>'; }
+      +'<div class="acts">'+btn('act','繼續','big b-warn',dA({act:'nresume',k:sk}))+(asked?btn('act','繼續暫停','big b-sec',dA({act:'nkpmore',k:sk})):'')+btn('step','其他','big b-sec',dA({k:sk}))+'</div>'+echoHtml()+'</div>'; }
   return '<div class="card hero run" id="hero"><div><div class="hname">'+esc(nm(st))+'</div><div class="hsub">'+esc(st.s)+' 開始'+(E.segsOf(st).length?'（補做）':'')+' · '+esc(refL)+'</div></div>'
     +'<div class="hline"><div class="clock'+(ref&&sec0>ref*60?' over':'')+'" id="hclock">'+(cd?cdTxt(sec0,ref):mmss(sec0))+'</div><div class="proj">'+(cd?'不計星':'現在完成')+(lv&&!cd?' <span class="tagw">'+esc(lv)+'</span>':'')+'<b id="hproj">'+(cd?cdMsg(sec0,ref):projTxt(p))+'</b></div></div>'
     +ckl+'<div class="acts">'+btn('done','完成','big b-pri',dA({k:sk}))+(kd==='timed'?btn('sheet','暫停','big b-sec',dA({s:'pause',k:sk})):'')+btn('step','其他','big b-sec',dA({k:sk}))+'</div>'+echoHtml()+'</div>'; }
@@ -419,6 +420,7 @@ function resultCard(key){ var M=MG.M, s=M.byKey[key], kp=MG.fkParts(key), per=(s
   return '<div class="card idlecard okl" id="result"><div class="irow"><div class="grow"><div class="lab">'+(kp.slot==='M'?'今早':'今晚')+'已送出'+(at?' · '+hmOf(at):'')+'</div><div class="wbig">'+STAR+' '+s.n+'<small> / '+s.full+'</small></div></div><span class="badge ok">已寫日曆</span></div>'
     +'<div>'+rows.map(function(r){ return '<div class="sum"><span>'+esc(r[0])+'</span><b>'+esc(r[1])+'</b></div>'; }).join('')+'</div>'
     +(tg===true?'<div class="echo"><span class="ok">'+IC.chk+'平板已收到</span></div>':(tg===false&&MG.tabletState().known)?'<div class="echo"><span class="dim">平板還沒收到</span></div>':'')
+    +(MG.sumOpen(kp.date,kp.slot)?btn('sumend','結束回顧（平板回到等待畫面）','big b-pri',dA({key:key})):'') /* v14.11.0 平板的總結留到大人按這顆（工單 SK-025） */
     +'<div class="g2">'+btn('sheet','看明細','opt',dA({s:'detail',key:key}))+btn('reopen','改這一格','opt',dA({key:key}))+'</div></div>'; }
 function trySentCard(key){ var d=MG.fdGet(key)||{}, x=MG.nctx(key), sum=(UI.trySent&&UI.trySent.sum)||(RUN.lastSlotDone&&RUN.lastSlotDone['try']?RUN.lastSlotDone.sum:null)||MG.slotSummary(x,x.d);
   return '<div class="card idlecard tryl"><div class="irow"><div class="grow"><div class="lab">試跑送出（沒寫日曆）</div><div class="wbig">'+STAR+' '+sum.stars+'<small> / '+sum.full+'</small></div></div><span class="badge todo">試跑</span></div>'
@@ -537,7 +539,7 @@ function cfgHtml(){ var P=window.MG_PAGES, N=window.MG_NEWS;
   return '<h2 class="cfgt">設定</h2>'+cfgList(); }
 /* 設定的項目清單：手機是第一頁，電腦版固定在左邊（正在看的那一項標出來） */
 function cfgList(){ var P=window.MG_PAGES, N=window.MG_NEWS, cur=function(v){ return PC()&&PCV.cfgSub()===v?' sel" aria-current="page':''; }, go=function(v,l,r){ return btn('gosub',l+'<span class="rv">'+(r||'')+' ›</span>','row'+cur(v),dA({v:v})); };
-  return grpCard('平板內容',[go('news',N?esc(N.title()):'新聞',N?N.brief():''),go('lib','獎勵',P?P.libBrief():''),go('music','背景音樂',P?P.musicBrief():''),go('times','步驟時間',P?P.timesBrief():'')])
+  return grpCard('平板內容',[go('news',N?esc(N.title()):'新聞',N?N.brief():''),go('lib','獎勵',P?P.libBrief():''),go('music','背景音樂',P?P.musicBrief():''),go('times','步驟時間',P?P.timesBrief():''),btn('goallock','孩子可以自己選目標'+onoff(!RUN.goalLock),'row')])
     +grpCard('平板聲音與提醒',[btn('music','平板音樂'+onoff(!RUN.musicOff),'row'),btn('mvol','平板音量<span class="rv">'+(RUN.musicQuiet?'小聲':'大聲')+'</span>','row'),btn('sheet','平板定時提醒<span class="rv">'+remCount()+' ›</span>','row'+cur('remind'),dA({s:'remind'}))])
     +grpCard(devName(),[btn('chime','平板有動作時響一聲、震動'+onoff(onKey(CHIME_KEY)),'row'),btn('voice','平板有動作時唸出來'+onoff(onKey(VOICE_KEY)),'row'),btn('theme','深色畫面<span class="rv">'+themeName()+'</span>','row'),btn('lock','只看，不能按'+onoff(lockOn()),'row')])
     +grpCard('其他',[go('tickets','問題回報',P?P.ticketBrief():''),btn('reload','重新讀取','row'),btn('signout','登出','row red')])
@@ -1023,6 +1025,8 @@ var A={
   remind:function(el){ var d=ds(el); MG.setRemind(d.k,d.v); },
   music:function(){ MG.setRun('musicOff',!RUN.musicOff); toast('平板音樂'+(RUN.musicOff?'關了':'開了')); },
   mvol:function(){ MG.setRun('musicQuiet',!RUN.musicQuiet); toast('平板音樂改'+(RUN.musicQuiet?'小聲':'大聲')); },
+  sumend:function(el){ var kp=MG.fkParts(ds(el).key); if(MG.sumEndNow(kp.date,kp.slot))toast('平板的回顧結束了'); else renderAll(); },
+  goallock:function(){ MG.setRun('goalLock',!RUN.goalLock); toast(RUN.goalLock?'平板上不能自己選目標了':'平板上可以自己選目標了'); },
   theme:function(){ var H=window.MG_THEME; if(!H)return; H.set({auto:'dark',dark:'light',light:'auto'}[H.get()]); renderAll(); },
   chime:function(){ var on=!onKey(CHIME_KEY); setKey(CHIME_KEY,on); if(on){ chimeUnlock(); chimeBeep(1); } renderAll(); },
   voice:function(){ var on=!onKey(VOICE_KEY); setKey(VOICE_KEY,on); if(on)say(T('mgr_voice_on',{},'語音告知已開啟')); renderAll(); },

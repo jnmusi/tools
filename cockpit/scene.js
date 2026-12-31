@@ -333,6 +333,8 @@ Object.assign(api, {
     if (!st.segs.length || key !== x.key) st.segs = PR[x.key] || []; anim = null; st.u = 1; if (st.segs.length) st.segs = st.segs.map((q, i, a) => i === a.length - 1 ? { id: q.id, ok: q.ok, to: 1 } : q);
     st.slot = x.slot; phase = ''; fin = { slot: x.slot, t0: clock() - (quiet || calm() ? 99e3 : 0), say: quiet ? null : say }; st.t = quiet ? 99 : 0; setPhase('run'); if (quiet) setPhase('det'); else if (!calm()) endTones(P0, x.slot, st.n); kick(); },
   /** 點總結頁：還在演→跳到數字；數字→明細；明細→回 false，讓 tablet.js 收起 */
+  /** v12.31.0 留著的總結：在明細點一下回去看數字（幾秒後自己回明細）；不在明細回 false */
+  back() { if (failed || !fin || phase !== 'det') return false; const w = now ? now.words[st.slot] : 0; fin.t0 = clock() - w * 1000; fin.say = null; phase = ''; setPhase('words'); kick(); return true; },
   tap() { if (failed || !fin || phase === 'det') return false; const w = now ? now.words[st.slot] : 0; if (phase === 'run') { endFade(0, .4); fin.t0 = clock() - w * 1000; } else setPhase('det'); kick(); return true; },
   /** 故事：每個地方早晚各一句，回 {t, z, first}。first＝這一週這個時段還沒用過（或第一次用就是今天），平板會自己唸一次 */
   story(date, slot) { const a = root.KIDSTORY[placeOf(date)][slot], f = LS.get(SK)[monday(date) + '|' + slot]; return { t: a[0], z: a[1], first: !f || f === date }; },
