@@ -9,7 +9,7 @@
 - 畫面用 three.js（和 3D 人物共用 `body3d/three.min.js`，MIT，全文在下面）。
 - 海浪與唱片的聲音：程式合成，沒有音檔。
 - 窗外的天氣資料：Open-Meteo.com（https://open-meteo.com/），授權 CC BY 4.0；使用者同意後才查。
-- 字體 `font-*.woff2`：思源宋體（Noto Serif TC），只留用得到的字。Copyright 2017-2024 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'. SIL Open Font License 1.1：https://openfontlicense.org/ 。功能頁的字由 Google Fonts 提供（Noto Serif TC、Noto Sans TC，同為 OFL 1.1）。
+- 字體 `font-*.woff2`：思源宋體（Noto Serif TC），只留用得到的字。Copyright 2012 Google Inc. All Rights Reserved. SIL Open Font License 1.1，全文：http://scripts.sil.org/OFL 。取自 npm `@fontsource/noto-serif-tc`。功能頁的字由 Google Fonts 提供（Noto Serif TC、Noto Sans TC，同為 OFL 1.1）。
 - 行星位置的軌道數字：NASA JPL「Approximate Positions of the Planets」。
 - 星表 `stars.json`：星星的位置、亮度、顏色、名稱與星座連線取自 d3-celestial（https://github.com/ofrohn/d3-celestial），取到肉眼看得到的亮度並重新打包；星星的中文介紹是自己寫的。授權 BSD 3-Clause：
 

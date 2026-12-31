@@ -110,7 +110,7 @@ function attach() {
   }
 }
 // 這台登入過、現在沒有網路：照樣進去，看得到的看、要記的先存在這台，連上後登入一次就會送
-const offline = e => navigator.onLine === false || (e instanceof TypeError && /fetch|network|load failed/i.test(e.message)) || (e instanceof AuthError && e.type === 'gis_load');
+const offline = e => navigator.onLine === false || (e instanceof TypeError && /failed to|network|load failed/i.test(e.message)) || (e instanceof AuthError && e.type === 'gis_load');
 async function run(fn, keep) {
   if (run.busy) return; run.busy = true; knock();
   const btns = [...document.querySelectorAll('#gate button')]; btns.forEach(b => { b.disabled = true; });

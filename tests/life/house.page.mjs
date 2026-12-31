@@ -43,8 +43,8 @@ export default ({ demo, google, row, browser, assert }) => {
   google('進門', '這台登入過、現在沒有網路：照常進門，能記，連上登入後送出', async (t, D) => {
     D.fake.mode = 'offline'; const h = D.fake.handle; let cut = true; D.fake.handle = (m, u, ...a) => (cut && /accounts\.google/.test(u) ? null : h(m, u, ...a));
     const u = await D.tab(); await u.page.goto(URL0); await u.inside(); await ready(u); assert.equal(await u.count('#gate'), 0); has(await u.text('#knock'), /離線/);
-    await u.tile('water'); await sub(u, 'water'); await u.btn('記下', 'dialog'); await u.tick(500); assert.equal((await u.status()).pending, 1); assert.equal(D.fake.rows('water_logs').length, 0);
-    cut = false; D.fake.mode = ''; await u.click('#knock'); await u.tick(12000); await u.until(() => LIFE.store.status().pending === 0, '送出'); assert.equal(D.fake.rows('water_logs').length, 1); assert.equal(await u.count('#knock'), 0);
+    await u.tile('gym'); await sub(u, 'stretch'); await u.btn('只登記一次', 'dialog'); await u.btn('記下', 'dialog'); await u.tick(500); assert.equal((await u.status()).pending, 1); assert.equal(D.fake.rows('stretches').length, 0);
+    cut = false; D.fake.mode = ''; await u.click('#knock'); await u.tick(12000); await u.until(() => LIFE.store.status().pending === 0, '送出'); assert.equal(D.fake.rows('stretches').length, 1); assert.equal(await u.count('#knock'), 0);
   }, fresh());
 
   const spot = { latitude: 12.3456, longitude: 78.9876 }, sky = async (D, reply) => { const L = []; await D.ctx.grantPermissions(['geolocation'], { origin: 'https://site.test' }); await D.ctx.setGeolocation(spot); await D.ctx.route(API, r => { L.push(r.request()); const j = reply(); return j ? r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(j) }) : r.abort(); }); return L; };
