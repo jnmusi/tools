@@ -29,6 +29,7 @@ export function makeTable(H, root, go) {
     el.querySelector('b').textContent = a ? a.title : '';
     el.querySelector('small').textContent = a ? a.sub : '';
   };
+  write(main, now.main);
   main.onclick = () => now.main && go(now.main.go);
   for (const k in bubble) bubble[k].onclick = () => go(k);
 

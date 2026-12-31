@@ -1,8 +1,10 @@
-// 首頁（3D 房間）的情境：每個入口都走得到、返回留在原地、沒登入／離線／沒有 WebGL／沒有天氣都照常進門、五種尺寸滿版。
+// 首頁（3D 房間）的情境：坐在桌邊開始、有事才說話、每個入口都走得到、返回留在原地、沒登入／離線／沒有 WebGL／沒有天氣都照常進門、五種尺寸滿版。
 import { device } from './harness.mjs';
 import { makeFakeLife } from './fake-sheets.mjs';
-import { fresh } from './log-seed.mjs';
+import { fresh, rawRow } from './log-seed.mjs';
 const URL0 = 'https://site.test/life/', API = 'https://api.open-meteo.com/**', real = ms => new Promise(r => setTimeout(r, ms));
+/* 看得見幾個（房間上的字是用 visibility 收起來的） */
+const seen = (t, s) => t.page.locator(s + ':visible').count();
 const state = t => t.run(() => window.HOUSE.state), ready = async t => { const t0 = Date.now(); while (!await t.run(() => !!(window.HOUSE && window.HOUSE.state.loaded))) { if (Date.now() - t0 > 90000) throw new Error('房間沒有備好'); await t.D.ctx.clock.runFor(50); await real(60); } };
 const walked = async t => { const t0 = Date.now(); do { await t.D.ctx.clock.runFor(200); await real(20); if (Date.now() - t0 > 90000) throw new Error('走不到'); } while ((await state(t)).walking); await t.tick(200); };
 const sub = (t, id) => t.click(`.h-sub.on [data-do=${id}]`), title = t => t.text('dialog h2'), esc = async t => { await t.page.keyboard.press('Escape'); await t.tick(200); };
@@ -11,11 +13,11 @@ export default ({ demo, google, row, browser, assert }) => {
   const eq = assert.deepEqual, has = assert.match, no = assert.doesNotMatch;
   const open = async (o, fn) => { const D = await device(browser, { fake: makeFakeLife(), ...o }); try { const t = await D.tab(); await fn(t, D); eq(D.errors, []); } finally { await D.ctx.close(); } };
 
-  demo('房間', '沒有 WebGL：靜態圖加同一套磚，每個入口都到得了，也沒有任何示範的紀錄', async t => {
-    await ready(t); eq([(await state(t)).still, await t.run(() => !!document.querySelector('#house img').naturalWidth)], ['none', true]);
-    eq(await t.run(() => [...document.querySelectorAll('.h-menu [data-go]')].map(b => b.dataset.go)), ['meal', 'water', 'money', 'nap', 'coffee', 'body', 'gym', 'watch', 'desk', 'sea', 'bath', 'more']); no(await t.text('#house'), /番茄麵|雞肉飯|示範/);
+  demo('房間', '沒有 WebGL：靜態圖加同一套選單，每個入口都到得了，也沒有任何示範的紀錄', async t => {
+    await ready(t); eq([(await state(t)).still, (await state(t)).spot, await t.run(() => !!document.querySelector('#house img').naturalWidth)], ['none', 'seat', true]); assert.equal(await seen(t, '.h-menu'), 0, '選單平常收著');
+    eq(await t.run(() => [...document.querySelectorAll('.h-menu [data-go]')].map(b => b.dataset.go)), ['meal', 'water', 'money', 'nap', 'coffee', 'body', 'gym', 'watch', 'desk', 'sea', 'bath', 'room', 'more']); assert.equal(await t.run(() => document.querySelectorAll('.h-menu [data-go] i').length), 12); no(await t.run(() => document.querySelector('#house').textContent), /番茄麵|雞肉飯|示範|換一種/);
     for (const [go, pick, want] of [['water', 'water', /喝水/], ['water', 'supp', /保健品/], ['money', '', /花費|記/], ['nap', '', /午休/], ['body', '', /身體/], ['gym', 'stretch', /伸展/]]) {
-      await t.tile(go); if (pick) await sub(t, pick); has(await title(t), want, go); await esc(t); assert.equal(await t.count('dialog'), 0); eq((await state(t)).spot, go, '關掉後還在原地'); await t.click('.h-home'); eq((await state(t)).spot, 'door');
+      await t.tile(go); if (pick) await sub(t, pick); has(await title(t), want, go); await esc(t); assert.equal(await t.count('dialog'), 0); eq((await state(t)).spot, go, '關掉後還在原地'); await t.click('.h-home'); eq((await state(t)).spot, 'seat');
     }
     await t.tile('watch'); assert.equal(await t.count('dialog'), 1); await esc(t); await t.click('.h-home');
     for (const go of ['coffee', 'desk', 'bath']) { await t.tile(go); has(await t.text('.h-room'), /還沒開放/); assert.equal(await t.count('dialog'), 0); await t.click('.h-home'); }
@@ -28,12 +30,12 @@ export default ({ demo, google, row, browser, assert }) => {
     await t.tile('more'); await t.click('dialog button', '今天的紀錄'); await t.until(() => document.querySelector('#main .pg-log'), '紀錄頁'); assert.ok(await t.count('.log-list .rw') > 0);
     await t.btn('房間', 'nav'); await t.tick(300); await t.tile('more'); await t.click('dialog button', '花費'); await t.until(() => document.querySelector('#main .pg-money'), '花費頁');
   });
-  demo('房間', '從功能頁返回：留在房間原來的地方，再按一次回門口，紀錄不會越疊越多', async t => {
+  demo('房間', '從功能頁返回：留在房間原來的地方，再按一次回桌邊，紀錄不會越疊越多', async t => {
     await ready(t); const n0 = await t.run(() => history.length); await t.tile('meal'); await t.until(() => document.querySelector('#main .pg-eat'), '吃飯'); eq(await t.run(() => getComputedStyle(document.getElementById('house')).visibility), 'hidden');
-    await t.page.goBack(); await t.until(() => document.documentElement.dataset.at === 'home', '回房間'); await t.tick(200); eq((await state(t)).spot, 'meal'); await t.page.goBack(); await t.tick(300); eq((await state(t)).spot, 'door');
-    await t.tile('meal'); await t.until(() => document.querySelector('#main .pg-eat'), '吃飯'); await t.btn('房間', 'nav'); await t.until(() => document.documentElement.dataset.at === 'home', '回房間'); await t.tick(200); eq((await state(t)).spot, 'meal'); await t.click('.h-home'); await t.tick(200); eq((await state(t)).spot, 'door'); assert.ok(await t.run(() => history.length) - n0 <= 2);
+    await t.page.goBack(); await t.until(() => document.documentElement.dataset.at === 'home', '回房間'); await t.tick(200); eq((await state(t)).spot, 'meal'); await t.page.goBack(); await t.tick(300); eq((await state(t)).spot, 'seat');
+    await t.tile('meal'); await t.until(() => document.querySelector('#main .pg-eat'), '吃飯'); await t.btn('房間', 'nav'); await t.until(() => document.documentElement.dataset.at === 'home', '回房間'); await t.tick(200); eq((await state(t)).spot, 'meal'); await t.click('.h-home'); await t.tick(200); eq((await state(t)).spot, 'seat'); assert.ok(await t.run(() => history.length) - n0 <= 2);
   });
-  demo('房間', '收起選單只看房間，記得住；再按一次回來', async t => { await ready(t); await t.click('.h-eye'); assert.equal(await t.count('.h-menu'), 1); eq(await t.run(() => document.querySelector('.h-menu').classList.contains('away')), true); await t.page.reload(); await t.until(() => window.LIFE && document.querySelector('#main .pg'), '重新開'); await ready(t); eq((await state(t)).quiet, true); await t.click('.h-eye'); eq((await state(t)).quiet, false); });
+  demo('房間', '看房間：字都收起來，記得住；按小方格叫回來', async t => { await ready(t); assert.equal(await seen(t, '.h-main'), 1); await t.tile('room'); eq([await seen(t, '.h-main'), await seen(t, '.h-menu'), await seen(t, '.h-says.on'), (await state(t)).quiet], [0, 0, 0, true]); await t.page.reload(); await t.until(() => window.LIFE && document.querySelector('#main .pg'), '重新開'); await ready(t); eq([(await state(t)).quiet, await seen(t, '.h-main')], [true, 0]); await t.click('.h-eye'); eq([(await state(t)).quiet, await seen(t, '.h-main'), await seen(t, '.h-menu')], [false, 1, 0]); await t.click('.h-eye'); assert.equal(await seen(t, '.h-menu'), 1); });
   for (const [now, mode, cover] of [['10:05', 0, 'd0'], ['17:10', 1, 'd1'], ['21:40', 2, 'd2']]) demo('房間', `${now} 的光；載入畫面同一個時段，只掀開一次`, async t => { await ready(t); eq((await state(t)).mode, mode); has(await t.run(() => document.querySelector('#house img').src), new RegExp(`still-p-${mode}`)); if (await t.count('#cover')) eq(await t.run(() => [...document.getElementById('cover').classList]), [cover, 'gone']); has(await t.text('.h-now'), new RegExp(now)); }, { now: `2026-03-11T${now}:00+08:00` });
 
   row('進門', '沒登入：房間照常，點喝水才請登入，登入完直接打開喝水', () => open({}, async t => {
@@ -58,25 +60,77 @@ export default ({ demo, google, row, browser, assert }) => {
     await t.run(() => localStorage.setItem('life-sky', JSON.stringify({ kind: 'rain', temp: 20, at: Date.now() - 4 * 3600e3 }))); await t.tick(6000); eq([await t.text('.h-now .tp'), (await state(t)).weather], ['', null]);
   });
 
-  /* 滿版：五種尺寸 */
-  for (const [name, width, height] of [['手機直', 412, 915], ['手機橫', 915, 412], ['平板直', 800, 1280], ['平板橫', 1280, 800], ['電腦', 1920, 1080]]) demo('滿版', `${name} ${width}x${height}：房間到邊，磚都在畫面裡、按得到`, async t => {
+  /* 滿版：五種尺寸。桌邊、打開選單、走到有小選單的地方：字和按鈕都在畫面裡、按得到、彼此不重疊 */
+  const clash = t => t.run(() => { const L = [...document.querySelectorAll('.h-main, .h-ok, .h-hint, .h-say.on, .h-left button, .h-now, .h-sleep, .h-radio, .h-menu [data-go], .h-sub.on button, #pill > *, #knock')].filter(e => e.getClientRects().length && getComputedStyle(e).visibility === 'visible' && e.innerText + (e.closest('.h-left') ? 'x' : '')).map(e => [e.innerText.trim() || e.className, e.getBoundingClientRect(), e]), out = [];
+    L.forEach(([n, a, e], i) => { if (a.left < 0 || a.top < 0 || a.right > innerWidth || a.bottom > innerHeight || e.scrollWidth > e.clientWidth + 1) out.push(n + ' 超出'); if (e.matches('button, a') && !e.contains(document.elementFromPoint(a.x + a.width / 2, a.y + a.height / 2))) out.push(n + ' 按不到'); L.slice(i + 1).forEach(([m, b]) => { if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) out.push(n + ' 和 ' + m + ' 重疊'); }); }); return out; });
+  const busyDay = { now: '2026-03-11T14:20:00+08:00' };
+  for (const [name, width, height] of [['手機直', 412, 915], ['手機橫', 915, 412], ['平板直', 800, 1280], ['平板橫', 1280, 800], ['電腦', 1920, 1080]]) demo('滿版', `${name} ${width}x${height}：房間到邊，字和按鈕都在畫面裡、按得到、不重疊`, async t => {
     await t.page.setViewportSize({ width, height }); await t.tick(200); await ready(t);
     eq(await t.run(() => { const r = document.querySelector('#house').getBoundingClientRect(), i = document.querySelector('#house img').getBoundingClientRect(); return [r.x, r.y, r.width, r.height, i.width, i.height]; }), [0, 0, width, height, width, height]);
-    eq(await t.run(() => [...document.querySelectorAll('.h-menu button, .h-left button, .h-now')].filter(b => { const r = b.getBoundingClientRect(); return r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight || r.height < 43 || b.scrollWidth > b.clientWidth + 1; }).map(b => b.innerText)), []); await t.fits(name);
-    for (const w of ['door', 'x']) { if (w === 'x') await t.tile('gym'); eq(await t.run(() => { const m = [...document.querySelectorAll('.h-sub.on button, .h-menu:not(.away) button')]; return m.filter(b => { const r = b.getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !b.contains(e); }).map(b => b.innerText); }), []); }
-  });
+    await t.run(() => { const a = document.querySelector('.h-radio'); a.textContent = 'Radio Swiss Jazz'; a.href = '#'; }); await real(600); assert.equal(await seen(t, '.h-say.on'), 2); eq(await clash(t), [], '桌邊'); await t.fits(name);
+    await t.click('.h-eye'); await real(600); assert.equal(await seen(t, '.h-menu [data-go]'), 13); eq(await clash(t), [], '選單'); await t.tile('gym'); await real(600); eq(await clash(t), [], '小選單');
+  }, busyDay);
 
   demo('聲音', '碰過畫面才開始；鬧鐘出來時讓路；離開首頁就停；可以關', async t => {
-    await ready(t); eq((await state(t)).sound.running, false); await t.page.mouse.click(200, 300); await real(300); await t.tick(600); eq((({ running, hush }) => [running, hush])((await state(t)).sound), [true, false]);
+    await ready(t); eq((await state(t)).sound.running, false); await t.page.mouse.click(60, 300); await real(300); await t.tick(600); eq((({ running, hush }) => [running, hush])((await state(t)).sound), [true, false]);
     await t.run(() => { window.__a = LIFE.alarm('時間到', '', '知道了'); }); await t.tick(600); eq((await state(t)).sound.hush, true); await t.run(() => __a.press('ok')); await t.tick(600); eq((await state(t)).sound.hush, false);
     await t.run(() => LIFE.go('log')); await t.tick(3000); await real(200); eq((await state(t)).sound.running, false); await t.page.goBack(); await t.tick(300); await real(200); eq((await state(t)).sound.running, true); await t.click('.h-sound'); eq(await t.run(() => [document.querySelector('.h-sound').getAttribute('aria-pressed'), localStorage.getItem('life-house-sound')]), ['false', '0']);
   });
-  demo('房間', '直接開功能頁：不載 3D，回房間才載', async (t, D) => { await t.tick(500); assert.ok(!D.files.some(f => /props|still-/.test(f))); await t.btn('房間', 'nav'); await ready(t); eq((await state(t)).spot, 'door'); }, { at: 'log' });
+  demo('房間', '直接開功能頁：不載 3D，回房間才載', async (t, D) => { await t.tick(500); assert.ok(!D.files.some(f => /props|still-/.test(f))); await t.btn('房間', 'nav'); await ready(t); eq((await state(t)).spot, 'seat'); }, { at: 'log' });
+
+  /* ---- 桌邊說的話 ---- */
+  const at = hm => `2026-03-11T${hm}:00+08:00`, meal = (hm, type) => rawRow('meals', 'meal_' + type, at(hm), { meal_type: type, title: '編的一餐', eaten_pct: 100 }), drink = (hm, ml) => rawRow('water_logs', 'water_' + hm.slice(0, 2), at(hm), { amount_ml: ml }), dose = (k, s, hm) => rawRow('supplement_logs', 'dose_' + k, at(hm), { supplement_code: s, supplement_name: '編的', schedule_code: k, scheduled_at: at(hm), dose_count: 1 }), took = () => [dose('s1_t1', 's1', '08:10'), dose('s2_t1', 's2', '12:40')];
+  const watch = (day = '2026-03-11') => rawRow('watch_daily', 'watch_1', day + 'T07:10:00+08:00', { sleep_min: 437, body_battery_latest: 71 }, { source: 'claude' });
+  const desk = t => t.run(() => { const s = e => { const x = document.querySelector(e); return x && x.getClientRects().length && getComputedStyle(x).visibility === 'visible' ? x.innerText.replace(/\s+/g, ' ').trim() : ''; }; return { main: s('.h-main'), ok: s('.h-ok'), hint: s('.h-hint'), sleep: s('.h-sleep'), say: [...document.querySelectorAll('.h-says.on .h-say.on')].map(e => e.dataset.say + '：' + e.innerText.replace(/\s+/g, ' ').trim()) }; });
+  const told = async t => { await ready(t); await t.tick(400); await real(600); return desk(t); }, day = more => fresh(more, { now: at('14:20') });
+  google('桌邊', '三件都有事：最該做的放主要按鈕，其他兩句在東西旁邊；藥盒和水杯跟文字一致', async t => {
+    eq(await told(t), { main: '吃午餐 這一餐還沒記', ok: '', hint: '', sleep: '昨晚睡 7 小時 17 分', say: ['cup：今天還沒記喝水', 'pills：還有 3 樣沒吃 都過了時間'].map(x => x.replace('都過了時間', '2 樣過了時間')) });
+    const x = (await state(t)).table; eq([x.pills, x.glass], [[true, true, true], .95]); await t.click('[data-say=pills]'); eq([(await state(t)).spot, await title(t)], ['pills', '保健品']); await esc(t); await t.click('.h-home'); await t.click('[data-say=cup]'); eq([(await state(t)).spot, await title(t)], ['cup', '喝水']); await esc(t);
+    await t.click('.h-home'); await t.click('.h-main'); await t.until(() => location.hash === '#eat', '吃飯'); eq((await state(t)).spot, 'meal');
+  }, day(() => ({ watch_daily: [watch()] })));
+  google('桌邊', '只剩一件：吃了就輪到下一件；按主要按鈕記完，那句話就不見', async t => {
+    eq(await told(t), { main: '喝杯水 水喝了 300 毫升，上一次是 09:10', ok: '', hint: '', sleep: '', say: [] }); eq((await state(t)).table.glass, .8); await t.click('.h-main'); eq([(await state(t)).spot, await title(t)], ['cup', '喝水']); await t.btn('記下', 'dialog'); await t.tick(1500); assert.equal(await t.count('dialog'), 0); await t.click('.h-home'); await t.tick(600); await real(600); const d = await desk(t); eq([d.main, d.ok, d.say], ['', '今天都照顧到了', []]);
+  }, day(() => ({ meals: [meal('12:15', 'lunch')], supplement_logs: took(), water_logs: [drink('09:10', 300)], watch_daily: [watch('2026-03-10')] })));
+  google('桌邊', '保健品過了時間：優先於喝水；沒設定清單時不說話、藥盒是滿的', async t => { const d = await told(t); eq([d.main, d.say], ['吃保健品 還有 2 樣沒吃，1 樣過了時間', ['cup：今天還沒記喝水']]); eq((await state(t)).table.pills, [false, true, true]); await t.click('.h-main'); eq([(await state(t)).spot, await title(t)], ['pills', '保健品']); }, day(() => ({ meals: [meal('12:15', 'lunch')], supplement_logs: [took()[0]] })));
+  google('桌邊', '沒設定保健品清單：不提保健品，藥盒是中性的樣子', async t => { const d = await told(t); eq([d.main, d.ok, d.say], ['', '今天都照顧到了', []]); eq((await state(t)).table.pills, null); }, day(() => ({ supplements: [], supplement_schedule: [], meals: [meal('12:15', 'lunch')], water_logs: [drink('13:30', 200)] })));
+  google('桌邊', '正在吃的一餐最優先；結束還沒記下的也接得回去', async t => {
+    await t.run(() => LIFE.go('eat')); await t.run(() => { LIFE.eat.set({ mealId: 'x', title: '編的一餐', type: 'lunch', items: [], start: Date.now() - 6e5, plan: 25, until: null, chew: 12, rest: 6, pauses: [], quiet: true, calm: 1, seen: Date.now() }); LIFE.go('home'); }); let d = await told(t); eq(d.main, '回到這一餐 午餐，14:10 開始'.replace('14:10', await t.run(() => LIFE.hm(LIFE.eat.now.start)))); assert.equal(d.say.length, 2);
+    await t.run(() => { LIFE.eat.patch({ end: { at: Date.now(), early: false } }); return LIFE.today.update(); }); d = await told(t); has(d.main, /^接著記這一餐/); await t.click('.h-main'); await t.until(() => location.hash === '#eat', '吃飯');
+  }, day());
+  row('桌邊', '沒登入：不說話、沒有「都照顧到了」、沒有睡眠，只有「吃飯」和一行細字；按了請登入再進去', () => open({ now: at('16:05') }, async t => {
+    await t.page.goto(URL0); await t.until(() => window.google && !document.getElementById('knock').hidden, '開好'); eq(await told(t), { main: '吃飯', ok: '', hint: '登入後會看到今天的紀錄', sleep: '', say: [] }); const x = (await state(t)).table; eq([x.known, x.glass, x.pills], [false, null, null]); await t.click('.h-main'); assert.equal(await t.count('#gate'), 1); await t.click('#gate-signin'); await t.inside(); await t.until(() => location.hash === '#eat', '吃飯');
+  }));
+  google('桌邊', '讀不到：同樣不說話，「吃飯」照樣進得去；讀到了才開始說', async (t, D) => {
+    D.fake.mode = 'offline'; const u = await D.tab(); await u.page.goto(URL0); await u.inside(); eq(await told(u), { main: '吃飯', ok: '', hint: '', sleep: '', say: [] }); await u.click('.h-main'); await u.until(() => location.hash === '#eat', '吃飯'); D.errors.length = 0;
+    D.fake.mode = ''; await u.page.goBack(); await u.click('.h-home'); await u.until(() => HOUSE.state.table.known, '讀到'); has((await told(u)).main, /吃午餐/);
+  }, day(() => ({ watch_daily: [watch()] })));
+  google('桌邊', '資料放太久：當作不知道，不拿舊的說話', async (t, D) => { assert.equal((await state(t)).table.known, true); D.fake.mode = 'offline'; await D.ctx.clock.fastForward(70 * 60000); await t.tick(25000); const d = await told(t); eq([d.main, d.say, d.sleep], ['吃飯', [], '']); D.errors.length = 0; }, day(() => ({ watch_daily: [watch()] })));
+  google('桌邊', '身體電量走到手錶那裡才看得到；不是今天的就不顯示', async t => { await ready(t); assert.equal(await t.count('.h-bat.on'), 0); await t.tile('watch'); await esc(t); await real(100); eq(await t.text('.h-bat.on'), '身體電量 71／100'); await t.click('.h-home'); assert.equal(await t.count('.h-bat.on'), 0); }, day(() => ({ watch_daily: [watch()] })));
+
+  /* ---- 唱片機的電台：用假的音源替身 ---- */
+  const player = () => { window.__radio = []; window.Audio = class extends EventTarget { constructor() { super(); this.volume = 1; this.src = ''; this.log = []; this.currentTime = 0; window.__radio.push(this); } play() { this.log.push('play'); return Promise.resolve(); } pause() { this.log.push('pause'); } load() { this.log.push('load'); } removeAttribute(k) { this.log.push('remove ' + k); if (k === 'src') this.src = ''; } say(e) { this.dispatchEvent(new Event(e)); } }; }, radio = t => t.run(() => { const s = HOUSE.state.sound, a = window.__radio[window.__radio.length - 1]; return { state: s.radio, volume: Math.round(s.volume * 100) / 100, count: window.__radio.length, src: a ? a.src : '', cross: a ? a.crossOrigin : undefined, text: document.querySelector('.h-radio').textContent, href: document.querySelector('.h-radio').getAttribute('href') }; });
+  const spin = async t => { await t.click('.h-eye'); await t.click('.h-menu .h-more'); await t.click('dialog button', '唱片機'); await t.tick(300); };
+  demo('電台', '點了才連；接通中、播放中、停下真的斷線；不跨站讀取', async (t, D) => {
+    await ready(t); eq((await radio(t)).count, 0); await t.run(() => HOUSE.inside.visit('vinyl')); await t.tick(300); let r = await radio(t); eq([r.state, r.src, r.cross, r.text, r.href], ['joining', 'https://stream.srg-ssr.ch/srgssr/rsj/mp3/128', undefined, '接通中', null]);
+    await t.run(() => __radio[0].say('playing')); await t.tick(9000); r = await radio(t); eq([r.state, r.text, r.href], ['on', 'Radio Swiss Jazz', 'https://www.radioswissjazz.ch/en']); assert.match(await t.text('.h-sub.on'), /停下電台/);
+    await t.click('.h-sub.on [data-do=record]'); r = await radio(t); eq([r.state, r.src, r.text], ['off', '', '']); eq(await t.run(() => __radio[0].log), ['play', 'pause', 'remove src', 'load']); await t.run(() => __radio[0].say('error')); await t.tick(9000); eq([(await radio(t)).count, await t.count('.h-note.on')], [1, 0]); assert.ok(!D.files.some(f => /srg/.test(f)));
+  }, { init: player });
+  demo('電台', '接不上：8 秒沒聲音、出錯、播到一半斷掉，都說清楚並停下，不自動重試；離線不連', async t => {
+    await ready(t); await spin(t); await t.tick(7000); eq((await radio(t)).state, 'joining'); await t.tick(1500); eq([(await radio(t)).state, await t.text('.h-note.on')], ['off', '電台現在接不上']); await t.tick(30000); eq((await radio(t)).count, 1);
+    await spin(t); await t.run(() => __radio[1].say('error')); await t.tick(100); eq([(await radio(t)).state, await t.text('.h-note.on')], ['off', '電台現在接不上']); await spin(t); await t.run(() => { __radio[2].say('playing'); __radio[2].say('waiting'); }); await t.tick(8500); eq((await radio(t)).state, 'off');
+    await t.run(() => Object.defineProperty(navigator, 'onLine', { value: false, configurable: true })); await spin(t); eq([(await radio(t)).count, await t.text('.h-note.on')], [3, '現在沒有網路，電台放不了']);
+  }, { init: player });
+  demo('電台', '進功能頁、切到別的分頁照常播；鬧鐘出來時讓路、結束恢復；關聲一起停', async t => {
+    await ready(t); await spin(t); await t.run(() => __radio[0].say('playing')); await t.tick(1500); const loud = (await radio(t)).volume; assert.ok(loud > .2 && loud < .6); await t.run(() => LIFE.go('log')); await t.tick(3000); eq([(await radio(t)).state, (await radio(t)).volume], ['on', loud]);
+    await t.run(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }); await t.tick(3000); eq((await radio(t)).state, 'on'); await t.run(() => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); });
+    await t.run(() => { window.__a = LIFE.alarm('時間到', '', '知道了'); }); await t.tick(2500); eq([(await radio(t)).volume, (await radio(t)).state], [0, 'on']); await t.run(() => __a.press('ok')); await t.tick(2500); eq((await radio(t)).volume, loud);
+    await t.page.goBack(); await t.tick(300); await t.click('.h-sound'); eq([(await radio(t)).state, (await radio(t)).src], ['off', '']); await t.click('.h-sound'); await t.tick(500); eq((await radio(t)).count, 1);
+  }, { init: player });
 
   for (const [width, height] of [[360, 640], [412, 915], [800, 1280], [1280, 800]]) demo('滿版', `系統字放大 1.3 倍，${width}x${height}：小標和小選單不折行、不疊在一起、不超出`, async t => {
     await t.page.setViewportSize({ width, height }); await t.tick(200); await ready(t); eq(await t.run(() => [document.querySelector('[data-go=body]').innerText.trim(), document.querySelector('[data-go=body]').getAttribute('aria-label')]), ['身體', '身體感覺']);
     const big = sel => t.run(sel => { const L = [...document.querySelectorAll(sel)], S = L.map(e => parseFloat(getComputedStyle(e).fontSize)); L.forEach((e, i) => { e.style.fontSize = S[i] * 1.3 + 'px'; }); return L.filter(e => { const r = document.createRange(); r.selectNodeContents(e); const b = r.getBoundingClientRect(), p = e.closest('button').getBoundingClientRect(); return b.left < Math.max(0, p.left - .5) || b.right > Math.min(innerWidth, p.right + .5) || b.bottom > innerHeight || (e.tagName !== 'BUTTON' && b.height > S[i = L.indexOf(e)] * 1.3 * 1.8); var i; }).map(e => e.innerText); }, sel);
-    eq(await big('.h-menu b'), []); await t.tile('gym'); eq(await big('.h-sub button, .h-sub small'), []); eq(await t.run(() => { const r = document.querySelector('.h-sub').getBoundingClientRect(); return [r.left >= 0, r.right <= innerWidth]; }), [true, true]);
+    await t.click('.h-eye'); eq(await big('.h-menu b, .h-more'), []); await t.tile('gym'); eq(await big('.h-sub button, .h-sub small'), []); eq(await t.run(() => { const r = document.querySelector('.h-sub').getBoundingClientRect(); return [r.left >= 0, r.right <= innerWidth]; }), [true, true]);
   });
 
   /* 真的 3D：慢，所以集中在一個情境 */
@@ -86,7 +140,22 @@ export default ({ demo, google, row, browser, assert }) => {
     await t.run(() => LIFE.go('log')); await t.tick(400); assert.equal((await state(t)).running, false, '離開首頁還在畫'); const n = await t.run(() => HOUSE.inside.renderer.info.render.frame); await t.tick(1000); eq(await t.run(() => HOUSE.inside.renderer.info.render.frame), n);
     await t.page.goBack(); await t.until(() => document.documentElement.dataset.at === 'home', '回房間'); await t.tick(200); s = await state(t); eq([s.spot, s.running], ['money', true]); assert.ok(await t.run(() => HOUSE.inside.renderer.info.render.frame) > n);
     await t.page.setViewportSize({ width: 700, height: 390 }); await real(300); await t.tick(300); eq(await t.run(() => { const c = document.querySelector('#house canvas').getBoundingClientRect(); return [c.x, c.y, c.width, c.height]; }), [0, 0, 700, 390]);
-    await t.click('.h-home'); await walked(t); eq((await state(t)).spot, 'door');
+    await t.click('.h-home'); await walked(t); eq((await state(t)).spot, 'seat');
   }, { gl: true });
+  const swipe = async (t, dy) => { await t.page.mouse.move(195, 330); await t.page.mouse.down(); for (let i = 1; i <= 4; i++) { await t.page.mouse.move(196, 330 + dy * i / 4); await t.D.ctx.clock.runFor(16); } await t.page.mouse.up(); await walked(t); };
+  demo('房間 3D', '從桌邊開始；往下滑看整間、往上滑坐回去；桌上的東西直接點；話不出畫面', async t => {
+    await ready(t); await t.run(() => { HOUSE.inside.keep = true; }); await walked(t); eq((await state(t)).spot, 'seat'); await real(600); assert.equal(await seen(t, '.h-say.on'), 2); eq(await clash(t), []); const lit = () => t.run(() => Object.keys(HOUSE.inside.GM).filter(k => /^pill/.test(k)).map(k => HOUSE.inside.GM[k].visible ? 1 : 0).join('')); assert.equal(await lit(), '011100000000');
+    await swipe(t, 220); eq((await state(t)).spot, 'door'); assert.equal(await seen(t, '.h-main'), 1); assert.equal(await seen(t, '.h-says.on'), 0); await swipe(t, -220); eq((await state(t)).spot, 'seat'); eq(await t.run(() => !!(history.state && history.state.house)), false, '坐回來就不用多按一次返回');
+    for (const [k, want] of [['pills', '保健品'], ['cup', '喝水']]) { const [x, y] = await t.run(k => { const { cam, META, V3 } = HOUSE.inside, p = V3(...META.P[k]).project(cam); return [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight]; }, k); await t.page.mouse.click(x, y); await walked(t); eq([(await state(t)).spot, await title(t)], [k, want]); await esc(t); await t.click('.h-home'); await walked(t); }
+  }, { gl: true, ...busyDay });
+  demo('房間 3D', '陽台：抬頭看得到頭頂；點星出介紹，四種收法；返回鍵先收介紹再離開', async t => {
+    await ready(t); await t.run(() => { HOUSE.inside.keep = true; }); await walked(t); await t.tile('sea'); await walked(t); eq((await state(t)).spot, 'sea');
+    const deg = () => t.run(() => HOUSE.inside.st.pitch * 180 / Math.PI), card = () => t.count('.h-star.on'), up = async () => { for (let i = 0; i < 6; i++) { await t.page.mouse.move(195, 200); await t.page.mouse.down(); for (let j = 1; j <= 4; j++) await t.page.mouse.move(195, 200 + j * 90); await real(20); await t.D.ctx.clock.runFor(200); await t.page.mouse.up(); await t.tick(100); } };
+    await up(); assert.ok(Math.abs(await deg() - 86) < .5, '仰角 ' + await deg());
+    const star = async () => { for (const y of [260, 420, 160, 340]) for (const x of [195, 90, 300, 140, 250]) { await t.page.mouse.click(x, y); await t.tick(300); if (await card()) return [x, y]; } throw new Error('沒點到星'); };
+    await star(); await real(700); assert.ok((await t.text('.h-star .n')).length); await t.tick(4000); await t.click('.h-star button', '收起'); assert.equal(await card(), 0); eq((await state(t)).spot, 'sea');
+    await star(); await t.tick(4000); await t.page.goBack(); await t.tick(300); eq([await card(), (await state(t)).spot], [0, 'sea']); await star(); await t.tick(26000); assert.equal(await card(), 0, '25 秒自己收');
+    await star(); await t.page.keyboard.press('Escape'); await t.tick(200); eq([await card(), (await state(t)).spot], [0, 'sea']); await t.page.goBack(); await walked(t); eq((await state(t)).spot, 'seat');
+  }, { gl: true, now: '2026-03-11T21:40:00+08:00' });
 };
 
