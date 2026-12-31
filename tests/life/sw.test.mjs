@@ -24,7 +24,7 @@ test('頁面與程式：每次都向網路拿，斷線用上次那份；沒存�
 test('第一次來：頁面交過來的檔補存一次；別的網站和不認得的不存', async () => {
   const { net, boxes, fire } = boot(); await fire('message', { data: { keep: [S + '/life/', S + '/life/house/a.bin?v=1', S + '/day/x.js', 'https://www.googleapis.com/x'] } }); assert.deepEqual(net.asked.sort(), [S + '/life/', S + '/life/house/a.bin?v=1']); assert.deepEqual([...boxes.keys()].sort(), ['life-house', 'life-shell']);
 });
-test('換版時清掉舊首頁的圖；Google、天氣、別的資料夾不經手', async () => {
+test('換版時清掉舊首頁的圖；Google、天氣、電台、別的資料夾不經手', async () => {
   const { ask, net, boxes, fire } = boot(['life-room', 'life-body3d', 'day-x']); await fire('activate'); assert.deepEqual([...boxes.keys()].sort(), ['day-x', 'life-body3d']);
-  for (const u of ['https://www.googleapis.com/x', 'https://sheets.googleapis.com/v4/x', 'https://api.open-meteo.com/v1/forecast', S + '/day/']) assert.equal(await ask(u), undefined); assert.equal(net.asked.length, 0);
+  for (const u of ['https://www.googleapis.com/x', 'https://sheets.googleapis.com/v4/x', 'https://api.open-meteo.com/v1/forecast', 'https://stream.srg-ssr.ch/srgssr/rsj/mp3/128', 'https://livestreaming-node-1.srg-ssr.ch/x', S + '/day/']) assert.equal(await ask(u), undefined); assert.equal(net.asked.length, 0);
 });
