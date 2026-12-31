@@ -2,10 +2,31 @@
 
 生活節奏頁裡不是自己寫、自己畫的東西都列在這裡。
 
-## 首頁房間（room/）
-- 房間、家具、餐點、藥盒、盆栽、手錶等全部自己用 Blender 建模與算圖，材質是程式產生的，沒有用照片或別人的模型。
+## 首頁的房間（house/）
+
+- 房間、家具、窗外的雲：自己用 Blender 建模與算光影，材質是程式畫的，沒有用照片或別人的模型。Blender 是 GPL，只是工具，成品不受影響。
 - 架上的陶胸像：外形取自 MakeHuman 內建底模 base.obj 與體型調整檔，授權 CC0；裁切、平滑、上釉是自己做的，不是任何真人。
-- 算圖工具：Blender（GPL，只是工具，成品圖不受影響）。
+- 畫面用 three.js（和 3D 人物共用 `body3d/three.min.js`，MIT，全文在下面）。
+- 海浪與唱片的聲音：程式合成，沒有音檔。
+- 窗外的天氣資料：Open-Meteo.com（https://open-meteo.com/），授權 CC BY 4.0；使用者同意後才查。
+- 字體 `font-*.woff2`：思源宋體（Noto Serif TC），只留用得到的字。Copyright 2017-2024 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'. SIL Open Font License 1.1：https://openfontlicense.org/ 。功能頁的字由 Google Fonts 提供（Noto Serif TC、Noto Sans TC，同為 OFL 1.1）。
+- 行星位置的軌道數字：NASA JPL「Approximate Positions of the Planets」。
+- 星表 `stars.json`：星星的位置、亮度、顏色、名稱與星座連線取自 d3-celestial（https://github.com/ofrohn/d3-celestial），取到肉眼看得到的亮度並重新打包；星星的中文介紹是自己寫的。授權 BSD 3-Clause：
+
+```
+Copyright (c) 2015, Olaf Frohn
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
 
 ## 3D 人物（body3d/）
 

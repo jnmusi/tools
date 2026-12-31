@@ -70,13 +70,13 @@ if (files.includes('life/version.js')) {
   if (!v || v !== top) out.push(`改版紀錄最上面是 v${top}，version.js 是 v${v}`);
   code.filter(f => f !== 'version.js').forEach(f => read('life/' + f).split('\n').forEach((l, i) => { if (/\?v=\d+\.\d/.test(l) || (v && l.includes(`'${v}'`))) out.push(`life/${f}:${i + 1} 又寫了一次版本號`); }));
   check('生活節奏的版本號只有一處、和改版紀錄相同', out);
-  const list = k => [...(boot.match(new RegExp('const ' + k + ' = \\[([^\\]]*)\\]')) || ['', ''])[1].matchAll(/'([^']+)'/g)].map(x => x[1]), css = [...read('life/version.js').matchAll(/'([\w-]+\.css)'/g)].map(x => x[1]);
-  const mine = [...list('FILES'), ...list('DEMO_FILES'), ...css], have = own.filter(f => /\.([mc]?js|css)$/.test(f) && !f.startsWith('body3d/') && !['boot.js', 'version.js', 'sw.js', 'store.js', 'tables.js'].includes(f));
+  const list = k => [...(boot.match(new RegExp('const ' + k + ' = \\[([^\\]]*)\\]')) || ['', ''])[1].matchAll(/'([^']+)'/g)].map(x => x[1]), css = [...read('life/version.js').matchAll(/'([\w/-]+\.css)'/g)].map(x => x[1]);
+  const mine = [...list('FILES'), ...list('DEMO_FILES'), ...css], have = own.filter(f => /\.([mc]?js|css)$/.test(f) && !f.startsWith('body3d/') && !/^house\/.*js$/.test(f) && !['boot.js', 'version.js', 'sw.js', 'store.js', 'tables.js'].includes(f));
   check('生活節奏每個檔都有載入、假資料不在正式清單', [...have.filter(f => !mine.includes(f)).map(f => `life/${f} 沒有列進載入清單`), ...mine.filter(f => !have.includes(f)).map(f => `life/${f} 列了但檔案不存在`), ...list('FILES').filter(f => /demo|kit/.test(f)).map(f => f + ' 不能放進正式清單')]);
   // SHEET：碰試算表的寫法，除了 store.js 誰都不行。NET：自己連網路的寫法（fetch 只要出現就算，存成別的名字也抓得到），photo.js 傳照片可以，其他都不行
   // STORE：把讀寫模組載進來自己用，只有 boot.js 可以；畫面一律用接好的 LIFE.store。AUTH：登入模組只有 boot.js 和 photo.js 用。子資料夾和 .mjs 也一起掃
   const SHEET = /sheets\.googleapis\.com|\/spreadsheets|values:|:append|batchUpdate|batchGet|valueInputOption|SHEET_ID|loadSettings|pickFiles|shared\/(settings|picker)\.js/, NET = /googleFetch|getToken|XMLHttpRequest|sendBeacon|WebSocket|\bfetch\b|www\.googleapis\.com/, STORE = /(import|from|src|load\w*)\b.*store\.js|sheetBackend|makeStore|openStore/, AUTH = /shared\/auth\.js/;
-  const hits = (f, l) => f !== 'store.js' && (SHEET.test(l) || (!['photo.js', 'sw.js', 'body3d/load.js'].includes(f) && NET.test(l)) || (f !== 'boot.js' && STORE.test(l)) || (!['boot.js', 'photo.js'].includes(f) && AUTH.test(l)));
+  const hits = (f, l) => f !== 'store.js' && (SHEET.test(l) || (!['photo.js', 'sw.js', 'body3d/load.js', 'house/load.js', 'house/weather.js'].includes(f) && NET.test(l)) || (f !== 'boot.js' && STORE.test(l)) || (!['boot.js', 'photo.js'].includes(f) && AUTH.test(l)));
   const DRIVE = "googleFetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart')";
   const bad = [['home.js', "fetch('https://x')"], ['home.js', DRIVE], ['home.js', 'new XMLHttpRequest()'], ['home.js', 'var go = window.fetch;'], ['home.js', "import('../shared/auth.js')"], ['sub/x.mjs', DRIVE], ...['home.js', 'photo.js'].flatMap(f => ["'https://sheets.googleapis.com/v4/x'", "x + '/values:append?'", 'import { LIFE_SHEET_ID } from', "import('../shared/settings.js')", "scope + '/auth/spreadsheets'", "import('./store.js').then(m => m)", 'm.sheetBackend().append(t, rows)', "import { makeStore } from './store.js'"].map(l => [f, l]))];
   const fine = [['photo.js', DRIVE], ['photo.js', "LIFE.store.add('photos', {})"], ['home.js', "LIFE.store.add('meals', {})"], ['home.js', 'LIFE.refresh(true)'], ['eat.js', "LIFE.cfg('pace.chew_sec')"]];
@@ -97,7 +97,21 @@ if (files.includes('life/version.js')) {
       const ld = read('life/body3d/load.js'); if ((ld.match(/\bfetch\b/g) || []).length !== 1 || !ld.includes("fetch('./body3d/figure.glb' + v)") || /XMLHttpRequest|https?:|googleFetch|getToken/.test(ld)) out.push('life/body3d/load.js 只能拿自己的模型');
       if (/\bfetch\b|XMLHttpRequest|WebSocket|sendBeacon|\beval\(|new Function/.test(read('life/' + THIRD))) out.push('第三方檔裡有連線或執行字串的寫法'); const kb = dir.reduce((n, f) => n + fs.statSync(path.join(ROOT, 'life/body3d', f)).size, 0) / 1e6; if (kb > 1.8) out.push('3D 的檔共 ' + kb.toFixed(2) + ' MB，超過 1.8'); }
     check('3D 人物的檔都有用到、第三方檔沒被改過、只拿自己的模型', out); }
-  check('生活節奏沒有藍色', files.filter(f => f !== 'life/' + THIRD && /^life\/.*\.(css|[mc]?js|html|svg|webmanifest)$/.test(f)).flatMap(f => read(f).split('\n').flatMap((l, i) => blues(l).map(c => `${f}:${i + 1} ${c}`))));
+  // 首頁的房間（house/）：程式都有人用、資料檔和 files.js 記的代號相同；資料只由 load.js 拿、只拿同資料夾；第一次開的量有上限
+  { const dir = own.filter(f => f.startsWith('house/')).map(f => f.slice(6)), out = [], idx = read('life/house/index.js'), use = new Set(['index.js', 'fonts.css', 'house.css', ...[...idx.matchAll(/\.\/(\w+)\.js'/g)].map(m => m[1] + '.js'), ...[...(idx.match(/\[('walk'[^\]]*)\]/) || ['', ''])[1].matchAll(/'(\w+)'/g)].map(m => m[1] + '.js'), 'files.js', 'shaders.js']);
+    const want = Object.fromEntries([...read('life/house/files.js').matchAll(/'([\w.-]+)': '(\w+)'/g)].map(m => [m[1], m[2]])), sum = f => crypto.createHash('sha256').update(fs.readFileSync(path.join(ROOT, 'life/house/' + f))).digest('hex').slice(0, 10), fonts = Object.fromEntries([...read('life/house/fonts.css').matchAll(/\.\/([\w-]+\.woff2)\?v=(\w+)/g)].map(m => [m[1], m[2]]));
+    dir.forEach(f => { if (/\.(js|css)$/.test(f) ? !use.has(f) : !want[f] && !fonts[f]) out.push('life/house/' + f + ' 沒有人用'); }); Object.entries({ ...want, ...fonts }).forEach(([f, v]) => { if (!dir.includes(f)) out.push('life/house/' + f + ' 不存在'); else if (sum(f) !== v) out.push('life/house/' + f + ' 的代號不對，重跑拆檔工具'); });
+    const ld = read('life/house/load.js'); if ((ld.match(/\bfetch\b/g) || []).length !== 1 || !ld.includes('await fetch(url(name))') || /XMLHttpRequest|https?:|googleFetch|getToken/.test(ld)) out.push('life/house/load.js 只能拿自己的檔');
+    const size = L => L.reduce((n, f) => n + (dir.includes(f) ? fs.statSync(path.join(ROOT, 'life/house', f)).size : 0), 0) / 1e6; for (const m of [0, 1, 2]) { const mb = size(['meta.json', 'shell.bin', 'props.bin', 'stars.json', `light-${m}.bin`, `lm-${m}.webp`, `sky-${m}.jpg`, `cloud-${m}.webp`]); if (mb > 1.8) out.push(`時段 ${m} 第一次要拿 ${mb.toFixed(2)} MB，超過 1.8`); } if (size(dir) > 5) out.push('house/ 共 ' + size(dir).toFixed(2) + ' MB，超過 5');
+    check('首頁的房間：檔都有用到、代號相同、只拿自己的檔、第一次開不超量', out); }
+  // 窗外的天氣：只准連 Open-Meteo 一個網址、只送四捨五入過的經緯度，不碰登入與 Google；只能在按下按鈕時問一次位置
+  { const w = read('life/house/weather.js'), url = [...w.matchAll(/https?:\/\/[\w./-]+/g)].map(m => m[0]).filter(u => !['https://api.open-meteo.com/v1/forecast', 'https://open-meteo.com/'].includes(u)), out = url.map(u => '連到別的地方：' + u);
+    if ((w.match(/\bfetch\b/g) || []).length !== 1 || !/fetch\(API \+ '\?latitude=' \+ round\(p\.lat\) \+ '&longitude=' \+ round\(p\.lon\) \+ '&current=weather_code,temperature_2m&timezone=auto', \{\s*credentials: 'omit',\s*referrerPolicy: 'no-referrer'/.test(w)) out.push('查天氣的寫法和核准的不同'); if (/googleFetch|getToken|XMLHttpRequest|sendBeacon|WebSocket|googleapis|LIFE\b/.test(w)) out.push('不能碰登入、Google 或紀錄');
+    if ((w.match(/getCurrentPosition/g) || []).length !== 1 || /watchPosition/.test(w)) out.push('只能在按下按鈕時問一次位置'); check('窗外的天氣只連 Open-Meteo、只送大概的位置', out); }
+  // 開場那一行小程式：內容安全規則記的指紋要跟著改，不然它不會跑
+  { const h = read('life/index.html'), L = [...h.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m => crypto.createHash('sha256').update(m[1]).digest('base64')); check('開場的行內程式和內容安全規則的指紋相同', L.length === 1 && h.includes(`'sha256-${L[0]}'`) ? [] : ['應該是 sha256-' + L.join()]); }
+  // 窗外的海和天可以是藍的（house/light.js 只有風景的顏色），介面不行
+  check('生活節奏沒有藍色', files.filter(f => f !== 'life/' + THIRD && f !== 'life/house/light.js' && /^life\/.*\.(css|[mc]?js|html|svg|webmanifest)$/.test(f)).flatMap(f => read(f).split('\n').flatMap((l, i) => blues(l).map(c => `${f}:${i + 1} ${c}`))));
 }
 // 7. 孩子的理財頁：畫面上每顆按鈕都接得到動作（v1.5.1 拿掉離開鈕時，把小帳本換頁的動作一起拿掉了，沒有人發現）
 {
