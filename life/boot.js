@@ -162,6 +162,6 @@ if (DEMO) {
 // 讓瀏覽器可以把本頁裝到主畫面。sw.js 存首頁房間的檔，斷線也開得起來
 if ('serviceWorker' in navigator && !DEMO) {
   navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
-  const files = () => [location.origin + location.pathname, ...performance.getEntriesByType('resource').map(r => r.name).filter(n => n.startsWith(location.origin))];
+  const files = () => [location.origin + location.pathname, ...FILES.map(f => new URL('./' + f + '?v=' + VERSION, location.href).href) /* 還沒登入過也先存好，斷線才進得去 */, ...performance.getEntriesByType('resource').map(r => r.name).filter(n => n.startsWith(location.origin))];
   house.then(() => setTimeout(() => navigator.serviceWorker.ready.then(r => r.active && r.active.postMessage({ keep: files() })).catch(() => {}), 6000)); // 第一次來：把用到的檔交給 sw.js 存
 }

@@ -66,6 +66,13 @@ export default ({ demo, google, row, browser, assert }) => {
     for (const w of ['door', 'x']) { if (w === 'x') await t.tile('gym'); eq(await t.run(() => { const m = [...document.querySelectorAll('.h-sub.on button, .h-menu:not(.away) button')]; return m.filter(b => { const r = b.getBoundingClientRect(), e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !b.contains(e); }).map(b => b.innerText); }), []); }
   });
 
+  demo('聲音', '碰過畫面才開始；鬧鐘出來時讓路；離開首頁就停；可以關', async t => {
+    await ready(t); eq((await state(t)).sound.running, false); await t.page.mouse.click(200, 300); await real(300); await t.tick(600); eq((({ running, hush }) => [running, hush])((await state(t)).sound), [true, false]);
+    await t.run(() => { window.__a = LIFE.alarm('時間到', '', '知道了'); }); await t.tick(600); eq((await state(t)).sound.hush, true); await t.run(() => __a.press('ok')); await t.tick(600); eq((await state(t)).sound.hush, false);
+    await t.run(() => LIFE.go('log')); await t.tick(3000); await real(200); eq((await state(t)).sound.running, false); await t.page.goBack(); await t.tick(300); await real(200); eq((await state(t)).sound.running, true); await t.click('.h-sound'); eq(await t.run(() => [document.querySelector('.h-sound').getAttribute('aria-pressed'), localStorage.getItem('life-house-sound')]), ['false', '0']);
+  });
+  demo('房間', '直接開功能頁：不載 3D，回房間才載', async (t, D) => { await t.tick(500); assert.ok(!D.files.some(f => /props|still-/.test(f))); await t.btn('房間', 'nav'); await ready(t); eq((await state(t)).spot, 'door'); }, { at: 'log' });
+
   /* 真的 3D：慢，所以集中在一個情境 */
   demo('房間 3D', '畫得出來、走過去才打開、離開就停、回來接著畫、直橫都滿版', async t => {
     await ready(t); await t.run(() => { HOUSE.inside.keep = true; }); let s = await state(t); eq([s.still, s.loaded], ['', true]); await walked(t); assert.equal((await state(t)).running, true);

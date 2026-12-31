@@ -72,7 +72,7 @@ export function suite(b) {
   const T = [], row = (area, name, fn) => T.push({ area, name, fn });
   const wrap = (enter, area, name, fn, o = {}) => row(area, name, async () => {
     const D = await device(b, o);
-    try { const t = await D.tab(); await t[enter](o.at || ''); await fn(t, D); assert.deepEqual(D.fake.unknown, [], '有假 Google 不認得的請求'); assert.deepEqual(D.errors, [], '畫面程式有錯'); }
+    try { const t = await D.tab(); await t[enter](o.at || (o.gl && !/^房間/.test(area) ? 'log' : '')); /* 測 3D 人物的不必連房間一起畫 */ await fn(t, D); assert.deepEqual(D.fake.unknown, [], '有假 Google 不認得的請求'); assert.deepEqual(D.errors, [], '畫面程式有錯'); }
     finally { await D.ctx.close(); }
   });
   return { T, api: { row, demo: (...a) => wrap('demo', ...a), google: (...a) => wrap('login', ...a), browser: b, assert } };

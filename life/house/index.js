@@ -244,6 +244,7 @@ window.HOUSE = {
   show(on) {
     if (H.shown === on) return;
     H.shown = on;
+    if (on && H.onshow) H.onshow();
     if (on) armed = !!(history.state && history.state.house) || armed;
     if (sound) sound.rest();
     if (on) tick();
@@ -262,6 +263,7 @@ sound = (await import('./sound.js' + V)).makeSound(H, busy);
 try {
   if (!document.createElement('canvas').getContext('webgl2')) throw new Error('沒有 WebGL');
   if (typeof DecompressionStream === 'undefined') throw new Error('瀏覽器太舊');
+  if (!H.shown) await new Promise(ok => (H.onshow = ok)); // 直接開功能頁的：等真的回到房間才載
   let late = 0;
   const slow = new Promise((_, no) => (late = setTimeout(() => no(new Error('太久沒載完')), 45000)));
   await Promise.race([start(), slow]);
