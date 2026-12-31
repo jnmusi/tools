@@ -1,0 +1,545 @@
+/* 首頁：海邊的 3D 房間。這個檔負責開場、每一格的節奏、東西連到哪個功能；怎麼畫分在同資料夾的其他檔。
+   和 App 的約定：要打開功能時在 document 發 house-open（detail 是代號），App 決定怎麼開。App 用 window.HOUSE 叫它停或回來 */
+const V = new URL(import.meta.url).search;
+const load = await import('./load.js' + V),
+  {makeUI} = await import('./ui.js' + V),
+  {makeWeather} = await import('./weather.js' + V);
+
+const stage = document.getElementById('house'),
+  canvas = stage.querySelector('canvas'),
+  still = stage.querySelector('img');
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches,
+  modeNow = () => modeOf(new Date().getHours());
+const modeOf = h => (h >= 6 && h < 16 ? 0 : h >= 16 && h < 19 ? 1 : 2);
+const first = modeNow();
+
+/* 每個地方有什麼：[代號, 名稱, 顏色, 還沒開放]。一樣就直接打開，兩樣以上先出小選單 */
+const HERE = {
+  meal: [['eat']],
+  water: [
+    ['water', '喝水', '108,136,124'],
+    ['supp', '保健品', '150,120,92'],
+  ],
+  supp: [['supp']],
+  money: [['money']],
+  nap: [['nap']],
+  body: [['body']],
+  watch: [['watch']],
+  gym: [
+    ['fitness', '健身', '150,96,72', 1],
+    ['stretch', '在家伸展', '92,110,84'],
+    ['office', '辦公室伸展', '96,104,108', 1],
+  ],
+};
+const LATER = {
+  coffee: ['咖啡', '還沒開放。之後有手沖計時、水溫和繞圈的語音引導'],
+  bell: ['門鈴', '還沒開放。之後接家裡的門鈴和攝影機'],
+  desk: ['行程', '還沒開放。之後從這裡接每日行程'],
+  bath: ['盥洗', '還沒開放。之後記盥洗和保養'],
+  fitness: ['健身', '還沒開放。之後接訓練紀錄'],
+  office: ['辦公室伸展', '還沒開放。之後帶你站起來動一動'],
+};
+
+/* H 是各個檔共用的狀態 */
+const H = {
+  stage,
+  still: calm,
+  frozen: '',
+  loaded: false,
+  dirty: 2,
+  walk: null,
+  held: false,
+  mode: first,
+  ready: [false, false, false],
+  st: {x: -0.1, y: -4.75, z: 1.5, yaw: 0, pitch: -0.1, vy: 0, vp: 0, fov: 0, spot: 'door', room: 'entry'},
+  shown: document.documentElement.dataset.at !== 'page',
+  kick() {},
+};
+let W = null,
+  sound = null,
+  light = null,
+  menu = false,
+  quiet = false,
+  armed = false,
+  addLight = null;
+try {
+  quiet = localStorage.getItem('life-house-quiet') === '1';
+} catch {
+  /* 照預設 */
+}
+
+const open = id => document.dispatchEvent(new CustomEvent('house-open', {detail: id}));
+const later = id => ui.say(...LATER[id]);
+const ui = makeUI(stage, {
+  go(id) {
+    menu = false;
+    if (id === 'more') open('more');
+    else visit(id);
+    sync();
+  },
+  choose(id) {
+    if (id === 'record') {
+      sound.record();
+      sync();
+    } else if (LATER[id]) later(id);
+    else open(id);
+  },
+  home: () => goHome(),
+  eye() {
+    if (H.walk) return;
+    if (H.st.spot === 'door') setQuiet(!quiet);
+    else menu = !menu;
+    sync();
+  },
+  sound() {
+    if (sound) sound.toggle();
+    sync();
+  },
+  weather: () => weather.open(),
+});
+H.say = ui.say;
+H.note = ui.note;
+H.glow = ui.glow;
+H.closeMenu = () => {
+  const was = menu;
+  menu = false;
+  if (was) sync();
+  return was;
+};
+const weather = makeWeather(() => tick());
+
+function setQuiet(q) {
+  quiet = q;
+  try {
+    localStorage.setItem('life-house-quiet', q ? '1' : '');
+  } catch {
+    /* 這次有效就好 */
+  }
+}
+/* 走到那裡，再打開那裡的功能 */
+function visit(id) {
+  document.dispatchEvent(new CustomEvent('house-want', {detail: id}));
+  if (W && !H.frozen) return W.go(W.SPOTS[id], {act: true});
+  H.st.spot = id;
+  if (id === 'sea') quiet = true; // 靜態圖走不到陽台：把選單收起來看海
+  H.arrived(id, true);
+}
+H.visit = visit;
+H.arrived = (id, act) => {
+  if (id !== 'door') arm();
+  if (act && LATER[id]) later(id);
+  else if (act && HERE[id] && HERE[id].length === 1) open(HERE[id][0][0]);
+  sync();
+};
+
+/* 回門口：左上角、Esc、手機返回鍵同一件事。離開門口時多放一格瀏覽紀錄，返回鍵才不會直接離開 */
+const arm = () => {
+  if (armed || !H.shown) return;
+  history.pushState({house: 1}, '');
+  armed = true;
+};
+function toDoor() {
+  menu = false;
+  if (W && !H.frozen) W.home();
+  else {
+    H.st.spot = 'door';
+    quiet = false;
+  }
+  sync();
+}
+function goHome() {
+  toDoor();
+  if (!armed) return;
+  armed = false;
+  if (history.state && history.state.house) history.back();
+}
+H.goHome = goHome;
+addEventListener('popstate', () => {
+  if (location.hash && location.hash !== '#home') return;
+  const inside = !!(history.state && history.state.house);
+  if (armed && !inside) {
+    armed = false;
+    toDoor();
+  } else armed = inside;
+});
+armed = !!(history.state && history.state.house); // 在房間裡重新整理過
+
+/* 字跟著狀態走 */
+function sync() {
+  const {spot} = H.st,
+    list =
+      !H.walk && !menu && (spot === 'vinyl' && sound ? [['record', sound.playing ? '停下唱片' : '放唱片', '112,74,60']] : HERE[spot] && HERE[spot].length > 1 ? HERE[spot] : null);
+  ui.choices(list || null);
+  ui.menu(H.ok && !H.walk && (menu || (spot === 'door' && !quiet)), H.mode);
+  ui.sound(sound ? sound.on : true);
+}
+/* 時鐘、時段、天氣 */
+function tick() {
+  const m = modeNow(),
+    w = weather.now();
+  ui.clock(new Date());
+  ui.sky(w, m === 2);
+  if (light && w !== tick.was) light.weather(w ? w.kind : 'clear', !H.loaded);
+  tick.was = w;
+  if (m === H.mode || !H.ok) return;
+  if (H.frozen === 'none') showStill(m).then(() => sync());
+  else if (light && H.ready[m]) {
+    light.mode(m);
+    sync();
+  } else if (addLight) addLight(m).then(tick, () => {});
+}
+setInterval(tick, 5000);
+
+/* 掀開載入畫面：只有這一次 */
+function uncover() {
+  H.ok = true;
+  const c = document.getElementById('cover');
+  if (c) {
+    c.classList.add('gone');
+    setTimeout(() => c.remove(), 1500);
+  }
+  document.documentElement.dataset.house = H.frozen ? 'still' : 'live';
+  sync();
+}
+/* 靜態圖：沒有 WebGL、載不下來、太慢時用。直的橫的各一張，轉方向就換 */
+let pic = '';
+async function showStill(m) {
+  const n = `still-${innerWidth < innerHeight ? 'p' : 'l'}-${m}.jpg`;
+  H.mode = m;
+  if (n === pic) return;
+  pic = n;
+  const i = await load.image(n).catch(() => null);
+  if (i && pic === n) still.src = i.src;
+  still.hidden = !i;
+}
+async function fail(why) {
+  if (H.frozen) return;
+  H.frozen = 'none';
+  console.info('首頁用靜態圖：' + why);
+  canvas.hidden = true;
+  await showStill(modeNow());
+  addEventListener('resize', () => showStill(H.mode));
+  uncover();
+}
+
+window.HOUSE = {
+  get spot() {
+    return H.st.spot;
+  },
+  get state() {
+    return {
+      spot: H.st.spot,
+      walking: !!H.walk,
+      still: H.frozen,
+      loaded: !!H.ok,
+      mode: H.mode,
+      menu,
+      quiet,
+      running: H.running ? H.running() : false,
+      sound: sound && sound.state,
+      weather: weather.now(),
+    };
+  },
+  /* App 切到別頁就停止繪圖與聲音；回來從原來的地方接著 */
+  show(on) {
+    if (H.shown === on) return;
+    H.shown = on;
+    if (on) armed = !!(history.state && history.state.house) || armed;
+    if (sound) sound.rest();
+    if (on) tick();
+    H.dirty = 2;
+    H.kick();
+  },
+  weather: () => weather.open(),
+  weatherText: () => weather.now(),
+  inside: H,
+};
+tick();
+weather.load();
+const busy = () => !!(window.LIFE && window.LIFE.noisy && window.LIFE.noisy());
+sound = (await import('./sound.js' + V)).makeSound(H, busy);
+
+try {
+  if (!document.createElement('canvas').getContext('webgl2')) throw new Error('沒有 WebGL');
+  if (typeof DecompressionStream === 'undefined') throw new Error('瀏覽器太舊');
+  let late = 0;
+  const slow = new Promise((_, no) => (late = setTimeout(() => no(new Error('太久沒載完')), 45000)));
+  await Promise.race([start(), slow]);
+  clearTimeout(late);
+} catch (e) {
+  if (!/沒有 WebGL|太舊/.test(e.message)) console.warn(e);
+  await fail(e.message);
+}
+
+async function start() {
+  /* 先同時去拿目前時段要的資料，再載程式 */
+  const small = Math.max(screen.width, screen.height) * (devicePixelRatio || 1) < 2000,
+    cloud = m => `cloud-${m}${small ? '-s' : ''}.webp`;
+  const files = Promise.all([
+    load.json('meta.json'),
+    load.bytes('shell.bin'),
+    load.bytes('props.bin'),
+    load.bytes(`light-${first}.bin`),
+    load.image(`lm-${first}.webp`),
+    load.image(`sky-${first}.jpg`),
+    load.image(cloud(first)),
+    load.json('stars.json'),
+  ]);
+  files.catch(() => {});
+  const THREE = await import('../body3d/three.min.js' + V);
+  const [walk, lights, shells, doors, mirrors, skies, props, stars, sea, touch] = await Promise.all(
+    ['walk', 'light', 'shell', 'door', 'mirror', 'sky', 'props', 'stars', 'sea', 'touch'].map(f => import('./' + f + '.js' + V)),
+  );
+  const renderer = new THREE.WebGLRenderer({canvas, antialias: true, stencil: true, powerPreference: 'high-performance'});
+  const [META, shellRaw, propsRaw, light0, lm, skyPic, cloudPic, SD] = await files;
+  if (H.frozen) return;
+  META.P.counter = META.P.coffee || [2.76, -2.8, 1.02];
+  META.P.vinyl = META.P.vinyl || [-1.95, -3.15, 0.78];
+
+  const scene = new THREE.Scene(),
+    cam = new THREE.PerspectiveCamera(70, 1, 0.06, 60),
+    V3 = (x, y, z) => new THREE.Vector3(x, y, z),
+    color = () => ({value: new THREE.Color()}),
+    num = value => ({value});
+  cam.up.set(0, 0, 1);
+  /* 圖 → 材質。wrap：天空左右接得起來 */
+  const Texture = Object.getPrototypeOf(THREE.DepthTexture);
+  const tex = (img, wrap) =>
+    Object.assign(new Texture(img), {
+      colorSpace: '',
+      flipY: true,
+      generateMipmaps: false,
+      minFilter: 1006,
+      magFilter: 1006,
+      premultiplyAlpha: false,
+      needsUpdate: true,
+      ...(wrap ? {wrapS: 1000, wrapT: 1001} : {}),
+    });
+  const texs = {lm: tex(lm), sk: tex(skyPic, true), cl: tex(cloudPic, true)};
+  /* 所有材質共用的一組變數：w 三個時段的比重、lm 光照圖、sk 天色、cl 雲、ov 陰、rain 雨 */
+  const U = {
+    w: num(V3(1, 0, 0)),
+    lmax: num(V3(...META.lmax)),
+    expo: num(1.42),
+    sat: num(1),
+    lsat: num(0.8),
+    wb: num(V3(1, 1, 1)),
+    winL: color(),
+    lampPos: num(V3(0.2, -0.05, 1.95)),
+    lamp: num(0),
+    time: num(0),
+    mirY: num(META.mirror.y),
+    ov: num(0),
+    rain: num(0),
+    sunDir: num(V3(0, 1, 0)),
+    hor: color(),
+    sunCol: color(),
+    seaCol: color(),
+    seaNear: color(),
+    sand: color(),
+    land: color(),
+    glow: color(),
+    glit: num(1),
+    star: num(0),
+    discSize: num(0.9994),
+    mSun: num(V3(0, 1, 0)),
+    gN: num(V3(1, 0, 0)),
+    gC: num(V3(0, 1, 0)),
+  };
+  for (const k in texs) for (let m = 0; m < 3; m++) U[k + m] = num(texs[k]); // 還沒載到的時段先指同一張，比重是 0，看不到
+  Object.assign(H, {scene, cam, renderer, META, U, V3, hex: lights.hex, ease: walk.ease, wrap: walk.wrap, pick: new THREE.Raycaster()});
+  const veil = stage.querySelector('.h-veil');
+  W = walk.makeWalk(H, veil);
+  const lit = lights.makeLight(H, first),
+    shell = shells.makeShell(H, load.unpack(shellRaw, META.shell)),
+    stepDoor = doors.makeDoor(H),
+    stepMirror = mirrors.makeMirror(H, shell),
+    stepSky = skies.makeSky(H);
+  const paint = props.makeProps(H, load.unpack(propsRaw, META.props.arrays), load.unpack(light0, META.props.light).light),
+    night = (H.stars = stars.makeStars(H, SD)),
+    ocean = sea.makeSea(H, night.uniforms);
+  touch.makeTouch(H, W);
+  H.ready[first] = true;
+  const w0 = weather.now();
+  lit.weather(w0 ? w0.kind : 'clear', true);
+
+  /* 補另一個時段的光；只載一次，載不到下次再試 */
+  const asked = {};
+  const add = m =>
+    (asked[m] =
+      asked[m] ||
+      (async () => {
+        const [raw, a, b, c] = await Promise.all([load.bytes(`light-${m}.bin`), load.image(`lm-${m}.webp`), load.image(`sky-${m}.jpg`), load.image(cloud(m))]);
+        paint(m, load.unpack(raw, META.props.light).light);
+        U['lm' + m].value = tex(a);
+        U['sk' + m].value = tex(b, true);
+        U['cl' + m].value = tex(c, true);
+        H.ready[m] = true;
+      })().catch(e => {
+        asked[m] = null;
+        throw e;
+      }));
+
+  /* 畫面大小：手機直的看寬一點 */
+  let ratio = Math.min(devicePixelRatio || 1, 2),
+    wide = 70;
+  function fit() {
+    const w = stage.clientWidth,
+      h = stage.clientHeight;
+    if (!w || !h) return;
+    renderer.setPixelRatio(ratio);
+    renderer.setSize(w, h, false);
+    cam.aspect = w / h;
+    W.doorFor(cam.aspect < 1);
+    wide = cam.aspect < 1 ? 82 : Math.min(74, (2 * Math.atan(1.19 / Math.sqrt(1 + cam.aspect * cam.aspect)) * 180) / Math.PI);
+    if (!H.st.fov) H.st.fov = wide;
+    H.dirty = 2;
+    H.kick();
+  }
+
+  /* 迴圈：動的時候每一格都畫，靜止時每秒 10 格（只為了雲、海、紗、星星）；不在首頁、分頁藏起來就停 */
+  const st = H.st,
+    spin = [new THREE.Matrix4(), new THREE.Matrix4()];
+  let last = performance.now(),
+    rest = 0,
+    raf = 0,
+    slow = 0,
+    times = [],
+    was = '';
+  /* 繞著一根直的軸轉（星星吊飾、唱片） */
+  const turn = (mat, c, a) => {
+    const [p, q] = spin;
+    p.makeTranslation(c[0], c[1], 0);
+    p.multiply(q.makeRotationZ(a));
+    p.multiply(q.makeTranslation(-c[0], -c[1], 0));
+    mat.uniforms.xf.value.copy(p);
+  };
+  function draw(dt, now) {
+    stepDoor(dt);
+    stepSky();
+    lit.step(dt);
+    night.step(dt);
+    ocean.step(dt);
+    sound.step();
+    if (H.walk) W.step(dt);
+    else if (!H.held) {
+      st.yaw = H.wrap(st.yaw + st.vy * dt);
+      st.pitch = Math.max((-62 * Math.PI) / 180, Math.min((38 * Math.PI) / 180, st.pitch + st.vp * dt));
+      const f = Math.exp(-dt * 4.2);
+      st.vy *= f;
+      st.vp *= f;
+    }
+    st.fov += (wide - st.fov) * Math.min(1, dt * 7);
+    if (cam.fov !== st.fov) {
+      cam.fov = st.fov;
+      cam.updateProjectionMatrix();
+    }
+    const k = Math.cos(st.pitch);
+    cam.position.set(st.x, st.y, st.z);
+    cam.lookAt(st.x + Math.sin(st.yaw) * k, st.y + Math.cos(st.yaw) * k, st.z + Math.sin(st.pitch));
+    cam.updateMatrixWorld();
+    if (!calm) {
+      const t = (U.time.value = now / 1000);
+      if (H.GM.stars) turn(H.GM.stars, META.star, t * 0.11 + 0.3 * Math.sin(t * 0.37));
+      if (H.GM.disc && META.disc && sound.playing) turn(H.GM.disc, META.disc, -t * 3.49);
+    }
+    stepMirror();
+    renderer.render(scene, cam);
+  }
+  const live = () => H.shown && !document.hidden && !H.frozen;
+  function frame(now) {
+    raf = 0;
+    if (!live()) return;
+    let dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    const active =
+      H.walk ||
+      H.held ||
+      H.dirty > 0 ||
+      lit.busy() ||
+      night.busy() ||
+      ocean.busy() ||
+      H.door.t !== H.door.to ||
+      Math.abs(st.vy) > 0.002 ||
+      Math.abs(st.vp) > 0.002 ||
+      Math.abs(st.fov - wide) > 0.05 ||
+      (sound.playing && st.spot === 'vinyl');
+    if (!active) {
+      rest += dt;
+      if (rest < (calm ? 1e9 : 0.1)) {
+        raf = requestAnimationFrame(frame);
+        return;
+      }
+      dt = rest;
+    }
+    rest = 0;
+    if (H.dirty > 0) H.dirty--;
+    draw(dt, now);
+    const s = st.spot + !!H.walk + H.mode;
+    if (s !== was) {
+      was = s;
+      sync();
+    }
+    if (active) pace(dt * 1000);
+    raf = requestAnimationFrame(frame);
+  }
+  /* 畫不動就先降解析度；一直太慢才換成靜態圖 */
+  function pace(ms) {
+    times.push(ms);
+    if (times.length <= 90) return;
+    const avg = times.reduce((a, b) => a + b) / times.length;
+    times = [];
+    if (avg <= 24) return;
+    if (ratio > 1) {
+      ratio = Math.max(1, ratio - 0.5);
+      fit();
+    } else if (avg >= 49 && ++slow > 3 && !H.walk && !H.keep) freeze('太慢');
+  }
+  /* 停在現在這一格，選單照樣能用 */
+  function freeze(why) {
+    renderer.render(scene, cam);
+    still.src = canvas.toDataURL('image/jpeg', 0.85);
+    still.hidden = false;
+    H.frozen = why;
+    console.info('首頁用靜態圖：' + why);
+    document.documentElement.dataset.house = 'still';
+    sync();
+  }
+  H.kick = () => {
+    if (raf || !live()) return;
+    last = performance.now();
+    raf = requestAnimationFrame(frame);
+  };
+  H.running = () => !!raf;
+  document.addEventListener('visibilitychange', () => {
+    H.dirty = 2;
+    H.kick();
+  });
+  canvas.addEventListener('webglcontextlost', e => {
+    e.preventDefault();
+    fail('繪圖中斷');
+  });
+  new ResizeObserver(fit).observe(stage);
+
+  /* 全部備好，畫好第一格，才掀開；掀開時往前走一小步 */
+  fit();
+  const D = W.SPOTS.door,
+    step = calm ? 0 : 0.42;
+  Object.assign(st, {x: D.pos[0] - Math.sin(D.yaw) * step, y: D.pos[1] - Math.cos(D.yaw) * step, z: D.pos[2], yaw: D.yaw, pitch: D.pitch, fov: wide});
+  await renderer.compileAsync(scene, cam).catch(() => {});
+  draw(0, performance.now());
+  await new Promise(ok => (document.hidden ? ok() : requestAnimationFrame(() => requestAnimationFrame(ok))));
+  light = lit;
+  addLight = add;
+  H.loaded = true;
+  tick();
+  uncover();
+  if (H.shown) W.go(D, {noHist: true, force: true});
+  H.kick();
+
+  /* 閒下來再拿其他時段的，先拿下一個；省流量模式等真的到了那個時段才拿 */
+  if (navigator.connection && navigator.connection.saveData) return;
+  setTimeout(async () => {
+    for (const m of [(first + 1) % 3, (first + 2) % 3]) await add(m).catch(() => {});
+  }, 4000);
+}

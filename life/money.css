@@ -1,5 +1,4 @@
-/* 花費的樣式。只寫 mny- 開頭或 .pg-money 底下；首頁入口多一個，下面那一行讓它維持兩排 */
-.pg-home .eg .log-eat{grid-column:auto;flex-direction:column;gap:4px;font-size:13.5px}
+/* 花費的樣式。只寫 mny- 開頭或 .pg-money 底下 */
 /* 記餐點時的「花多少」 */
 .mny-box{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;min-height:48px;margin-bottom:18px}.mny-box .fl{white-space:nowrap}.mny-box .inp{min-height:40px;padding-block:5px;font-size:16px}.mny-had{font-weight:500}.mny-had small{display:block;font-weight:400;color:var(--mute);font-size:13px}
 .eat-food>.mny-box{margin:0;padding:5px 0;border-top:1px solid var(--line);flex:none}.eat-end .mny-box{margin:12px 0 0;padding-top:12px;border-top:1px solid var(--line)}.eat-food>.mny-box+.eat-foot{padding-top:7px}

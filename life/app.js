@@ -5,12 +5,24 @@
   var OPS = { create: '', correct: '（更正）', void: '（作廢）' }, WHY = { offline: '現在沒有網路。連上以後會自己送。', net: '剛才沒有送成功，等一下會自己再送。', auth: '登入過期了。點頁面最上面的「續期」，就會接著送。', access: '這個帳號現在碰不到「生活數據」，重新選一次檔案就會接著送。', sending: '正在送。', ok: '' };
 
   /* 換頁：LIFE.go('eat')、LIFE.go('home', { date:'…' })。同一頁重畫用 LIFE.refresh() */
-  LIFE.go = function (id, a) { args[id] = a; if (cur !== id && location.hash !== '#' + id) location.hash = id; else draw(id, true); };
+  LIFE.go = function (id, a) {
+    args[id] = a; if (cur === id) { draw(id, true); return; }
+    /* 每一頁記得離房間幾步，回房間就退回去那一格：手機返回鍵和「房間」鈕走同一條路，不會越疊越多 */
+    var n = history.state && history.state.deep || 0;
+    if (id === 'home') { if (n) history.go(-n); else { history.replaceState(null, '', location.pathname + location.search); draw('home', true); } return; }
+    history.pushState({ deep: n + 1 }, '', '#' + id); draw(id, true);
+  };
+  /* 房間裡的東西 → 功能（代號由 house/index.js 發出） */
+  LIFE.door = function (id) {
+    if (id === 'eat') LIFE.go('eat'); else if (id === 'watch') LIFE.log.watch(); else if (id === 'more') more(); else LIFE.open(id);
+  };
+  /* 現在有沒有別的聲音要出來：午休的聲音與鬧鐘、伸展引導。有的話海浪先讓路 */
+  LIFE.noisy = function () { return !!(document.querySelector('dialog.alarm[open], dialog[open] :is(.fig-run, .log-night)') || LIFE.track && LIFE.track.live() || window.speechSynthesis && speechSynthesis.speaking); };
   function where() { var id = location.hash.slice(1); return LIFE.pages[id] ? id : 'home'; }
   async function draw(id, move) {
     var P = LIFE.pages[id], my = ++turn;
     if (cur && cur !== id && LIFE.pages[cur].leave) LIFE.pages[cur].leave();
-    var changed = cur !== id; cur = id; nav();
+    var changed = cur !== id; cur = id; nav(); document.documentElement.dataset.at = id === 'home' ? 'home' : 'page'; if (window.HOUSE) window.HOUSE.show(id === 'home');
     var body = h('div', { class: 'pg pg-' + id }), top = P.bare ? null : h('header', { class: 'top' }, h('div', { class: 'dt' }, h('h1', null, P.title), h('p', { class: 'm', id: 'sub' }, P.sub ? P.sub() : '')), h('div', { class: 'r', id: 'pill' }));
     try {
       var got = P.tables && P.tables.length ? await LIFE.store.read(P.tables) : null; if (my !== turn) return;
@@ -18,7 +30,7 @@
       await P.render(body, args[id]); if (my !== turn) return;
       var keepTop = changed ? 0 : (main.querySelector('.pg') || {}).scrollTop || 0;
       LIFE.fill(main, top, body); body.scrollTop = keepTop; pill();
-      if (move && changed) main.focus({ preventScroll: true });
+      if (move && changed) (id === 'home' ? document.getElementById('house') : main).focus({ preventScroll: true });
     } catch (e) {
       if (my !== turn) return; console.warn(e);
       LIFE.fill(main, top, LIFE.empty('讀不到資料：' + (e.message || e), LIFE.btn('再讀一次', function () { LIFE.refresh(true); }, 'p'))); pill();
@@ -65,8 +77,11 @@
 
   /* ---- 更多 ---- */
   function more() {
+    var link = function (name, note, fn) { return h('button', { type: 'button', onclick: function () { s.close(); fn(); } }, name, h('span', { class: 'm' }, note || '')); }, w = window.HOUSE && window.HOUSE.weatherText();
     var th = LIFE.seg({ label: '明暗', value: LIFE.themeNow(), options: [{ value: '', label: '跟著裝置' }, { value: 'light', label: '淺色' }, { value: 'dark', label: '深色' }], onchange: LIFE.setTheme }), n = LIFE.store.status().pending;
-    var s = LIFE.sheet({ title: '更多', body: [LIFE.field('明暗', th), h('div', { class: 'ml' },
+    var s = LIFE.sheet({ title: '更多', body: [h('div', { class: 'ml' },
+      link('今天的紀錄', '看、改、補以前的', function () { LIFE.go('log'); }), link('記一筆', '餐點、花費和其他', LIFE.logMenu), link('手錶數據', '', LIFE.log.watch), link('花費', '每天和每個月', function () { LIFE.go('money'); }),
+      window.HOUSE ? link('窗外的天氣', w ? '跟著天氣' : '', function () { window.HOUSE.weather(); }) : null), LIFE.field('明暗（功能頁）', th), h('div', { class: 'ml' },
       h('button', { type: 'button', onclick: function () { s.close(); LIFE.refresh(true); } }, '重新讀取', h('span', { class: 'm' }, lastRead ? LIFE.hm(lastRead) + ' 讀的' : '')),
       h('button', { type: 'button', onclick: function () { s.close(); queue(); } }, '還沒送出', h('span', { class: 'm' }, [n ? n + ' 筆' : ''].concat(extra()).filter(Boolean).join('、') || '沒有')),
       LIFE.pages.kit ? h('button', { type: 'button', onclick: function () { s.close(); LIFE.go('kit'); } }, '元件示範') : null,
@@ -78,7 +93,7 @@
     if (started) return LIFE.refresh(true);
     try { await LIFE.loadCfg(); } catch (e) { console.warn(e); }
     started = true; var had = 0;
-    window.addEventListener('hashchange', function () { if (where() !== cur) draw(where(), true); });
+    ['hashchange', 'popstate'].forEach(function (e) { window.addEventListener(e, function () { if (where() !== cur) draw(where(), true); }); });
     LIFE.store.onStatus(function (s) { pill(); if (had && !s.pending && calm()) draw(cur); had = s.pending; });
     setInterval(pill, 5000);
     document.addEventListener('visibilitychange', function () { if (!document.hidden && Date.now() - lastRead > 60000 && calm()) LIFE.refresh(true); });

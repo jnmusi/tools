@@ -55,7 +55,7 @@ LIFE.keep = function (key, v) { var k = 'life-' + (LIFE.demo ? 'demo-' : '') + k
 
 /* ---- 明暗：預設跟著裝置。三星瀏覽器會把淺色頁硬轉成深色、顏色全跑掉，所以直接給深色版 ---- */
 LIFE.THEME = 'life-theme';
-LIFE.theme = function (t) { if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) { if (!m.dataset.o) m.dataset.o = m.content; m.content = t ? (t === 'dark' ? '#111512' : '#F3F6F1') : m.dataset.o; }); };
+LIFE.theme = function (t) { if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) { if (!m.dataset.o) m.dataset.o = m.content; m.content = t ? (t === 'dark' ? '#1C1814' : '#F5EEE2') : m.dataset.o; }); };
 LIFE.themeNow = function () { try { return localStorage.getItem(LIFE.THEME) || ''; } catch (e) { return ''; } };
 LIFE.setTheme = function (t) { try { if (t) localStorage.setItem(LIFE.THEME, t); else localStorage.removeItem(LIFE.THEME); } catch (e) { /* 這次有效就好 */ } LIFE.theme(t || (/SamsungBrowser/.test(navigator.userAgent) ? 'dark' : '')); };
 LIFE.setTheme(LIFE.themeNow());

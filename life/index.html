@@ -4,19 +4,30 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta name="referrer" content="no-referrer">
-<!-- 比每日行程多的網域都是檔案選擇器要的；blob: 給照片（photo.js）用 -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://accounts.google.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com https://apis.google.com https://www.gstatic.com; font-src https://fonts.gstatic.com; frame-src https://accounts.google.com https://docs.google.com https://drive.google.com https://content.googleapis.com; connect-src 'self' https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com https://sheets.googleapis.com https://content.googleapis.com; media-src 'self' blob:; img-src 'self' data: blob: https://ssl.gstatic.com https://www.gstatic.com https://drive-thirdparty.googleusercontent.com https://lh3.googleusercontent.com">
+<!-- 比每日行程多的網域都是檔案選擇器要的；blob: 給照片（photo.js）用；open-meteo 是窗外的天氣（house/weather.js），使用者同意後才連；sha256 是下面那一行開場的小程式 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-pYpROErYuvS5T1P7QGZnY4fsB9QzpYhhx21JpucgTBc=' https://accounts.google.com https://apis.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com https://apis.google.com https://www.gstatic.com; font-src 'self' https://fonts.gstatic.com; frame-src https://accounts.google.com https://docs.google.com https://drive.google.com https://content.googleapis.com; connect-src 'self' https://api.open-meteo.com https://accounts.google.com https://oauth2.googleapis.com https://www.googleapis.com https://sheets.googleapis.com https://content.googleapis.com; media-src 'self' blob:; img-src 'self' data: blob: https://ssl.gstatic.com https://www.gstatic.com https://drive-thirdparty.googleusercontent.com https://lh3.googleusercontent.com">
 <title>生活節奏</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@300;400;500;600&family=Noto+Sans+TC:wght@400;500;600&display=swap">
 <link rel="manifest" href="./manifest.webmanifest">
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#F3F6F1">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#111512">
+<meta name="theme-color" content="#E9E1D3">
 <link rel="icon" href="../schedule/icons/icon-192.png">
 <link rel="apple-touch-icon" href="../schedule/icons/apple-180.png">
 <meta name="mobile-web-app-capable" content="yes">
-<script src="./version.js"></script>
+<!-- 開場：太陽從海平線升起。樣式寫在這裡，一開頁就有，不等任何檔案；房間全部備好才掀開（house/index.js） -->
+<style>
+html{background:#E9E1D3}body{margin:0}
+#cover{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:#E9E1D3;transition:opacity 1.1s ease}#cover.d1{background:#C9A78E}#cover.d2{background:#2B2824}#cover.gone{opacity:0;pointer-events:none}:root[data-at=page] #cover{display:none}
+#cover svg{width:120px;height:120px;fill:none;stroke-width:2.2;color:#7C6A55}#cover.d1 svg{color:#FFF1DA}#cover.d2 svg{color:#D9C9AC}
+#cover .sun{animation:rise 2.8s ease-in-out infinite alternate}@keyframes rise{from{transform:translateY(17px)}to{transform:translateY(0)}}
+#cover .w1{animation:drift 3.4s ease-in-out infinite alternate}#cover .w2{animation:drift 3.4s ease-in-out -1.7s infinite alternate}@keyframes drift{from{transform:translateX(-5px)}to{transform:translateX(5px)}}
+@media(prefers-reduced-motion:reduce){#cover *{animation:none!important}}
+</style>
 </head><body>
-<section id="gate" data-st="first" aria-live="polite">
+<div id="cover" aria-hidden="true"><svg viewBox="0 0 120 120" stroke="currentColor" stroke-linecap="round"><defs><clipPath id="hz"><rect width="120" height="66"/></clipPath></defs><g clip-path="url(#hz)"><circle class="sun" cx="60" cy="58" r="17"/></g><path d="M22 67h76"/><path class="w1" d="M36 77h48"/><path class="w2" d="M47 87h26"/></svg></div>
+<script>{const e=document.documentElement,h=new Date().getHours();e.dataset.at=/^#(?!home$)./.test(location.hash)?'page':'home';document.getElementById('cover').className=h>=6&&h<16?'d0':h>=16&&h<19?'d1':'d2'}</script>
+<script src="./version.js"></script>
+<div id="house" tabindex="0" role="application" aria-label="海邊的家。拖曳看四周，點東西走過去。方向鍵左右轉頭、上往前走、下退一步，Esc 回到門口。"><canvas aria-hidden="true"></canvas><img alt="海邊的家：客廳的落地窗外是海，圓桌上有碗，右手邊是廚房" hidden><div class="h-veil"></div></div>
+<button type="button" id="knock" hidden></button>
+<section id="gate" data-st="first" aria-live="polite" hidden>
 <h1>生活節奏</h1>
 <div class="gst" data-s="first"><p>用 Google 帳號登入，讀取你的紀錄。<br>這台會記住帳號，下次不用再選。</p></div>
 <div class="gst" data-s="back"><p>歡迎回來</p><p class="gwho" id="gate-email"></p></div>
@@ -27,6 +38,7 @@
 <div class="gst" data-s="first"><button type="button" class="b p" id="gate-signin">用 Google 登入</button></div>
 <div class="gst" data-s="back"><button type="button" class="b p" id="gate-cont">繼續</button><button type="button" class="b t" data-switch>換一個帳號</button></div>
 <div class="gst" data-s="pick"><button type="button" class="b p" id="gate-pick">選檔案</button><button type="button" class="b t" data-switch>換一個帳號</button></div>
+<button type="button" class="b t" id="gate-home">先回房間</button>
 </section>
 <div class="pre-auth" id="wrap">
 <div id="pin"><span id="pin-r"></span></div>

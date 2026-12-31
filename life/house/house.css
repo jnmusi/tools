@@ -1,0 +1,40 @@
+/* 首頁的房間與上面那層字。只寫 #house 底下與 h- 開頭 */
+#house{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;overflow:hidden;background:#23211E;touch-action:none;outline:none;color:#FFFCF5;font-family:'House','Noto Serif TC','Songti TC','PMingLiU',serif;font-weight:500;line-height:1.3;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+:root[data-at=page] #house{visibility:hidden}
+#house>canvas,#house>img{position:absolute;inset:0;width:100%;height:100%;display:block}#house>img{object-fit:cover}
+.h-veil{position:absolute;inset:0;background:#23211E;opacity:0;pointer-events:none;transition:opacity .22s ease}
+#house button{font:inherit;color:inherit;touch-action:manipulation;min-width:44px;min-height:44px}#house button:focus-visible{outline:2px solid #FFF3DC;outline-offset:2px}
+
+/* 磚 */
+.h-menu{position:absolute;z-index:3;left:50%;bottom:max(14px,env(safe-area-inset-bottom));width:min(440px,calc(100vw - 24px));transform:translate(-50%,0);display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:56px;gap:6px;transition:opacity .5s ease}
+#house .h-menu button,.h-sub button{--c:120,98,76;border-radius:11px;background:linear-gradient(165deg,rgba(var(--c),.40),rgba(var(--c),.58));-webkit-backdrop-filter:blur(9px) saturate(1.1);backdrop-filter:blur(9px) saturate(1.1);box-shadow:inset 0 1px 0 rgba(255,255,255,.26),inset 0 0 0 1px rgba(255,255,255,.09);text-shadow:0 1px 4px rgba(30,20,10,.38);text-align:center}
+#house .h-menu button{min-width:0;min-height:0;font-size:15px;letter-spacing:.09em;text-indent:.09em;transition:background .3s}#house .h-menu button:active{background:rgba(var(--c),.85)}
+.h-menu b{font-weight:inherit}#house .h-menu .big{grid-column:span 2;font-size:17px}.h-menu .soon b{opacity:.8}.h-menu small,.h-sub small{display:block;font-size:11px;letter-spacing:.04em;text-indent:.04em;opacity:.85}
+#house .h-menu.dusk button{background:linear-gradient(165deg,rgba(var(--c),.44),rgba(var(--c),.62))}#house .h-menu.night button{background:linear-gradient(165deg,rgba(var(--c),.30),rgba(var(--c),.44))}
+.h-menu.away{opacity:0;pointer-events:none;visibility:hidden;transition:opacity .35s ease,visibility 0s .35s}
+@media(min-width:700px){.h-menu{grid-template-columns:repeat(12,1fr);width:min(1080px,calc(100vw - 40px));grid-auto-rows:60px}#house .h-menu button{letter-spacing:.05em;text-indent:.05em}}
+@media(max-height:480px){.h-menu{grid-auto-rows:50px}#house .h-menu button{font-size:14px;letter-spacing:.02em;text-indent:.02em}}
+
+/* 左上三個圖示、右上時間與天氣 */
+.h-left{position:absolute;z-index:4;left:max(8px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));display:flex;color:#FFFBF2;filter:drop-shadow(0 1px 4px rgba(35,22,12,.55))}
+.h-left button{width:46px;height:46px;display:grid;place-items:center;opacity:.92;transition:opacity .5s}.h-left button:active{opacity:.5}.h-left svg{display:block;width:25px;height:25px;stroke-width:1.4}
+.h-sound .off,.h-sound.mute .on{display:none}.h-sound.mute .off{display:inline}
+.h-now{position:absolute;z-index:4;right:max(18px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));text-align:right;text-shadow:0 1px 10px rgba(35,22,12,.42),0 0 2px rgba(35,22,12,.25)}
+.h-now .t{display:block;font-weight:300;font-size:42px;line-height:1;letter-spacing:.01em;font-variant-numeric:tabular-nums}.h-now .d{display:flex;justify-content:flex-end;align-items:center;gap:7px;margin-top:4px;font-size:14px;letter-spacing:.06em}.h-now .ic:empty,.h-now .tp:empty{display:none}.h-now svg{width:19px;height:19px;stroke-width:1.5;display:block}
+@media(max-height:480px){.h-now .t{font-size:36px}}
+
+/* 一句話、角落的小選單、星星的介紹 */
+.h-room{position:absolute;z-index:3;left:24px;right:24px;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 58px);text-align:center;font-size:21px;letter-spacing:.2em;text-indent:.2em;text-shadow:0 1px 6px rgba(30,16,6,.75),0 0 2px rgba(30,16,6,.6);opacity:0;transition:opacity .7s ease;pointer-events:none}.h-room.on{opacity:1}.h-room small{display:block;font-size:16px;letter-spacing:.06em;text-indent:0;margin-top:8px;line-height:1.6}
+.h-room.must{bottom:auto;top:44%}
+.h-sub{position:absolute;z-index:3;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:7px;opacity:0;visibility:hidden;transition:opacity .5s}.h-sub.on{opacity:1;visibility:visible}
+#house .h-sub button{min-width:104px;height:56px;padding:0 14px;font-size:16px;letter-spacing:.06em;white-space:nowrap;background:linear-gradient(165deg,rgba(var(--c),.50),rgba(var(--c),.68))}
+.h-note{position:absolute;z-index:3;left:0;right:0;bottom:calc(max(20px,env(safe-area-inset-bottom)) + 74px);text-align:center;font-size:16px;letter-spacing:.06em;text-shadow:0 1px 6px rgba(20,14,8,.8);opacity:0;transition:opacity .6s;pointer-events:none}.h-note.on{opacity:1}
+.h-star{position:absolute;z-index:3;left:50%;bottom:max(34px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(340px,calc(100vw - 48px));color:#FFFBF0;text-align:center;text-shadow:0 1px 8px rgba(6,10,18,.9);opacity:0;transition:opacity .6s;pointer-events:none}.h-star.on{opacity:1}
+.h-star .n{font-size:26px;letter-spacing:.12em;text-indent:.12em}.h-star .s{font-size:14px;opacity:.82;margin-top:6px;letter-spacing:.05em}.h-star .x{font-size:16px;line-height:1.7;margin-top:10px;white-space:pre-line}
+.h-glow{position:absolute;z-index:2;width:120px;height:120px;margin:-60px 0 0 -60px;pointer-events:none;background:radial-gradient(closest-side,rgba(255,250,232,.95) 0,rgba(255,240,205,.55) 14%,rgba(255,228,175,.22) 46%,rgba(255,222,160,0));opacity:0;animation:h-glow .95s ease-in-out both}
+@keyframes h-glow{0%{opacity:0;transform:scale(.4)}40%{opacity:.95}100%{opacity:0;transform:scale(1)}}
+
+/* 窗外的天氣 */
+.h-sky{border:0;border-radius:18px;padding:22px 24px 18px;width:min(380px,calc(100vw - 40px));background:#FBF6EC;color:#2E1F14;font:15px/1.7 'Noto Sans TC',sans-serif;box-shadow:0 12px 40px rgba(30,18,8,.35)}.h-sky::backdrop{background:rgba(30,20,10,.35)}.h-sky h2{font:500 21px/1.4 'House','Noto Serif TC',serif;margin:0 0 6px}.h-sky p{margin:8px 0}.h-sky .s{font-size:13.5px;color:#6A5442}.h-sky a{color:#7A4524}
+.h-sky .do{display:flex;gap:10px;margin:14px 0}.h-sky .end{justify-content:flex-end;margin:6px 0 0}.h-sky button{min-height:44px;padding:0 18px;border-radius:12px;background:#EDE3D2;color:inherit;font:inherit;border:0}.h-sky .p{background:#8C5430;color:#FFFBF2}.h-sky button:disabled{opacity:.5}
+@media(prefers-reduced-motion:reduce){.h-glow{animation-name:none}}

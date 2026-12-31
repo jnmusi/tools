@@ -48,19 +48,20 @@ LIFE.watch = (function (h) {
   };
 
   /* ---- 什麼時候抓：打開首頁、切回前景。一分鐘內不重複抓 ---- */
-  var W = { days: days, plan: plan, state: 'idle', why: '', bad: [], last: '', at: 0 }, busy = null, calm = function () { return document.querySelector('#main .pg-home') && !document.querySelector('dialog[open]'); };
+  var W = { days: days, plan: plan, state: 'idle', why: '', bad: [], last: '', at: 0 }, busy = null, calm = function () { return document.querySelector('#main :is(.pg-home, .pg-log)') && !document.querySelector('dialog[open]'); };
   W.sync = function (force) {
     if (busy) return busy; if (LIFE.demo || (!force && Date.now() - W.at < 60000)) return Promise.resolve(0); W.at = Date.now(); var was = W.state + W.last;
     return busy = LIFE.store.watchRead().then(function (d) { var p; try { p = plan(d, LIFE.date()); } catch (e) { e.code = 'head'; throw e; } W.bad = p.bad; W.last = p.last; W.state = 'ok'; W.why = ''; return p.rows.filter(function (r) { return LIFE.store.watchAdd(r); }).length; })
       .catch(function (e) { console.warn(e); W.state = e.code === 'access' ? 'need' : e.code === 'head' ? 'bad' : 'net'; W.why = e.message; return 0; })
       .then(function (n) { busy = null; if ((n || was !== W.state + W.last || force) && calm()) LIFE.refresh(); return n; });
   };
-  document.addEventListener('visibilitychange', function () { if (!document.hidden && document.querySelector('#main .pg-home') && Date.now() - W.at > 15000) W.sync(true); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && document.querySelector('#main :is(.pg-home, .pg-log)') && Date.now() - W.at > 15000) W.sync(true); });
   var pick = function () { LIFE.env.pickWatch().then(function (ok) { if (ok) { LIFE.toast('接上了，正在抓手錶數據'); return W.sync(true); } LIFE.toast('還沒有選到。清單是空的，代表這個帳號看不到那份檔案', { bad: true }); }).catch(function (e) { LIFE.toast('沒有選成：' + e.message, { bad: true }); }); };
   var help = function (w) {
     var s = LIFE.sheet({ title: '今天的手錶數據', sub: w ? '這裡最新的一筆是 ' + LIFE.dayName(w.local_date) + ' ' + LIFE.hm(w.occurred_at) + ' 抓的。' : '這裡還沒有任何一筆。', body: [h('p', null, '這一頁會自己讀手錶數據的舊表。' + (W.last ? '舊表最後一筆有睡眠的是 ' + LIFE.dayName(LIFE.date(W.last)) + ' ' + LIFE.hm(W.last) + '。' : '舊表最近兩週沒有睡眠資料。')), h('ol', { class: 'log-how' }, h('li', null, '打開 Garmin Connect，讓手錶同步，看得到昨晚的睡眠。'), h('li', null, '等手錶小程式把它寫進舊表，它一天跑好幾次。'), h('li', null, '回到這一頁，或按下面的「再抓一次」。')), W.bad.length ? h('p', { class: 'm' }, '舊表有看不懂的地方，已跳過：' + W.bad.join('；')) : null], foot: [LIFE.btn('再抓一次', function () { s.close(); W.sync(true).then(function (n) { LIFE.toast(n ? '補進 ' + n + ' 筆' : '舊表還沒有新的'); }); }, 'p')] });
   };
-  /* 首頁上那一行；今天的已經在、也接好了就不出現。w 是畫面上最新的一筆 */
+  W.help = help; W.pick = pick;
+  /* 紀錄頁上那一行；今天的已經在、也接好了就不出現。w 是畫面上最新的一筆 */
   W.bar = function (w) {
     var fresh = w && w.local_date === LIFE.date(), line = function (t, b, fn) { return h('p', { class: 'log-bad log-watch' }, h('span', null, t), LIFE.btn(b, fn, 's')); }; if (LIFE.demo || W.state === 'idle') return null;
     if (W.state === 'need') return line('手錶數據還沒接上。選一次手錶數據的舊表，之後會自己抓。', '選檔案', pick);
