@@ -1,8 +1,12 @@
 /* 聲音：海浪（房間裡很小聲、陽台上大一點）與唱片。都是程式合成的，沒有音檔 */
+const {makePlayer} = await import('./record.js' + new URL(import.meta.url).search);
+
 /** busy()：現在有沒有別的聲音要讓 */
 export function makeSound(H, busy) {
   const st = H.st;
   const AU = {ctx: null, on: true, rec: false};
+  let noise = null,
+    next = 0;
   let hush = false; // 有別的聲音要出來（鬧鐘、伸展語音）：先讓路
   try {
     AU.on = localStorage.getItem('life-house-sound') !== '0';
@@ -45,141 +49,83 @@ export function makeSound(H, busy) {
     AU.sea.gain.value = 0;
     AU.lp.connect(AU.sea);
     AU.sea.connect(AU.m);
-    for (const [f, per, dp, off, rate] of [
-      [900, 8.7, 0.5, 0, 1],
-      [1900, 11.3, 0.42, 3.1, 1.13],
-      [320, 14.9, 0.5, 5.7, 0.8],
-    ]) {
-      const s = c.createBufferSource();
-      s.buffer = buf;
-      s.loop = true;
-      s.loopEnd = 8.5;
-      s.playbackRate.value = rate;
-      const bp = c.createBiquadFilter();
-      bp.type = 'lowpass';
-      bp.frequency.value = f * 1.6;
-      const g = c.createGain();
-      g.gain.value = 0.5;
-      const o = c.createOscillator(),
-        og = c.createGain();
-      o.frequency.value = 1 / per;
-      og.gain.value = dp * 0.9;
-      o.connect(og);
-      og.connect(g.gain);
-      s.connect(bp);
-      bp.connect(g);
-      g.connect(AU.lp);
-      s.start(0, off);
-      o.start();
-    }
+    /* 兩波之間只剩很淡的一點沙沙聲 */
+    noise = buf;
+    next = c.currentTime + 0.6;
+    const s = c.createBufferSource(),
+      h = c.createBiquadFilter(),
+      g = c.createGain();
+    s.buffer = buf;
+    s.loop = true;
+    s.loopEnd = 8.5;
+    h.type = 'highpass';
+    h.frequency.value = 700;
+    g.gain.value = 0.028;
+    s.connect(h);
+    h.connect(g);
+    g.connect(AU.lp);
+    s.start();
     AU.mus = c.createGain();
     AU.mus.gain.value = 0;
-    const dl = c.createDelay(1.2),
-      fb = c.createGain(),
-      wt = c.createGain();
-    dl.delayTime.value = 0.42;
-    fb.gain.value = 0.38;
-    wt.gain.value = 0.3;
-    const tone = c.createBiquadFilter();
-    tone.type = 'lowpass';
-    tone.frequency.value = 2300;
-    AU.bus = c.createGain();
-    AU.bus.connect(tone);
-    tone.connect(AU.mus);
-    tone.connect(dl);
-    dl.connect(fb);
-    fb.connect(dl);
-    dl.connect(wt);
-    wt.connect(AU.mus);
     AU.mus.connect(AU.m);
-    {
-      const cr = c.createBuffer(1, sr * 6, sr),
-        d = cr.getChannelData(0);
-      for (let i = 0; i < 70; i++) {
-        const p = (Math.random() * (d.length - 400)) | 0,
-          a = 0.05 + Math.random() * 0.16;
-        for (let j = 0; j < 60; j++) d[p + j] += (Math.random() * 2 - 1) * a * Math.exp(-j / 9);
-      }
-      const s = c.createBufferSource();
-      s.buffer = cr;
-      s.loop = true;
-      const g = c.createGain();
-      g.gain.value = 0.5;
-      s.connect(g);
-      g.connect(AU.mus);
-      s.start();
-    }
+    AU.player = makePlayer(c, AU.mus);
     mix();
+  }
+  /* 一波：遠遠推過來 → 碎在沙上 → 慢慢退回去。沒有低頻，不會轟轟響 */
+  function wave(t) {
+    const c = AU.ctx,
+      big = 0.55 + Math.random() * 0.45,
+      up = 2.6 + Math.random() * 1.2,
+      down = 4.2 + Math.random() * 2.2;
+    const s = c.createBufferSource(),
+      hp = c.createBiquadFilter(),
+      lp = c.createBiquadFilter(),
+      g = c.createGain();
+    s.buffer = noise;
+    s.loop = true;
+    s.loopEnd = 8.5;
+    hp.type = 'highpass';
+    hp.frequency.value = 420;
+    lp.type = 'lowpass';
+    lp.Q.value = 0.2;
+    lp.frequency.setValueAtTime(700, t);
+    lp.frequency.exponentialRampToValueAtTime(2600 + 900 * big, t + up);
+    lp.frequency.exponentialRampToValueAtTime(900, t + up + down);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.16 * big, t + up * 0.7);
+    g.gain.linearRampToValueAtTime(0.46 * big, t + up);
+    g.gain.setTargetAtTime(0.0001, t + up + 0.12, down / 3.4);
+    s.connect(hp);
+    hp.connect(lp);
+    lp.connect(g);
+    if (c.createStereoPanner) {
+      const side = c.createStereoPanner();
+      side.pan.value = (Math.random() - 0.5) * 0.9;
+      g.connect(side);
+      side.connect(AU.lp);
+    } else g.connect(AU.lp);
+    s.start(t, Math.random() * 7);
+    s.stop(t + up + down + 2.5);
+  }
+  /* 先排好後面三秒的浪，兩波相隔 7.5 到 13 秒 */
+  function sea() {
+    if (!AU.ctx || AU.ctx.state !== 'running' || !AU.on) return;
+    const now = AU.ctx.currentTime;
+    if (next < now) next = now + 0.2;
+    while (next < now + 3) {
+      wave(next);
+      next += 7.5 + Math.random() * 5.5;
+    }
   }
   function mix() {
     if (!AU.ctx) return;
     const t = AU.ctx.currentTime,
       out = st.y > 2.1,
       near = H.door ? H.door.t : 0;
-    AU.sea.gain.setTargetAtTime(AU.on && !hush && H.shown ? (out ? 0.34 : 0.05 + 0.08 * near) : 0, t, hush ? 0.12 : 0.7);
+    AU.sea.gain.setTargetAtTime(AU.on && !hush && H.shown ? (out ? 0.36 : 0.1 + 0.1 * near) : 0, t, hush ? 0.12 : 0.7);
     AU.lp.frequency.setTargetAtTime(out ? 3200 : 420 + 900 * near, t, 0.6);
     AU.mus.gain.setTargetAtTime(AU.on && AU.rec && !hush && H.shown ? (out ? 0.14 : 0.42) : 0, t, hush ? 0.12 : 0.5);
   }
-  const note = (f, t, v, len) => {
-    const c = AU.ctx,
-      g = c.createGain();
-    g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(v, t + 0.012);
-    g.gain.exponentialRampToValueAtTime(0.0008, t + len);
-    g.connect(AU.bus);
-    [
-      [1, 1],
-      [2, 0.3],
-      [3, 0.1],
-      [4.02, 0.04],
-    ].forEach(([m, a]) => {
-      const o = c.createOscillator(),
-        h = c.createGain();
-      o.type = 'sine';
-      o.frequency.value = f * m;
-      h.gain.value = a;
-      o.connect(h);
-      h.connect(g);
-      o.start(t);
-      o.stop(t + len + 0.05);
-    });
-  };
-  const mf = n => 440 * Math.pow(2, (n - 69) / 12),
-    CH = [
-      [48, 55, 64, 71, 74],
-      [45, 52, 60, 67, 71],
-      [41, 48, 57, 64, 67],
-      [43, 50, 57, 60, 64],
-      [40, 47, 55, 62, 66],
-      [45, 52, 60, 64, 67],
-      [50, 57, 60, 65, 69],
-      [43, 50, 59, 65, 69],
-    ],
-    SC = [72, 74, 76, 79, 81, 84, 83];
-  let bar = 0,
-    nextBar = 0,
-    last_ = 3;
-  function music() {
-    if (!AU.ctx || !AU.rec || !AU.on || hush || !H.shown) return;
-    const c = AU.ctx;
-    if (nextBar < c.currentTime) nextBar = c.currentTime + 0.1;
-    while (nextBar < c.currentTime + 2.5) {
-      const h = CH[bar % 8],
-        B4 = 0.92;
-      h.forEach((n, i) => note(mf(n), nextBar + (i < 2 ? 0 : i * 0.045 + (bar % 2 ? B4 : 0)), i < 1 ? 0.2 : 0.1, 4.6));
-      const nn = bar % 4 === 3 ? 2 : 3 + ((Math.random() * 2) | 0);
-      let tt = nextBar + B4 * (Math.random() < 0.5 ? 1 : 0.5);
-      for (let i = 0; i < nn; i++) {
-        last_ = Math.max(0, Math.min(6, last_ + [-2, -1, -1, 1, 1, 2][(Math.random() * 6) | 0]));
-        note(mf(SC[last_]), tt + Math.random() * 0.02, 0.085 + Math.random() * 0.05, 3.2);
-        tt += B4 * [0.5, 1, 1, 1.5][(Math.random() * 4) | 0];
-        if (tt > nextBar + 3.6) break;
-      }
-      nextBar += B4 * 4;
-      bar++;
-    }
-  }
-
   /* 碰過畫面才開始出聲（瀏覽器的規定）；離開首頁或分頁藏起來就整個停下 */
   const wake = () => {
     if (!H.shown || document.hidden) return;
@@ -203,7 +149,8 @@ export function makeSound(H, busy) {
       hush = h;
       mix();
     }
-    music();
+    sea();
+    if (AU.player && AU.rec && AU.on && !hush && H.shown) AU.player.tick();
   }, 500);
   let was = '';
   return {
@@ -230,9 +177,8 @@ export function makeSound(H, busy) {
       AU.rec = !AU.rec;
       if (AU.rec) AU.on = true;
       start();
-      nextBar = 0;
       mix();
-      music();
+      if (AU.player) AU.rec ? AU.player.play() : AU.player.pause();
     },
     rest,
     /* 走到陽台、門開了：聲音跟著變 */

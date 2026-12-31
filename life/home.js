@@ -77,7 +77,7 @@
       if (!M.length) F.meal = plain('餐點', '記餐點，今天還沒記');
       else { var kcal = m.energy === null ? '熱量都還沒填' : LIFE.fmt(m.energy) + ' 大卡' + (m.energyAtLeast ? '以上' : ''), pro = '蛋白質 ' + (num(m.protein, m.proteinAtLeast, 'g') || '還沒填'); F.meal = { tag: [h('b', null, h('i', null, m.count + ' 餐'), kcal), small(pro)], say: '記餐點。今天 ' + m.count + ' 餐，' + kcal + '，' + pro + '。最近一餐 ' + LIFE.hm(last.occurred_at) + ' ' + (last.title || '沒有標題') }; } }
     if (no('water_logs')) F.water = lost('喝水');
-    else { var W = day('water_logs'), cc = W.reduce(function (n, r) { return n + (r.amount_ml || 0); }, 0); F.water = W.length ? { tag: [h('b', null, LIFE.fmt(cc) + ' cc'), small(W.length + ' 次')], say: '記喝水。今天 ' + LIFE.fmt(cc) + ' cc，' + W.length + ' 次' } : plain('喝水', '記喝水，今天還沒記'); }
+    else { var W = day('water_logs'), cc = W.reduce(function (n, r) { return n + (r.amount_ml || 0); }, 0); F.water = W.length ? { tag: [h('b', null, h('i', null, '喝水'), LIFE.fmt(cc) + ' cc'), small(W.length + ' 次')], say: '記喝水。今天 ' + LIFE.fmt(cc) + ' cc，' + W.length + ' 次' } : plain('喝水', '記喝水，今天還沒記'); }
     if (no('supplements', 'supplement_schedule', 'supplement_logs')) F.supp = lost('保健品');
     else { var L = LIFE.rules.dayDoses(today, d.supplements, d.supplement_schedule, d.supplement_logs), ate = L.filter(function (x) { return x.log; }).length, late = L.filter(function (x) { return x.late; }).length, next = L.find(function (x) { return !x.log; }), foot = !L.length ? '清單是空的' : late ? late + ' 次過了時刻還沒吃' : next ? '下一次 ' + LIFE.hm(next.at) : '今天的都吃了';
       F.supp = { wa: late > 0, tag: [h('b', null, h('i', null, '保健品'), L.length ? ate + '/' + L.length + ' 次' : '—'), small(foot, late > 0)], say: '記保健品。' + (L.length ? '今天吃了 ' + ate + '/' + L.length + ' 次，' : '') + foot }; }
