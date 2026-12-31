@@ -277,7 +277,8 @@ const {STATION} = await import('./radio.js' + V),
   WHY = {offline: '現在沒有網路，電台放不了', lost: '電台現在接不上'};
 sound = (await import('./sound.js' + V)).makeSound(H, busy, (state, why) => {
   ui.radio(state === 'on' ? STATION.name : state === 'joining' ? '接通中' : '', state === 'on' ? STATION.page : '');
-  if (why) ui.note(WHY[why], 5000);
+  if (why && !H.shown && window.LIFE) window.LIFE.toast(WHY[why], {bad: true}); // 在功能頁裡
+  else if (why) ui.note(WHY[why], 5000);
   H.dirty = 2;
   H.kick();
   sync();

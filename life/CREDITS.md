@@ -7,7 +7,8 @@
 - 房間、家具、窗外的雲：自己用 Blender 建模與算光影，材質是程式畫的，沒有用照片或別人的模型。Blender 是 GPL，只是工具，成品不受影響。
 - 架上的陶胸像：外形取自 MakeHuman 內建底模 base.obj 與體型調整檔，授權 CC0；裁切、平滑、上釉是自己做的，不是任何真人。
 - 畫面用 three.js（和 3D 人物共用 `body3d/three.min.js`，MIT，全文在下面）。
-- 海浪與唱片的聲音：程式合成，沒有音檔。
+- 海浪、很遠的鯨魚與海豚的聲音：程式合成，沒有音檔。
+- 唱片機放的是瑞士公共廣播的網路電台 Radio Swiss Jazz（https://www.radioswissjazz.ch/en ），直接連它公開的播放網址，不轉存、不錄音；播放中畫面會寫電台名稱並連到官網。節目與音樂的權利屬於電台與原作者。
 - 窗外的天氣資料：Open-Meteo.com（https://open-meteo.com/），授權 CC BY 4.0；使用者同意後才查。
 - 字體 `font-*.woff2`：思源宋體（Noto Serif TC），只留用得到的字。Copyright 2012 Google Inc. All Rights Reserved. SIL Open Font License 1.1，全文：http://scripts.sil.org/OFL 。取自 npm `@fontsource/noto-serif-tc`。功能頁的字由 Google Fonts 提供（Noto Serif TC、Noto Sans TC，同為 OFL 1.1）。
 - 行星位置的軌道數字：NASA JPL「Approximate Positions of the Planets」。
