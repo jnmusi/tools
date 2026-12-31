@@ -88,6 +88,9 @@ NV.tick=function(){ if(!state.today||busy||writing||drag||NV.pop||NV.ov||NV.ed||
 setInterval(NV.tick,30000);
 (function(){ var w=window.innerWidth, h=window.innerHeight, t; window.addEventListener('resize',function(){ clearTimeout(t); t=setTimeout(function(){ var a=document.activeElement, typing=a&&/^(INPUT|TEXTAREA)$/.test(a.tagName); if(window.innerWidth!==w||(window.innerHeight!==h&&!typing&&!NV.phone()))render(); w=window.innerWidth; h=window.innerHeight; },150); }); })();
 
+/* 登入過期時，切回頁面不重讀；續期後會自動重讀 */
+(function(){ var r0=lightReady; lightReady=function(){ var t=window.DAYTK; return (!t||!t.ok||t.ok())&&r0(); }; })();
+
 /* ---- 開頁：同一天、5 分鐘內讀過就先用快取（同 schedule/） ---- */
 var FRESH_MIN=5;
 function ageMin(st){ var t=Date.parse(String(st||'').replace(' ','T')+':00+08:00'); return isNaN(t)?1e9:Math.max(0,Math.floor((Date.now()-t)/60000)); }

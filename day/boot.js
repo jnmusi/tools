@@ -124,14 +124,14 @@ async function start(how, auto) {
     const em = (S.cal && S.cal.personal && S.cal.personal.id) || '';
     setLoginHint(em); // 續期帶帳號提示（會議網頁版第 3 步）
     rememberAccount(em); // v1.2.11 設定讀得到就記，之後的錯不會害它沒記到
-    window.GAPI = makeGapi({ googleFetch, tz: S.tz, onAuthLost: () => showRelogin('Google 登入已失效，按這裡重新登入後再按「重新讀取」') });
+    window.GAPI = makeGapi({ googleFetch: fetchG, tz: S.tz, onAuthLost: () => showRelogin('Google 登入已失效，按這裡重新登入後再按「重新讀取」') });
     // 換日曆：Google 的搬移，事件編號不變
-    window.DAYMOVE = (cal, id, dest) => googleFetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(cal)}/events/${encodeURIComponent(id)}/move?destination=${encodeURIComponent(dest)}&sendUpdates=none`, [CAL_SCOPE], { method: 'POST' });
+    window.DAYMOVE = (cal, id, dest) => fetchG(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(cal)}/events/${encodeURIComponent(id)}/move?destination=${encodeURIComponent(dest)}&sendUpdates=none`, [CAL_SCOPE], { method: 'POST' });
     // 工單（ticket.js）：表的 id、代號、環節選單在設定試算表 meta；硬碟權限只在附截圖那一下才要
     const mt = raw.meta || {};
     window.DAYCF = { models: mt.day_model_ids || '', pcs: mt.day_computers || '' }; // 開對話（chat.js）：模型代號、有哪幾台電腦；沒填用頁面預設
     window.DAYTK = { ok: () => getState().signedIn, sheet: mt.day_ticket_sheet_id || '', code: mt.day_ticket_code || 'DAY', parts: mt.day_ticket_parts || '',
-      sheets: (url, init) => googleFetch(url, [SHEETS_RW], init), drive: (url, init) => googleFetch(url, ['https://www.googleapis.com/auth/drive.file'], init) };
+      sheets: (url, init) => fetchG(url, [SHEETS_RW], init), drive: (url, init) => fetchG(url, ['https://www.googleapis.com/auth/drive.file'], init) };
     $('wrap').inert = true; $('wrap').classList.remove('pre-auth'); // 先排版、還蓋著，讀完日曆才掀開
     loadOn(26, '準備畫面', 36);
     const sv = await sharedVersion();
@@ -183,13 +183,28 @@ document.addEventListener('click', async e => { if (!e.target.closest || !e.targ
 
 // 續登（會議網頁版第 3 步）：剩 10 分鐘頁首出黃色「續期」小鈕，過期頁首整條黃底，點一下就續期、不用重新登入；
 // 續期後自動重新讀取。原本底部的快到期／已過期提示改由這裡顯示，底部那條只留給讀寫時發現登入失效（onAuthLost）。
-const renewUi = mountRenew({ scopes: SCOPES, opts: ONLY, pillHost: $('pin'), barHost: $('pin'),
-  onRenewed: () => { $('relogin').hidden = true; const b = $('btn-rescan'); if (appLoaded && b && !b.disabled) b.click(); } });
+const renewUi = mountRenew({ scopes: SCOPES, opts: ONLY, pillHost: $('pin'), barHost: $('pin'), pendingText: () => '登入已過期・點畫面任何地方就續期',
+  onRenewed: () => { $('relogin').hidden = true; setTimeout(() => { const b = $('btn-rescan'); if (appLoaded && b && !b.disabled) b.click(); }, 300); } }); // 晚一點才重讀：先讓點的那一下要做的事開始
 function watch() {
   if (getState().signedIn) $('relogin').hidden = true;
   renewUi.refresh();
 }
 onChange(watch);
+
+// 過期後（v0.11.2）：沒有人點就不自己開 Google 視窗（一定被瀏覽器擋，只會留下紅字），等使用者點畫面任何地方，就用那一下續期；
+// 那一下原本要做的事（例如寫日曆）等續期好了接著做。續期沒成功時，一分鐘內不再搶點擊，改點黃底那條。
+let renewing = null, renewBad = 0;
+document.addEventListener('click', e => {
+  if (!appLoaded || renewing || !getState().expired || Date.now() - renewBad < 60_000) return;
+  if (!e.isTrusted) return; // 程式自己按的不算點擊，瀏覽器一樣會擋
+  if (e.target && e.target.closest && e.target.closest('.renew-bar,.renew-pill,#relogin,#gate,#btn-signout')) return;
+  renewing = renewUi.renew().then(ok => { renewBad = ok ? 0 : Date.now(); }).finally(() => { renewing = null; });
+}, true);
+async function fetchG(url, scopes, init) {
+  if (renewing) await renewing;
+  if (getState().expired) throw new AuthError('登入已過期，點一下畫面就續期', 'expired');
+  return googleFetch(url, scopes, init);
+}
 
 // ---------- 會議借用這裡的登入（v0.10.0）：權杖只在記憶體裡交給同一個網站的會議框，不寫進任何 storage ----------
 // click＝使用者剛按了什麼（可以開 Google 視窗）；bad＝手上這把被 Google 退回，要換新的
