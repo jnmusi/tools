@@ -39,7 +39,7 @@ export async function device(browser, { size = 'phone', fake = makeFakeLife(), i
     t.idle = async (quiet = 80) => { const t0 = Date.now(); D.last = t0; while (Date.now() - D.last < quiet && Date.now() - t0 < 15000) await nap(10); await page.evaluate(() => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = r; c.port2.postMessage(0); })); };
     t.tick = async ms => { await ctx.clock.runFor(ms); await t.idle(60); };
     t.until = async (fn, what, arg) => { const t0 = Date.now(); while (!(await page.evaluate(fn, arg))) { if (Date.now() - t0 > 10000) throw new Error('等不到：' + what); await ctx.clock.runFor(20); await nap(15); } };
-    t.text = s => page.evaluate(s => { const L = [...document.querySelectorAll(s)]; return L.length ? L[L.length - 1].innerText : ''; }, s);
+    t.text = async s => { if (/^(\[data-tile|\.log-list|\.log-watch|#sub)/.test(s)) await t.list(); return page.evaluate(s => { const L = [...document.querySelectorAll(s)]; return L.length ? L[L.length - 1].innerText : ''; }, s); };
     t.count = async s => { if (/^\.log-list \.rw/.test(s)) await t.list(); return page.evaluate(s => [...document.querySelectorAll(s)].filter(e => e.getClientRects().length).length, s); };
     /** 真的點下去（看不到、被蓋住就會失敗）；has 是按鈕上的字 */
     /** 今天每一項的卡和紀錄清單都在「今天的紀錄」那一頁：還在房間裡就先過去（真的從磚選單走的路，另外在 house.page.mjs 測） */

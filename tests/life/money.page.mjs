@@ -110,7 +110,7 @@ export default ({ demo, google, assert }) => {
     await enter(t, 'money'); eq(await t.count('dialog .mny-tie'), 0);
   }, seed({ meals: [meal('m0', '2026-03-11T06:00'), meal('m1', '2026-03-11T09:00')] }));
   google('花費同一餐', '沒按：各自一筆，當日清單標可能重複；作廢一筆就不標；事後更正也能連上', async t => {
-    await enter(t, 'meal'); await t.fill('標題', '番茄麵'); await t.fill('花多少', '180'); await save(t); eq(ops(t), ['create', 'create']); await t.tick(4000); has(await t.text('.log-list'), /現金・可能重複/); eq((await t.text('.log-list')).match(/可能重複/g).length, 1);
+    await enter(t, 'meal'); await t.fill('標題', '番茄麵'); await t.fill('花多少', '180'); await save(t); eq(ops(t), ['create', 'create']); await t.tick(8000); has(await t.text('.log-list'), /現金・可能重複/); eq((await t.text('.log-list')).match(/可能重複/g).length, 1);
     await t.click('.log-list .rw', '可能重複'); has(await t.text('dialog'), /10:05 跟著「[^」]*番茄麵」也記了 180 元/); await t.btn('作廢', 'dialog'); await t.btn('作廢', '.ask'); await t.tick(500); assert.doesNotMatch(await t.text('.log-list'), /可能重複/);
     await enter(t, 'money'); await keys(t, '50'); await save(t); await enter(t, 'meal'); await t.fill('標題', '湯'); await save(t); await t.tick(4000); await t.click('.log-list .rw', '50 元'); await t.btn('更正', 'dialog'); await t.click('dialog .mny-tie'); await save(t, '存更正'); eq(last(t, 'expenses', ['op', 'amount', 'meal_id']), ['correct', 50, t.fake.rows('meals')[1].id]);
   }, seed({ expenses: [lone('e1', '2026-03-11T09:00', 180)] }));
@@ -144,7 +144,7 @@ export default ({ demo, google, assert }) => {
     await row(t, '巷口小館'); await t.btn('更正', 'dialog'); await t.click('dialog .mny-tie'); await save(t, '存更正'); eq(last(t, 'expenses', ['meal_id'])[0], 'm2'); await row(t, '巷口小館'); await t.btn('更正', 'dialog'); await save(t, '存更正'); eq(last(t, 'expenses', ['meal_id'])[0], 'm2', '沒按拆開就還連著');
   }, seed({ meals: [meal('m1', '2026-03-11T06:40'), meal('m2', '2026-03-11T09:00')], expenses: [lone('e1', '2026-03-11T09:10', 180, { meal_id: 'm1' })] }));
   google('看花費', '別處寫的列漏欄：沒日期用時刻推；都沒有、沒金額的略過並說有幾列；頁面照樣打得開', async t => {
-    eq(await t.run(() => LIFE.money.month()), { total: 150, count: 2, other: [] }); await view(t); has(await t.text('.mny-facts'), /150/); has(await t.text('.mny-odd'), /有 3 列讀不懂/); eq(await t.count('[data-part=day] .rw'), 2);
+    await t.list(); eq(await t.run(() => LIFE.money.month()), { total: 150, count: 2, other: [] }); await view(t); has(await t.text('.mny-facts'), /150/); has(await t.text('.mny-odd'), /有 3 列讀不懂/); eq(await t.count('[data-part=day] .rw'), 2);
   }, seed({ expenses: [exp('a', '2026-03-11T08:00', 100), exp('b', '2026-03-10T08:00', 50, {}, { local_date: '', source: 'muse' }), exp('c', '2026-03-10T08:00', 7, {}, { local_date: '', occurred_at: '', source: 'muse' }), exp('d', '2026-03-10T08:00', '', {}, { source: 'muse' }), exp('e', '2026-03-10T08:00', 9, { currency: '' }, { source: 'muse' })] }));
   google('花費', '滑鼠點過數字鍵再按 Enter：記下，不會多打一位', async t => { await enter(t, 'money'); await keys(t, '180'); await t.run(() => document.querySelectorAll('.mny-pad button')[10].focus()); await t.page.keyboard.press('Enter'); await t.tick(500); eq(t.fake.rows('expenses').map(r => r.amount), [180]); eq(await t.count('dialog'), 0); }, seed());
   for (const [width, big] of [[360, 123456], [360, 9999999], [390, 123456], [1280, 9999999]]) google('版面', `花費頁三格數字，寬 ${width}、${big}：不貼住、不超出`, async t => {
@@ -160,7 +160,7 @@ export default ({ demo, google, assert }) => {
   }, Object.assign(seed(() => ({ foods: ['燕麥杯', '烤地瓜', '番茄麵', '味噌湯', '沙拉', '水果'].map((n, i) => rawRow('foods', 'f' + i, T0, { food_code: 'f' + i, food_name: n, is_active: true, confirm_status: 'confirmed' })) })), { at: 'eat' }));
 
   google('花費離線', '斷線時記餐點加花費：連上後先送餐點再送花費；回應遺失重送不重複', async t => {
-    t.fake.mode = 'offline'; await enter(t, 'meal'); await t.fill('標題', '番茄麵'); await t.fill('花多少', '150'); await save(t); await enter(t, 'money'); await keys(t, '35'); await save(t); eq((await t.status()).pending, 3); eq(await t.run(() => LIFE.money.today().total), 185);
+    await t.list(); t.fake.mode = 'offline'; await enter(t, 'meal'); await t.fill('標題', '番茄麵'); await t.fill('花多少', '150'); await save(t); await enter(t, 'money'); await keys(t, '35'); await save(t); eq((await t.status()).pending, 3); eq(await t.run(() => LIFE.money.today().total), 185);
     t.fake.mode = 'lost'; await t.tick(11000); t.fake.mode = ''; await t.tick(61000); eq((await t.status()).pending, 0); eq([t.fake.rows('meals').length, t.fake.rows('expenses').map(r => r.amount)], [1, [150, 35]]); eq([...new Set(t.fake.appends.map(a => a.table))], ['meals', 'expenses']); eq(t.fake.rows('expenses')[0].meal_id, t.fake.rows('meals')[0].id);
   }, seed());
   google('花費離線', '餐點那一列被試算表退回：掛著的花費先等，修好後才送', async t => {
@@ -182,7 +182,7 @@ export default ({ demo, google, assert }) => {
   }, seed(many));
   google('看花費', '今日紀錄清單看得到，也能只看花費', async t => { eq(await t.count('.log-list .rw'), 3); await t.click('.log-day .chp', '花費'); eq(await t.count('.log-list .rw'), 2); has(await t.text('.log-list'), /乙店[\s\S]*40 元[\s\S]*飲料[\s\S]*60 元/); await t.click('[aria-label="前一天"]'); await t.tick(300); has(await t.text('.log-list'), /甲店[\s\S]*午餐：餐m1[\s\S]*50 元/); }, seed(() => ({ ...many(), water_logs: [rawRow('water_logs', 'w', '2026-03-11T08:00:00+08:00', { amount_ml: 90 })] })));
   google('看花費', '月底過午夜：今天與這個月都換新的，昨天的留在上個月', async (t, D) => {
-    eq(await t.run(() => [LIFE.money.today().total, LIFE.money.month().total]), [70, 70]); await D.ctx.clock.fastForward(600e3); await t.tick(500); eq(await t.run(() => [LIFE.date(), LIFE.money.today().total, LIFE.money.month().total]), ['2026-04-01', 0, 0]);
+    await t.list(); eq(await t.run(() => [LIFE.money.today().total, LIFE.money.month().total]), [70, 70]); await D.ctx.clock.fastForward(600e3); await t.tick(500); eq(await t.run(() => [LIFE.date(), LIFE.money.today().total, LIFE.money.month().total]), ['2026-04-01', 0, 0]);
     await enter(t, 'money'); await keys(t, '20'); await save(t); eq(last(t, 'expenses', ['local_date', 'amount']), ['2026-04-01', 20]); await view(t); has((await t.text('.mny-top')).replace(/\s+/g, ' '), /4 月 今天 20元 1 筆 這個月 20元/); await t.click('[aria-label="上個月"]'); await t.tick(300); has(await t.text('.mny-facts'), /70/);
   }, { ...seed({ expenses: [exp('a', '2026-03-31T22:00', 70)] }), now: '2026-03-31T23:55:00+08:00', get fake() { return seed({ expenses: [exp('a', '2026-03-31T22:00', 70)] }).fake; } });
   google('看花費', '設定裡還沒有類別和付款方式：還是可以記成外食', async t => { await enter(t, 'money'); eq(await t.count('[aria-label="付款方式"]'), 0); await keys(t, '45'); await save(t); eq(last(t, 'expenses', ['amount', 'currency', 'category_code', 'category', 'payment_code']), [45, 'TWD', 'dining', '外食', '']); await view(t); has(await t.text('.mny-facts'), /45/); }, fresh());
