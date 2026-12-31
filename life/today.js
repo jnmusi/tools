@@ -10,6 +10,7 @@ LIFE.today = (function () {
   T.GLASS_ML = 1500; /* 桌上那杯喝到見底是多少毫升；只用來畫水面，不是建議量 */
   T.OLD = HOUR; /* 資料放超過這麼久就當作不知道 */
   var AGAIN = 10 * MIN; /* 首頁開著的時候，隔多久自己重讀一次 */
+  var PAST = { breakfast: 11, lunch: 15, dinner: 22 }; /* 用餐時段幾點結束，跟 E.typeNow 一樣；過了還沒記，就不能說都照顧到了 */
   var MEALS = ['breakfast', 'lunch', 'dinner'], sort = function (L) { return L.slice().sort(function (a, b) { return Date.parse(a.occurred_at) - Date.parse(b.occurred_at); }); };
 
   /* 進行中的一餐：記在這台裝置，不用讀試算表也知道 */
@@ -34,6 +35,8 @@ LIFE.today = (function () {
     /* 第一件放主要按鈕，其他的在東西旁邊說 */
     var top = L.shift(); o.main = top ? { go: top.go, title: top.main || top.title, sub: top.main ? [top.title, top.sub].filter(Boolean).join('，') : top.sub } : null;
     o.say = L.map(function (x) { return { go: x.go, title: x.title, sub: x.sub }; });
+    var clock = new Date(now).getHours(), missed = MEALS.some(function (k) { return clock >= PAST[k] && !meals.some(function (m) { return m.meal_type === k; }); });
+    o.rest = missed || !(meals.length || W.length || doses.some(function (x) { return x.log; })) ? '目前沒有要做的事' : '今天都照顧到了';
     var w = watch && sort(watch.filter(function (r) { return r.local_date === date; })).pop();
     if (w && w.sleep_min) o.sleep = '昨晚睡 ' + LIFE.mins(w.sleep_min);
     if (w && w.body_battery_latest !== null) o.battery = '身體電量 ' + w.body_battery_latest + '／100';

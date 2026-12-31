@@ -12,7 +12,7 @@ export function makeTable(H, root, go) {
     `<div class="h-says"><i class="h-halo"></i>${Object.keys(AT)
       .map(k => `<button type="button" class="h-say" data-say="${k}"><b></b><small></small></button>`)
       .join('')}</div>
-    <div class="h-foot"><button type="button" class="h-main"><b></b><small></small></button><p class="h-ok" hidden>今天都照顧到了</p><p class="h-hint">登入後會看到今天的紀錄</p></div>
+    <div class="h-foot"><button type="button" class="h-main"><b></b><small></small></button><p class="h-ok" hidden></p><p class="h-hint">登入後會看到今天的紀錄</p></div>
     <div class="h-bat"></div>`,
   );
   const $ = s => root.querySelector(s),
@@ -38,6 +38,7 @@ export function makeTable(H, root, go) {
     main.hidden = !now.main;
     write(main, now.main);
     $('.h-ok').hidden = !now.known || !!now.main;
+    $('.h-ok').textContent = now.rest || '';
     for (const k in bubble)
       write(
         bubble[k],
