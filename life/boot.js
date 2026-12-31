@@ -7,7 +7,7 @@ import { mountRenew } from '../shared/renew.js?v=1';
 
 const VERSION = window.LIFE_VERSION, DEMO = new URLSearchParams(location.search).get('demo') === '1';
 // 載入順序有意義：共用的在前、app.js 最後。吃飯節奏改 eat 開頭的檔，首頁與日常紀錄改 home.js、photo.js 和 log 開頭的檔。
-const FILES = ['base.js', 'rules.js', 'ui.js', 'timer.js', 'voice-lines.js', 'voice.js', 'fig.js', 'fig3d.js', 'art.js', 'photo.js', 'eat.js', 'eat-report.js', 'eat-write.js', 'eat-plan.js', 'eat-pick.js', 'eat-ask.js', 'eat-food.js', 'eat-ready.js', 'eat-run.js', 'eat-set.js', 'watch.js', 'home.js', 'log-money.js', 'log-meal.js', 'log-supp.js', 'log-water.js', 'log-body.js', 'log-stretch.js', 'nap-sound.js', 'nap-check.js', 'log-nap.js', 'app.js'];
+const FILES = ['base.js', 'rules.js', 'ui.js', 'timer.js', 'voice-lines.js', 'voice.js', 'fig.js', 'fig3d.js', 'art.js', 'photo.js', 'eat.js', 'eat-report.js', 'eat-write.js', 'eat-plan.js', 'eat-pick.js', 'eat-ask.js', 'eat-food.js', 'eat-ready.js', 'eat-run.js', 'eat-set.js', 'watch.js', 'today.js', 'home.js', 'log-money.js', 'log-meal.js', 'log-supp.js', 'log-water.js', 'log-body.js', 'log-stretch.js', 'nap-sound.js', 'nap-check.js', 'log-nap.js', 'app.js'];
 const DEMO_FILES = ['demo.js', 'kit.js']; // 只有假資料模式才載入
 const ONLY = { includeGrantedScopes: false }; // 只拿本頁要的權限，不帶同一用戶端在別頁同意過的範圍
 const $ = id => document.getElementById(id);
@@ -25,10 +25,10 @@ function lastAccount() { try { const v = String(localStorage.getItem(LAST_KEY) |
 function rememberAccount(em) { try { if (em) localStorage.setItem(LAST_KEY, em.trim()); } catch { /* 存不了就下次再選 */ } }
 function forgetAccount() { try { localStorage.removeItem(LAST_KEY); } catch { /* 無妨 */ } }
 function gate(st, msg, isErr) { $('gate').dataset.st = st; if (st === 'back') $('gate-email').textContent = lastAccount(); say(msg, isErr); knock(); }
-// 登入畫面只在要用功能、或直接開某一頁時才蓋上來；在房間裡只有右上角一顆小鈕
+// 登入畫面只在要用功能、或直接開某一頁時才蓋上來；在房間裡只有右上角一顆小鈕、桌邊一行細字
 function door(on) { $('gate').hidden = !on; knock(); }
 const KNOCK = { first: '登入', back: '點這裡接著登入', pick: '還差一步：選檔案' };
-function knock() { const k = $('knock'); k.hidden = inside || DEMO || run.busy || !$('gate').hidden; k.textContent = loaded ? '離線中，先存在這台。連上後點這裡登入' : KNOCK[$('gate').dataset.st]; }
+function knock() { const k = $('knock'); document.documentElement.toggleAttribute('data-signin', !DEMO && !inside && !loaded && !run.busy); /* 房間裡「登入後會看到今天的紀錄」那一行跟著它 */ k.hidden = inside || DEMO || run.busy || !$('gate').hidden; k.textContent = loaded ? '離線中，先存在這台。連上後點這裡登入' : KNOCK[$('gate').dataset.st]; }
 /* 房間裡按了什麼 */
 document.addEventListener('house-open', e => { if (loaded) { window.LIFE.door(e.detail); return; } want = e.detail; door(true); });
 document.addEventListener('house-want', () => { if (!loaded && !DEMO && lastAccount() && $('gate').dataset.st === 'back') start('back'); }); // 趁著這一下點擊先續登，走到時多半已經好了

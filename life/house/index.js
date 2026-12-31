@@ -3,7 +3,8 @@
 const V = new URL(import.meta.url).search;
 const load = await import('./load.js' + V),
   {makeUI} = await import('./ui.js' + V),
-  {makeWeather} = await import('./weather.js' + V);
+  {makeWeather} = await import('./weather.js' + V),
+  {makeTable} = await import('./table.js' + V);
 
 const stage = document.getElementById('house'),
   canvas = stage.querySelector('canvas'),
@@ -21,6 +22,8 @@ const HERE = {
     ['supp', '保健品'],
   ],
   supp: [['supp']],
+  cup: [['water']],
+  pills: [['supp']],
   money: [['money']],
   nap: [['nap']],
   body: [['body']],
@@ -51,7 +54,7 @@ const H = {
   held: false,
   mode: first,
   ready: [false, false, false],
-  st: {x: -0.1, y: -4.75, z: 1.5, yaw: 0, pitch: -0.1, vy: 0, vp: 0, fov: 0, spot: 'door', room: 'entry'},
+  st: {x: -0.1, y: -4.75, z: 1.5, yaw: 0, pitch: -0.1, vy: 0, vp: 0, fov: 0, spot: 'seat', room: 'living'},
   shown: document.documentElement.dataset.at !== 'page',
   kick() {},
 };
@@ -74,20 +77,20 @@ const ui = makeUI(stage, {
   go(id) {
     menu = false;
     if (id === 'more') open('more');
+    else if (id === 'room') setQuiet(true);
     else visit(id);
     sync();
   },
   choose(id) {
     if (id === 'record') {
       sound.record();
-      sync();
     } else if (LATER[id]) later(id);
     else open(id);
   },
   home: () => goHome(),
   eye() {
     if (H.walk) return;
-    if (H.st.spot === 'door') setQuiet(!quiet);
+    if (quiet) setQuiet(false);
     else menu = !menu;
     sync();
   },
@@ -100,6 +103,7 @@ const ui = makeUI(stage, {
 H.say = ui.say;
 H.note = ui.note;
 H.glow = ui.glow;
+const table = makeTable(H, stage, id => visit(id));
 H.closeMenu = () => {
   const was = menu;
   menu = false;
@@ -110,6 +114,7 @@ const weather = makeWeather(() => tick());
 
 function setQuiet(q) {
   quiet = q;
+  menu = false;
   try {
     localStorage.setItem('life-house-quiet', q ? '1' : '');
   } catch {
@@ -119,39 +124,42 @@ function setQuiet(q) {
 /* 走到那裡，再打開那裡的功能 */
 function visit(id) {
   document.dispatchEvent(new CustomEvent('house-want', {detail: id}));
+  if (id === 'vinyl' && sound) sound.record(); // 點唱片：放，再點一次停
   if (W && !H.frozen) return W.go(W.SPOTS[id], {act: true});
   H.st.spot = id;
-  if (id === 'sea') quiet = true; // 靜態圖走不到陽台：把選單收起來看海
   H.arrived(id, true);
 }
 H.visit = visit;
 H.arrived = (id, act) => {
-  if (id !== 'door') arm();
+  if (id !== 'seat') arm();
+  else disarm(); // 自己走回桌邊的
   if (act && LATER[id]) later(id);
   else if (act && HERE[id] && HERE[id].length === 1) open(HERE[id][0][0]);
   sync();
 };
 
-/* 回門口：左上角、Esc、手機返回鍵同一件事。離開門口時多放一格瀏覽紀錄，返回鍵才不會直接離開 */
+/* 回桌邊：左下角的房子、Esc、手機返回鍵同一件事。離開桌邊時多放一格瀏覽紀錄，返回鍵才不會直接離開 */
 const arm = () => {
   if (armed || !H.shown) return;
   history.pushState({house: 1}, '');
   armed = true;
 };
-function toDoor() {
+const disarm = () => {
+  if (!armed) return;
+  armed = false;
+  if (history.state && history.state.house) history.back();
+};
+function toSeat() {
   menu = false;
   if (W && !H.frozen) W.home();
   else {
-    H.st.spot = 'door';
-    quiet = false;
+    H.st.spot = 'seat';
   }
   sync();
 }
 function goHome() {
-  toDoor();
-  if (!armed) return;
-  armed = false;
-  if (history.state && history.state.house) history.back();
+  toSeat();
+  disarm();
 }
 H.goHome = goHome;
 addEventListener('popstate', () => {
@@ -159,7 +167,8 @@ addEventListener('popstate', () => {
   const inside = !!(history.state && history.state.house);
   if (armed && !inside) {
     armed = false;
-    toDoor();
+    if (H.stars && H.stars.hideStar()) arm(); // 先收起星星的介紹，再按才離開
+    else toSeat();
   } else armed = inside;
 });
 armed = !!(history.state && history.state.house); // 在房間裡重新整理過
@@ -167,9 +176,12 @@ armed = !!(history.state && history.state.house); // 在房間裡重新整理過
 /* 字跟著狀態走 */
 function sync() {
   const {spot} = H.st,
-    list = !H.walk && !menu && (spot === 'vinyl' && sound ? [['record', sound.playing ? '停下唱片' : '放唱片']] : HERE[spot] && HERE[spot].length > 1 ? HERE[spot] : null);
+    list = !H.walk && !menu && (spot === 'vinyl' && sound ? [['record', sound.playing ? '停下電台' : '放爵士電台']] : HERE[spot] && HERE[spot].length > 1 ? HERE[spot] : null);
   ui.choices(list || null);
-  ui.menu(H.ok && !H.walk && (menu || (spot === 'door' && !quiet)), H.mode);
+  ui.menu(H.ok && !H.walk && menu, H.mode);
+  ui.quiet(quiet);
+  table.show(!!H.ok && !H.walk && !quiet && !menu);
+  table.place();
   ui.sound(sound ? sound.on : true);
 }
 /* 時鐘、時段、天氣 */
@@ -236,6 +248,7 @@ window.HOUSE = {
       quiet,
       running: H.running ? H.running() : false,
       sound: sound && sound.state,
+      table: table.now,
       weather: weather.now(),
     };
   },
@@ -250,6 +263,9 @@ window.HOUSE = {
     H.dirty = 2;
     H.kick();
   },
+  /* 唱片機的電台：「更多」裡也能開關 */
+  radio: () => sound && sound.record(),
+  radioOn: () => !!sound && sound.playing,
   weather: () => weather.open(),
   weatherText: () => weather.now(),
   inside: H,
@@ -257,7 +273,23 @@ window.HOUSE = {
 tick();
 weather.load();
 const busy = () => !!(window.LIFE && window.LIFE.noisy && window.LIFE.noisy());
-sound = (await import('./sound.js' + V)).makeSound(H, busy);
+const {STATION} = await import('./radio.js' + V),
+  WHY = {offline: '現在沒有網路，電台放不了', lost: '電台現在接不上'};
+sound = (await import('./sound.js' + V)).makeSound(H, busy, (state, why) => {
+  ui.radio(state === 'on' ? STATION.name : state === 'joining' ? '接通中' : '', state === 'on' ? STATION.page : '');
+  if (why) ui.note(WHY[why], 5000);
+  H.dirty = 2;
+  H.kick();
+  sync();
+});
+/* 桌邊的內容：由 today.js 算好送來 */
+const today = x => {
+  table.set(x);
+  ui.sleep(x.sleep);
+  sync();
+};
+document.addEventListener('house-today', e => today(e.detail));
+if (window.LIFE && window.LIFE.today) today(window.LIFE.today.last);
 
 if (!H.shown) await new Promise(ok => (H.onshow = ok)); // 直接開功能頁的：等真的回到房間才載
 try {
@@ -360,6 +392,7 @@ async function start() {
     night = (H.stars = stars.makeStars(H, SD)),
     ocean = sea.makeSea(H, night.uniforms);
   touch.makeTouch(H, W);
+  await table.dress3D();
   H.ready[first] = true;
   const w0 = weather.now();
   lit.weather(w0 ? w0.kind : 'clear', true);
@@ -384,6 +417,8 @@ async function start() {
   /* 畫面大小：手機直的看寬一點 */
   let ratio = Math.min(devicePixelRatio || 1, 2),
     wide = 70;
+  /* 坐在桌邊時鏡頭靠近一點 */
+  const lens = () => ((H.walk ? H.walk.spot : H.st.spot) === 'seat' ? wide - (cam.aspect < 1 ? 4 : 2) : wide);
   function fit() {
     const w = stage.clientWidth,
       h = stage.clientHeight;
@@ -391,7 +426,7 @@ async function start() {
     renderer.setPixelRatio(ratio);
     renderer.setSize(w, h, false);
     cam.aspect = w / h;
-    W.doorFor(cam.aspect < 1);
+    W.fitTo(cam.aspect < 1);
     wide = cam.aspect < 1 ? 82 : Math.min(74, (2 * Math.atan(1.19 / Math.sqrt(1 + cam.aspect * cam.aspect)) * 180) / Math.PI);
     if (!H.st.fov) H.st.fov = wide;
     H.dirty = 2;
@@ -425,12 +460,12 @@ async function start() {
     if (H.walk) W.step(dt);
     else if (!H.held) {
       st.yaw = H.wrap(st.yaw + st.vy * dt);
-      st.pitch = Math.max((-62 * Math.PI) / 180, Math.min((38 * Math.PI) / 180, st.pitch + st.vp * dt));
+      st.pitch = touch.clampPitch(st.y, st.pitch + st.vp * dt);
       const f = Math.exp(-dt * 4.2);
       st.vy *= f;
       st.vp *= f;
     }
-    st.fov += (wide - st.fov) * Math.min(1, dt * 7);
+    st.fov += (lens() - st.fov) * Math.min(1, dt * 3.2);
     if (cam.fov !== st.fov) {
       cam.fov = st.fov;
       cam.updateProjectionMatrix();
@@ -445,6 +480,7 @@ async function start() {
       if (H.GM.disc && META.disc && sound.playing) turn(H.GM.disc, META.disc, -t * 3.49);
     }
     stepMirror();
+    table.place();
     renderer.render(scene, cam);
   }
   const live = () => H.shown && !document.hidden && !H.frozen;
@@ -463,7 +499,7 @@ async function start() {
       H.door.t !== H.door.to ||
       Math.abs(st.vy) > 0.002 ||
       Math.abs(st.vp) > 0.002 ||
-      Math.abs(st.fov - wide) > 0.05 ||
+      Math.abs(st.fov - lens()) > 0.05 ||
       (sound.playing && st.spot === 'vinyl');
     if (!active) {
       rest += dt;
@@ -524,9 +560,9 @@ async function start() {
 
   /* 全部備好，畫好第一格，才掀開；掀開時往前走一小步 */
   fit();
-  const D = W.SPOTS.door,
-    step = calm ? 0 : 0.42;
-  Object.assign(st, {x: D.pos[0] - Math.sin(D.yaw) * step, y: D.pos[1] - Math.cos(D.yaw) * step, z: D.pos[2], yaw: D.yaw, pitch: D.pitch, fov: wide});
+  const D = W.SPOTS.seat,
+    step = calm ? 0 : 0.3;
+  Object.assign(st, {x: D.pos[0] - Math.sin(D.yaw) * step, y: D.pos[1] - Math.cos(D.yaw) * step, z: D.pos[2], yaw: D.yaw, pitch: D.pitch, fov: lens()});
   await renderer.compileAsync(scene, cam).catch(() => {});
   draw(0, performance.now());
   await new Promise(ok => (document.hidden ? ok() : requestAnimationFrame(() => requestAnimationFrame(ok))));

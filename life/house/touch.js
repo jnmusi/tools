@@ -2,8 +2,9 @@
 const THREE = await import('../body3d/three.min.js' + new URL(import.meta.url).search);
 
 const D2R = Math.PI / 180,
-  UP = 38 * D2R,
   DOWN = -62 * D2R;
+/** 頭能抬多高：屋裡看到天花板為止，陽台上看得到頭頂的星星 */
+export const clampPitch = (y, pitch) => Math.max(DOWN, Math.min((y > 2.1 ? 86 : 38) * D2R, pitch));
 export function makeTouch(H, W) {
   const {stage, st, cam, META, pick} = H,
     P = META.P,
@@ -12,6 +13,8 @@ export function makeTouch(H, W) {
   // 直接點東西：每樣東西給一個看不見的盒子，手指寬度的餘裕隨距離放大；被牆擋住的不算
   const BOX = [
     ...(PC ? [['coffee', [PC[0] - 0.26, PC[1] - 0.26, PC[2] - 0.14], [PC[0] + 0.2, PC[1] + 0.26, PC[2] + 0.26], 1]] : []),
+    ['pills', [P.pills[0] - 0.2, P.pills[1] - 0.1, 0.56], [P.pills[0] + 0.2, P.pills[1] + 0.1, 0.65], 1],
+    ['cup', [P.cup[0] - 0.06, P.cup[1] - 0.06, 0.56], [P.cup[0] + 0.06, P.cup[1] + 0.06, 0.75], 1],
     ['vinyl', [PV[0] - 0.26, PV[1] - 0.2, PV[2] - 0.12], [PV[0] + 0.26, PV[1] + 0.2, PV[2] + 0.16], 1],
     ...(P.bell ? [['bell', P.bell.map(v => v - 0.1), P.bell.map(v => v + 0.1), 1]] : []),
     ['meal', [P.meal[0] - 0.2, P.meal[1] - 0.2, 0.56], [P.meal[0] + 0.2, P.meal[1] + 0.2, 0.78], 1],
@@ -71,7 +74,7 @@ export function makeTouch(H, W) {
     let best = null,
       bs = 1e9;
     for (const [id, a, b, sm] of BOX) {
-      if (id === st.spot && id !== 'gym') continue;
+      if (id === st.spot && id !== 'gym' && id !== 'vinyl') continue; // 唱片站在前面也能再點一下停掉
       const near = rayBox(o, d, a, b, 0),
         t = near >= 0 ? near : rayBox(o, d, a, b, sm ? 0.022 * Math.hypot(a[0] - o.x, a[1] - o.y) : 0.01);
       if (t < 0 || t > wt) continue;
@@ -86,7 +89,7 @@ export function makeTouch(H, W) {
   /* 轉頭的角度夾在能看的範圍 */
   const turn = (yaw, pitch) => {
     st.yaw = H.wrap(yaw);
-    st.pitch = Math.max(DOWN, Math.min(UP, pitch));
+    st.pitch = clampPitch(st.y, pitch);
   };
   const perPixel = () => (st.fov * D2R) / stage.clientHeight;
   let ptr = null;
@@ -157,7 +160,8 @@ export function makeTouch(H, W) {
     const id = objAt(x, y, r.width, r.height);
     if (id) {
       H.glow(x, y);
-      H.visit(id === 'gym' && st.room === 'gym' ? 'living' : id);
+      if (id === 'stretch') st.spot === 'gym' || H.visit('gym'); // 運動室裡的東西
+      else H.visit(id === 'gym' && st.room === 'gym' ? 'living' : id);
       return;
     }
     W.walkTo(pick.ray.origin, pick.ray.direction);
@@ -169,7 +173,7 @@ export function makeTouch(H, W) {
     else if (k === 'PageUp' || k === 'PageDown') st.vp = k === 'PageUp' ? 1 : -1;
     else if (k === 'ArrowUp') W.forward();
     else if (k === 'ArrowDown') W.back();
-    else if (k === 'Escape' || k === 'Backspace') H.goHome();
+    else if (k === 'Escape' || k === 'Backspace') H.closeMenu() || (H.stars && H.stars.hideStar()) || H.goHome();
     else return;
     e.preventDefault();
     H.dirty = 2;

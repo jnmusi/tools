@@ -137,9 +137,9 @@
     var w = newest({ watch_daily: L }); if (w) G.open('watch_daily', w); else LIFE.watch.help(null);
   };
 
-  /* 首頁：房間自己畫（house/）。這一頁是透明的，只放還沒送出、手錶與讀不到的提醒 */
-  LIFE.page('home', { title: '房間', nav: '房間', icon: 'home', order: 10, bare: true,
-    render: function (el) { LIFE.put(el, h('div', { class: 'r', id: 'pill' })); LIFE.watch.sync(); } });
+  /* 首頁：房間自己畫（house/）。這一頁是透明的，只放還沒送出的提醒；桌邊那幾句由 today.js 算 */
+  LIFE.page('home', { title: '房間', nav: '房間', icon: 'home', order: 10, bare: true, get tables() { return LIFE.today.tables(); },
+    render: function (el) { LIFE.put(el, h('div', { class: 'r', id: 'pill' })); LIFE.watch.sync(); LIFE.today.update(); } });
 
   /* 今天的紀錄 */
   var beat = null, here = function () { return document.querySelector('#main .pg-log'); };

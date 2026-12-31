@@ -28,7 +28,7 @@ export function makeSky(H) {
    vec3 mn=normalize(mu-sunDir*sqrt(clamp(1.-dot(mu,mu),0.,1.))); dk*=.035+.965*smoothstep(-.05,.16,dot(mn,mSun))*(.72+.36*smoothstep(.3,.62,vn(mn.xz*2.6+mn.y*1.7+9.)));
    } add+=sunCol*dk; }
    vec2 cu=vec2(uv.x+time*.000035,uv.y); vec4 t0=texture2D(cl0,cu); vec4 k=vec4(lin(t0.rgb)*t0.a,t0.a)*w.x;
-   if(w.y>0.){ vec4 t=texture2D(cl1,cu); k+=vec4(lin(t.rgb)*t.a,t.a)*w.y; } if(w.z>0.){ vec4 t=texture2D(cl2,cu);
+   if(w.y>0.){ vec4 t=texture2D(cl1,cu); k+=vec4(lin(t.rgb)*t.a,t.a)*w.y; } if(w.z>0.){ vec4 t=texture2D(cl2,cu); t.a*=smoothstep(.03,.16,t.a);
    k+=vec4(lin(t.rgb)*t.a,t.a)*w.z; }
    k*=smoothstep(1.,.9,uv.y)*(cl<0.?.25:1.); k.rgb=mix(c*k.a,k.rgb,.5+.5*smoothstep(.0,.11,h));                 // 靠海平線的雲淡進天色
    add*=1.-ov;

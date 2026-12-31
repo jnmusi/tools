@@ -1,4 +1,4 @@
-/* 海上的東西：照時間走的大小船與船燈、水裡一群魚的影子、偶爾跳出來的一尾 */
+/* 海上的東西：照時間走的大小船與船燈、遠遠出水的海豚 */
 const V = new URL(import.meta.url).search,
   THREE = await import('../body3d/three.min.js' + V),
   {ST, stencil} = await import('./shaders.js' + V);
@@ -244,153 +244,107 @@ export function makeSea(H, starU) {
     });
     P.needsUpdate = C.needsUpdate = true;
   }
-  // 魚：淺水裡一群影子游過、偶爾一尾跳出來
-  const NF = 30,
-    fishU = {c: {value: V3(0, 62, -10.5)}, p: {value: 0}, s: {value: 1}};
-  const fishO = add2(
+  // 海豚：遠遠一小群，安靜地露出背、再滑下去；沒有水花
+  const COUNT = 3,
+    LAST = 15; // 一次大約幾秒
+  const dolU = {c: {value: V3(0, 240, -10.5)}, t: {value: -1}, s: {value: 1}};
+  const body = () => {
+    const P = [],
+      K = [],
+      I = [],
+      M = 22;
+    /* 身體側面的厚度：吻部細、背最高、往尾巴收 */
+    const thick = u =>
+      u < 0.12 ? 0.1 + 0.9 * Math.sqrt(u / 0.12) * 0.55 : u < 0.42 ? 0.595 + 0.405 * Math.sin((((u - 0.12) / 0.3) * Math.PI) / 2) : Math.pow(Math.max(0, Math.cos((((u - 0.42) / 0.58) * Math.PI) / 2)), 0.85) * 0.94 + 0.06;
+    for (let d = 0; d < COUNT; d++) {
+      let o = P.length / 3;
+      for (let i = 0; i <= M; i++) {
+        const u = i / M,
+          h = thick(u) * 0.27;
+        P.push(u, h, 0, u, -h * 0.85, 0);
+        K.push(d, 0, d, 0);
+        if (i < M) I.push(o + i * 2, o + i * 2 + 1, o + i * 2 + 2, o + i * 2 + 1, o + i * 2 + 3, o + i * 2 + 2);
+      }
+      o = P.length / 3; // 背鰭
+      for (const [u, h] of [
+        [0.4, 0.22],
+        [0.6, 0.2],
+        [0.6, 0.62],
+        [0.52, 0.5],
+        [0.655, 0.6],
+      ]) {
+        P.push(u, h, 0);
+        K.push(d, 1);
+      }
+      I.push(o, o + 1, o + 3, o + 3, o + 1, o + 2, o + 2, o + 1, o + 4);
+      o = P.length / 3; // 水面上很淡的一圈
+      for (const [u, h] of [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+      ]) {
+        P.push(u, h, 0);
+        K.push(d, 2);
+      }
+      I.push(o, o + 1, o + 2, o, o + 2, o + 3);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    g.setAttribute('k', new THREE.Float32BufferAttribute(K, 2));
+    g.setIndex(I);
+    return g;
+  };
+  const dolphins = add2(
     new THREE.Mesh(
-      (() => {
-        const P = [],
-          K = [],
-          I = [];
-        for (let i = 0; i < NF; i++) {
-          const a = i * 2.399,
-            r = Math.sqrt(i / NF),
-            x = Math.cos(a) * r * 6.5,
-            y = Math.sin(a) * r * 2.6;
-          for (let j = 0; j < 6; j++) {
-            P.push(x, y, 0);
-            K.push(j, i * 0.37);
-          }
-          const o = i * 6;
-          I.push(o, o + 1, o + 2, o, o + 2, o + 3, o + 3, o + 4, o + 5);
-        }
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-        g.setAttribute('k', new THREE.Float32BufferAttribute(K, 2));
-        g.setIndex(I);
-        return g;
-      })(),
+      body(),
       stencil(
         new THREE.ShaderMaterial({
-          uniforms: Object.assign(fishU, U),
+          uniforms: Object.assign(dolU, U),
           side: THREE.DoubleSide,
           transparent: true,
           depthWrite: false,
-          vertexShader: `attribute vec2 k; uniform vec3 c; uniform float s,time,p; void main(){ vec2 b=k.x<.5?vec2(.85,0.):k.x<1.5?vec2(.1,.26):k.x<2.5?vec2(-.62,0.):k.x<3.5?vec2(-.55,0.):k.x<4.5?vec2(-1.02,.26):vec2(-1.02,-.26);
-  if(k.x>.5&&k.x<1.5) b.y=.26; float wg=sin(time*5.+k.y*7.)*.16; b.y+=wg*(-b.x+.3)*.6; vec2 q=position.xy+vec2(sin(time*.5+k.y*3.)*.7,sin(time*.7+k.y*5.)*.5);
-  vec3 P=c+vec3((q.x+b.x*.95)*s,q.y+b.y*.95,.05); gl_Position=projectionMatrix*viewMatrix*vec4(P,1.);
-  ${FARZ} }`,
-          fragmentShader: `precision highp float; uniform float p; uniform vec3 w; void main(){ float a=smoothstep(0.,.16,p)*smoothstep(1.,.84,p);
-  gl_FragColor=vec4(vec3(.03,.17,.20)*(w.x+w.y*.7+w.z*.1),a*(.46*w.x+.36*w.y+.22*w.z)); }`,
+          vertexShader: `attribute vec2 k; uniform vec3 c; uniform float t,s,time; varying vec3 q; varying float vk,al;
+  void main(){ float S=2.05, R=3.3, dl=k.x*1.15+step(1.5,k.x)*.5, tt=t-dl, rep=step(6.6,tt), l=tt-rep*6.6; float th=-1.28+l*.72;
+  float bx=c.x+s*(2.1*S*(dl*.4+rep*3.1)-k.x*3.4*S), by=c.y+k.x*9.-step(1.5,k.x)*15.; vk=k.y; al=step(0.,l)*step(l,3.7); vec3 P;
+  if(k.y>1.5){ float e=clamp(l/3.7,0.,1.); P=vec3(bx+s*S*(mix(-2.4,2.4,e))+position.x*S*2.1,by+position.y*S*1.0,-10.46); q=vec3(position.xy,0.); al*=smoothstep(.0,.35,e)*smoothstep(1.,.55,e); }
+  else { float a=th+(.5-position.x)*2.7/R; float r=R+position.y; P=vec3(bx+s*S*r*sin(a),by,-10.5+S*(r*cos(a)-2.70)); q=vec3(position.x,position.y,P.z+10.5-.05*sin(time*1.3+P.x)); }
+  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.); ${FARZ} }`,
+          fragmentShader: `precision highp float; uniform vec3 w; varying vec3 q; varying float vk,al; void main(){ if(al<.01) discard;
+  if(vk>1.5){ float r=length(q.xy); gl_FragColor=vec4(vec3(.90,.95,.94)*(w.x+w.y*.85+w.z*.30),al*.20*smoothstep(1.,.45,r)*smoothstep(.1,.5,r)); return; }
+  if(q.z<0.) discard; float up=smoothstep(-.12,.24,q.y); vec3 a=mix(vec3(.46,.55,.58),vec3(.17,.24,.28),up); a+=vec3(.20,.22,.22)*smoothstep(.17,.25,q.y)*step(vk,.5)*.6;
+  gl_FragColor=vec4(a*(w.x+w.y*vec3(.80,.62,.62)+w.z*vec3(.22,.27,.34)),smoothstep(0.,.10,q.z)*(w.x*.92+w.y*.92+w.z*.85)); }`,
         }),
         ST.NotEqual,
       ),
     ),
     5.45,
   );
-  fishO.visible = false;
-  let fT = 9 + Math.random() * 16,
-    fA = 0,
-    fX = 0,
-    fV = 1;
-  const FD = 24;
-  const jU = {c: {value: V3(0, 64, -10.5)}, p: {value: 0}, s: {value: 1}};
-  const jO = add2(
-    new THREE.Mesh(
-      (() => {
-        const P = [],
-          K = [],
-          I = [];
-        const q = k => {
-          const o = P.length / 3;
-          P.push(-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0);
-          for (let i = 0; i < 4; i++) K.push(k);
-          I.push(o, o + 1, o + 2, o, o + 2, o + 3);
-        };
-        q(1);
-        q(2);
-        q(3);
-        const f = P.length / 3;
-        for (const v of [
-          [0.9, 0],
-          [0.15, 0.24],
-          [-0.7, 0.03],
-          [0.1, -0.2],
-          [-1.1, 0.3],
-          [-1.1, -0.26],
-        ]) {
-          P.push(v[0], v[1], 0);
-          K.push(0);
-        }
-        I.push(f, f + 1, f + 2, f, f + 2, f + 3, f + 2, f + 4, f + 5);
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-        g.setAttribute('k', new THREE.Float32BufferAttribute(K, 1));
-        g.setIndex(I);
-        return g;
-      })(),
-      stencil(
-        new THREE.ShaderMaterial({
-          uniforms: Object.assign(jU, U),
-          side: THREE.DoubleSide,
-          transparent: true,
-          depthWrite: false,
-          vertexShader: `attribute float k; uniform vec3 c; uniform float p,s; varying vec2 v; varying float vk; varying float al;
-  void main(){ v=position.xy; vk=k; vec3 P; float t=clamp(p*2.6,0.,1.); if(k<.5){ float a=(.5-t)*2.2;
-  vec2 b=vec2(position.x*cos(a)-position.y*sin(a),position.x*sin(a)+position.y*cos(a))*1.05; P=c+vec3(s*(b.x-2.+4.*t),0.,b.y-.3+4.*2.1*t*(1.-t));
-  al=step(p,.385); } else { float t0=k<1.5?0.:(k<2.5?.36:.42); float e=clamp((p-t0)/(1.-t0)*(k<2.5?1.4:1.2),0.,1.);
-  float r=.25+(k<1.5?2.2:3.4)*sqrt(e); P=c+vec3(s*(k<1.5?-2.:2.)+position.x*r,position.y*r,.06);
-  al=step(t0,p)*(1.-e)*.85; } gl_Position=projectionMatrix*viewMatrix*vec4(P,1.); ${FARZ} }`,
-          fragmentShader: `precision highp float; uniform vec3 w; varying vec2 v; varying float vk,al; void main(){ if(vk<.5){ gl_FragColor=vec4(mix(vec3(.34,.42,.44),vec3(.93,.95,.93),smoothstep(.12,-.14,v.y))*(w.x+w.y*.8+w.z*.42),al);
-  return; } float r=length(v); float a=smoothstep(.62,.9,r)*smoothstep(1.,.92,r)+.5*smoothstep(.35,.0,r);
-  gl_FragColor=vec4(vec3(.97,.98,.96)*(w.x+w.y*.85+w.z*.5),a*al); }`,
-        }),
-        ST.NotEqual,
-      ),
-    ),
-    5.46,
-  );
-  jO.visible = false;
-  let jT = 7 + Math.random() * 14,
-    jA = 0;
+  dolphins.visible = false;
+  let wait = 14 + Math.random() * 22, // 還有幾秒出現
+    age = -1;
+  function appear() {
+    const far = 200 + Math.random() * 130;
+    dolU.s.value = Math.random() < 0.5 ? -1 : 1;
+    dolU.c.value.set((Math.random() - 0.5) * far * 0.55, far, -10.5);
+    age = 0;
+    dolphins.visible = true;
+  }
 
   function step(dt) {
     ships();
-    fT -= dt;
-    if (fT <= 0 && !fA) {
-      fA = 1e-3;
-      fV = Math.random() < 0.5 ? -1 : 1;
-      fX = (Math.random() - 0.5) * 26;
-      fishU.s.value = fV;
-      fishO.visible = true;
-      fT = 38 + Math.random() * 40;
+    wait -= dt;
+    if (wait <= 0 && age < 0 && H.st.room !== 'entry') {
+      appear();
+      wait = 55 + Math.random() * 70;
     }
-    if (fA) {
-      fA += dt / FD;
-      fishU.p.value = fA;
-      fishU.c.value.set(fX + fV * (fA - 0.5) * 26, 59.5 + 1.8 * Math.sin(fA * 7), -10.5);
-      if (fA >= 1) {
-        fA = 0;
-        fishO.visible = false;
-      }
-    }
-    jT -= dt;
-    if (jT <= 0 && !jA) {
-      jA = 1e-3;
-      jU.c.value.set((Math.random() - 0.5) * 46, 64 + Math.random() * 13, -10.5);
-      jU.s.value = Math.random() < 0.5 ? -1 : 1;
-      jO.visible = true;
-      jT = 14 + Math.random() * 26;
-    }
-    if (jA) {
-      jA += dt / 2.6;
-      jU.p.value = jA;
-      if (jA >= 1) {
-        jA = 0;
-        jO.visible = false;
-      }
+    if (age < 0) return;
+    age += dt;
+    dolU.t.value = age;
+    if (age > LAST) {
+      age = -1;
+      dolphins.visible = false;
     }
   }
-  return {step, busy: () => jA};
+  return {step, busy: () => age >= 0, appear};
 }

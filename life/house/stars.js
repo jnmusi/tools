@@ -4,7 +4,8 @@ const V = new URL(import.meta.url).search,
   {ST, stencil} = await import('./shaders.js' + V);
 
 const D2R = Math.PI / 180,
-  FARZ = 'gl_Position.z=gl_Position.w*.99985;';
+  FARZ = 'gl_Position.z=gl_Position.w*.99985;',
+  CARD_MS = 25000; // 星星的介紹留多久
 export function makeStars(H, SD) {
   const {scene, cam, stage, U, V3, st, wrap, SKY, pick} = H;
   const LAT = 25.04 * D2R,
@@ -145,7 +146,7 @@ export function makeStars(H, SD) {
   c=vec2(mod(k.x,2.),floor(k.x*.5))*2.-1.; float m=k.y; float b=clamp(pow(10.,-.4*(m-1.2)*.62),0.,3.2);
   vec4 p=projectionMatrix*viewMatrix*vec4(d*20.+cameraPosition,1.); float r=(1.55+2.5*pow(b,.6))*px.z; p.xy+=c*r/px.xy*2.*p.w; gl_Position=p; ${FARZ}
   float az=atan(d.x,d.y); float cl=texture2D(cl2,vec2(az/6.2831853+.5,clamp(asin(clamp(d.z,0.,1.))/1.11701,0.,1.))).a;
-  float hs=dot(d,hi)>.99995?1.:0.;
+  cl*=smoothstep(.03,.16,cl)*smoothstep(1.10,.98,asin(clamp(d.z,0.,1.))); float hs=dot(d,hi)>.99995?1.:0.;
   float tw=.80+.20*sin(time*(2.+fract(position.x*91.)*4.)+position.y*400.)*(1.-.6*d.z); float a=clamp(.34+b*1.0,0.,1.)*tw*smoothstep(.0,.10,d.z)*(1.-.8*cl)*(1.-ov)*w.z;
   if(dot(d,moon)>.9992) a=0.; if(d.z<.0) gl_Position=vec4(2.,2.,2.,1.); q=vec4(col,max(a,hs*w.z));
   }`,
@@ -170,13 +171,31 @@ export function makeStars(H, SD) {
   });
   const conO = add2(new THREE.LineSegments(new THREE.BufferGeometry(), stencil(conM, ST.NotEqual)), 5.3);
   conO.visible = false;
-  let conTo = 0;
+  let conTo = 0,
+    aim = null; // 鏡頭正要轉過去的方向
+  /* 星座有一部分在畫面外：鏡頭轉到看得到整個星座 */
+  function aimAt(lines) {
+    const D = [];
+    for (const l of lines) for (let i = 0; i + 1 < l.length; i += 2) D.push(mul(EM, sph((l[i] / 10) * D2R, (l[i + 1] / 10) * D2R)));
+    const m = [0, 1, 2].map(i => D.reduce((a, v) => a + v[i], 0)),
+      n = Math.hypot(...m) || 1,
+      [x, y, z] = m.map(v => v / n);
+    const out = D.some(v => {
+      const q = V3(...v)
+        .multiplyScalar(20)
+        .add(cam.position)
+        .project(cam);
+      return v[2] > 0 && (q.z > 1 || Math.abs(q.x) > 0.9 || q.y > 0.82 || q.y < -0.35);
+    });
+    if (out && z > 0.05) aim = {yaw: Math.atan2(x, y), pitch: Math.min(80 * D2R, Math.max(0.12, Math.asin(z) - st.fov * D2R * 0.13))};
+  }
   function showCon(id) {
     const c = SD.C[id];
     if (!c) {
       conTo = 0;
       return;
     }
+    aimAt(c);
     const P = [];
     for (const l of c)
       for (let i = 0; i + 3 < l.length; i += 2) {
@@ -302,18 +321,26 @@ export function makeStars(H, SD) {
   }
   // 點天空：這顆是誰
   const card = stage.querySelector('.h-star');
-  let cardOn = false;
+  let cardOn = false,
+    cardOf = '', // 正在介紹哪一顆
+    cardT = 0;
   const hideStar = () => {
     if (!cardOn) return false;
     cardOn = false;
+    aim = null;
+    clearTimeout(cardT);
     card.classList.remove('on');
     conTo = 0;
     starU.hi.value.set(0, 0, -1);
     H.dirty = 2;
     return true;
   };
-  function showStar(t, sub, txt, dir, con) {
+  function showStar(id, t, sub, txt, dir, con) {
     cardOn = true;
+    cardOf = id;
+    aim = null;
+    clearTimeout(cardT);
+    cardT = setTimeout(hideStar, CARD_MS);
     card.innerHTML = '';
     for (const [c, x] of [
       ['n', t],
@@ -326,15 +353,21 @@ export function makeStars(H, SD) {
         e.textContent = x;
         card.appendChild(e);
       }
+    const x = document.createElement('button');
+    x.type = 'button';
+    x.textContent = '收起';
+    x.setAttribute('aria-label', '收起星星介紹');
+    x.onclick = hideStar;
+    card.appendChild(x);
     card.classList.add('on');
     starU.hi.value.set(...dir);
     con ? showCon(con) : (conTo = 0);
     H.dirty = 2;
     H.kick();
   }
-  function tapSky(x, y, W, H) {
+  function tapSky(x, y, wide, tall) {
     if (st.y < 2.1 || H.mode !== 2 || U.ov.value > 0.6) return false;
-    pick.setFromCamera(new THREE.Vector2((x / W) * 2 - 1, -(y / H) * 2 + 1), cam);
+    pick.setFromCamera(new THREE.Vector2((x / wide) * 2 - 1, -(y / tall) * 2 + 1), cam);
     const d = pick.ray.direction;
     if (d.z < 0.02) {
       return hideStar();
@@ -342,8 +375,10 @@ export function makeStars(H, SD) {
     const dot = v => v[0] * d.x + v[1] * d.y + v[2] * d.z,
       ang = v => Math.acos(Math.min(1, dot(v))) / D2R;
     if (moon.dir[2] > 0 && ang(moon.dir) < 3.5) {
+      if (cardOn && cardOf === 'moon') return hideStar();
       const az = ((Math.atan2(moon.dir[0], moon.dir[1]) + AZ0) / D2R + 360) % 360;
       showStar(
+        'moon',
         '月亮',
         moon.name + '・亮面 ' + Math.round(moon.ill * 100) + '%',
         '現在在' +
@@ -376,11 +411,13 @@ export function makeStars(H, SD) {
       }
     });
     if (!best) return hideStar();
-    if (best.p) showStar(best.p.n, '行星', PI_[best.p.n], best.v);
+    const id = best.p ? best.p.n : best.n[1] + best.n[2];
+    if (cardOn && (ang(best.v) > 3.2 || cardOf === id)) return hideStar(); // 開著的時候：點別處、再點同一顆都是收起
+    if (best.p) showStar(id, best.p.n, '行星', PI_[best.p.n], best.v);
     else {
       const n = best.n,
         z = SD.Z[n[2]] || '';
-      showStar(n[0] || n[1] || z, (n[1] && n[0] ? n[1] + '・' : '') + z, [n[4], SD.I[n[2]]].filter(Boolean).join('\n') || '視星等 ' + n[3] + '，屬於' + z + '。', best.v, n[2]);
+      showStar(id, n[0] || n[1] || z, (n[1] && n[0] ? n[1] + '・' : '') + z, [n[4], SD.I[n[2]]].filter(Boolean).join('\n') || '視星等 ' + n[3] + '，屬於' + z + '。', best.v, n[2]);
     }
     return true;
   }
@@ -388,6 +425,19 @@ export function makeStars(H, SD) {
   let wait = 0,
     hinted = false;
   function step(dt) {
+    if (aim) {
+      if (H.held || H.walk || !cardOn) aim = null;
+      else {
+        const f = H.still ? 1 : 1 - Math.exp(-dt * 2.6),
+          dy = wrap(aim.yaw - st.yaw),
+          dp = aim.pitch - st.pitch;
+        st.vy = st.vp = 0;
+        st.yaw = wrap(st.yaw + dy * f);
+        st.pitch += dp * f;
+        H.dirty = 2;
+        if (Math.abs(dy) + Math.abs(dp) < 0.004) aim = null;
+      }
+    }
     const k = H.renderer.getPixelRatio();
     starU.px.value.set(stage.clientWidth * k, stage.clientHeight * k, k); // 星星的大小用實際像素算
     wait -= dt;
@@ -421,5 +471,5 @@ export function makeStars(H, SD) {
       H.note('點一顆亮星，看它是誰', 4200);
     }
   }
-  return {step, tapSky, hideStar, uniforms: starU, busy: () => metA || (conO.visible && Math.abs(conTo - conM.uniforms.op.value) > 0.02)};
+  return {step, tapSky, hideStar, uniforms: starU, open: () => cardOn, busy: () => aim || metA || (conO.visible && Math.abs(conTo - conM.uniforms.op.value) > 0.02)};
 }

@@ -26,7 +26,10 @@ export function makeWalk(H, veil) {
     bowl = META.mat.bowl,
     toward = META.mat.u;
   const SPOTS = {
+    seat: {n: '桌邊', pos: [0.17, -1.74, 1.2], at: [0.17, 1.2, 0.48]},
     door: {n: '門口', pos: [-0.15, -3.5, 1.45], at: [-0.1, 1.6, 0.85]},
+    pills: {n: '保健品', pos: [P.pills[0] - 0.03, P.pills[1] - 0.62, 1.14], at: [P.pills[0], P.pills[1] + 0.02, 0.58]},
+    cup: {n: '喝水', pos: [P.cup[0] - 0.06, P.cup[1] - 0.66, 1.06], at: [P.cup[0], P.cup[1], 0.66]},
     living: {n: '客廳', pos: [-0.1, -2.3, 1.5], at: [-0.2, 1.8, 0.95]},
     meal: {n: '吃飯', pos: [bowl[0] + toward[0] * 0.84, bowl[1] + toward[1] * 0.84, 1.16], at: [bowl[0] + toward[0] * 0.35, bowl[1] + toward[1] * 0.35, 0.57]},
     water: {n: '喝水', pos: [2.13, TW[1] + TW[3] / 2, 1.57], at: [2.63, TW[1] + TW[3] / 2, 0.9]},
@@ -211,16 +214,18 @@ export function makeWalk(H, veil) {
     st.room = r;
     H.arrived(st.spot, w.act);
   }
-  /* 退回上一個站的地方 */
+  /* 往後退：桌邊退到門口看整間，其他地方退回上一個站的地方 */
   function back() {
+    if (st.spot === 'seat' || (!hist.length && st.spot !== 'door')) return go(SPOTS.door, {noHist: true});
     const h = hist.pop();
     if (h) go({pos: h.pos, yaw: h.yaw, pitch: h.pitch, id: h.spot}, {noHist: true});
   }
-  /* 往眼前最近、最正的站位走 */
+  /* 往眼前最近、最正的站位走；在門口就是走回桌邊坐下 */
   function forward() {
+    if (st.spot === 'door') return go(SPOTS.seat, {noHist: true});
     let best = null,
       bs = 1e9;
-    for (const k of ['door', 'living', 'meal', 'sea', 'gym', 'mirror', 'kitchen', 'sofa', 'desk', 'nap', 'body', 'plant', 'water', 'bath']) {
+    for (const k of ['seat', 'door', 'living', 'meal', 'sea', 'gym', 'mirror', 'kitchen', 'sofa', 'desk', 'nap', 'body', 'plant', 'water', 'bath']) {
       const s = SPOTS[k];
       if (k === st.spot) continue;
       const dx = s.pos[0] - st.x,
@@ -260,18 +265,21 @@ export function makeWalk(H, veil) {
     const ya = Math.atan2(fx - st.x, fy - st.y);
     go({pos: [fx, fy, 1.5], yaw: Math.abs(wrap(ya - st.yaw)) < 0.9 ? st.yaw : ya, pitch: Math.max(st.pitch, -0.3)});
   }
-  /* 門口的站法：直的畫面站近一點、往下看一點 */
-  function doorFor(tall) {
-    const D = SPOTS.door;
+  /* 桌邊與門口的位置：直的畫面近一點、往下看一點 */
+  function fitTo(tall) {
+    const D = SPOTS.door,
+      S = SPOTS.seat;
+    S.pos = tall ? [0.2, -1.6, 1.22] : [0.17, -1.74, 1.2];
+    S.at = tall ? [0.17, 0.9, 0.55] : [0.17, 1.2, 0.48];
+    Object.assign(S, lookAt(S.pos, S.at));
     D.pos = tall ? [-0.15, -3.2, 1.56] : [-0.15, -3.5, 1.45];
     D.at = tall ? [-0.2, 0.7, 0.15] : [-0.1, 1.6, 0.85];
     Object.assign(D, lookAt(D.pos, D.at));
   }
-  const atDoor = () => st.spot === 'door' && Math.abs(wrap(st.yaw - SPOTS.door.yaw)) < 0.1 && Math.abs(st.pitch - SPOTS.door.pitch) < 0.1;
   const home = () => {
     hist = [];
     H.walk = null;
-    go(SPOTS.door, {noHist: true, force: true});
+    go(SPOTS.seat, {noHist: true, force: true});
   };
-  return {SPOTS, go, step: stepWalk, back, forward, home, atDoor, walkTo, doorFor};
+  return {SPOTS, go, step: stepWalk, back, forward, home, walkTo, fitTo};
 }
