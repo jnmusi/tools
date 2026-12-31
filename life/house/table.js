@@ -83,11 +83,11 @@ export function makeTable(H, root, go) {
         x = v => Math.max(M, Math.min(W - M - w, v)),
         up = [x(p[0] - w / 2), p[1] - h - 8, ''],
         down = [x(p[0] - w * 0.3), p[1] + T * 0.052, 'dn'],
-        side = [x(p[0] + 34), p[1] - h / 2, 'no'],
+        side = [x(p[0] + (k === 'pills' ? T * 0.16 + 8 : 34)), p[1] - h / 2, 'no'],
         left = [x(p[0] - 34 - w), p[1] - h / 2, 'no'];
       let best = null,
         least = Infinity;
-      for (const c of k === 'pills' ? [down, up, left, side] : [up, side, left, down]) {
+      for (const c of k === 'pills' ? [down, side, up, left] : [up, side, left, down]) {
         const b = box(c[0], c[1], w, h),
           out = Math.max(0, M - b[1]) + Math.max(0, b[3] - (T - M)),
           bad = taken.reduce((a, t) => a + over([b[0] - 6, b[1] - 6, b[2] + 6, b[3] + 6], t), 0) + out * w;

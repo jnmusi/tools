@@ -391,7 +391,7 @@ async function start() {
     stepSky = skies.makeSky(H);
   const paint = props.makeProps(H, load.unpack(propsRaw, META.props.arrays), load.unpack(light0, META.props.light).light),
     night = (H.stars = stars.makeStars(H, SD)),
-    ocean = sea.makeSea(H, night.uniforms);
+    ocean = (H.ocean = sea.makeSea(H, night.uniforms));
   touch.makeTouch(H, W);
   await table.dress3D();
   H.ready[first] = true;
