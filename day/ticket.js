@@ -45,7 +45,10 @@ function opening(L){ var ids=L.map(function(t){return t.id}), nm=ids.length>3?id
 function openingFail(F,sc,err){ return lead('（沒有寫成）').concat(['要做的一件事：修下面這'+(F.length>1?F.length+' 件':'件')+'。工單沒有寫成（'+err+'），以下是表單全文。','規格：行程管理 規格（ID '+S.urls.specDoc+'）'],F.map(function(f,i){ return (i+1)+'. '+f.part+'（'+(ref(f.part)||'沒有綁條號')+'）：'+f.text; }),['現場：'],sc,['目標或標準不清楚先問；改頁面與規格前先說明改動等我確認；做完結案。']).join('\n'); }
 var fo=fixOpener; fixOpener=function(){ return K.v==='out'&&K.out&&NV.pop==='fix'?K.out.open:fo(); }; /* 開維修對話沿用原本那顆：電腦預填、手機分兩步 */
 function why(e){ return e&&e.status===403?'沒有權限寫工單表，重新登入並勾選全部權限':e&&e.status===404?'找不到工單表':String(e&&e.message||e); }
-K.load=function(){ if(K.busy)return; K.busy=true; K.at=Date.now(); list().then(function(l){ K.L=l; K.err=''; },function(e){ K.err=why(e); }).then(function(){ K.busy=false; if(NV.pop==='fix')render(); }); };
+K.load=function(){ if(K.busy)return; K.busy=true; K.at=Date.now(); list().then(function(l){ K.L=l; K.err=''; },function(e){ K.err=why(e); }).then(function(){ K.busy=false; if(NV.pop==='fix')render(); else NV.tkMark(); }); };
+/* 還沒處理的張數（狀態「新」，含退回重修；開始修的不算）標在「更多」和「這頁有問題」。背後讀，開頁讀一次、之後超過十分鐘或剛送出過才重讀；登入過期時不讀，免得自己跳登入視窗 */
+NV.tkMark=function(){ if(!K.on())return; var n=K.L.filter(function(t){return t.st==='新'}).length; document.querySelectorAll('[data-nv="pop"]:is([data-x="more"],[data-x="fix"])').forEach(function(b){ var o=b.querySelector('.tkn'); if(o)o.remove(); if(b.classList.contains('mm'))b.setAttribute('aria-label','更多'+(n?'，'+n+' 張工單還沒處理':'')); if(n)b.insertAdjacentHTML('beforeend','<i class="tkn" title="'+n+' 張工單還沒處理">'+n+'</i>'); });
+  if(!K.busy&&!K.sending&&Date.now()-K.at>600000&&document.visibilityState!=='hidden'&&(!TKC.ok||TKC.ok()))K.load(); };
 var by=function(id){ return K.L.filter(function(t){return t.id===id})[0]; }, open=function(t){ return t.st!=='已修'&&t.st!=='不修'; }, nl=function(s){ return esc(s).replace(/\n/g,'<br>'); };
 var B=function(a,t,x,c,off){ return '<button type="button" class="b '+(c||'')+'" data-nv="'+a+'"'+(x!=null?' data-x="'+esc(String(x))+'"':'')+(off?' disabled':'')+'>'+t+'</button>'; };
 function badge(t){ var back=t.st==='新'&&/｜還沒好｜/.test(t.more), s={'新':back?'退回重修':'還沒處理','已收':'處理中','已修':'修好了','不修':'不修'}[t.st]||t.st; return '<span class="tk-s'+(open(t)?' on':'')+'">'+esc(s)+'</span>'; }
@@ -89,5 +92,6 @@ var pop0=NV.A.pop; NV.A.pop=function(x){ if(x==='fix'&&K.v!=='form'&&K.v!=='note
 document.addEventListener('input',function(ev){ var t=ev.target, m=/^tk-text-(\d+)$/.exec(t.id||''); if(m&&K.form)K.form.items[+m[1]].text=t.value; else if(t.id==='tk-note'&&K.note)K.note.text=t.value; });
 document.addEventListener('change',function(ev){ var t=ev.target, m=/^tk-part-(\d+)$/.exec(t.name||''); if(m&&K.form)K.form.items[+m[1]].part=t.value; else if(t.id==='tk-fix'&&K.form)K.form.fix=t.checked; else if(t.dataset&&t.dataset.tkf!=null){ var f=files(t.dataset.tkf); [].slice.call(t.files||[]).slice(0,MAX-f.files.length).forEach(function(x){ f.files.push({f:x,u:URL.createObjectURL(x)}); }); render(); } });
 /* 背後重讀日曆會重畫：打到一半的游標放回原位 */
-var lay0=NV.lay; NV.lay=function(d,y){ var a=document.activeElement; if(!d){ K.f=a&&/^tk-(text|note)/.test(a.id||'')?[a.id,a.selectionStart,a.selectionEnd]:null; return lay0(d,y); } lay0(d,y); var e=K.f&&$(K.f[0]); if(e){ e.focus({preventScroll:true}); e.setSelectionRange(K.f[1],K.f[2]); } K.f=null; };
+var lay0=NV.lay; NV.lay=function(d,y){ var a=document.activeElement; if(!d){ K.f=a&&/^(tk-(text|note)|nv-c[nt]$)/.test(a.id||'')?[a.id,a.selectionStart,a.selectionEnd]:null; return lay0(d,y); } lay0(d,y); var e=K.f&&$(K.f[0]); if(e){ e.focus({preventScroll:true}); e.setSelectionRange(K.f[1],K.f[2]); } K.f=null; };
+NV.tkMark();
 })();

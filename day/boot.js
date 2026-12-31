@@ -18,7 +18,7 @@ let appLoaded = false;
 // 舊版的 main.js 只負責畫舊畫面與開頁，不載入，由 app.js 接手。順序有意義，不要對調。
 const VERSION = window.DAY_VERSION;
 const SHARED = ['parse.js', 'rules.js', 'state.js', 'api.js', 'scan.js', 'model.js', 'ui-now.js', 'ui-hub.js', 'ui-daytools.js', 'ui-chat.js', 'ui-card.js', 'ui-ask.js', 'ui-usage.js', 'ui-plan.js', 'ui-grid.js', 'ui-wait.js', 'ui-meet.js', 'ui-rest.js', 'ui-fix.js', 'archive.js', 'ui-planpage.js', 'ops-move.js', 'ops-day.js', 'write.js', 'events.js', 'ui-find.js', 'ui-menu.js'];
-const FILES = ['base.js', 'usage.js', 'today.js', 'inbox.js', 'detail.js', 'add.js', 'plan.js', 'look.js', 'meet.js', 'move.js', 'app.js', 'ticket.js'];
+const FILES = ['base.js', 'usage.js', 'today.js', 'inbox.js', 'detail.js', 'add.js', 'chat.js', 'plan.js', 'look.js', 'meet.js', 'move.js', 'app.js', 'ticket.js'];
 // 共用程式的快取參數跟著舊版的版本號走：舊版發新版，這裡也拿得到新的那一份
 async function sharedVersion() {
   const t = await (await fetch('../schedule/version.js', { cache: 'no-cache' })).text();
@@ -129,7 +129,8 @@ async function start(how, auto) {
     window.DAYMOVE = (cal, id, dest) => googleFetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(cal)}/events/${encodeURIComponent(id)}/move?destination=${encodeURIComponent(dest)}&sendUpdates=none`, [CAL_SCOPE], { method: 'POST' });
     // 工單（ticket.js）：表的 id、代號、環節選單在設定試算表 meta；硬碟權限只在附截圖那一下才要
     const mt = raw.meta || {};
-    window.DAYTK = { sheet: mt.day_ticket_sheet_id || '', code: mt.day_ticket_code || 'DAY', parts: mt.day_ticket_parts || '',
+    window.DAYCF = { models: mt.day_model_ids || '', pcs: mt.day_computers || '' }; // 開對話（chat.js）：模型代號、有哪幾台電腦；沒填用頁面預設
+    window.DAYTK = { ok: () => getState().signedIn, sheet: mt.day_ticket_sheet_id || '', code: mt.day_ticket_code || 'DAY', parts: mt.day_ticket_parts || '',
       sheets: (url, init) => googleFetch(url, [SHEETS_RW], init), drive: (url, init) => googleFetch(url, ['https://www.googleapis.com/auth/drive.file'], init) };
     $('wrap').inert = true; $('wrap').classList.remove('pre-auth'); // 先排版、還蓋著，讀完日曆才掀開
     loadOn(26, '準備畫面', 36);

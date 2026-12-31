@@ -45,6 +45,7 @@ NV.more=function(e,day){ var id=esc(e.id), b=[], nv=function(k,t,c){ b.push('<bu
   if(canIgn(e))b.push('<div class="mlr">'+ignTk(e)+'</div>');
   if(e.canDelete)b.push('<button type="button" data-w data-del="'+id+'" class="crit">刪掉這筆紀錄</button>');
   L.forEach(function(h){ b.push('<div class="mlr">'+h+'</div>'); });
+  if(NV.pcCan(e))nv('pc',NV.isPc(e.opener)?'不用電腦了，照平常的方式開':'這件要用到電腦，開的時候先問我');
   if(NV.openPref()&&!IS_PHONE&&e.kind==='claude')b.push('<button type="button" data-nv="opn">開對話時改用'+(NV.openPref()==='dk'?'瀏覽器':'桌面版')+'</button>');
   return '<div class="ml">'+b.join('')+'</div>'; };
 /* 最下面的小字與紅字：借舊版卡片算好的說明（等誰、誰休假、依據、延期幾次、固定原因、內容全文、同對話的提醒） */
@@ -57,7 +58,7 @@ NV.notes=function(e,day){ var keep=xp[e.id], h; xp[e.id]=true; try{ h=card(e,NV.
 NV.why='';
 NV.det=function(){ var e=NV.find(NV.sid); if(!e)return ''; var day=model.days[sel], s=view.sim[e.id], N=NV.notes(e,day), A=NV.acts(e,day), wy=[], mv=e.movable&&!e.finished&&!e.waiting, red=N.red.slice(), late=NV.late(e), tag=e.kind==='claude'?(e.isRev||e.fork?'跟 Claude 一起做':'提醒'):e.isLeave?'請假':e.holiday?'假日':e.movable?'自己做':'固定行程';
   if(e.live&&NV.bad(e))red.unshift(esc(NV.bad(e))); if(e.live&&!e.intr&&!NV.bad(e))late='進行中，已 '+NV.du(e.liveAge); if(e.sched&&!e.done)late=schedLate(e)?'<span class="crit">排程沒回來</span>':'等排程 '+esc(schedTxt(e));
-  N.sub=NV.tpl(N.sub,function(c){ [].slice.call(c.querySelectorAll('.conv')).forEach(function(x){ if(/^\s*依據：/.test(x.textContent)&&!x.querySelector('a,button')){ wy.push(x.textContent.trim()); x.remove(); } }); }); var why=mv?'':(e.fixedWhy?'時間不能改：'+e.fixedWhy:e.finished?NV.doneTxt(e):e.waiting?'在等別的事，等到了才排時間':''), sub=[]; if(s&&s.n&&!e.finished)sub.push('建議第 '+s.n+' 件做'); var ut=uzScope(e)&&!e.finished?uzOf(e,null):null; if(ut)sub.push('建議模型 '+esc(ut.model)+(ut.est?'（推估）':'')+'，用量'+ut.usage);
+  N.sub=NV.tpl(N.sub,function(c){ [].slice.call(c.querySelectorAll('.conv')).forEach(function(x){ if(/^\s*依據：/.test(x.textContent)&&!x.querySelector('a,button')){ wy.push(x.textContent.trim()); x.remove(); } }); }); var why=mv?'':(e.fixedWhy?'時間不能改：'+e.fixedWhy:e.finished?NV.doneTxt(e):e.waiting?'在等別的事，等到了才排時間':''), sub=[]; if(s&&s.n&&!e.finished)sub.push('建議第 '+s.n+' 件做'); var ut=uzScope(e)&&!e.finished?uzOf(e,null):null; if(ut)sub.push('建議模型 '+esc(ut.model)+(ut.est?'（推估）':'')+'，用量'+ut.usage); if(NV.isPc(e.opener)&&!e.finished)sub.push('要用電腦');
   return '<div class="card" data-id="'+esc(e.id)+'"><div class="dh2"><h2>'+esc(NV.nm(dsum(e)).a)+(NV.nm(dsum(e)).b?'<small>'+esc(NV.nm(dsum(e)).b)+'</small>':'')+'</h2><button type="button" class="ic" data-nv="shut" aria-label="關閉">'+NV.ic('x')+'</button></div><p class="m mt0"><span class="dot '+NV.cc(e)+'"></span>'+esc(e.holiday?'假日':e.cal)+'・'+tag+(late?'・'+late:'')+'</p>'
     +(red.length?'<p class="uw">'+red.join('<br>')+'</p>':'')+(A.length?'<div class="acts two">'+A.join('')+'</div>':'')
     +(e.kind==='claude'&&(e.isRev||e.fork)&&!e.finished&&!e.live&&!e.lvFork?'<p class="m un">做完請在那條對話裡打「結案」或「收工」，這裡會自己更新。</p>':'')
