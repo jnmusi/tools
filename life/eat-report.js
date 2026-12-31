@@ -9,16 +9,23 @@
   /* 欄：[代號, 中文, 單位, 認得的寫法, 一樣東西超過多少就請他看一下] 最後一欄只用來抓單位寫錯或多一個零，不是吃多少的上限 */
   var F = [['kcal', '熱量', '大卡', '總?熱量|卡路里|總?大卡|calories?|energy|kcal', 3000], ['protein', '蛋白質', '克', '總?蛋白質?|protein', 200], ['fat', '脂肪', '克', '總?脂肪|脂質|油脂|(?:total )?fat', 200], ['carb', '碳水', '克', '總?碳水(?:化合物)?|醣類?|(?:total )?carb(?:s|ohydrates?)?', 400], ['fiber', '纖維', '克', '(?:總?膳食)?纖維質?|(?:dietary )?fib(?:er|re)', 60], ['sodium', '鈉', '毫克', '總?鈉(?:含量)?|sodium', 8000],
     ['bites', '口數', '口', '(?:預估|估計|大約)?(?:總?口數|幾口)|bites?', 150], ['chewSec', '每口嚼', '秒', '每口(?:要|約)?(?:咀)?嚼(?:幾秒|秒數|時間)?|咀嚼秒數|每口秒數', 60], ['chew', '難嚼', '', '難嚼(?:程度|度)?|(?:咀嚼)?難度|咀嚼(?:程度|難易度?)|口感|嚼勁|chewiness'], ['order', '順序', '', '(?:建議)?(?:吃的|進食|食用)?順序|order'], ['conf', '把握度', '', '把握度?|信心(?:度|程度|水準)?|可信度|確定度|confidence'],
-    ['portion', '份量', '', '(?:估計|預估)?[份分]量|重量|portion|serving(?: size)?'], ['name', '名稱', '', '名稱|品名|菜名|食物(?:名稱)?|品項(?:名稱)?|項目|餐點(?:名稱)?|name|item|food'], ['why', '說明', '', '說明|備註|理由|依據|假設|notes?']];
+    ['portion', '份量', '', '(?:估計|預估)?[份分]量|重量|portion|serving(?: size)?'], ['name', '名稱', '', '名稱|品名|菜名|食物(?:名稱)?|品項(?:名稱)?|項目|餐點(?:名稱)?|name|item|food'], ['why', '說明', '', '說明|備註|理由|依據|假設|notes?'], ['basis', '數字來源', '', '(?:數字|資料|營養)來源']];
   E.NUT = F.slice(0, 6).map(function (x) { return { k: x[0], label: x[1], unit: x[2] }; });
   E.CHEW = [['soft', '軟'], ['medium', '普通'], ['tough', '難嚼']].map(function (x) { return { value: x[0], label: x[1] }; });
   E.CONF = [['high', '高'], ['medium', '中'], ['low', '低']].map(function (x) { return { value: x[0], label: x[1] }; });
+  E.BASIS = [['label', '包裝標示'], ['official', '店家公布'], ['estimate', '估的']].map(function (x) { return { value: x[0], label: x[1] }; });
   E.word = function (L, v) { var x = L.find(function (y) { return y.value === v; }); return x ? x.label : ''; };
   var MAX = {}, NAME = {}, UNIT = {}; F.forEach(function (x) { MAX[x[0]] = x[4]; NAME[x[0]] = x[1]; UNIT[x[0]] = x[2]; });
 
   /* ---------- 開場白 ---------- 只帶這一餐：他打的內容、照片張數、格式。不帶別的紀錄 */
   /* 帶出去的文字先拿掉價錢：估營養用不到，也不必讓 AI 知道花了多少 */
   E.noMoney = function (t) { return (t || '').replace(/(?:\bNT\$?|\bUS\$|[$＄])\s*\d[\d,]*(?:\.\d+)?(?:\s*元)?/gi, '').replace(/\d[\d,]*(?:\.\d+)?\s*(?:元|圓|塊錢)/g, '').replace(/[（(]\s*[）)]/g, '').replace(/[ \t]{2,}/g, ' ').trim(); };
+  /* 固定格式的空白表。food：查常吃清單用，多一欄數字來源，沒有順序與合計；short：合計和理由也省掉 */
+  E.form = function (food, short) {
+    var N = '熱量：〔數字〕大卡｜蛋白質：〔數字〕克｜脂肪：〔數字〕克｜碳水：〔數字〕克｜纖維：〔數字〕克｜鈉：〔數字〕毫克｜口數：〔數字〕口';
+    return ['【飲食報告 v' + V + ' 開始】', '估算者：〔你是哪個 AI〕'].concat(food ? [] : ['店家：〔店名，沒有寫無〕'], ['品項1｜名稱：〔' + (food ? '照抄' : '名稱') + '〕｜份量：〔多少，約幾克〕｜' + N + '｜難嚼：〔軟、普通、難嚼〕｜每口嚼：〔數字〕秒｜' + (food ? '' : '順序：〔數字〕｜') + '把握度：〔高、中、低〕｜' + (food ? '數字來源：〔包裝標示、店家公布、估計〕｜' : '') + '說明：〔估不準的原因，沒有寫無〕', '品項2｜（每樣一行，欄位相同）'],
+      food || short ? [] : ['合計｜' + N, '順序理由：〔一句話〕', '建議用餐：〔數字〕分鐘'], ['【飲食報告 v' + V + ' 結束】']);
+  };
   E.prompt = function (text, pics) {
     text = E.noMoney(text);
     return ['請估這一餐的營養，並安排吃的順序。', '', '【我點的】', text || '（看照片）'].concat(pics ? ['（附 ' + pics + ' 張照片，請一起看。）'] : []).concat(['', '【怎麼估】',
@@ -27,10 +34,7 @@
       '3. 口數：整份用一般的一口大約吃幾口。難嚼：軟、普通、難嚼選一個。每口嚼：一口大約要嚼幾秒。',
       '4. 順序：1 最先吃，請依這一餐的內容安排，並寫理由。',
       '5. 把握度：高、中、低選一個；中或低時在「說明」寫哪裡估不準。',
-      '6. 只回覆下面的格式，整份放在一個程式碼區塊裡。欄名、直線和標記照抄，不要表格、粗體，前後不要加話。', '',
-      '【飲食報告 v' + V + ' 開始】', '估算者：〔你是哪個 AI〕', '店家：〔店名，沒有寫無〕',
-      '品項1｜名稱：〔名稱〕｜份量：〔多少，約幾克〕｜熱量：〔數字〕大卡｜蛋白質：〔數字〕克｜脂肪：〔數字〕克｜碳水：〔數字〕克｜纖維：〔數字〕克｜鈉：〔數字〕毫克｜口數：〔數字〕口｜難嚼：〔軟、普通、難嚼〕｜每口嚼：〔數字〕秒｜順序：〔數字〕｜把握度：〔高、中、低〕｜說明：〔估不準的原因，沒有寫無〕',
-      '品項2｜（每樣一行，欄位相同）', '合計｜熱量：〔數字〕大卡｜蛋白質：〔數字〕克｜脂肪：〔數字〕克｜碳水：〔數字〕克｜纖維：〔數字〕克｜鈉：〔數字〕毫克｜口數：〔數字〕口', '順序理由：〔一句話〕', '建議用餐：〔數字〕分鐘', '【飲食報告 v' + V + ' 結束】']).join('\n');
+      '6. 只回覆下面的格式，整份放在一個程式碼區塊裡。欄名、直線和標記照抄，不要表格、粗體，前後不要加話。', ''], E.form(false)).join('\n');
   };
 
   /* ---------- 讀：先把寫法統一 ---------- */
@@ -83,6 +87,7 @@
   };
   var pct = function (s) { var m = s.match(/(\d+(?:\.\d+)?)\s*%/); return m ? +m[1] : null; };
   var READ = {
+    basis: function (s) { return /〔/.test(s) ? null : /估|推|參考|類似|estimate/i.test(s) ? 'estimate' : /包裝|標示|標籤|label/i.test(s) ? 'label' : /公布|官方|官網|店家|official/i.test(s) ? 'official' : null; },
     chew: function (s) { var m = s.match(/^\D*(\d)\s*\/\s*5/); if (m) return +m[1] <= 2 ? 'soft' : +m[1] === 3 ? 'medium' : 'tough'; return /〔/.test(s) ? null : /適中|普通|中等|一般|medium|normal|^中/i.test(s) ? 'medium' : /不難|不硬|好咬|好嚼|軟|软|嫩|滑|容易|低|soft|easy|low/i.test(s) ? 'soft' : /難|难|硬|韌|韧|費|高|彈牙|tough|hard|high/i.test(s) ? 'tough' : null; },
     conf: function (s) { var p = pct(s); if (p !== null) return p >= 80 ? 'high' : p >= 50 ? 'medium' : 'low'; return /〔/.test(s) ? null : /中低|低|low/i.test(s) ? 'low' : /中|普通|medium|mid/i.test(s) ? 'medium' : /高|high/i.test(s) ? 'high' : null; }
   };
@@ -90,12 +95,14 @@
   var set = function (o, k, v) { /* 先寫到的算數，後面重複的不蓋；數字不同就標出來 */
     if (o.said) o.said[k] = 1;
     if (k === 'name' || k === 'portion' || k === 'why') { if (!o[k]) o[k] = words(v); return; }
+    if (k === 'basis') { if (!o[k]) o[k] = READ[k](v); return; }
     if (k === 'chew' || k === 'conf') { if (!o[k]) { o[k] = READ[k](v); if (!o[k] && words(v)) o.hint[k] = 'AI 寫「' + v.slice(0, 16) + '」，看不出是哪一種'; if (k === 'chew' && o.chewSec === null && /\d\s*秒/.test(v)) set(o, 'chewSec', v); } return; }
     if (o[k] === null || o[k] === undefined) { var r = num(v, k); o[k] = r.v; if (r.hint) o.hint[k] = r.hint; else delete o.hint[k]; return; }
     var b = num(v, k).v; if (b !== null && b !== o[k]) o.hint[k] = 'AI 寫「' + o[k] + '、' + b + '」，不只一個數字，先用 ' + o[k];
   };
-  var fresh = function () { return { name: null, portion: null, n: 1, kcal: null, protein: null, fat: null, carb: null, fiber: null, sodium: null, bites: null, chew: null, chewSec: null, order: null, conf: null, why: null, hint: {} }; };
+  var fresh = function () { return { name: null, portion: null, n: 1, kcal: null, protein: null, fat: null, carb: null, fiber: null, sodium: null, bites: null, chew: null, chewSec: null, order: null, conf: null, why: null, basis: null, hint: {} }; };
   E.newItem = fresh;
+  E.anyNum = function (x) { return E.NUT.some(function (f) { return typeof x[f.k] === 'number'; }); };
   var full = function (x) { return ['kcal', 'protein', 'fat', 'carb', 'sodium', 'bites'].some(function (k) { return x[k] !== null; }); };
 
   /* ---------- 讀：整段 ---------- 一行一行看，記得現在在講哪一樣（cur）、還是在講合計或順序（at） */
@@ -159,14 +166,18 @@
     var w = read(s); if (!w.items.some(full)) return null; w.loose = true; w.cut = false; return w;
   };
   /* 剪貼簿裡還是開場白，不是回覆 */
-  E.isPrompt = function (text) { return /【怎麼估】/.test(text) && /〔數字〕/.test(text); };
+  E.isPrompt = function (text) { return /〔數字〕大卡/.test(text) && /【(?:怎麼[估查]|寫到哪)】/.test(text); };
 
   /* ---------- 對一遍 ---------- */
+  /* 是不是酒：寧可窄。先拿掉酒名，剩下的字裡有菜、肉、甜點就不算（紅酒燉牛肉、啤酒鴨） */
+  var DRINK = /無酒精|啤酒|生啤|精釀|紅酒|白酒|紅白酒|葡萄酒|氣泡酒|清酒|燒酒|燒酎|威士忌|伏特加|琴酒|蘭姆酒?|龍舌蘭酒?|高粱酒?|梅酒|米酒|紹興酒|水果酒|調酒|雞尾酒|香檳|沙瓦|\b(?:beer|lager|ipa|wine|sake|soju|whisk(?:e)?y|vodka|gin|rum|tequila|cocktail|highball|champagne)\b/gi;
+  var DISH = /[燉燒滷煮炒炸烤蒸煎燴醃焗拌焢醉鴨雞鵝牛豬羊魚蝦蟹蛤貝肉排骨腸腳翅蛋麵飯粥湯鍋餃包餅糕凍糖醬豆腐菇茸]|葡萄|冰淇淋|巧克力|果醬|root|batter|stew|chicken|beef|pork|fish|cake|sauce|raisin|cream|vinegar/i;
+  E.isDrink = function (name) { var s = String(name || ''), rest = s.replace(DRINK, ''); return rest !== s && !/無酒精|零酒精|(?<!\d)0(?:\.0+)?\s*%/.test(s) && !DISH.test(rest); };
   var r1 = function (n) { return Math.round(n * 10) / 10; };
   /* 各欄加起來：{ kcal:{ v, less 有幾樣沒給 } } */
   E.sums = function (items) { var o = {}; E.NUT.concat([{ k: 'bites' }]).forEach(function (f) { var has = items.filter(function (x) { return x[f.k] !== null; }); o[f.k] = { v: has.length ? r1(has.reduce(function (n, x) { return n + x[f.k] * x.n; }, 0)) : null, less: items.length - has.length }; }); return o; };
   /* 要他看一下的地方：[{ i 第幾樣（整餐是 -1）, bad 可能錯了（false＝只是告訴他）, text }]。這裡只指出來，不改數字 */
-  E.check = function (R) {
+  E.check = function (R, food) { /* food：查常吃清單用的，不看順序與建議分鐘 */
     var out = [], add = function (i, bad, text) { out.push({ i: i, bad: bad, text: text }); }, S = E.sums(R.items);
     if (R.cut) add(-1, true, '報告沒有結尾，可能沒有複製完整，看看有沒有少東西');
     if (R.loose) add(-1, false, 'AI 沒照格式寫，看得懂的都讀進來了，每一樣看一下');
@@ -180,11 +191,11 @@
       Object.keys(x.hint).forEach(function (k) { if (x[k] !== null || k !== 'kcal' && k !== 'bites') add(i, /不只一個|負數|看不出是多少/.test(x.hint[k]), NAME[k] + '：' + x.hint[k]); });
       if (x.kcal === null) add(i, true, '沒有熱量' + why('kcal'));
       var miss = E.NUT.slice(1).filter(function (f) { return x[f.k] === null && !x.hint[f.k]; }).map(function (f) { return f.label; }); if (miss.length) add(i, false, '沒有給' + miss.join('、'));
-      if (!x.bites) add(i, true, '沒有口數' + why('bites') + '，這一樣排不了要吃多久'); if (x.order === null && R.items.length > 1) add(i, false, '沒有給順序，照列出來的位置排');
+      if (!x.bites) add(i, !food, '沒有口數' + why('bites') + (food ? '' : '，這一樣排不了要吃多久')); if (!food && x.order === null && R.items.length > 1) add(i, false, '沒有給順序，照列出來的位置排');
       Object.keys(MAX).forEach(function (k) { if (MAX[k] && x[k] > MAX[k]) add(i, true, NAME[k] + ' ' + x[k] + ' ' + UNIT[k] + '，多得不太對'); });
       if (x.sodium > 0 && x.sodium < 5 && x.kcal > 100) add(i, true, '鈉只有 ' + x.sodium + ' 毫克，可能是用克寫的');
       if (x.fiber !== null && x.carb !== null && x.fiber > x.carb) add(i, true, '纖維比碳水還多');
-      if (x.kcal !== null && x.protein !== null && x.fat !== null && x.carb !== null) { var e = Math.round(x.protein * 4 + x.fat * 9 + x.carb * 4); if (Math.abs(e - x.kcal) > Math.max(50, x.kcal * .25)) add(i, true, '熱量寫 ' + x.kcal + ' 大卡，照蛋白質、脂肪、碳水換算約 ' + e + ' 大卡'); }
+      if (x.kcal !== null && x.protein !== null && x.fat !== null && x.carb !== null) { var e = Math.round(x.protein * 4 + x.fat * 9 + x.carb * 4), wine = E.isDrink(x.name) && x.kcal > e && x.kcal <= 1000; /* 酒精自己有熱量，三大營養素本來就加不到 */ if (!wine && Math.abs(e - x.kcal) > Math.max(50, x.kcal * .25)) add(i, true, '熱量寫 ' + x.kcal + ' 大卡，照蛋白質、脂肪、碳水換算約 ' + e + ' 大卡'); }
       if (x.conf === 'low') add(i, false, 'AI 自己說把握低' + (x.why ? '：' + x.why : ''));
     });
     /* 合計只拿來對，畫面和紀錄一律用每一樣加起來的 */
@@ -192,7 +203,7 @@
       var t = R.total[f.k], s = S[f.k]; if (t === null || t === undefined) return;
       if (s.v === null) add(-1, true, 'AI 只給了整餐' + f.label + ' ' + t + ' ' + f.unit + '，沒有分到每一樣'); else if (!s.less && Math.abs(t - s.v) > Math.max(f.k === 'kcal' ? 10 : f.k === 'sodium' ? 30 : 2, s.v * .05)) add(-1, true, f.label + '：AI 寫合計 ' + t + '，每一樣加起來是 ' + s.v + ' ' + f.unit + '，這裡用加起來的');
     });
-    if (R.minutes !== null && (R.minutes < 3 || R.minutes > 120)) add(-1, true, '建議用餐 ' + R.minutes + ' 分鐘，看起來不對'); else if (R.minHint) add(-1, false, '建議用餐：' + R.minHint);
+    if (food) return out; if (R.minutes !== null && (R.minutes < 3 || R.minutes > 120)) add(-1, true, '建議用餐 ' + R.minutes + ' 分鐘，看起來不對'); else if (R.minHint) add(-1, false, '建議用餐：' + R.minHint);
     return out;
   };
 })();

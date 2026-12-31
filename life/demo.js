@@ -12,7 +12,7 @@ window.LIFE_DEMO = (function () {
 
   var cfg = function (key, type, unit, vals) { [].concat(vals).forEach(function (v, i) { var list = Array.isArray(vals), pair = Array.isArray(v); put('settings', -20, '08:00', { setting_key: key, option_code: list ? (pair ? v[0] : 'o' + (i + 1)) : '', value_type: type, setting_value: v === null ? '' : String(pair ? v[1] : v), unit: unit, sort_order: i + 1, is_active: true, confirm_status: 'confirmed', description: '' }, 'manual'); }); };
   cfg('pace.chew_sec', 'integer', 's', 12); cfg('pace.rest_sec', 'integer', 's', 6); cfg('pace.default_min', 'integer', 'min', 25);
-  cfg('pace.sound_enabled', 'boolean', '', true); cfg('pace.vibration_enabled', 'boolean', '', true);
+  cfg('pace.sound_enabled', 'boolean', '', false); cfg('pace.vibration_enabled', 'boolean', '', false);
   cfg('meal.ref_meal_energy_kcal_max', 'number', 'kcal', 900); cfg('meal.ref_day_energy_kcal_max', 'number', 'kcal', null); cfg('meal.ref_meal_protein_g_max', 'number', 'g', null); cfg('meal.ref_day_protein_g_max', 'number', 'g', null);
   cfg('body.part', 'text', '', ['脖子', '手腕', '小腿', '腳踝']); cfg('body.feeling', 'text', '', ['緊緊的', '悶悶的', '刺刺的', '沒力']); cfg('body.intensity_min', 'integer', '', 0); cfg('body.intensity_max', 'integer', '', 10);
   cfg('stretch.action', 'text', '', [['a1', '踮腳尖'], ['a2', '轉手腕'], ['a3', '伸懶腰']]); cfg('stretch.action_sec', 'integer', 's', [['a1', 10], ['a2', 10], ['a3', 15]]);

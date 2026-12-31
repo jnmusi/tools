@@ -6,7 +6,7 @@ import { mountRenew } from '../shared/renew.js?v=1';
 
 const VERSION = window.LIFE_VERSION, DEMO = new URLSearchParams(location.search).get('demo') === '1';
 // 載入順序有意義：共用的在前、app.js 最後。吃飯節奏改 eat 開頭的檔，首頁與日常紀錄改 home.js、photo.js 和 log 開頭的檔。
-const FILES = ['base.js', 'rules.js', 'ui.js', 'timer.js', 'voice-lines.js', 'voice.js', 'fig.js', 'fig3d.js', 'art.js', 'photo.js', 'eat.js', 'eat-report.js', 'eat-plan.js', 'eat-pick.js', 'eat-ask.js', 'eat-run.js', 'eat-set.js', 'watch.js', 'home-room-data.js', 'home-room.js', 'home.js', 'log-money.js', 'log-meal.js', 'log-supp.js', 'log-water.js', 'log-body.js', 'log-stretch.js', 'nap-sound.js', 'nap-check.js', 'log-nap.js', 'app.js'];
+const FILES = ['base.js', 'rules.js', 'ui.js', 'timer.js', 'voice-lines.js', 'voice.js', 'fig.js', 'fig3d.js', 'art.js', 'photo.js', 'eat.js', 'eat-report.js', 'eat-write.js', 'eat-plan.js', 'eat-pick.js', 'eat-ask.js', 'eat-food.js', 'eat-ready.js', 'eat-run.js', 'eat-set.js', 'watch.js', 'home-room-data.js', 'home-room.js', 'home.js', 'log-money.js', 'log-meal.js', 'log-supp.js', 'log-water.js', 'log-body.js', 'log-stretch.js', 'nap-sound.js', 'nap-check.js', 'log-nap.js', 'app.js'];
 const DEMO_FILES = ['demo.js', 'kit.js']; // 只有假資料模式才載入
 const ONLY = { includeGrantedScopes: false }; // 只拿本頁要的權限，不帶同一用戶端在別頁同意過的範圍
 const $ = id => document.getElementById(id);
@@ -72,7 +72,7 @@ async function show(list) {
   if (!loaded) { // 先同時下載全部，再照清單一個一個執行；有一個載不到就停，不會缺一塊還繼續跑
     const L = list.map(f => './' + f + '?v=' + VERSION);
     L.forEach(src => { const l = document.createElement('link'); l.rel = 'preload'; l.as = 'script'; l.href = src; document.head.appendChild(l); });
-    window.LIFE_ENV = Object.freeze({ version: VERSION, demo: DEMO, tables: S.TABLES, store: Object.freeze(store), signOut: async () => { forgetAccount(); if (!DEMO) await signOut(); location.reload(); }, pick: pickAgain, pickWatch: S.pickWatch });
+    window.LIFE_ENV = Object.freeze({ version: VERSION, demo: DEMO, tables: S.TABLES, store: Object.freeze(store), signOut: async () => { forgetAccount(); if (!DEMO) await signOut(); location.reload(); }, pick: pickAgain, pickWatch: S.pickWatch, sheet: DEMO ? '' : S.sheetLink });
     for (const src of L) await loadScript(src);
     loaded = true;
   }

@@ -61,23 +61,55 @@ function fromCell(v, type) { // 讀出來的值：空格是 null，人手填的�
   if (empty(v)) return null;
   if (type === 'i' || type === 'n') { const n = typeof v === 'number' ? v : Number(String(v).trim()); return isFinite(n) ? n : null; }
   if (type === 'b') return typeof v === 'boolean' ? v : /^true$/i.test(String(v).trim()) ? true : /^false$/i.test(String(v).trim()) ? false : null;
+  if (type === 'd' && typeof v === 'number' && v > 36000 && v < 73000) return new Date(Math.round((v - 25569) * 864e5)).toISOString().slice(0, 10); // 被試算表當成日期存的
   return String(v).trim();
+}
+
+// ---------- 頁面發給 AI 的編號 ----------
+// 8 碼末段：qa 第一次問、qb 請對方重寫，後面六碼——
+//   foods：隨機 1、自己的檢查碼 3、代號的檢查碼 2；meal_items：自己的檢查碼 2、餐點編號的檢查碼 2、第幾樣 2（數字）
+// 是不是頁面發的，看「自己的檢查碼」合不合，不看開頭：別人的亂數碰巧是 qa 開頭，照樣是普通編號。頁面自己記的一律避開這兩種開頭
+const AZ = 'abcdefghijklmnopqrstuvwxyz0123456789', sumOf = (s, n) => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; let o = ''; for (; o.length < n; h = Math.floor(h / 36) + o.length * 7919) o += AZ[h % 36]; return o; };
+const SIZE = { foods: [1, 3, 2], meal_items: [0, 2, 2] }, OURS = /^q[ab]/;
+const MINT = { foods: /^food_(\d{8})_(\d{6})_(q[ab])([a-z0-9]{6})$/, meal_items: /^item_(\d{8})_(\d{6})_(q[ab])([a-z0-9]{4})\d\d$/ }, used = new Set();
+const selfSum = (table, head) => sumOf(`${table}|id|${head}`, SIZE[table][1]), keySum = (table, key, head) => sumOf(`${table}|${key}|${head}`, SIZE[table][2]);
+/** 發一個編號。foods 給代號（清單還沒有的一道給 null，那一列的代號就用編號自己）；meal_items 給餐點編號，回來的要自己接兩碼序號 */
+export function mint(table, key, t = Date.now(), again = false) {
+  for (let n = 0; ; n++) { // 同一秒發好幾個：碰到發過的就再換，換不出來往後一秒
+    const r = SIZE[table][0], a = new Uint32Array(r); if (r) crypto.getRandomValues(a); const w = iso(t + Math.floor(n / 200) * 1000 + (r ? 0 : n * 1000)).replace(/\D/g, '').slice(0, 14), tail = `${again ? 'qb' : 'qa'}${[...a].map(x => AZ[(x + n) % 36]).join('')}`, head = `${w}|${tail}`;
+    const id = `${TABLES[table].prefix}_${w.slice(0, 8)}_${w.slice(8)}_${tail}${selfSum(table, head)}${keySum(table, key || 'self', head)}`; if (used.has(id)) continue; used.add(id); return id;
+  }
+}
+/** 這個編號是頁面發的嗎。回 null 或 { at 發的時刻, again, fits(代號) } */
+export function minted(table, id) {
+  const m = MINT[table] && String(id || '').match(MINT[table]); if (!m) return null; const [r, s, k] = SIZE[table], [, d, h, q, x] = m, head = `${d}${h}|${q}${x.slice(0, r)}`;
+  if (selfSum(table, head) !== x.slice(r, r + s)) return null;
+  return { at: new Date(+d.slice(0, 4), d.slice(4, 6) - 1, +d.slice(6), +h.slice(0, 2), +h.slice(2, 4), +h.slice(4)).getTime(), again: q === 'qb', fits: key => keySum(table, key, head) === x.slice(r + s, r + s + k) };
+}
+/* 沒從頁面送出去的：別的入口寫的、編號也不是頁面發的。人手直接填表不算。清單上已經有的一道，這種列不管是誰寫的都先問使用者（見 offers） */
+const stranger = (table, r) => ![SOURCE, 'manual'].includes(r.source) && !minted(table, r.id);
+/* 這一列為什麼不能算數。空字串＝可以。AI 寫的列才會被擋，頁面自己與人手填的不受影響 */
+function unfit(T, table, r, now) {
+  const k = T.mint, m = k && minted(table, r.id);
+  if (!m) return T.kind === 'state' && ![SOURCE, 'manual'].includes(r.source) && ms(r.written_at) > now + 3e5 ? ['written_at', '是還沒到的時間'] : '';
+  if (r.source === SOURCE) return ['source', '填成了 life_page（那是這一頁自己的代號）']; if (r.op === 'void') return '';
+  return m.fits(r[k]) || String(r[k]) === String(r.id) && m.fits('self') ? '' : [k, '寫成「' + String(r[k] ?? '').slice(0, 40) + '」，和這個編號對不上'];
 }
 
 // ---------- 哪些列有效（規格書第四節） ----------
 /**
  * 原始列 → 有效的紀錄。紀錄表：同編號只留第一列；同來源的更正與作廢取寫入時間最晚的一列，一樣晚取較下面的；作廢的不出現。
  * 清單與設定：去掉被作廢的，每個代號取寫入時間最晚的一列，停用的不出現。
- * 多帶三個欄：_created_at 最初那一列的寫入時間、_edited 改過、_pending 還沒送出。
+ * 多帶三個欄：_created_at 最初那一列的寫入時間、_edited 改過、_from 內容取自哪一列、_pending 還沒送出。
  */
-export function effective(table, rows) {
+export function effective(table, rows, now = Date.now(), all = false) { // all：停用的也給（只對清單有用）
   const T = TABLES[table], seen = new Set(), list = [];
-  rows.forEach((r, i) => { const id = String(r.id || ''); if (!id || seen.has(id)) return; seen.add(id); list.push({ r, i }); });
-  const later = (a, b) => ms(a.r.written_at) - ms(b.r.written_at) || a.i - b.i;
+  rows.forEach((r, i) => { const id = String(r.id || ''); if (!id || seen.has(id)) return; seen.add(id); if (unfit(T, table, r, now)) return; const m = T.mint && minted(table, id); list.push({ r, i, t: m ? m.at : ms(r.written_at) }); }); // 頁面發的編號：以發的時刻為準，AI 把寫入時間填錯也不影響先後
+  const later = (a, b) => a.t - b.t || a.i - b.i;
   const fixes = new Map();
   list.forEach(x => { if (x.r.op === 'create' || !x.r.corrects_id) return; const k = String(x.r.corrects_id); if (!fixes.has(k)) fixes.set(k, []); fixes.get(k).push(x); });
-  const shape = (x, src) => { const o = {}; COMMON.forEach(k => { o[k] = empty(src.r[k]) ? null : String(src.r[k]); }); Object.entries(T.cols).forEach(([k, c]) => { o[k] = fromCell(src.r[k], c.type); });
-    o.id = String(x.r.id); o._created_at = String(x.r.written_at || ''); o._edited = src !== x; o._pending = !!(x.r._pending || src.r._pending); return o; };
+  const shape = (x, src) => { const o = {}; COMMON.forEach(k => { o[k] = empty(src.r[k]) ? null : k === 'local_date' ? fromCell(src.r[k], 'd') : String(src.r[k]); }); Object.entries(T.cols).forEach(([k, c]) => { o[k] = fromCell(src.r[k], c.type); });
+    o.id = String(x.r.id); o._created_at = String(x.r.written_at || ''); o._edited = src !== x; o._from = String(src.r.id); o._pending = !!(x.r._pending || src.r._pending); return o; };
   const out = [];
   if (T.kind === 'event') {
     for (const x of list) {
@@ -89,12 +121,16 @@ export function effective(table, rows) {
     return out.sort((a, b) => ms(a.occurred_at) - ms(b.occurred_at));
   }
   const best = new Map();
+  /* 有 mint 的清單：頁面送出去的、人手填的取最晚的；都沒有，才用外面寫進來的第一筆。後來再寫的不自己換上去 */
+  const mine = new Set(T.mint ? list.filter(x => x.r.op === 'create' && !stranger(table, x.r)).map(x => T.key.map(c => String(x.r[c] ?? '')).join('\n')) : []);
   for (const x of list) {
-    if (x.r.op !== 'create' || (fixes.get(String(x.r.id)) || []).some(y => y.r.op === 'void' && y.r.source === x.r.source)) continue;
+    if (x.r.op !== 'create' || (fixes.get(String(x.r.id)) || []).some(y => y.r.op === 'void' && y.r.source === x.r.source && !(T.mint && stranger(table, y.r)))) continue;
+    if (T.must && empty(x.r[T.must])) continue; // 漏填的不算一版
     const k = T.key.map(c => String(x.r[c] ?? '')).join('\n');
+    if (T.mint && stranger(table, x.r)) { if (!mine.has(k) && !best.has(k)) best.set(k, x); continue; }
     if (!best.has(k) || later(x, best.get(k)) > 0) best.set(k, x);
   }
-  return [...best.values()].map(x => shape(x, x)).filter(o => o.is_active !== false).sort((a, b) => (a.sort_order ?? 1e9) - (b.sort_order ?? 1e9));
+  return [...best.values()].map(x => shape(x, x)).filter(o => all || o.is_active !== false).sort((a, b) => (a.sort_order ?? 1e9) - (b.sort_order ?? 1e9));
 }
 
 // ---------- 這台裝置的待送清單 ----------
@@ -153,10 +189,10 @@ export function makeStore({ backend, storage, space, now = () => Date.now(), onl
     }
     const out = { stale, at: Math.min(...all.map(t => read.at.get(t) || 0)) };
     for (const t of want) {
-      let L = effective(t, known(t));
+      let L = effective(t, known(t), now());
       const up = TABLES[t].follow, by = TABLES[t].parent;
       if (up) { // 例：品項的日期以所屬餐點為準；餐點作廢，品項跟著作廢
-        const made = new Set(known(up).filter(r => r.op === 'create').map(r => String(r.id))), live = new Map(effective(up, known(up)).map(m => [m.id, m]));
+        const made = new Set(known(up).filter(r => r.op === 'create').map(r => String(r.id))), live = new Map(effective(up, known(up), now()).map(m => [m.id, m]));
         L = L.filter(r => live.has(r[by]) || !made.has(r[by])).map(r => (live.has(r[by]) ? { ...r, occurred_at: live.get(r[by]).occurred_at, local_date: live.get(r[by]).local_date } : r));
       }
       if (TABLES[t].kind === 'event') L = L.filter(r => (!o.from || r.local_date >= o.from) && (!o.to || r.local_date <= o.to));
@@ -167,14 +203,72 @@ export function makeStore({ backend, storage, space, now = () => Date.now(), onl
   read.at = new Map();
   /** 不等網路，看這台現在知道的有效紀錄（和 read 同一份）。loaded＝這張表從試算表讀成功過；沒有的話 rows 只有這台剛記的。跟著別張表走的（follow）請用 read */
   function peek(table) { // 整理一次就留著，有新讀到、新記、送出才重算；給出去的是各自一份，改到不影響別人
-    need(table); if (!seen.has(table)) seen.set(table, effective(table, known(table)));
+    need(table); if (!seen.has(table)) seen.set(table, effective(table, known(table), now()));
     return { rows: seen.get(table).map(r => ({ ...r })), loaded: raw.has(table) };
   }
 
+  /**
+   * 別的入口寫的列，哪裡不合規格。回 [{ i 第幾列, id, row 原樣, lost 整列沒算進去, ask 等使用者決定要不要換（見 offers）, bad:[{ col, why }], twin 只因為同編號才沒收時、前面那一列, as 轉好型別的內容 }]；沒問題的不在裡面。
+   * read() 根本看不到的列（少編號、同編號第二次、代號對不上、來源填成這一頁）也會在這裡。from：從第幾列起看
+   */
+  function inspect(table, from = 0) { need(table); const k = 'inspect:' + table; if (!seen.has(k)) seen.set(k, look(table)); return seen.get(k).filter(b => b.i >= from); }
+  function look(table) {
+    const T = need(table), R = raw.get(table) || [], out = [], first = new Map(), up = T.parent && T.follow, ups = up && raw.has(up) ? new Set(known(up).filter(r => r.op === 'create').map(r => String(r.id))) : null, by = new Map(); R.forEach(r => { if (r.id && !by.has(String(r.id))) by.set(String(r.id), r); });
+    const live = T.kind === 'state' ? R.filter(r => r.op === 'create') : [];
+    R.forEach((r, i) => {
+      const id = String(r.id || ''), again = !!id && first.has(id); if (!again) first.set(id, i); const m = T.mint && minted(table, id);
+      if (r.source === SOURCE && !m) return;
+      const bad = [], say = (col, why, gone) => { if (!bad.some(b => b.col === col)) bad.push({ col, why }); if (gone) lost = true; }, show = v => '寫成「' + String(v).slice(0, 20) + '」'; let lost = false, ask = false;
+      if (!id) say('id', '沒有填', true); else if (again) say('id', '這個編號前面已經有一列', true); else if (!new RegExp('^' + T.prefix + '_\\d{8}_\\d{6}_[a-z0-9]{8}$').test(id)) say('id', show(id));
+      if (!['create', 'correct', 'void'].includes(r.op) || (T.kind === 'state' && r.op === 'correct')) say('op', empty(r.op) ? '沒有填' : show(r.op), true); if (empty(r.source)) say('source', '沒有填');
+      else if (r.op !== 'create') { const o = by.get(String(r.corrects_id || '')); if (!o || o.op !== 'create' || o.source !== r.source) say('corrects_id', !o ? '找不到要改的那一列' : o.op !== 'create' ? '要填最初那一列的編號' : '是別的來源寫的，不能改', true); }
+      const no = !again && unfit(T, table, r, now()); if (no) say(...no, true);
+      if (T.must && r.op === 'create' && empty(r[T.must])) say(T.must, '沒有填', true);
+      if (ups && r.op !== 'void' && !ups.has(String(r[T.parent]))) say(T.parent, '沒有這一餐', true);
+      if (T.mint && T.kind === 'state' && !lost && live.some(o => o !== r && String(o[T.key[0]]) === String(r[T.key[0]]) && (R.indexOf(o) < i || !stranger(table, o)) && stranger(table, r))) say('id', '不是這一頁給的編號，沒有換掉原本那一道', true), ask = true;
+      for (const k of ['occurred_at', 'written_at']) if (!ISO.test(String(r[k])) || isNaN(Date.parse(r[k]))) { if (!m || k !== 'written_at') say(k, empty(r[k]) ? '沒有填' : show(r[k]) + '，要帶時區'); }
+      if (!/^\d{4}-\d\d-\d\d$/.test(String(fromCell(r.local_date, 'd')))) say('local_date', empty(r.local_date) ? '沒有填' : show(r.local_date));
+      if (r.op !== 'void') for (const [k, c] of Object.entries(T.cols)) {
+        const v = fromCell(r[k], c.type); if (empty(r[k])) { if (c.req) say(k, '沒有填'); continue; } if (v === null) { say(k, show(r[k]) + (c.type === 'b' ? '，要是 TRUE 或 FALSE' : '，不是單純的數字')); continue; }
+        try { toCell(v, c, ''); } catch (e) { say(k, show(r[k]) + '，' + e.message.trim()); } if (/_desc$/.test(k) && /^\d+$/.test(v)) say(k, show(r[k]) + '，只有數字，看不出是多少');
+      }
+      if (bad.length) out.push({ i, id, row: { ...r }, lost, ask, bad, twin: again && bad.length === 1 ? { ...R[first.get(id)] } : null, as: { id, source: r.source, ...Object.fromEntries(Object.entries(T.cols).map(([k, c]) => [k, fromCell(r[k], c.type)])) } });
+    });
+    return out;
+  }
+  /** 試算表上這張表現在有幾列（這次讀到的） */
+  const count = table => { need(table); return (raw.get(table) || []).length; };
+  /** 別的入口有沒有在這一筆底下寫過（作廢的也算） */
+  const wrote = (table, id) => (raw.get(table) || []).some(r => r.source !== SOURCE && String(r[need(table).parent] ?? '') === id);
+  /**
+   * 沒經過頁面、直接在對話裡叫 AI 改（或拿掉、作廢）清單已有的一道：先不動，等使用者決定。不分原本是誰寫的。
+   * 回 [{ row 新的（轉好型別）, old 現在這一版, gone 要拿掉, bad }]，每個代號只給最後一次的。
+   * 看試算表的先後，不看它填的時間：排在現在這一版後面的才算。使用者決定以後頁面會再附加一版，就不再出現，換一台也一樣
+   */
+  function offers(table) {
+    const T = need(table), R = raw.get(table) || [], at = new Map(), out = new Map(), key = r => T.key.map(c => String(r[c] ?? '')).join('\n'); R.forEach((r, i) => { const id = String(r.id || ''); if (id && !at.has(id)) at.set(id, i); });
+    const now1 = new Map(effective(table, known(table), now(), true).map(o => [key(o), o])), bads = new Map(look(table).map(b => [b.i, b]));
+    const undone = r => R.some(v => v.op === 'void' && String(v.corrects_id) === String(r.id) && v.source === r.source);
+    R.forEach((r, i) => {
+      if (!r.source || !stranger(table, r) || !r.id || at.get(String(r.id)) !== i) return; const gone = r.op === 'void', t = gone ? R[at.get(String(r.corrects_id))] : r;
+      if (gone ? !t || t.source !== r.source : r.op !== 'create' || (T.must && empty(r[T.must])) || undone(r)) return;
+      const k = key(t), old = now1.get(k); if (!old || old.id === String(r.id) || (gone && old.id !== String(t.id)) || (at.get(old.id) ?? Infinity) > i) return;
+      const row = Object.fromEntries(Object.entries(T.cols).map(([c, x]) => [c, gone ? null : fromCell(r[c], x.type)]));
+      out.set(k, { row: { ...row, id: String(r.id), source: String(r.source), local_date: fromCell(r.local_date, 'd') }, old, gone: gone || row.is_active === false, bad: gone ? [] : (bads.get(i)?.bad || []).filter(b => T.cols[b.col] && !T.key.includes(b.col)) });
+    });
+    return [...out.values()];
+  }
+  /** 清單裡同一個代號的每一版，舊到新。只有算數的 */
+  function versions(table, code) {
+    const T = need(table), ids = new Set(), R = known(table).filter(r => !ids.has(String(r.id)) && ids.add(String(r.id)) && (r.op === 'void' || String(r[T.key[0]]) === String(code))); return R.filter(r => r.op === 'create').map(r => effective(table, R.filter(x => x === r || x.op === 'void'), now())[0]).filter(Boolean).sort((a, b) => (minted(table, a.id)?.at ?? ms(a.written_at)) - (minted(table, b.id)?.at ?? ms(b.written_at)));
+  }
+
   // ---- 寫 ----
-  const rnd = () => { const a = new Uint32Array(8); crypto.getRandomValues(a); return [...a].map(x => 'abcdefghijklmnopqrstuvwxyz0123456789'[x % 36]).join(''); };
+  const rnd = () => { for (;;) { const a = new Uint32Array(8); crypto.getRandomValues(a); const s = [...a].map(x => AZ[x % 36]).join(''); if (!OURS.test(s)) return s; } }; // qa、qb 開頭留給發給 AI 的編號
+  /* 清單與設定：在這裡改的一定要算數。那個代號要是已經有一版寫著更晚的時間（別的入口填錯），就接在它後面一秒 */
+  const after = (table, f, t) => { const k = TABLES[table].key; return known(table).filter(r => r.op === 'create' && ISO.test(String(r.written_at)) && !minted(table, r.id) && k.every(c => String(r[c] ?? '') === String(f[c] ?? ''))).reduce((n, r) => (ms(r.written_at) > n ? ms(r.written_at) + 1000 : n), t); };
   function put(table, op, target, at, date, fields, own = {}) { // own：手錶那張表自己帶編號與來源
-    const T = need(table), t = now(), id = own.id || `${T.prefix}_${at.slice(0, 10).replace(/-/g, '')}_${at.slice(11, 19).replace(/:/g, '')}_${rnd()}`;
+    const T = need(table), id0 = now(), t = T.kind === 'state' && op === 'create' ? after(table, fields, id0) : id0, id = own.id || `${T.prefix}_${at.slice(0, 10).replace(/-/g, '')}_${at.slice(11, 19).replace(/:/g, '')}_${rnd()}`;
     const row = { id, op, corrects_id: target || '', occurred_at: at, local_date: date, source: own.source || SOURCE, written_at: iso(t) };
     const extra = Object.keys(fields).filter(k => !T.cols[k]); if (extra.length) throw new StoreError(`${table} 沒有這個欄位：${extra.join('、')}`, 'field');
     if (op === 'create') { // 自己這一列的編號就是代號或同次編號
@@ -183,11 +277,11 @@ export function makeStore({ backend, storage, space, now = () => Date.now(), onl
       if (T.kind === 'state') { if (empty(fields.is_active)) fields.is_active = true; if (empty(fields.confirm_status)) fields.confirm_status = 'confirmed'; }
     }
     for (const [k, c] of Object.entries(T.cols)) { row[k] = toCell(fields[k], c, k); if (op !== 'void' && c.req && row[k] === '') throw new StoreError(`${k} 沒有填`, 'field'); }
-    Q.push({ table, row }, t); state = state === 'ok' ? 'sending' : state; emit();
+    Q.push({ table, row }, id0); state = state === 'ok' ? 'sending' : state; emit();
     setTimeout(flush, 0); // 同一個動作連著寫的幾筆（餐點加品項）合在一起送
     return id;
   }
-  const one = (table, id) => effective(table, known(table)).find(r => r.id === id);
+  const one = (table, id) => effective(table, known(table), now()).find(r => r.id === id);
   /** 新增一筆。先存進這台裝置才回來，不等網路；回傳這一筆（含編號）。occurred_at 不給就是現在。設定與清單的修改也走這裡（同代號再新增）。 */
   function add(table, fields = {}) {
     const T = need(table), { occurred_at, ...f } = fields, up = T.follow && one(T.follow, f[T.parent]);
@@ -295,7 +389,7 @@ export function makeStore({ backend, storage, space, now = () => Date.now(), onl
     });
     win.document.addEventListener('visibilitychange', () => { if (!win.document.hidden && Q.list().length) flush(); });
   }
-  return { add, read, peek, correct, flush, status, onStatus, watchRead, watchAdd };
+  return { add, read, peek, inspect, count, wrote, offers, versions, mint, minted, correct, flush, status, onStatus, watchRead, watchAdd };
 }
 // net 沒送到（等一下再試）、auth 登入過期、access 沒有這個檔的權限、bad 內容不被接受
 function kindOf(e) {
@@ -355,6 +449,8 @@ function sheetBackend() { // 不對外匯出：別的檔拿不到直接寫試算
 
 // ---------- 連線：權限只要 drive.file（只碰得到使用者選過的檔） ----------
 export const scopes = SCOPE;
+/** 「生活數據」的網址，只給問 AI 的開場白用：請能寫試算表的 AI 照規則附加一列 */
+export const sheetLink = 'https://docs.google.com/spreadsheets/d/' + LIFE_SHEET_ID + '/edit';
 export const openStore = () => makeStore({ backend: sheetBackend(), storage: window.localStorage, space: LIFE_SHEET_ID });
 /** 登入的是哪個帳號（用同一個 drive.file 權限問得到），只拿來記在這台、下次不用再選 */
 export async function account() {

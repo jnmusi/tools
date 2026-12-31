@@ -1,7 +1,7 @@
 // 讀寫模組的規則測試：不開瀏覽器，用假的後端。規則出處是規格書第四節。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeStore, effective, TABLES, iso } from '../../life/store.js';
+import { makeStore, effective, TABLES, iso, mint, minted } from '../../life/store.js';
 
 const T0 = Date.parse('2026-03-11T10:05:00+08:00');
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -20,7 +20,7 @@ function world(o = {}) {
 const row = (id, o = {}) => ({ id, op: 'create', corrects_id: '', occurred_at: '2026-03-11T09:00:00+08:00', local_date: '2026-03-11', source: 'life_page', written_at: '2026-03-11T09:00:00+08:00', ...o });
 const at = hm => `2026-03-11T${hm}:00+08:00`;
 
-test('對外的動作只有新增、讀取、更正，其餘是送出狀況；peek 是不等網路的讀取；手錶另有一讀一加', () => { assert.deepEqual(Object.keys(world().open()).sort(), ['add', 'correct', 'flush', 'onStatus', 'peek', 'read', 'status', 'watchAdd', 'watchRead']); });
+test('對外的動作只有新增、讀取、更正，其餘是送出狀況；peek 是不等網路的讀取；inspect 只看不改；手錶另有一讀一加', () => { assert.deepEqual(Object.keys(world().open()).sort(), ['add', 'correct', 'count', 'flush', 'inspect', 'mint', 'minted', 'offers', 'onStatus', 'peek', 'read', 'status', 'versions', 'watchAdd', 'watchRead', 'wrote']); });
 test('手錶那一加：只寫 watch_daily、來源固定、編號格式固定、同編號只加一次、不能作廢', async () => {
   const W = world(), s = W.open(), r = { id: 'watch_20260311_sync_00', op: 'create', corrects_id: '', occurred_at: at('07:12'), local_date: '2026-03-11', sleep_min: 400, note: 'x' }; await s.read('watch_daily');
   assert.equal(s.watchAdd(r), true); assert.equal(s.watchAdd(r), false); const L = (await s.read('watch_daily')).watch_daily; assert.deepEqual(L.map(x => [x.id, x.source, x.sleep_min]), [[r.id, 'watch_script', 400]]); assert.deepEqual(s.status().items.map(x => x.table), ['watch_daily']);
@@ -51,6 +51,44 @@ test('寫入格式：共同七欄、編號、空值留空、當地日期；設�
   const { id, ...rest } = W.rows.water_logs[0]; assert.deepEqual(rest, { op: 'create', corrects_id: '', occurred_at: '2026-03-10T23:50:00+08:00', local_date: '2026-03-10', source: 'life_page', written_at: at('10:05'), amount_ml: 250, note: '' });
   assert.equal(W.rows.settings[0].op, 'create'); assert.equal(W.rows.settings[0].is_active, true);
   assert.throws(() => S.correct('settings', W.rows.settings[0].id, { setting_value: '9' }), /add/);
+});
+test('常吃清單：漏了名稱的一列不算一版，照用前一版；日期被存成數字也認得', () => {
+  const f = (id, o) => row(id, { food_code: 'f1', food_name: '芋頭粥', energy_kcal: 300, is_active: true, confirm_status: 'confirmed', ...o }), L = effective('foods', [f('a'), f('b', { source: 'claude', written_at: at('09:30'), food_name: '', energy_kcal: 1 })]); assert.deepEqual(L.map(r => [r.id, r.energy_kcal]), [['a', 300]]);
+  const [g] = effective('foods', [f('c', { source: 'claude', estimated_on: 46092, local_date: 46092 })]); assert.deepEqual([g.estimated_on, g.local_date], ['2026-03-11', '2026-03-11']);
+});
+const mem = () => { const m = new Map(); return { get length() { return m.size; }, key: i => [...m.keys()][i] ?? null, getItem: k => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); }, removeItem: k => { m.delete(k); } }; };
+const shop = (raw, t = T0) => makeStore({ backend: { read: async () => ({ foods: raw, meals: [], meal_items: raw }), ids: async () => new Set(), append: async () => {} }, storage: mem(), space: 'x', now: () => t, locks: null, win: null });
+const F1 = { food_code: 'f1', food_name: '芋頭粥', energy_kcal: 300, is_active: true, confirm_status: 'pending', source: 'claude' }, id8 = n => 'food_20260311_090000_aaaaaaa' + n;
+test('別的入口寫的列哪裡不對：說出哪一格、有沒有收；自己寫的不說', async () => {
+  const s = shop([row(id8(1), F1), row(id8(2), { ...F1, food_code: 'f2', energy_kcal: '300大卡', sodium_mg: -1, confidence: '高', written_at: '2026-03-11 09:00', serving_desc: 46024 }), row('', F1), row(id8(4), { ...F1, food_code: 'f4', source: 'life_page', energy_kcal: 'x' }), row(id8(1), F1), row(id8(6), { ...F1, op: 'correct', corrects_id: id8(1) })]); await s.read('foods');
+  assert.deepEqual(s.inspect('foods').map(b => [b.i, b.lost, b.bad.map(x => x.col)]), [[1, false, ['written_at', 'serving_desc', 'energy_kcal', 'sodium_mg', 'confidence']], [2, true, ['id']], [4, true, ['id']], [5, true, ['op']]]); assert.match(s.inspect('foods')[0].bad[2].why, /寫成「300大卡」，不是單純的數字/); assert.deepEqual(s.inspect('foods', 3).map(b => b.i), [4, 5]); assert.equal(s.count('foods'), 6);
+});
+test('頁面發的編號：代號填錯、來源填成頁面都不收；寫入時間填錯也照發的時刻排；換一台也驗得出來', async () => {
+  const id = mint('foods', 'f1', T0), old = row('o', { ...F1, source: 'life_page', food_code: 'f2', food_name: '蒸南瓜' }), mine = row('p', { ...F1, source: 'life_page' }), ai = o => row(id, { ...F1, energy_kcal: 9, written_at: '2030-01-01T00:00:00+08:00', ...o }); assert.match(id, /^food_20260311_100500_qa[a-z0-9]{6}$/);
+  const E = L => effective('foods', L, T0).map(r => [r.food_code, r.id]); assert.deepEqual(E([old, mine, ai({ food_code: 'f2' })]), [['f2', 'o'], ['f1', 'p']]); assert.deepEqual(E([mine, ai({ source: 'life_page' })]), [['f1', 'p']]); assert.deepEqual(E([mine, ai({})]), [['f1', id]]);
+  assert.deepEqual(E([ai({}), row('q', { ...F1, source: 'life_page', written_at: at('10:06') })]), [['f1', 'q']], '之後在頁面改的算數'); const n = mint('foods', null, T0); assert.deepEqual(E([row(n, { ...F1, food_code: n })]), [[n, n]]); assert.equal(minted('foods', 'food_20260311_090000_k3f9x2ab'), null);
+  const pre = mint('meal_items', 'meal_a', T0, true); assert.equal(pre.length + 2, 'item_20260311_100500_k3f9x2ab'.length); assert.equal(minted('meal_items', pre + '01').again, true); const it = (k, m) => row(pre + k, { source: 'muse', meal_id: m, item_name: '麵', servings: 1 }); assert.deepEqual(effective('meal_items', [it('01', 'meal_a'), it('02', 'meal_b')], T0).map(r => r.id), [pre + '01']);
+});
+test('不是頁面發的編號：新的一道可以加，不能換掉別人的那一道；未來的不收；在頁面改的一定算數', async () => {
+  const mine = row('p', { ...F1, source: 'life_page' }), E = L => effective('foods', L, T0).map(r => r.id); assert.deepEqual(E([mine, row(id8(1), { ...F1, written_at: at('09:30') })]), ['p']); assert.deepEqual(E([mine, row(id8(1), { ...F1, food_code: 'zz' })]), ['p', id8(1)]); assert.deepEqual(E([mine, row(id8(1), { ...F1, source: 'manual', written_at: at('09:30') })]), [id8(1)]); assert.deepEqual(E([row(id8(1), { ...F1, written_at: '2026-03-11T20:20:00+08:00' })]), []);
+  const raw = [row(id8(1), { ...F1, source: 'manual', written_at: '2026-03-11T20:20:00+08:00' })], s = shop(raw); await s.read('foods'); s.add('foods', { food_code: 'f1', food_name: '芋頭粥', energy_kcal: 150 }); assert.equal(s.peek('foods').rows[0].energy_kcal, 150); assert.equal(s.versions('foods', 'f1').length, 2);
+});
+/* 讓亂數照指定的字出來：letters 是末段前幾個字，後面的補 a */
+const rigged = async (letters, fn) => { const real = crypto.getRandomValues.bind(crypto), AZ = 'abcdefghijklmnopqrstuvwxyz0123456789'; let n = 0; crypto.getRandomValues = a => { const w = letters[n++]; if (!w) return real(a); a.forEach((_, i) => { a[i] = Math.max(0, AZ.indexOf(w[i] ?? 'a')); }); return a; }; try { return await fn(); } finally { crypto.getRandomValues = real; } };
+test('頁面自己的編號末段碰巧是 qa、qb 開頭：自己產生時避開；已經寫進去的舊列照樣讀得到', async () => {
+  for (const [t, f] of [['foods', { food_name: '涼拌豆干' }], ['meal_items', { meal_id: 'm1', item_name: '麵', servings: 1 }]]) for (const w of ['qa', 'qb', 'qa234567']) await rigged([w, w], async () => { const s = shop([]); await s.read(t); const r = s.add(t, { ...f }); assert.ok(r && r.id, t + ' ' + w + ' 不見了'); assert.doesNotMatch(r.id, /_q[ab][^_]*$/); assert.equal(s.peek(t).rows.length, 1); });
+  for (const src of ['life_page', 'muse', 'manual']) { const tail = ['qa3f9x2b', 'qbzzzz01', 'qa000000'], F = tail.map((x, i) => row('food_20260311_090000_' + x, { ...F1, source: src, food_code: 'c' + i })), I = tail.map(x => row('item_20260311_090000_' + x, { source: src, meal_id: 'm1', item_name: '麵', servings: 1 })); assert.equal(effective('foods', F, T0).length, 3, src); assert.equal(effective('meal_items', I, T0).length, 3, src); }
+});
+test('大量隨機編號一列都不少；發給 AI 的每一個都驗得過、不重複，代號換掉就對不上', () => {
+  let x = 20261231; const rnd = n => { x = (Math.imul(x, 1103515245) + 12345) >>> 0; return Math.floor(x / 65536) % n; }, AZ = 'abcdefghijklmnopqrstuvwxyz0123456789', N = 200000, id = (p, q) => `${p}_20260311_09${String(rnd(60)).padStart(2, '0')}${String(rnd(60)).padStart(2, '0')}_${q}${Array.from({ length: 8 - q.length }, () => AZ[rnd(36)]).join('')}`;
+  for (const [t, p, o] of [['foods', 'food', { food_name: '麵', is_active: true, confirm_status: 'confirmed' }], ['meal_items', 'item', { meal_id: 'm1', item_name: '麵', servings: 1 }]]) for (const src of ['life_page', 'muse']) { const seen = new Set(), L = []; while (L.length < N / 4) { const k = id(p, ''); if (seen.has(k)) continue; seen.add(k); L.push(row(k, { ...o, food_code: 'c' + L.length, source: src })); } assert.ok(L.filter(r => /_q[ab]/.test(r.id)).length > 30, '樣本裡要有碰巧的'); assert.equal(effective(t, L, T0).length, L.length, t + ' ' + src); }
+  const got = new Set(); for (let i = 0; i < 3000; i++) { const a = mint('foods', i % 3 ? 'f' + i : null, T0 + Math.floor(i / 10) * 1000, i % 2 === 1), m = minted('foods', a), b = mint('meal_items', 'meal_' + i, T0 + i * 1000) + '01', k = minted('meal_items', b); assert.ok(m && m.fits(i % 3 ? 'f' + i : 'self') && m.again === (i % 2 === 1)); assert.ok(k && k.fits('meal_' + i)); assert.ok(!got.has(a) && !got.has(b)); got.add(a).add(b); }
+  let miss = 0; for (let i = 0; i < 3000; i++) if (minted('foods', mint('foods', 'f' + i, T0 + 9e6 + i * 1000)).fits('g' + i)) miss++; assert.ok(miss < 12, '認錯代號 ' + miss);
+});
+test('沒經過頁面直接改清單已有的一道：不換，列出來問；用新的或不要以後就不再問', async () => {
+  const mine = row('food_20260311_080000_aaaaaaa1', { ...F1, source: 'life_page' }), ai = row(id8(2), { ...F1, energy_kcal: 320, protein_g: '12克', written_at: at('09:30') }), raw = [mine, ai], s = shop(raw); await s.read('foods'); assert.equal(s.peek('foods').rows[0].energy_kcal, 300); const [o] = s.offers('foods'); assert.deepEqual([o.old.energy_kcal, o.row.energy_kcal, o.row.source, o.bad.map(b => b.col)], [300, 320, 'claude', ['protein_g']]);
+  s.add('foods', { food_code: 'f1', food_name: '芋頭粥', energy_kcal: 300 }); assert.equal(s.offers('foods').length, 0); const s2 = shop([ai, mine]); await s2.read('foods'); assert.equal(s2.offers('foods').length, 0, '比現在這一版早附加的不問'); const s3 = shop([{ ...mine, source: 'claude' }, ai]); await s3.read('foods'); assert.deepEqual([s3.offers('foods').length, s3.peek('foods').rows[0].energy_kcal], [1, 300], '原本是同一家 AI 寫的，一樣要問');
+  const s4 = shop([{ ...mine, source: 'claude' }, row(id8(3), { op: 'void', corrects_id: mine.id, source: 'claude' })]); await s4.read('foods'); assert.deepEqual([s4.peek('foods').rows.length, s4.offers('foods')[0].gone], [1, true], 'AI 要作廢，也先問'); const s5 = shop([{ ...mine, source: 'claude' }, row(id8(3), { ...F1, energy_kcal: 9, written_at: at('07:00') })]); await s5.read('foods'); assert.deepEqual([s5.peek('foods').rows[0].energy_kcal, s5.offers('foods').length], [300, 1], '時間填得比較早也一樣');
 });
 test('不合格的內容不會進待送清單', () => {
   const S = world().open(), no = (t, f, re) => assert.throws(() => S.add(t, f), re);

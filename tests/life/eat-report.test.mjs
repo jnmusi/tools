@@ -74,3 +74,8 @@ test('吃到哪一段：照時間走；自己換下一樣、回上一樣都算�
   assert.equal(E.walk(s, 0).need, 860000); assert.equal(E.walk(s, 230000).need, 630000); assert.equal(E.walk(s, 240000).need, 620000);
   s.jumps = [{ at: 46000, seg: 1 }]; eq(w(46), [1, 8, 2, false]); eq(w(46 + 168), [2, 22, 10, false]); s.jumps.push({ at: 60000, seg: 0 }); eq(w(60), [0, 8, 2, false]); s.jumps = [{ at: 3000000, seg: 0, open: true }]; eq(w(3000), [0, null, 40, false], '停住期間的口數不算回去'); eq(w(3023), [0, null, 41, false]); s.jumps = [{ at: 230000, seg: 0, open: true }]; eq(w(600), [0, null, 26, false]);
 });
+
+test('是不是酒：寧可窄，菜名裡有酒不算', () => {
+  for (const x of ['啤酒', '生啤', '生啤 500ml', 'Asahi 生啤', '精釀', '精釀啤酒一杯', '紅酒', '梅酒', '威士忌', '檸檬沙瓦', '雞尾酒', 'IPA', 'highball']) assert.equal(E.isDrink(x), true, x);
+  for (const x of ['紅酒燉牛肉', '啤酒鴨', '米酒水麵', '燒酒雞', '酒釀湯圓', '醉雞', '無酒精啤酒', '啤酒 0.0%', '香檳葡萄', '紅酒果凍', '啤酒和炸雞', '酒精', '乾拌麵', 'beer batter fish', 'ginger ale', '']) assert.equal(E.isDrink(x), false, x); assert.equal(E.isDrink('10% 沙瓦'), true);
+});

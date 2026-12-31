@@ -102,8 +102,8 @@
   }
   /* 進行中的事：吃飯、午休。蓋過平常的名稱，按下去就回到那裡 */
   var doing = function () {
-    var out = {}, E = LIFE.eat, s = E && E.now, k = LIFE.keep('nap'), left;
-    if (s) { left = s.end ? 0 : Math.ceil(E.at(s, Date.now()).remain / 60000); out.meal = { b: s.end ? '這一餐還沒記下' : E.pausedNow(s) ? '吃飯暫停中' : '正在吃飯', small: s.end ? '按這裡接著記' : left > 0 ? '還剩 ' + left + ' 分鐘' : '預計的時間到了', go: function () { LIFE.go('eat'); } }; }
+    var out = {}, E = LIFE.eat, s = E && E.now, k = LIFE.keep('nap');
+    if (s) { out.meal = { b: s.end ? '這一餐還沒記下' : E.pausedNow(s) ? '吃飯暫停中' : '正在吃飯', small: s.end ? '按這裡接著記' : E.ate(s), go: function () { LIFE.go('eat'); } }; }
     if (k) out.nap = { b: k.ended ? '午休還沒存好' : Date.now() < k.until ? '午休中' : '午休還沒記幾點醒', small: k.ended ? '按這裡再試' : Date.now() < k.until ? LIFE.hm(k.until) + ' 叫你' : '按這裡補', go: function () { LIFE.open('nap'); } };
     return out;
   };

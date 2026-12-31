@@ -10,17 +10,17 @@
     var was = r ? r.eaten_pct : null, more = {}, MORE = LIFE.eat.MORE; /* more：脂肪、碳水、纖維、鈉沒有格子可以填，改「吃了多少」時一起換算 */
     /* 更正「吃了多少」時，熱量與蛋白質跟著換算：有品項照品項，沒有就照原本的比例 */
     var eaten = LIFE.art.ate({ none: true, blank: '沒有填', value: r ? was : 100, onchange: function (v) {
-      if (!r || v === null) return; if (items.length) { var m = LIFE.eat.numbers(items, v); MORE.forEach(function (f) { more[f] = m[f]; }); e.set(m.energy_kcal); p.set(m.protein_g); return; }
+      if (!r || v === null) return; if (items.length && typed) return; /* 他剛填的數字就是吃下的，不再換算 */ if (items.length) { var m = LIFE.eat.atPct(r, items, v); MORE.forEach(function (f) { if (m[f] !== undefined) more[f] = m[f]; }); if (m.energy_kcal !== undefined) e.set(m.energy_kcal); if (m.protein_g !== undefined) p.set(m.protein_g); return; }
       var base = was === null ? 100 : was; if (!base) return; MORE.forEach(function (f) { if (r[f] !== null) more[f] = Math.round(r[f] / base * v * 10) / 10; }); [[e, r.energy_kcal], [p, r.protein_g]].forEach(function (x) { if (x[1] !== null) x[0].set(Math.round(x[1] / base * v * 10) / 10); }); } });
     var paid = LIFE.money.box({ meal: r && r.id, at: r && Date.parse(r.occurred_at) }), tied = null;
     var form = G.form({ table: 'meals', title: '餐點', edit: r, photo: true, whenLabel: '什麼時候開始吃', say: '記下了：餐點',
       fields: [r ? null : LIFE.btn('不知道熱量？去問 AI', function () { form.close(); LIFE.go('eat'); }, 's'), LIFE.field('標題', title), h('div', { class: 'log-two' }, LIFE.field('餐別', type)), LIFE.field('吃了多少（點或拖盤子）', eaten), h('div', { class: 'log-two' }, LIFE.field('熱量', e), LIFE.field('蛋白質', p)), h('p', { class: 'm log-hint' }, '填實際吃下的；不知道就空著。'), LIFE.field('店家', place), paid],
       /* 餐點先寫、花費後寫，補送時也照這個順序。改了時刻或店家，跟著這一餐記的花費一起改 */
       save: function (v, t) { var pay = paid.get(), m; if (pay && pay.amount) LIFE.money.safe(v.place, '店家'); if (!r) { m = LIFE.store.add('meals', Object.assign(v, { occurred_at: t })); LIFE.eat.paid(m, pay); tied = pay && pay.use; return m; }
-        if (t.getTime() !== Date.parse(r.occurred_at)) v.occurred_at = t; m = LIFE.store.correct('meals', r.id, v); LIFE.money.sync(m, pay, r); return m; },
+        if (t.getTime() !== Date.parse(r.occurred_at)) v.occurred_at = t; m = LIFE.store.correct('meals', r.id, v); LIFE.money.sync(m, pay, r); if (typed && items.length) LIFE.eat.sawMeal(m, LIFE.eat.mealView(m, items)); /* 看著這些品項改的：之後對方再寫才問 */ return m; },
       undo: function (m) { G.drop('meals', [m]); var L = LIFE.money.linked(m.id).filter(G.mine); G.drop('expenses', L.filter(function (x) { return x.id !== tied; })); if (tied) LIFE.money.attach(tied, null); /* 本來就記好的那一筆只拆開，不作廢 */ },
       data: function () { var m = { energy_kcal: e.get(), protein_g: p.get() }, both = m.energy_kcal !== null && m.protein_g !== null, none = m.energy_kcal === null && m.protein_g === null;
-        return Object.assign(m, more, { title: title.get(), meal_type: type.get(), eaten_pct: eaten.get(), place: place.get(), is_nutrition_complete: none ? null : r && !typed ? r.is_nutrition_complete : both }); } }); /* 沒有動手改數字，齊不齊就照原本的 */
+        return Object.assign(m, more, { title: title.get(), meal_type: type.get(), eaten_pct: eaten.get(), place: place.get(), is_nutrition_complete: none ? null : r && !typed ? r.is_nutrition_complete : both }, r && typed ? { estimated_by: null } : {}); } }); /* 沒有動手改數字，齊不齊就照原本的；動手改了就不再是誰估的，之後 AI 補寫也不會蓋掉 */
     /* 改了「什麼時候開始吃」，「就是這一餐」照改過的時刻找 */
     var look = function () { var d = form.el.querySelector('.wn select'), t = form.el.querySelector('.wn input'); if (!d) paid.at(Date.now()); else if (t && t.value && +d.value <= 31) paid.at(LIFE.at(LIFE.addDays(LIFE.date(), -d.value), t.value).getTime()); };
     LIFE.money.guard(form.foot, paid); form.el.addEventListener('change', look); form.el.addEventListener('click', look);

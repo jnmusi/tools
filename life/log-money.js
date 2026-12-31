@@ -135,7 +135,7 @@
   /* 放按鈕的那一塊：有要連上的花費時，存檔的按鈕先等 check() 過了才真的按下去 */
   M.guard = function (area, box) {
     var pass = false, busy = false; area.addEventListener('click', function (e) {
-      var b = e.target.closest('button'); if (!b || !/記下|存更正|開始/.test(b.textContent)) return; if (pass) { pass = false; return; }
+      var b = e.target.closest('button'); if (!b || !/記下|存更正|第一口/.test(b.textContent)) return; if (pass) { pass = false; return; }
       var v = null; try { v = box.get(); } catch (x) { return; } if (!busy && !(v && v.use)) return;
       e.stopPropagation(); e.preventDefault(); if (busy) return; busy = true; b.setAttribute('aria-busy', 'true');
       box.check().then(function (ok) { busy = false; b.removeAttribute('aria-busy'); if (ok && b.isConnected) { pass = true; b.click(); pass = false; } });
