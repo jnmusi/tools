@@ -1,4 +1,4 @@
-/* 房間上面的一層字：磚選單、左上三個圖示、右上的時間與天氣、角落的小選單、一句話。只畫與收按鍵，要做什麼由 index.js 決定 */
+/* 房間上面的一層字：選單、左上三個圖示、右上的時間與天氣、角落的小選單、一句話。只畫與收按鍵，要做什麼由 index.js 決定 */
 const svg = (d, w = 1.4) =>
   `<svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const ICON = {
@@ -20,26 +20,43 @@ const SKY = {
   rain: () => LOW + '<path d="M8.500 17.500l-1 3M12.500 17.500l-1 3M16.500 17.500l-1 3"/>',
   storm: () => LOW + '<path d="M12.800 15.500l-2.600 3.200h3.200l-2 3"/>',
 };
-/* 磚：go 要走去哪；顏色取自那樣東西 */
+/* 選單的線圖，和左上角同一種線 */
+const LINE = {
+  meal: '<path d="M4 11.500h16a8 8 0 0 1-5.300 7.500H9.300A8 8 0 0 1 4 11.500z"/><path d="m8 8.500 9.500-4.500M10.500 8.500l8.500-2.500"/>',
+  water: '<path d="M6.500 4.500h11l-1.300 15H7.800z"/><path d="M7.200 11.500c1.800-1.100 3.200 1 4.900 0s3-.9 4.700 0"/>',
+  money: '<path d="M6 4.500h11a1.500 1.500 0 0 1 1.500 1.500v12a1.500 1.500 0 0 1-1.500 1.500H6z"/><path d="M9 4.500v15M12 9h3.500M12 12.500h3.500"/>',
+  nap: '<path d="M5.500 11V8.500a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2V11"/><path d="M4 12.500a1.500 1.500 0 0 1 3 0V14h10v-1.500a1.500 1.500 0 0 1 3 0V17H4zM6 17v1.800M18 17v1.800"/>',
+  coffee:
+    '<path d="M6.500 5h11l-3.600 6.200h-3.800z"/><path d="M8.800 13.200h6.400l1.300 4.600a1.300 1.300 0 0 1-1.200 1.700H8.700a1.300 1.300 0 0 1-1.200-1.700z"/><path d="M12 11.200v2"/>',
+  body: '<circle cx="12" cy="6.200" r="2.500"/><path d="M6.500 19.500v-4.200c0-2.800 2-4.300 5.500-4.300s5.500 1.500 5.500 4.300v4.200M9.300 15v4.500M14.700 15v4.500"/>',
+  gym: '<path d="M8.500 12h7M6.500 7.500v9M17.500 7.500v9M4 9.700v4.600M20 9.700v4.600"/>',
+  watch: '<circle cx="12" cy="12" r="5"/><path d="M9.200 7.700 9.800 4h4.400l.6 3.700M9.200 16.300l.6 3.700h4.400l.6-3.700M12 9.800V12l1.500 1"/>',
+  desk: '<rect x="4" y="5" width="16" height="10.500" rx="1.300"/><path d="M12 15.500V19M8.500 19h7M7.500 8.700h4M7.500 11.700h7"/>',
+  sea: '<path d="M8.300 10.500a3.700 3.700 0 0 1 7.400 0"/><path d="M3.500 13.500c1.700-1.200 2.800 1.100 4.300 0s2.700-1.100 4.200 0 2.700 1.100 4.200 0 2.600-1.200 4.300 0M5.500 17.500c1.500-1.100 2.500 1 4 0s2.500-1 4 0 2.500 1 5 0"/>',
+  bath: '<path d="M12 4.500c3 3.600 4.700 6 4.700 8.500a4.700 4.700 0 0 1-9.400 0c0-2.500 1.700-4.900 4.700-8.500z"/><path d="M9.800 13.200a2.300 2.300 0 0 0 2 2.300"/>',
+  more: '<path d="M6 12h.01M12 12h.01M18 12h.01" stroke-width="2.600"/>',
+};
+/* 選單：[走去哪, 小標, 朗讀的完整名稱, 樣式]。小標一律兩個字 */
 const TILES = [
-  ['meal', '吃飯', '158,106,72', 'big'],
-  ['water', '喝水', '108,136,124'],
-  ['money', '記帳', '112,74,60'],
-  ['nap', '午休', '92,110,84'],
-  ['coffee', '咖啡', '104,82,62', 'soon'],
-  ['body', '身體感覺', '150,132,110'],
-  ['gym', '運動', '96,92,82'],
-  ['watch', '手錶', '84,80,72'],
-  ['desk', '行程', '146,116,80', 'soon'],
-  ['sea', '看海', '78,128,122'],
-  ['more', '更多', '122,116,106'],
+  ['meal', '吃飯'],
+  ['water', '喝水'],
+  ['money', '記帳'],
+  ['nap', '午休'],
+  ['coffee', '咖啡', '咖啡，還沒開放'],
+  ['body', '身體', '身體感覺'],
+  ['gym', '運動'],
+  ['watch', '手錶'],
+  ['desk', '行程', '行程，還沒開放'],
+  ['sea', '看海'],
+  ['bath', '盥洗', '盥洗，還沒開放', 'soon'],
+  ['more', '更多'],
 ];
 
 export function makeUI(root, on) {
   root.insertAdjacentHTML(
     'beforeend',
     `<div class="h-room" aria-live="polite"></div>
-    <div class="h-menu away" role="navigation" aria-label="選單">${TILES.map(([go, name, c, cls]) => `<button type="button" data-go="${go}" class="${cls || ''}" style="--c:${c}"><b>${name}</b>${cls === 'soon' ? '<small>還沒開放</small>' : ''}</button>`).join('')}</div>
+    <div class="h-menu away" role="navigation" aria-label="選單">${TILES.map(([go, name, full, cls]) => `<button type="button" data-go="${go}" class="${cls || ''}" aria-label="${full || name}"><i>${svg(LINE[go], 1.35)}</i><b>${name}</b></button>`).join('')}</div>
     <div class="h-left"><button type="button" class="h-home" aria-label="回到門口">${svg(ICON.home)}</button><button type="button" class="h-eye" aria-label="選單">${svg(ICON.tiles)}</button><button type="button" class="h-sound" aria-label="海浪聲">${svg(ICON.sound)}</button></div>
     <div class="h-sub"></div><div class="h-note" aria-live="polite"></div><div class="h-star" aria-live="polite"></div>
     <button type="button" class="h-now" aria-label="現在時間，按一下看窗外的天氣"><span class="t">--:--</span><span class="d"><span class="dd"></span><span class="wi"></span><span class="tp"></span></span></button>`,
@@ -88,18 +105,17 @@ export function makeUI(root, on) {
       root.insertBefore(g, room);
       setTimeout(() => g.remove(), 1200);
     },
-    /* 角落的小選單：[[代號, 字, 顏色, 還沒開放]]；沒有就收起來 */
+    /* 角落的小選單：[[代號, 字, 還沒開放]]；沒有就收起來 */
     choices(list) {
       const k = JSON.stringify(list || []);
       if (k === what) return;
       what = k;
       sub.classList.toggle('on', !!list);
       sub.replaceChildren(
-        ...(list || []).map(([id, name, c, soon]) => {
+        ...(list || []).map(([id, name, soon]) => {
           const b = document.createElement('button');
           b.type = 'button';
           b.dataset.do = id;
-          b.style.setProperty('--c', c);
           b.append(name);
           if (soon) b.append(Object.assign(document.createElement('small'), {textContent: '還沒開放'}));
           b.onclick = () => on.choose(id);
@@ -109,7 +125,6 @@ export function makeUI(root, on) {
     },
     menu(show, mode) {
       menu.classList.toggle('away', !show);
-      menu.classList.toggle('dusk', mode === 1);
       menu.classList.toggle('night', mode === 2);
       eye.setAttribute('aria-pressed', String(show));
       eye.setAttribute('aria-label', show ? '收起選單，只看房間' : '打開選單');

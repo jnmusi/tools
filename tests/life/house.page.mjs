@@ -13,12 +13,12 @@ export default ({ demo, google, row, browser, assert }) => {
 
   demo('房間', '沒有 WebGL：靜態圖加同一套磚，每個入口都到得了，也沒有任何示範的紀錄', async t => {
     await ready(t); eq([(await state(t)).still, await t.run(() => !!document.querySelector('#house img').naturalWidth)], ['none', true]);
-    eq(await t.run(() => [...document.querySelectorAll('.h-menu [data-go]')].map(b => b.dataset.go)), ['meal', 'water', 'money', 'nap', 'coffee', 'body', 'gym', 'watch', 'desk', 'sea', 'more']); no(await t.text('#house'), /番茄麵|雞肉飯|示範/);
+    eq(await t.run(() => [...document.querySelectorAll('.h-menu [data-go]')].map(b => b.dataset.go)), ['meal', 'water', 'money', 'nap', 'coffee', 'body', 'gym', 'watch', 'desk', 'sea', 'bath', 'more']); no(await t.text('#house'), /番茄麵|雞肉飯|示範/);
     for (const [go, pick, want] of [['water', 'water', /喝水/], ['water', 'supp', /保健品/], ['money', '', /花費|記/], ['nap', '', /午休/], ['body', '', /身體/], ['gym', 'stretch', /伸展/]]) {
       await t.tile(go); if (pick) await sub(t, pick); has(await title(t), want, go); await esc(t); assert.equal(await t.count('dialog'), 0); eq((await state(t)).spot, go, '關掉後還在原地'); await t.click('.h-home'); eq((await state(t)).spot, 'door');
     }
     await t.tile('watch'); assert.equal(await t.count('dialog'), 1); await esc(t); await t.click('.h-home');
-    for (const go of ['coffee', 'desk']) { await t.tile(go); has(await t.text('.h-room'), /還沒開放/); assert.equal(await t.count('dialog'), 0); await t.click('.h-home'); }
+    for (const go of ['coffee', 'desk', 'bath']) { await t.tile(go); has(await t.text('.h-room'), /還沒開放/); assert.equal(await t.count('dialog'), 0); await t.click('.h-home'); }
     await t.tile('gym'); await sub(t, 'fitness'); has(await t.text('.h-room'), /健身[\s\S]*還沒開放/); await sub(t, 'office'); has(await t.text('.h-room'), /辦公室伸展[\s\S]*還沒開放/); await t.click('.h-home');
     await t.tile('meal'); await t.until(() => location.hash === '#eat' && document.querySelector('#main .pg-eat'), '吃飯流程');
   });
@@ -72,6 +72,12 @@ export default ({ demo, google, row, browser, assert }) => {
     await t.run(() => LIFE.go('log')); await t.tick(3000); await real(200); eq((await state(t)).sound.running, false); await t.page.goBack(); await t.tick(300); await real(200); eq((await state(t)).sound.running, true); await t.click('.h-sound'); eq(await t.run(() => [document.querySelector('.h-sound').getAttribute('aria-pressed'), localStorage.getItem('life-house-sound')]), ['false', '0']);
   });
   demo('房間', '直接開功能頁：不載 3D，回房間才載', async (t, D) => { await t.tick(500); assert.ok(!D.files.some(f => /props|still-/.test(f))); await t.btn('房間', 'nav'); await ready(t); eq((await state(t)).spot, 'door'); }, { at: 'log' });
+
+  for (const [width, height] of [[360, 640], [412, 915], [800, 1280], [1280, 800]]) demo('滿版', `系統字放大 1.3 倍，${width}x${height}：小標和小選單不折行、不疊在一起、不超出`, async t => {
+    await t.page.setViewportSize({ width, height }); await t.tick(200); await ready(t); eq(await t.run(() => [document.querySelector('[data-go=body]').innerText.trim(), document.querySelector('[data-go=body]').getAttribute('aria-label')]), ['身體', '身體感覺']);
+    const big = sel => t.run(sel => { const L = [...document.querySelectorAll(sel)], S = L.map(e => parseFloat(getComputedStyle(e).fontSize)); L.forEach((e, i) => { e.style.fontSize = S[i] * 1.3 + 'px'; }); return L.filter(e => { const r = document.createRange(); r.selectNodeContents(e); const b = r.getBoundingClientRect(), p = e.closest('button').getBoundingClientRect(); return b.left < Math.max(0, p.left - .5) || b.right > Math.min(innerWidth, p.right + .5) || b.bottom > innerHeight || (e.tagName !== 'BUTTON' && b.height > S[i = L.indexOf(e)] * 1.3 * 1.8); var i; }).map(e => e.innerText); }, sel);
+    eq(await big('.h-menu b'), []); await t.tile('gym'); eq(await big('.h-sub button, .h-sub small'), []); eq(await t.run(() => { const r = document.querySelector('.h-sub').getBoundingClientRect(); return [r.left >= 0, r.right <= innerWidth]; }), [true, true]);
+  });
 
   /* 真的 3D：慢，所以集中在一個情境 */
   demo('房間 3D', '畫得出來、走過去才打開、離開就停、回來接著畫、直橫都滿版', async t => {

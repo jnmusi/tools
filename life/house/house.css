@@ -5,16 +5,15 @@
 .h-veil{position:absolute;inset:0;background:#23211E;opacity:0;pointer-events:none;transition:opacity .22s ease}
 #house button{font:inherit;color:inherit;touch-action:manipulation;min-width:44px;min-height:44px}#house button:focus-visible{outline:2px solid #FFF3DC;outline-offset:2px}
 
-/* 磚 */
-.h-menu{position:absolute;z-index:3;left:50%;bottom:max(14px,env(safe-area-inset-bottom));width:min(440px,calc(100vw - 24px));transform:translate(-50%,0);display:grid;grid-template-columns:repeat(4,1fr);grid-auto-rows:56px;gap:6px;transition:opacity .5s ease}
-#house .h-menu button,.h-sub button{--c:120,98,76;border-radius:11px;background:linear-gradient(165deg,rgba(var(--c),.40),rgba(var(--c),.58));-webkit-backdrop-filter:blur(9px) saturate(1.1);backdrop-filter:blur(9px) saturate(1.1);box-shadow:inset 0 1px 0 rgba(255,255,255,.26),inset 0 0 0 1px rgba(255,255,255,.09);text-shadow:0 1px 4px rgba(30,20,10,.38);text-align:center}
-#house .h-menu button{min-width:0;min-height:0;font-size:15px;white-space:nowrap;letter-spacing:.09em;text-indent:.09em;transition:background .3s}#house .h-menu button:active{background:rgba(var(--c),.85)}
-.h-menu b{font-weight:inherit}#house .h-menu .big{grid-column:span 2;font-size:17px}.h-menu .soon b{opacity:.8}.h-menu small,.h-sub small{display:block;font-size:11px;letter-spacing:.04em;text-indent:.04em;opacity:.85}
-#house .h-menu.dusk button{background:linear-gradient(165deg,rgba(var(--c),.44),rgba(var(--c),.62))}#house .h-menu.night button{background:linear-gradient(165deg,rgba(var(--c),.30),rgba(var(--c),.44))}
+/* 選單：透明小方塊、細線圖示、兩個字的小標。手機兩排、每排六格，寬的畫面一排 */
+.h-menu{position:absolute;z-index:3;left:50%;bottom:max(16px,env(safe-area-inset-bottom));transform:translate(-50%,0);display:flex;flex-wrap:wrap;justify-content:center;gap:12px 0;width:min(384px,calc(100vw - 12px));transition:opacity .5s ease}
+#house .h-menu button{flex:0 0 16.66%;min-width:0;min-height:0;display:flex;flex-direction:column;align-items:center;gap:6px}
+.h-menu i{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;background:rgba(52,38,28,.26);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);box-shadow:inset 0 0 0 1px rgba(255,250,240,.20);transition:background .25s,scale .15s}.h-menu.night i{background:rgba(255,240,215,.10)}#house .h-menu button:active i{background:rgba(255,248,235,.34);scale:.95}
+.h-menu svg{width:25px;height:25px;display:block;stroke-width:1.35;filter:drop-shadow(0 1px 2px rgba(30,20,10,.35))}
+.h-menu b{font-weight:400;font-size:12.5px;line-height:1;letter-spacing:.12em;text-indent:.12em;white-space:nowrap;text-shadow:0 0 6px rgba(30,20,10,.65),0 1px 2px rgba(30,20,10,.6)}.h-menu .soon{opacity:.5}
 .h-menu.away{opacity:0;pointer-events:none;visibility:hidden;transition:opacity .35s ease,visibility 0s .35s}
-@media(min-width:700px){.h-menu{grid-template-columns:repeat(6,1fr);width:min(760px,calc(100vw - 40px))}}
-@media(min-width:1000px){.h-menu{grid-template-columns:repeat(12,1fr);width:min(1080px,calc(100vw - 40px));grid-auto-rows:60px}#house .h-menu button{letter-spacing:.05em;text-indent:.05em}}
-@media(max-height:480px){.h-menu{grid-auto-rows:50px}#house .h-menu button{font-size:14px;letter-spacing:.02em;text-indent:.02em}}
+@media(min-width:700px){.h-menu{width:min(880px,calc(100vw - 40px));flex-wrap:nowrap;gap:0}#house .h-menu button{flex:1 1 0}.h-menu i{width:52px;height:52px;border-radius:16px}.h-menu svg{width:28px;height:28px}.h-menu b{font-size:13.5px}}
+@media(max-height:480px){.h-menu{bottom:max(9px,env(safe-area-inset-bottom))}.h-menu i{width:42px;height:42px;border-radius:13px}.h-menu svg{width:23px;height:23px}.h-menu b{font-size:12px}}
 
 /* 左上三個圖示、右上時間與天氣 */
 .h-left{position:absolute;z-index:4;left:max(8px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));display:flex;color:#FFFBF2;filter:drop-shadow(0 1px 4px rgba(35,22,12,.55))}
@@ -27,8 +26,9 @@
 /* 一句話、角落的小選單、星星的介紹 */
 .h-room{position:absolute;z-index:3;left:24px;right:24px;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 58px);text-align:center;font-size:21px;letter-spacing:.2em;text-indent:.2em;text-shadow:0 1px 6px rgba(30,16,6,.75),0 0 2px rgba(30,16,6,.6);opacity:0;transition:opacity .7s ease;pointer-events:none}.h-room.on{opacity:1}.h-room small{display:block;font-size:16px;letter-spacing:.06em;text-indent:0;margin-top:8px;line-height:1.6}
 .h-room.must{bottom:max(96px,15%)}
-.h-sub{position:absolute;z-index:3;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:7px;opacity:0;visibility:hidden;transition:opacity .5s}.h-sub.on{opacity:1;visibility:visible}
-#house .h-sub button{min-width:104px;height:56px;padding:0 14px;font-size:16px;letter-spacing:.06em;white-space:nowrap;background:linear-gradient(165deg,rgba(var(--c),.50),rgba(var(--c),.68))}
+/* 小選單：一條分段的玻璃列 */
+.h-sub{position:absolute;z-index:3;left:50%;bottom:max(20px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;max-width:calc(100vw - 24px);border-radius:16px;background:rgba(52,38,28,.34);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:inset 0 0 0 1px rgba(255,250,240,.20);opacity:0;visibility:hidden;transition:opacity .5s}.h-sub.on{opacity:1;visibility:visible}
+#house .h-sub button{flex:1 1 auto;min-width:80px;min-height:52px;padding:4px clamp(9px,3vw,20px);font-size:15px;line-height:1.25;letter-spacing:.06em;white-space:nowrap;text-shadow:0 1px 3px rgba(30,20,10,.5)}#house .h-sub button+button{box-shadow:inset 1px 0 0 rgba(255,250,240,.18)}#house .h-sub button:active{background:rgba(255,248,235,.16)}.h-sub small{display:block;font-size:11px;letter-spacing:.04em;opacity:.8}
 .h-note{position:absolute;z-index:3;left:0;right:0;bottom:calc(max(20px,env(safe-area-inset-bottom)) + 74px);text-align:center;font-size:16px;letter-spacing:.06em;text-shadow:0 1px 6px rgba(20,14,8,.8);opacity:0;transition:opacity .6s;pointer-events:none}.h-note.on{opacity:1}
 .h-star{position:absolute;z-index:3;left:50%;bottom:max(34px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(340px,calc(100vw - 48px));color:#FFFBF0;text-align:center;text-shadow:0 1px 8px rgba(12,10,8,.9);opacity:0;transition:opacity .6s;pointer-events:none}.h-star.on{opacity:1}
 .h-star .n{font-size:26px;letter-spacing:.12em;text-indent:.12em}.h-star .s{font-size:14px;opacity:.82;margin-top:6px;letter-spacing:.05em}.h-star .x{font-size:16px;line-height:1.7;margin-top:10px;white-space:pre-line}

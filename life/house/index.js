@@ -13,12 +13,12 @@ const calm = matchMedia('(prefers-reduced-motion:reduce)').matches,
 const modeOf = h => (h >= 6 && h < 16 ? 0 : h >= 16 && h < 19 ? 1 : 2);
 const first = modeNow();
 
-/* 每個地方有什麼：[代號, 名稱, 顏色, 還沒開放]。一樣就直接打開，兩樣以上先出小選單 */
+/* 每個地方有什麼：[代號, 名稱, 還沒開放]。一樣就直接打開，兩樣以上先出小選單 */
 const HERE = {
   meal: [['eat']],
   water: [
-    ['water', '喝水', '108,136,124'],
-    ['supp', '保健品', '150,120,92'],
+    ['water', '喝水'],
+    ['supp', '保健品'],
   ],
   supp: [['supp']],
   money: [['money']],
@@ -26,9 +26,9 @@ const HERE = {
   body: [['body']],
   watch: [['watch']],
   gym: [
-    ['fitness', '健身', '150,96,72', 1],
-    ['stretch', '在家伸展', '92,110,84'],
-    ['office', '辦公室伸展', '96,104,108', 1],
+    ['fitness', '健身', 1],
+    ['stretch', '在家伸展'],
+    ['office', '辦公室伸展', 1],
   ],
 };
 const LATER = {
@@ -167,8 +167,7 @@ armed = !!(history.state && history.state.house); // 在房間裡重新整理過
 /* 字跟著狀態走 */
 function sync() {
   const {spot} = H.st,
-    list =
-      !H.walk && !menu && (spot === 'vinyl' && sound ? [['record', sound.playing ? '停下唱片' : '放唱片', '112,74,60']] : HERE[spot] && HERE[spot].length > 1 ? HERE[spot] : null);
+    list = !H.walk && !menu && (spot === 'vinyl' && sound ? [['record', sound.playing ? '停下唱片' : '放唱片']] : HERE[spot] && HERE[spot].length > 1 ? HERE[spot] : null);
   ui.choices(list || null);
   ui.menu(H.ok && !H.walk && (menu || (spot === 'door' && !quiet)), H.mode);
   ui.sound(sound ? sound.on : true);
