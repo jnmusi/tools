@@ -260,10 +260,10 @@ weather.load();
 const busy = () => !!(window.LIFE && window.LIFE.noisy && window.LIFE.noisy());
 sound = (await import('./sound.js' + V)).makeSound(H, busy);
 
+if (!H.shown) await new Promise(ok => (H.onshow = ok)); // 直接開功能頁的：等真的回到房間才載
 try {
   if (!document.createElement('canvas').getContext('webgl2')) throw new Error('沒有 WebGL');
   if (typeof DecompressionStream === 'undefined') throw new Error('瀏覽器太舊');
-  if (!H.shown) await new Promise(ok => (H.onshow = ok)); // 直接開功能頁的：等真的回到房間才載
   let late = 0;
   const slow = new Promise((_, no) => (late = setTimeout(() => no(new Error('太久沒載完')), 45000)));
   await Promise.race([start(), slow]);
