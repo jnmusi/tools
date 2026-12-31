@@ -15,8 +15,10 @@ function tail(el,text,ok){ if(el&&ok&&text)el.textContent+='；模型選 '+NV.md
 var done0=dkDone; dkDone=function(sp,s,ok){ done0(sp,s,ok); tail(sp.querySelector('.gmsg'),s.text,ok); };
 var open0=chatOpen; chatOpen=function(b,c,ok){ var box=b.parentNode; open0(b,c,ok); if(!c.long)tail(box&&box.querySelector('.chatnote'),c.text,ok); };
 
-/* ---- 要用電腦：開場白裡有一行「要用電腦：是」 ---- */
-var PC=/(^|\n)[ \t]*要用電腦[：:][ \t]*是/;
+/* ---- 要用電腦：開場白的「建議模型：Opus/中（要用電腦）」；0.11.0 另起一行的「要用電腦：是」照認 ---- */
+var PC=/(^|\n)(?=[^\n]*建議模型[：:][^\n]*[（(]要用電腦[）)]|[ \t]*要用電腦[：:][ \t]*是)[^\n]*/;
+/* 用量超前降階時整個值會換掉，標記補回去 */
+var dg0=uzDgApply; uzDgApply=function(text){ var r=dg0(text); if(r&&NV.isPc(text)&&!NV.isPc(r.text))r.text=r.text.replace(/建議模型[：:][^\n]*/,function(m){ return m+'（要用電腦）'; }); return r; };
 NV.isPc=function(text){ return PC.test(String(text||'')); };
 NV.pcs=function(){ return String(CF.pcs||'家裡電腦|公司電腦').split(/[|｜\n]/).map(function(x){return x.trim()}).filter(Boolean); };
 /* 電腦上：每次都問，不套用上次記住的開法（app.js 會來問這裡） */
@@ -26,9 +28,9 @@ window.addEventListener('click',function(ev){ if(!IS_PHONE||ev.defaultPrevented|
   if(pk){ ev.preventDefault(); ev.stopPropagation(); var sp=pk.closest('.gatec'), b=sp._b, c=CHATS[b.dataset.chatcopy], v=pk.dataset.pcpick; sp.replaceWith(b); if(!v||!c)return; c.pc=v; c.text=c.text.replace(PC,function(m){ return m+'\n要用的電腦:'+v+'(第一則回覆先確認連到的是這台,不是就停下來說)'; }); if(b.dataset.ev)EVOK[b.dataset.ev]=Date.now(); b.click(); return; }
   var t=ev.target.closest('button.chatbtn[data-chatcopy]'), k=t&&CHATS[t.dataset.chatcopy]; if(!k||k.pc||!NV.isPc(k.text))return;
   ev.preventDefault(); ev.stopPropagation(); var s=document.createElement('span'); s.className='gatec'; s._b=t; s.innerHTML='<span class="gmsg">這件要用電腦，用哪一台？</span>'+NV.pcs().map(function(x){ return '<button type="button" class="mini" data-pcpick="'+esc(x)+'">'+esc(x)+'</button>'; }).join('')+'<button type="button" class="mini" data-pcpick="">取消</button><span class="pcn">貼上後，在「＋」的「裝置」選同一台再送出</span>'; t.replaceWith(s); },true);
-/* 點開一件事 → 更多：自己勾。只在開場白有「建議模型」那一行時給，寫在它下面一行 */
+/* 點開一件事 → 更多：自己勾。只在開場白有「建議模型」那一行時給，接在模型後面 */
 NV.pcCan=function(e){ return e.kind==='claude'&&(e.isRev||e.fork)&&!e.finished&&!e.lvFork&&!!uzPgModel(e)&&NV.addCals().some(function(x){return x[0]===e.calId}); };
-NV.pcDesc=function(d,on){ d=String(d||''); var off=d.replace(/(?:\n|<br\s*\/?>)[ \t]*要用電腦[：:][^\n<]*/g,''); if(!on)return off; var br=!/\n/.test(off)&&/<br/i.test(off)?'<br>':'\n'; return off.replace(/建議模型[：:][^\n<]*/,function(m){ return m+br+'要用電腦：是'; }); };
+NV.pcDesc=function(d,on){ d=String(d||''); var off=d.replace(/(?:\n|<br\s*\/?>)[ \t]*要用電腦[：:][^\n<]*/g,'').replace(/(建議模型[：:][^\n<]*?)[（(]要用電腦[）)]/,'$1'); return on?off.replace(/(建議模型[：:][^\n<]*?)([ \t]*)(?=\n|<|$)/,'$1（要用電腦）$2'):off; };
 NV.pcGo=async function(id){ var e=EVX[id], on=e&&!NV.isPc(e.opener); if(!e)return; if(busy||writing)return hint('正在讀寫日曆，等一下再按一次'); writing=true; lock(true); status('<span class="st">寫入日曆</span>');
   try{ var g=await api.get(e.calId,id), d=NV.pcDesc(g.description,on); if(d===String(g.description||''))throw {code:'changed',message:'日曆上的內容變了，請重新讀取'}; if(d.length>8000)throw {code:'long',message:'說明太長，寫不下'}; await api.update({calendarId:e.calId,eventId:id,description:d,notificationLevel:'NONE'}); var ev=await api.get(e.calId,id), role=NV.roleOf(e.calId);
     state.events[role]=(state.events[role]||[]).map(function(x){ return x.id===id?slim(ev):x; }); wroteMark([{calId:e.calId,id:id,ev:ev}]); undo=null; save(); writing=false; render(); note('<span class="ok">'+(on?'記下了，開的時候會先問用哪裡開':'拿掉了，照平常的方式開')+'</span>'); }
@@ -51,7 +53,7 @@ NV.ncPop=function(){ var P=NV.ncProjs(); if(P.indexOf(C.p)<0)C.p='';
 /* 需求裡像機器行的（日期開頭、①②、預計工時…）前面加「・」，不然讀回來會被當成紀錄行拿掉 */
 var MARK=/^\s*(?:\d{4}-\d{2}-\d{2}|[①-⑥]|預計工時|日期固定|等候|重要度|上游歸屬|儀表板|建議模型|要用電腦|回訪事件|日曆[：:])/;
 NV.ncBody=function(){ var td=SM.nowTaipei(), en=function(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }, n=C.n.trim().replace(/\s+/g,' ');
-  var o=['建議模型：'+C.m].concat(C.pc?['要用電腦：是']:[],['命名：本對話名稱「'+en(n)+'」，第一則回覆開頭與結尾各用程式碼區塊給一次','上游：每日行程｜回報到：無','要做的一件事：'+en(n),'需求：'],en(C.t.trim()).split('\n').map(function(l){ return MARK.test(l)?'・'+l.trim():l; }),['只做這件事；目標或標準不清楚先問；做完結案。']);
+  var o=['建議模型：'+C.m+(C.pc?'（要用電腦）':'')].concat(['命名：本對話名稱「'+en(n)+'」，第一則回覆開頭與結尾各用程式碼區塊給一次','上游：每日行程｜回報到：無','要做的一件事：'+en(n),'需求：'],en(C.t.trim()).split('\n').map(function(l){ return MARK.test(l)?'・'+l.trim():l; }),['只做這件事；目標或標準不清楚先問；做完結案。']);
   return {calendarId:NV.ncCal(),summary:'開：'+n,description:'① '+C.p+'｜無\n② '+o.join('\n')+'\n'+td+' 行程頁新增',notificationLevel:'NONE',useDefaultReminders:false,availability:'AVAILABILITY_BUSY',allDay:true,startTime:td.slice(0,10)+'T00:00:00Z',endTime:SM.addDays(td.slice(0,10),1)+'T00:00:00Z'}; };
 NV.ncGo=async function(how){ C.err=!C.p?'先選在哪個專案。':!C.n.trim()?'寫一下對話名稱。':C.t.trim().length<5?'需求多寫一點，Claude 才知道要做什麼。':''; if(C.err)return render(); if(busy||writing)return hint('正在讀寫日曆，等一下再按一次');
   var b=NV.ncBody(); if(b.description.length>7500){ C.err='需求太長，日曆記不下，縮短一點。'; return render(); }
