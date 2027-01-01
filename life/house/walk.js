@@ -268,16 +268,20 @@ export function makeWalk(H, veil) {
     const ya = Math.atan2(fx - st.x, fy - st.y);
     go({pos: [fx, fy, 1.5], yaw: Math.abs(wrap(ya - st.yaw)) < 0.9 ? st.yaw : ya, pitch: Math.max(st.pitch, -0.3)});
   }
-  /* 桌邊與門口的位置：直的畫面近一點、往下看一點 */
+  /* 開場與門口的位置。橫的畫面：站在唱片機旁，窗、電腦桌、廚房、圓桌一眼看完；直的畫面：坐在桌邊，近一點、往下看一點 */
+  let was = null;
   function fitTo(tall) {
     const D = SPOTS.door,
       S = SPOTS.seat;
-    S.pos = tall ? [0.2, -1.6, 1.22] : [0.17, -1.74, 1.2];
-    S.at = tall ? [0.17, 0.9, 0.55] : [0.17, 1.2, 0.48];
+    S.pos = tall ? [0.2, -1.6, 1.22] : [-1.63, -2.2, 1.42];
+    S.at = tall ? [0.17, 0.9, 0.55] : [0.46, 1.2, 0.98];
     Object.assign(S, lookAt(S.pos, S.at));
     D.pos = tall ? [-0.15, -3.2, 1.56] : [-0.15, -3.5, 1.45];
     D.at = tall ? [-0.2, 0.7, 0.15] : [-0.1, 1.6, 0.85];
     Object.assign(D, lookAt(D.pos, D.at));
+    const turned = was !== null && was !== tall;
+    was = tall;
+    if (turned && st.spot === 'seat' && H.ok && H.shown) go(S, {noHist: true, force: true}); // 平板轉方向：換到那個方向的位置
   }
   const home = () => {
     hist = [];

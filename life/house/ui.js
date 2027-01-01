@@ -41,7 +41,7 @@ export function makeUI(root, on) {
     'beforeend',
     `<div class="h-room" aria-live="polite"></div>
     <div class="h-menu away" role="navigation" aria-label="選單">${TILES.map(([go, name, full, area, box, art]) => `<button type="button" data-go="${go}" data-name="${full || name}" aria-label="${full || name}" style="grid-area:${area}"><svg viewBox="0 0 ${box}" preserveAspectRatio="${go === 'watch' ? 'xMaxYMid meet' : 'xMaxYMin slice'}" aria-hidden="true">${art}</svg><b>${name}</b><small></small></button>`).join('')}</div>
-    <div class="h-left"><button type="button" class="h-home" aria-label="回到桌邊">${svg(ICON.home)}</button><button type="button" class="h-eye" aria-label="所有入口" aria-expanded="false">${svg(ICON.tiles)}${svg(ICON.close)}</button><button type="button" class="h-sound" aria-label="聲音">${svg(ICON.sound)}</button></div>
+    <div class="h-left"><button type="button" class="h-home" aria-label="回到開場的位置">${svg(ICON.home)}</button><button type="button" class="h-eye" aria-label="所有入口" aria-expanded="false">${svg(ICON.tiles)}${svg(ICON.close)}</button><button type="button" class="h-sound" aria-label="聲音">${svg(ICON.sound)}</button></div>
     <div class="h-sub"></div><div class="h-note" aria-live="polite"></div><div class="h-star" aria-live="polite"></div>
     <a class="h-radio" target="_blank" rel="noopener noreferrer"></a>
     <div class="h-top"><button type="button" class="h-now" aria-label="現在時間，按一下看窗外的天氣"><span class="t">--:--</span><span class="d"><span class="dd"></span><span class="wi"></span><span class="tp"></span></span></button><div class="h-sleep"></div></div>`,
