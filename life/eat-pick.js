@@ -124,10 +124,10 @@
     } else {
       list = E.list(P, D.foods, function () { E.hold(P); tally(); }, true); var lack = E.foodLacks(D.foods);
       body = h('div', { class: 'eat-food' }, E.offerRow(LIFE.refresh), E.foodBar(D.foods), E.mealBar(D.meals, D.meal_items), E.askLine(), list,
-        h('div', { class: 'pa-rows' }, PA.row({ name: '手填一樣', value: '', onclick: list.typeIn }), D.foods.length ? PA.row({ name: '整理常吃清單', value: lack ? lack + ' 道缺熱量或蛋白質' : '', cls: 'eat-tidy', onclick: E.foodTidy }) : null, paid));
+        h('div', { class: 'pa-rows' }, PA.row({ name: '手填一樣', value: '', onclick: list.typeIn }), D.foods.length ? PA.row({ name: '整理常吃清單', value: lack ? lack + ' 道缺熱量或蛋白質' : '', cls: 'eat-tidy', onclick: E.foodTidy }) : null), paid);
     }
     time = E.timeRow(P, usual, items); tally();
     var foot = PA.foot(PA.go('吃第一口', function () { E.first({ P: P, D: D, time: time, paid: paid, items: items() }); }), null, [warn, sum, time]); foot.append(h('p', { class: 'pa-hint' }, '坐好再按，按了才開始計時')); foot.classList.add('eat-go');
-    PA.put(el, body, foot); if (paid) LIFE.money.guard(foot, paid);
+    PA.put(el, body, foot); if (paid) { LIFE.money.guard(foot, paid); E.payUp(body, paid); }
   };
 })(LIFE.h);

@@ -22,6 +22,8 @@ export async function device(browser, { size = 'phone', fake = makeFakeLife(), i
   const D = { ctx, fake, errors: [], files: [], last: Date.now() };
   await ctx.clock.install({ time: Date.parse(now) - 1000 }); await ctx.clock.pauseAt(Date.parse(now));
   if (init) await ctx.addInitScript(init);
+  /* 明暗跟著窗外、不看裝置：要看深色的情境就等於在「更多」選了深色 */
+  if (scheme === 'dark') await ctx.addInitScript(() => { try { localStorage.setItem('life-theme', 'dark'); } catch { /* 沒有網址時存不了 */ } });
   /* 平常當作沒有 WebGL（房間用靜態圖、人物用平面圖，快）；要測 3D 的情境加 gl: true */
   if (!gl) await ctx.addInitScript(() => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return /webgl/.test(k) ? null : g.call(this, k, ...a); }; });
   await ctx.exposeFunction('__pick', o => { const q = JSON.parse(o); fake.picks.push(q); if (fake.pickOk) (q.ids === WATCH_SHEET_ID ? fake.old : fake).picked = true; return fake.pickOk; });
@@ -46,10 +48,15 @@ export async function device(browser, { size = 'phone', fake = makeFakeLife(), i
     t.list = async () => { if (await page.evaluate(() => !!document.querySelector('#main .pg-home') && !document.querySelector('dialog[open]') && (LIFE.go('log'), true))) { await t.until(() => document.querySelector('#main .pg-log'), '今天的紀錄'); await t.tick(200); } };
     /** 房間裡沒有下面那排選單：先按小方格打開，再從磚進去 */
     t.tile = async id => { if (!await page.locator('.h-menu:not(.away)').count()) await t.click('.h-eye'); await page.locator(`[data-go=${id}]:visible`).click({ timeout: 30000 }); await t.tick(300); };
-    t.click = async (s, has) => { if (/^nav /.test(s) && await page.evaluate(() => !!document.querySelector('#main .pg-home'))) { if (has === '房間') return; await t.tile(has === '吃飯' ? 'meal' : 'more'); if (has === '記一筆') await t.click('dialog button', '記一筆'); return; } if (/^\.log-(list|day)\b|前一天|後一天|^#main \[data-entry|^\[data-tile/.test(s)) await t.list(); let l = page.locator(s + ':visible'); if (has) l = l.filter({ hasText: has }); await l.last().click({ timeout: 30000 }); await t.tick(120); };
+    t.click = async (s, has) => { if (/^nav /.test(s) && has === '房間' && await page.evaluate(() => document.documentElement.hasAttribute('data-paper'))) { s = '.pa-x'; has = undefined; } /* 紙頁沒有選單，叉叉就是回房間 */ if (/^nav /.test(s) && await page.evaluate(() => !!document.querySelector('#main .pg-home'))) { if (has === '房間') return; await t.tile(has === '吃飯' ? 'meal' : 'more'); if (has === '記一筆') await t.click('dialog button', '記一筆'); return; } if (/^\.log-(list|day)\b|前一天|後一天|^#main \[data-entry|^\[data-tile/.test(s)) await t.list(); let l = page.locator(s + ':visible'); if (has) l = l.filter({ hasText: has }); await l.last().click({ timeout: 30000 }); await t.tick(120); };
     t.btn = (has, within = '') => t.click((within ? within + ' ' : '') + 'button', has);
     t.fill = async (label, v) => { await page.locator(`[aria-label="${label}"]:visible`).last().fill(String(v)); await t.tick(20); };
     t.pick = async (label, text) => { await page.locator(`select[aria-label="${label}"]:visible`).last().selectOption({ label: text }); await t.tick(20); };
+    /** 吃飯：大概吃多久的面板；用餐中右上角的「其他」；沒吃完先停；關掉面板 */
+    t.time = () => t.click('.eat-long'); t.shut = () => t.click('dialog [aria-label="關閉"]'); t.other = async name => { await t.click('.pa-side .ic'); if (name) await t.click('dialog .pa-row', name); }; t.early = () => t.other('先吃到這裡'); t.hush = async () => { await t.other(); await t.click('dialog .tg', '提示音'); await t.shut(); };
+    /** 「記好了」→ 回房間 → 再開吃飯（下一餐） */
+    t.next = async () => { await t.click('.pa-go', '回房間'); await t.until(() => document.documentElement.dataset.at === 'home', '回房間'); await page.evaluate(() => LIFE.go('eat')); await t.tick(300); };
+    t.tidy = async name => { await t.click('.eat-tidy'); await t.click('dialog .pa-row', name); };
     /** 伸展先開「今天的狀況」；要測起身伸展的從「起身動一動」進去。清單沒填的環境本來就直接開起身伸展 */
     t.small = async () => { await t.tick(300); if (await t.count('.log-rh-sum')) { await t.btn('起身動一動', 'dialog'); await t.tick(200); } };
     /** 在頁面裡跑：t.run(() => LIFE.store.add(...)) */
@@ -57,7 +64,7 @@ export async function device(browser, { size = 'phone', fake = makeFakeLife(), i
     t.status = () => page.evaluate(() => { const s = LIFE.store.status(); return { pending: s.pending, stuck: s.stuck, state: s.state }; });
     t.shot = async f => { await page.screenshot({ path: f }); };
     /** 版面：不會左右捲、沒有元素超出畫面右邊 */
-    t.fits = async what => { const r = await page.evaluate(() => { const w = innerWidth, scr = e => { for (let p = e.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth + 1) return true; return false; }; const root = document.querySelector('dialog[open]') || document.body; return [...root.querySelectorAll('*')].filter(e => { const b = e.getBoundingClientRect(); return b.width && !e.closest('.h-glow') && !e.ownerSVGElement /* 圖裡面被裁掉的部分不算，整張圖還是要在邊界內 */ && (b.right > w + 1 || b.left < -1) && !scr(e); }).slice(0, 3).map(e => e.tagName + '.' + e.className); }); assert.deepEqual(r, [], (what || '畫面') + '超出左右邊界'); };
+    t.fits = async what => { const r = await page.evaluate(() => { const w = innerWidth, scr = e => { for (let p = e.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth + 1) return true; return false; }; const root = document.querySelector('dialog[open]') || document.body; return [...root.querySelectorAll('*')].filter(e => { const b = e.getBoundingClientRect(); return b.width && !e.closest('.h-glow, #paper-bg') /* 背景那張模糊的圖故意放大一點，外框有裁 */ && !e.ownerSVGElement /* 圖裡面被裁掉的部分不算，整張圖還是要在邊界內 */ && (b.right > w + 1 || b.left < -1) && !scr(e); }).slice(0, 3).map(e => e.tagName + '.' + e.className); }); assert.deepEqual(r, [], (what || '畫面') + '超出左右邊界'); };
     /** 一頁看完：主要區塊不用捲 */
     t.noScroll = async () => { const r = await page.evaluate(() => { const e = document.querySelector('#main .pg'); return e.scrollHeight - e.clientHeight; }); assert.ok(r <= 1, '要捲 ' + r + 'px 才看得完'); };
     /** 假資料模式 */

@@ -227,8 +227,8 @@
     }); };
     E.head = { title: title, sub: 'AI 估的，共 ' + R.items.length + ' 樣' };
     var body = h('div', { class: 'eat-food eat-rep' }, F.length ? h('button', { type: 'button', class: 'eat-look' + (bad.length ? ' bad' : ''), onclick: all }, h('span', null, bad.length ? bad.length + ' 個地方可能不對，看一下' : F.length + ' 個小提醒'), LIFE.icon('chev')) : null, top,
-      h('div', { class: 'eat-list' }, rows, R.reason ? h('p', { class: 'm' }, '為什麼這樣排：' + R.reason) : null), h('div', { class: 'pa-rows' }, PA.row({ name: '少了一樣？加上去', value: '', onclick: function () { edit(R, -1, []); } }), paid, keep));
+      h('div', { class: 'eat-list' }, rows, R.reason ? h('p', { class: 'm' }, '為什麼這樣排：' + R.reason) : null), h('div', { class: 'pa-rows' }, PA.row({ name: '少了一樣？加上去', value: '', onclick: function () { edit(R, -1, []); } }), keep), paid);
     var foot = PA.foot(ctx.timed ? PA.go('記下', log) : PA.go('吃第一口', function () { go(function () { E.first({ P: P, D: D, time: time, paid: paid, items: R.items, rep: true }); }); }), [ctx.timed ? null : PA.alt('先記下', log), PA.alt('換一份', again)], [W.length ? h('div', { class: 'eat-warn' }, W.map(function (t) { return h('p', null, t); })) : null, time]); foot.classList.add('eat-go');
-    PA.put(el, body, foot); LIFE.money.guard(foot, paid);
+    PA.put(el, body, foot); LIFE.money.guard(foot, paid); E.payUp(body, paid);
   };
 })(LIFE.h);

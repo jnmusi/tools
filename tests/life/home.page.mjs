@@ -32,7 +32,7 @@ export default ({ google, demo, assert }) => {
   }, { at: 'log' });
   google('紀錄頁', '斷線時記一筆：數字先變，上面寫還沒送出', async t => { t.fake.mode = 'offline'; await t.click('#main [data-entry=water]'); await t.btn('150 cc', 'dialog'); await t.btn('記下', 'dialog'); await t.tick(4000); assert.match(await t.text('[data-tile=water]'), /150 cc/); assert.match(await t.text('#pill'), /1 筆還沒送出/); }, fresh({}, { at: 'log' }));
   demo('紀錄頁', '用餐中、午休中：看得出來，按了回得去', async t => {
-    await t.click('#main [data-entry=eat]'); await t.btn('選好了'); await t.btn('吃第一口'); await t.tick(2000); await t.run(() => LIFE.go('log')); await t.tick(600); assert.match(await t.text('[data-tile=food]'), /正在吃飯\s*剛開始/); await t.tick(186e3); assert.match(await t.text('[data-tile=food]'), /吃了 3 分鐘/); assert.match(await t.text('.day-eat'), /回到用餐\s*吃了 3 分鐘/); await t.click('#main [data-entry=meal]'); assert.equal(await t.run(() => location.hash), '#eat');
+    await t.click('#main [data-entry=eat]'); await t.btn('吃第一口'); await t.tick(2000); await t.run(() => LIFE.go('log')); await t.tick(600); assert.match(await t.text('[data-tile=food]'), /正在吃飯\s*剛開始/); await t.tick(186e3); assert.match(await t.text('[data-tile=food]'), /吃了 3 分鐘/); assert.match(await t.text('.day-eat'), /回到用餐\s*吃了 3 分鐘/); await t.click('#main [data-entry=meal]'); assert.equal(await t.run(() => location.hash), '#eat');
     await t.run(() => { LIFE.eat.drop(); LIFE.go('log'); }); await t.tick(600); await t.click('#main [data-entry=nap]'); await t.btn('開始午休', 'dialog'); await t.tick(400); await t.page.keyboard.press('Escape'); await t.tick(900); assert.match(await t.text('[data-tile=nap]'), /午休中\s*\d\d:\d\d 叫你/);
   }, { at: 'log' });
 };

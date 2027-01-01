@@ -52,7 +52,7 @@ LIFE.eat = {};
   /* 吃了多久，只說這個，不說剩多少。上面那一條和首頁房間共用 */
   E.ate = function (s, t) { var m = Math.floor(E.at(s, t === undefined ? Date.now() : t).active / MIN); return m < 1 ? '剛開始' : '吃了 ' + m + ' 分鐘'; };
   /* 哪一天的哪一餐：今天的只說餐別 */
-  E.day = function (t) { var d = LIFE.date(t), n = LIFE.at(LIFE.date(), '12:00') - LIFE.at(d, '12:00'); return n < 432e5 ? '' : n < 1296e5 ? '昨天的' : E.md(d) + '的'; };
+  E.day = function (t) { var d = LIFE.date(t), n = LIFE.at(LIFE.date(), '12:00') - LIFE.at(d, '12:00'); return n < 432e5 ? '' : n < 1296e5 ? '昨天的' : E.md(d) + ' 的'; };
   E.md = function (d) { return +d.slice(5, 7) + '/' + +d.slice(8, 10); };
   E.fullDay = function (t) { var d = LIFE.date(t); return E.md(d) + ' 週' + '日一二三四五六'[LIFE.at(d, '12:00').getDay()]; };
   E.called = function (t, type) { return E.day(t) + E.typeName(type); };
@@ -80,6 +80,8 @@ LIFE.eat = {};
 
   /* ---- 花多少 ---- 可以略過。金額只存在花費表，餐點不另存；格子和寫法都在 log-money.js */
   E.payBox = function (P) { return LIFE.money.box({ slim: true, value: P.spent, onchange: function (v) { P.spent = v; P.touched = true; E.askTime(P); E.hold(P); } }); };
+  /* 剛才記過一筆、問是不是這一餐的時候：放到最上面才看得到；沒有在問就留在清單下面，不擋路 */
+  E.payUp = function (body, box) { var see = function () { if (box.el.classList.contains('tight')) body.classList.add('payup'); }; see(); LIFE.store.read('expenses').then(function () { setTimeout(see, 0); }).catch(function () { /* 讀不到就不問 */ }); };
   E.paid = function (m, v) { return v && v.use ? LIFE.money.attach(v.use, m.id) : v && v.amount ? LIFE.money.add({ amount: v.amount, pay: v.pay, meal: m.id, at: m.occurred_at, shop: m.place }) : null; };
 
   /* ---- 開始 ---- o：{ spent 花多少（可沒有）, meal 已經記好的一餐（可沒有）, type, items, plan, until, title, extra, eat 拿來排順序的品項（不給就是 items）, cut 時間不夠先吃到幾成, onmeal(餐點) 寫好餐點以後 } */
