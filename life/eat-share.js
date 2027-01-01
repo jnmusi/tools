@@ -107,7 +107,7 @@
 
   /* 為了問 AI 已經先記了一列、又按「改內容」回來的：接著用那一列，不再多記一餐 */
   E.adopt = function (P, items, t, pct) {
-    var a = E.ask, old = a && a.made && a.mealId ? E.mealBy(a.mealId) : null; if (!old) return null; var k = E.askMeal();
+    var old = E.linked(); if (!old) return null; var k = E.askMeal();
     LIFE.store.correct('meals', old.id, Object.assign({ occurred_at: t, meal_type: E.typeOf(P), eaten_pct: pct, title: k.title || (items.length ? E.title(items) : old.title) }, P.ppl ? E.peopleCols(P.ppl) : {})); if (items.length) E.addItems(old.id, items);
     E.recount(old.id, {}); var m = E.mealBy(old.id); k.onmeal(m); return m;
   };

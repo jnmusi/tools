@@ -65,9 +65,23 @@ export default ({ google, assert }) => {
   for (const [name, how] of [['重打', t => t.fill('這餐點了什麼', '編的新菜')], ['改選清單', t => t.click('.eat-name', '芋頭粥')]]) google('吃完才記', `問 AI → 改內容 → 字清光再${name} → 記下：還是同一餐`, async t => {
     await done(t); await askMeal(t); await retype(t, () => how(t)); await t.btn('記下', '.pa-foot'); await t.tick(600); eq(await t.run(() => LIFE.store.peek('meals').rows.length), 1);
   }, world());
-  google('吃完才記', '現在要吃：字清光重打再請 AI 算，還是同一餐；清光以後放到下一餐才吃，不會蓋掉上一餐', async t => {
+  google('吃完才記', '現在要吃：字清光重打再請 AI 算，還是同一餐', async t => {
     await askMeal(t); await retype(t, () => t.fill('這餐點了什麼', '編的新菜')); await t.btn('請 AI 算'); await t.tick(600); eq(await t.run(() => LIFE.store.peek('meals').rows.map(m => m.title)), ['編的新菜']);
-    await retype(t, async () => {}); await t.tick(61 * M); await t.run(() => LIFE.go('home')); await t.run(() => LIFE.go('eat')); await t.tick(400); await done(t); await t.click('.eat-name', '芋頭粥'); await t.btn('記下', '.pa-foot'); await t.tick(600); eq(await t.run(() => LIFE.store.peek('meals').rows.length), 2);
+  }, world());
+  const fruit = async t => { await done(t); await t.click('.eat-name', '芋頭粥'); await t.btn('記下', '.pa-foot'); await t.tick(600); }, kept = async t => { const L = await t.run(() => LIFE.store.peek('meals').rows.map(m => m.title)); eq(L.length, 2, L.join('、')); };
+  const hour = async (t, D, n) => { await D.ctx.clock.fastForward(n * 60 * M); await t.run(() => LIFE.go('home')); await t.run(() => LIFE.go('eat')); await t.tick(400); };
+  google('吃完才記', '改內容以後沒改完就去記別的：上一餐不會被蓋掉', async (t, D) => {
+    await askMeal(t); await retype(t, () => t.run(() => LIFE.go('home'))); await D.ctx.clock.fastForward(30 * M); await t.run(() => LIFE.go('eat')); await t.tick(400); eq(await t.count('.eat-link:not([hidden])'), 0); await fruit(t); await kept(t);
+  }, world());
+  google('吃完才記', 'AI 已經寫好，改內容把字清光再選別的：另外記一餐，原本的熱量還在', async t => {
+    await askMeal(t); const s = await text(t); await t.btn('改內容'); await t.tick(300); write(t, reply(s, FILL(MEALN), 2)); await back(t); await t.tick(400); await t.fill('這餐點了什麼', ''); await t.tick(200); await fruit(t); await kept(t); eq(await t.run(() => LIFE.store.peek('meals').rows.map(m => m.energy_kcal).sort()), [300, 530]);
+  }, world());
+  google('吃完才記', '改內容放了五小時才改寫：預設另外記、畫面講明；按「改那一餐」就是改原本的', async (t, D) => {
+    await askMeal(t); await t.btn('改內容'); await t.tick(300); has(await t.text('.eat-link'), /正在改 .*編的午餐|正在改 \d\d:\d\d/); await hour(t, D, 5); has(await t.text('.eat-link'), /會另外記一餐/); await t.fill('這餐點了什麼', '編的晚餐'); await done(t); await t.btn('記下', '.pa-foot'); await t.tick(600); await kept(t);
+    await t.next(); await done(t); await askMeal(t); await t.btn('改內容'); await t.tick(300); await t.btn('另外記一餐'); await t.tick(200); await t.btn('改那一餐'); await t.tick(200); await t.fill('這餐點了什麼', '編的宵夜'); await t.btn('記下', '.pa-foot'); await t.tick(600); eq((await t.run(() => LIFE.store.peek('meals').rows.map(m => m.title))).filter(x => x === '編的宵夜').length, 1); eq(await t.run(() => LIFE.store.peek('meals').rows.length), 3);
+  }, world());
+  google('吃完才記', '改內容時按「另外記一餐」：原本那餐不動', async t => {
+    await done(t); await askMeal(t); await t.btn('改內容'); await t.tick(300); await t.btn('另外記一餐'); await t.tick(200); await t.fill('這餐點了什麼', '編的新菜'); await t.btn('記下', '.pa-foot'); await t.tick(600); await kept(t);
   }, world());
   const row = (id, f, o) => rawRow('meals', id, '2026-03-10T20:08:00+08:00', f, o);
   google('一起吃', '以前記的一餐：補人數、調每一道，照品項重算；合計是自己填的就不動', async t => {

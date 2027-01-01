@@ -25,7 +25,7 @@
   function cue(sound, buzz) { if (!E.now.quiet) LIFE.beep(sound); if (LIFE.cfg('pace.vibration_enabled') === true) LIFE.buzz(buzz); }
   /* 在別頁時，最上面那一條。字有變才重畫，才不會按不到 */
   function bar(a, s) { var t = s.end ? E.called(s.start, s.type) + '還沒記下' : E.pausedNow(s) ? '吃飯暫停中，點這裡回去' : '正在吃飯，' + E.ate(s); if (t !== live) { live = t; LIFE.live('eat', { text: t, go: function () { LIFE.go('eat'); } }); } }
-  E.leave = function () { view = null; live = ''; if (E.now) bar(E.at(E.now, E.now.end ? E.now.end.at : Date.now()), E.now); };
+  E.leave = function () { view = null; live = ''; if (E.askLeft) E.askLeft(); if (E.now) bar(E.at(E.now, E.now.end ? E.now.end.at : Date.now()), E.now); };
   document.addEventListener('visibilitychange', function () { if (!document.hidden && timer) tick(); });
 
   var pause = function (on) { var s = E.now, P = s.pauses.map(function (p) { return p.slice(); }), t = Date.now(); if (on === E.pausedNow(s)) return; if (on) P.push([t, null]); else P[P.length - 1][1] = t; E.patch({ pauses: P, seen: t }); last = null; LIFE.sound.ready(); if (!on) keepOn(); LIFE.refresh(); };
