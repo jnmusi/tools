@@ -1085,10 +1085,10 @@ function chime(kind,key,at){ UI.chimeSeen=UI.chimeSeen||{}; if(UI.chimeSeen[key]
   var rep=chimeRep(), pat=chimeVib(rep), sound=chimeBeep(rep), vib=false; try{ if(navigator.vibrate)vib=!!navigator.vibrate(pat); }catch(e){} /* v12.14.1 多輪、震動跟著拉長 */
   (UI.chimeLog=UI.chimeLog||[]).push({kind:kind,key:key,at:Date.now(),sound:sound,vib:vib,rep:rep,ms:Math.round(rep*CH_CYCLE*1000),pat:pat}); if(UI.chimeLog.length>30)UI.chimeLog.shift(); }
 
-/* ---------- v12.12.0 提醒設定：當天新制的計時步驟（早上、晚上分組），每步可選照設定表（預設）、關、30 秒、1 分、2 分，存 live.json 的 remind（兩台同步），
+/* ---------- v12.12.0 提醒設定：當天新制的計時步驟（早上、晚上分組），每步可選照設定表（預設）、關、20 秒（v12.31.1）、30 秒、1 分、2 分，存 live.json 的 remind（兩台同步），
    平板照這個算定時提醒（蓋過 steps repeat_sec；正在計時的那一步下一次提醒就照新頻率）。
    每步旁邊是近 14 天（含今天）已送出的日曆紀錄裡「沒拿滿星的次數／做過次數」（同「紀錄與分析」用的 M.stars；做過＝計時完成給了星的那一次，沒做、忘了記不算），沒拿滿多的排上面 ---------- */
-var RM_OPTS=[['', '照設定表'],['0','關'],['30','30 秒'],['60','1 分'],['120','2 分']], RM_DAYS=14, RM_HOT=2;
+var RM_OPTS=[['', '照設定表'],['0','關'],['20','20 秒'],['30','30 秒'],['60','1 分'],['120','2 分']], RM_DAYS=14, RM_HOT=2;
 function remindKey(slot,k){ return slot+'|'+k; }
 function remindStats(){ var from=addDays(M.today,-(RM_DAYS-1)), o={}; (M.stars||[]).forEach(function(s){ if(!s.isNew||!s.score||s.date<from||s.date>M.today)return;
   s.score.per.forEach(function(p){ if(!p.def||p.def.kind!=='timed'||p.r.state!=='done'||p.r.stars==null||p.r.noStar)return; var k=remindKey(s.slot,p.def.k), q=o[k]||(o[k]={done:0,miss:0}); q.done++; if(+p.r.stars<E.fullOf(ST,p.def))q.miss++; }); });

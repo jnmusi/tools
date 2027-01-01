@@ -957,7 +957,7 @@ function overTop(start){ var m={}; M.stars.forEach(function(s){ if(s.date<start)
 function redeemCount(start){ var m={}, saves=0, delays=0, n=0; M.sets.forEach(function(x){ if(x.date<start)return; n++; if(x.save)saves++; if(x.delay)delays++; x.items.forEach(function(it){ if(/儲存|延後/.test(it))return; var pr=itemInfo(it); if(!m[it])m[it]={k:it,c:0,n:pr?pr.n:null,old:!!(pr&&pr.old)}; m[it].c++; }); });
   return {list:Object.keys(m).map(function(k){return m[k]}).sort(function(a,b){return b.c-a.c}),saves:saves,delays:delays,n:n}; }
 /* 平板定時提醒（同現行管理室） */
-var RM_OPTS=[['', '照設定表'],['0','關'],['30','30 秒'],['60','1 分'],['120','2 分']], RM_DAYS=14, RM_HOT=2;
+var RM_OPTS=[['', '照設定表'],['0','關'],['20','20 秒'],['30','30 秒'],['60','1 分'],['120','2 分']], RM_DAYS=14, RM_HOT=2;
 function remindKey(slot,k){ return slot+'|'+k; }
 function remindStats(){ var from=addDays(M.today,-(RM_DAYS-1)), o={}; (M.stars||[]).forEach(function(s){ if(!s.isNew||!s.score||s.date<from||s.date>M.today)return;
   s.score.per.forEach(function(p){ if(!p.def||p.def.kind!=='timed'||p.r.state!=='done'||p.r.stars==null||p.r.noStar)return; var k=remindKey(s.slot,p.def.k), q=o[k]||(o[k]={done:0,miss:0}); q.done++; if(+p.r.stars<E.fullOf(ST,p.def))q.miss++; }); });

@@ -117,7 +117,8 @@
             ③ 會問一句的暫停（engine kidAsk；meta kid_pause_ask_min／_wait_min／_from）：滿幾分唸一次 texts voice_kp_ask，再過一下大人沒有按「繼續暫停」（running.kpx）
             就到期：平板的碼表從到期那一刻接著走，結束由手機記（running.kpd），平板不寫結束時刻。
             ④ live.json goalLock：選目標、換目標的鈕與選目標頁收起來，目標牌與進度照舊。
-            ⑤ 過了離家時刻可以扣到 0 顆（engine leaveCapOf 的 floor；meta leave_floor0_from）：「最多 N 顆星」那一行 N 可以是 0。 */
+            ⑤ 過了離家時刻可以扣到 0 顆（engine leaveCapOf 的 floor；meta leave_floor0_from）：「最多 N 顆星」那一行 N 可以是 0。
+   v12.31.1（工單 SK-030）：goalLock 時週六結算卡與「上週的週六結算還沒做」那一句只在週六當天出現，週日到週五回到目標小牌子；沒關時照舊留到結算完。 */
 (function(){
 'use strict';
 var ST=window.STAR, SY=window.SYNC, KF=window.KIDFILE, AUTH=window.STAR_AUTH, fillT=window.STAR_TEXT, E=window.STAR_ENGINE, ZY=window.ZY, MU=window.KIDMUSIC||null, SC=window.KIDSCENE||null; /* v12.23.0 場景（../cockpit/scene.js）：沒載入時畫面與行為照舊 */
@@ -855,8 +856,8 @@ function availOf(){ var kv=kvOf(); return kv?Math.max(0,+kv.avail||0):0; }
 function leftOf2(g){ return Math.max(0,priceOf(g.tier)-availOf()); }
 function pctOf(g){ var p=priceOf(g.tier); return p>0?Math.min(100,Math.round(availOf()/p*100)):100; }
 function dayDiff(a,b){ return Math.round((Date.parse(b+'T00:00:00Z')-Date.parse(a+'T00:00:00Z'))/86400000); }
-/* 週六起到那一週結算完（最多到下週五）顯示結算卡 */
-function settleOpen(){ var kv=kvOf(), td=todayTP(); if(!kv||!kv.settleWeek||kv.settled)return false; var dd=dayDiff(kv.settleWeek,td); return dd>=0&&dd<7; }
+/* 週六起到那一週結算完（最多到下週五）顯示結算卡；v12.31.1 大人關掉「孩子可以自己選目標」時只在週六當天顯示，過了週六不再追上週的（工單 SK-030） */
+function settleOpen(){ var kv=kvOf(), td=todayTP(); if(!kv||!kv.settleWeek||kv.settled)return false; var dd=dayDiff(kv.settleWeek,td); return dd>=0&&dd<(goalLock()?1:7); }
 function itemName(it,cls){ return ZY.html(it.name,it.zy||'',cls); }
 function portH(emo,cls){ return '<span class="port'+(cls?' '+cls:'')+'"><span class="art emo">'+esc(emo)+'</span></span>'; }
 /* v12.31.0 大人在管理室關掉「孩子可以自己選目標」（live.json goalLock）：目標牌與進度照舊，選目標、換目標的鈕與選目標頁都收起來 */
