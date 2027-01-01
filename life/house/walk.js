@@ -40,7 +40,7 @@ export function makeWalk(H, veil) {
     nap: {n: '午休', pos: [-2.27, 0.32, 1.06], at: [-0.9, 2.05, 1.15]},
     coffee: {n: '咖啡', pos: [1.72, PC[1] + 0.25, 1.5], at: PC},
     vinyl: {n: '唱片', pos: [PV[0] + 0.12, PV[1] + 1.0, 1.42], at: PV},
-    camera: {n: '家中攝影', pos: [P.frame[0] + 1.75, P.frame[1] - 0.15, 1.5], at: P.frame},
+    camera: {n: '家中攝影', pos: [P.frame[0] + 1.12, P.frame[1] - 0.45, 1.5], at: P.frame},
     cook: {n: '烹飪', pos: [P.stove[0] - 0.95, P.stove[1] + 0.3, 1.5], at: P.stove},
     plant: {n: '盆栽', pos: [-1.38, 0.5, 1.4], at: P.plant},
     sea: {n: '看海', pos: [-0.12, 2.72, 1.56], at: [-0.12, 9, 1.98]},

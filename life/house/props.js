@@ -142,41 +142,6 @@ export function makeProps(H, a, light, m0) {
   }
   H.dirty = 2;
   H.kick();
-  const WAT = {lv: 0.5, to: 0.5};
-  {
-    const g = new THREE.BufferGeometry(),
-      n = 28,
-      ps = [],
-      ix = [];
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * 6.2832,
-        x = Math.cos(a),
-        y = Math.sin(a);
-      ps.push(x, y, 0, x, y, 1);
-      const j = (i + 1) % n;
-      ix.push(i * 2, j * 2, i * 2 + 1, j * 2, j * 2 + 1, i * 2 + 1);
-    }
-    ps.push(0, 0, 1);
-    for (let i = 0; i < n; i++) ix.push(n * 2, i * 2 + 1, ((i + 1) % n) * 2 + 1);
-    g.setAttribute('position', new THREE.Float32BufferAttribute(ps, 3));
-    g.setIndex(ix);
-    const m = new THREE.ShaderMaterial({
-      uniforms: Object.assign({lv: {value: 0.5}, sc: {value: META.water.sc}, c: {value: V3(P.water[0], P.water[1], META.water.z)}}, U),
-      transparent: true,
-      depthWrite: false,
-      vertexShader: `uniform vec3 c; uniform float lv,sc; varying float vZ; void main(){ float h=.012+.205*lv; float r=.071+.016*position.z*h/.25;
-  vec3 p=c+vec3(position.xy*r,position.z*h)*sc; vZ=position.z; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
-  }`,
-      fragmentShader: `precision highp float; uniform vec3 winL,w; uniform float lv; varying float vZ; void main(){ vec3 c=mix(vec3(.80,.86,.82),vec3(.95,.97,.94),smoothstep(.9,1.,vZ))*(w.x+w.y*.85+w.z*.4);
-  gl_FragColor=vec4(pow(c,vec3(1./2.2)),lv<.02?0.:.42+.2*smoothstep(.93,1.,vZ)); }`,
-    });
-    const o = new THREE.Mesh(g, m);
-    o.frustumCulled = false;
-    o.renderOrder = 7.5;
-    scene.add(o);
-    WAT.u = m.uniforms.lv;
-  }
-  H.water = WAT;
   /* 補上另一個時段的光 */
   return (m, colors) => pg.setAttribute('c' + m, new THREE.BufferAttribute(colors, 3, true));
 }

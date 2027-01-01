@@ -155,7 +155,7 @@ export function makeDesk(H, root, {still, back}) {
   }
 
   /* 鏡頭：從站的地方直直推到螢幕正前方，近到螢幕的邊都在畫面外 */
-  const S = () => H.META.screen; // 左上、右上、右下、左下
+  const S = () => H.META.screen.corners.slice().reverse(); // 左上、右上、右下、左下
   function goal() {
     const s = S(),
       mid = [0, 1, 2].map(i => (s[0][i] + s[1][i] + s[2][i] + s[3][i]) / 4),
