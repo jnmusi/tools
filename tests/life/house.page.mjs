@@ -162,7 +162,7 @@ export default ({ demo, google, row, browser, assert }) => {
     await t.run(() => { window.__a = LIFE.alarm('時間到', '', '知道了'); }); await t.tick(600); eq((await state(t)).sound.hush, true); await t.run(() => __a.press('ok')); await t.tick(600); eq((await state(t)).sound.hush, false);
     await t.run(() => LIFE.go('log')); await t.tick(3000); await real(200); eq((await state(t)).sound.running, false); await t.page.goBack(); await t.tick(300); await real(200); eq((await state(t)).sound.running, true); await t.click('.h-sound'); eq(await t.run(() => [document.querySelector('.h-sound').getAttribute('aria-pressed'), localStorage.getItem('life-house-sound')]), ['false', '0']);
   });
-  demo('房間', '直接開功能頁：不載 3D，回房間才載', async (t, D) => { await t.tick(500); assert.ok(!D.files.some(f => /props|still-/.test(f))); await t.btn('房間', 'nav'); await ready(t); eq((await state(t)).spot, 'seat'); }, { at: 'log' });
+  demo('房間', '直接開功能頁：不載 3D，回房間才載', async (t, D) => { await t.tick(500); assert.ok(!D.files.some(f => /props/.test(f)), '功能頁只墊一張房間的圖，不載 3D 的東西'); await t.btn('房間', 'nav'); await ready(t); eq((await state(t)).spot, 'seat'); }, { at: 'log' });
 
   /* ---- 桌邊說的話 ---- */
   const at = hm => `2026-03-11T${hm}:00+08:00`, meal = (hm, type) => rawRow('meals', 'meal_' + type, at(hm), { meal_type: type, title: '編的一餐', eaten_pct: 100 }), drink = (hm, ml) => rawRow('water_logs', 'water_' + hm.slice(0, 2), at(hm), { amount_ml: ml }), dose = (k, s, hm) => rawRow('supplement_logs', 'dose_' + k, at(hm), { supplement_code: s, supplement_name: '編的', schedule_code: k, scheduled_at: at(hm), dose_count: 1 }), took = () => [dose('s1_t1', 's1', '08:10'), dose('s2_t1', 's2', '12:40')];
