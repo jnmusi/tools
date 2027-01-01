@@ -23,6 +23,13 @@
   E.portions = function (m, rows) { var p = E.peopleOf(m); if (!E.together(p)) return rows; var M = m.id ? E.modes(m.id) : {}; return rows.map(function (r) { var x = r.id && M[r.id]; return E.scale(r, E.part(p, x ? x.mode : 'same')); }); };
   /* 分著吃的一餐，要先讀到 meal_shares 才算得對 */
   E.canCount = function (m) { return !E.together(E.peopleOf(m)) || LIFE.store.peek('meal_shares').loaded; };
+  /* 要重算合計，先確定這一餐的品項讀到了；沒讀到就先讀，讀不到不讓改（改了人數、合計卻沒動，之後救不回來） */
+  var reading = false, withItems = function (m, go) {
+    var S = LIFE.store, p = S.peek('meal_items'), has = p.rows.some(function (x) { return x.meal_id === m.id; }), lack = !has && m.energy_kcal !== null && !(S.read.at.get('meal_items') > Date.parse(m.written_at) + 999);
+    if (has || p.loaded && !lack) return go(); /* 沒讀過表卻有品項＝這台剛記的，本來就齊 */
+    if (reading) return; reading = true; var at = location.hash; LIFE.toast('先讀這一餐有哪幾樣…');
+    S.read(['meal_items', 'meal_shares'], { fresh: lack }).then(function (r) { if (r.stale) throw new Error('stale'); if (location.hash === at) go(); }).catch(function (e) { console.warn(e); LIFE.toast('現在讀不到這一餐有哪幾樣，連上線再改', { bad: true }); }).finally(function () { reading = false; });
+  };
 
   E.mealBy = function (id) { return LIFE.store.peek('meals').rows.find(function (x) { return x.id === id; }) || null; };
   /* 這一餐現在的合計是照哪幾樣算的。要在寫入新的人數或每道「以前」問，寫了以後比例變了就對不上
@@ -52,7 +59,7 @@
     var s = LIFE.sheet({ title: '幾個人吃', sub: '一起吃的菜照人數分。自己點的飲料、湯，之後在「每道吃多少」選「自己的」。', body: h('div', { class: 'eat-people' }, h('div', { class: 'eat-line' }, h('span', null, '大人（含自己）'), step('大人', 'adults', 1)), h('div', { class: 'eat-line' }, h('span', null, '小孩'), step('小孩', 'kids', 0)), kidBox, say), foot: [LIFE.btn('好', function () { s.close(); o.onsave(p); }, 'p')] }); draw();
   };
   /* 改記好的那一餐幾個人吃 */
-  E.askPeople = function (m, done, P) { E.peopleSheet({ value: E.peopleOf(m), onsave: function (p) { var ok = null; if (!LIFE.save(function () { ok = E.recount(m.id, E.peopleCols(p)); return true; })) return; told(ok); if (P) { P.ppl = p; E.hold(P); E.askTime(P); } if (done) done(); } }); };
+  E.askPeople = function (m, done, P) { withItems(m, function () { E.peopleSheet({ value: E.peopleOf(m), onsave: function (p) { var ok = null; if (!LIFE.save(function () { ok = E.recount(m.id, E.peopleCols(p)); return true; })) return; told(ok); if (P) { P.ppl = p; E.hold(P); E.askTime(P); } if (done) done(); } }); }); };
   /* 一列「幾個人吃」。m 有給就是改記好的那一餐，沒有就先記在 P */
   E.peopleRow = function (P, m, done) {
     var v = m ? E.peopleOf(m) : P.ppl;
@@ -62,7 +69,8 @@
   /* ---- 每道吃多少 ---- */
   E.dishes = function (m) { return m ? E.mealView(m, LIFE.store.peek('meal_items').rows).use.map(function (y) { return y.r; }) : []; };
   E.canTune = function (m) { return !!m && m.source === 'life_page' && E.together(E.peopleOf(m)) && E.dishes(m).length > 0; };
-  E.tuneSheet = function (m, done) {
+  E.tuneSheet = function (m, done) { withItems(m, function () { tune(m, done); }); };
+  var tune = function (m, done) {
     m = E.mealBy(m.id) || m; var L = E.dishes(m), p = E.peopleOf(m), old = E.modes(m.id), now = {}, sum = h('p', { class: 'eat-cut', role: 'status' });
     L.forEach(function (r) { now[r.id] = old[r.id] ? old[r.id].mode : 'same'; });
     var tell = function () { var n = E.numbers(L.map(function (r) { return E.scale(r, E.part(p, now[r.id])); }), m.eaten_pct === null ? 100 : m.eaten_pct); sum.textContent = '你那份 ' + (E.nums(n.energy_kcal, n.protein_g, n.is_nutrition_complete === false) || '沒填熱量'); };
@@ -79,7 +87,7 @@
     return PA.row({ name: '每道吃多少', cls: 'eat-tuner', value: n ? '調了 ' + n + ' 道' : '平均分', onclick: function () { E.tuneSheet(m, done); } });
   };
   /* 記好的一餐：先問人數，有品項再調每一道。紀錄清單用 */
-  E.shareOf = function (m, done) { E.peopleSheet({ value: E.peopleOf(m), onsave: function (p) { var ok = null; if (!LIFE.save(function () { ok = E.recount(m.id, E.peopleCols(p)); return true; }, {})) return; var x = E.mealBy(m.id); told(ok); if (E.canTune(x)) E.tuneSheet(x, done); else if (done) done(); } }); };
+  E.shareOf = function (m, done) { withItems(m, function () { E.peopleSheet({ value: E.peopleOf(m), onsave: function (p) { var ok = null; if (!LIFE.save(function () { ok = E.recount(m.id, E.peopleCols(p)); return true; }, {})) return; var x = E.mealBy(m.id); told(ok); if (E.canTune(x)) E.tuneSheet(x, done); else if (done) done(); } }); }); };
 
   /* ---- 什麼時候吃的 ---- P.when：now 現在要吃、done 已經吃完；P.at：{ day, hm }，沒有就是剛剛 */
   E.isDone = function (P) { return !!P && P.when === 'done'; };

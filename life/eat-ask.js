@@ -111,9 +111,11 @@
   E.askMeal = function () { var a = E.ask; return { pics: PX.list().length, title: a && a.text ? a.text.replace(/\s+/g, ' ').slice(0, 60) : null, onmeal: function (m) { var L = PX.list().slice(); if (L.length) LIFE.photo.attach('meals', m, L); drop(); } }; };
 
   /* ---------- 畫面：打點了什麼 ---------- 一行字加一顆照片；打了字或附了照片，才出現「請 AI 算」 */
+  /* 字和照片都清空了：這份草稿不留。已經為它記了一列的先留著編號，重打或改選清單才會接在同一餐；放了一小時就不接了，免得下一餐蓋掉它 */
+  var blank = function () { var a = E.ask; if (a && !a.text && !PX.list().length && !PX.busy() && !(a.made && a.mealId && Date.now() - a.at < 36e5)) save(null); };
   E.askLine = function (alone) {
-    var i = h('textarea', { class: 'inp wd', rows: 1, 'aria-label': '這餐點了什麼', placeholder: '打上點了什麼，可以請 AI 算營養', value: E.ask ? E.ask.text : '', oninput: function () { if (E.pick) E.hold(E.pick); patch({ text: i.value.trim() }); if (!alone && !i.value.trim() && !PX.list().length) save(null); } });
-    var box = h('span', { class: 'eat-ths' }), draw = function () { LIFE.fill(box, PX.thumbs(draw), PX.busy() ? h('small', { class: 'm' }, '縮小中…') : null); tell(); if (!alone && E.ask && !E.ask.text && !PX.list().length && !PX.busy()) save(null); };
+    var i = h('textarea', { class: 'inp wd', rows: 1, 'aria-label': '這餐點了什麼', placeholder: '打上點了什麼，可以請 AI 算營養', value: E.ask ? E.ask.text : '', oninput: function () { if (E.pick) E.hold(E.pick); patch({ text: i.value.trim() }); if (!alone) blank(); } });
+    var box = h('span', { class: 'eat-ths' }), draw = function () { LIFE.fill(box, PX.thumbs(draw), PX.busy() ? h('small', { class: 'm' }, '縮小中…') : null); tell(); if (!alone) blank(); };
     var warn = h('p', { class: 'm eat-send' }, E.sheetWarn()), go = alone ? null : LIFE.btn('請 AI 算', E.askGo, 's'), more = h('div', { class: 'eat-askb' }, box, go), tell = function () { var any = !!i.value.trim() || PX.list().length || PX.busy(); more.hidden = !any; warn.hidden = !warn.textContent || !any; }; i.addEventListener('input', tell); tell(); ready.then(draw);
     return h('div', { class: 'eat-ask' }, h('div', { class: 'eat-askl' }, i, PX.button(draw, function () { if (E.pick) E.hold(E.pick); })), more, warn);
   };
