@@ -8,7 +8,7 @@
   var talkBox = function () {
     var v = V.set(), note = h('p', { class: 'm', 'aria-live': 'polite' }), tog = LIFE.toggle({ label: '語音引導', value: v.on, onchange: function (x) { V.keep({ on: x }); if (!x) V.hush(); show(); } }), sp = LIFE.seg({ label: '說話快慢', value: v.rate, options: [{ value: 'slow', label: '慢' }, { value: 'mid', label: '剛好' }, { value: 'fast', label: '快' }], onchange: function (x) { V.keep({ rate: x }); } });
     var more = h('div', { class: 'log-ln' }, sp, LIFE.btn('試聽', function () { V.sample(); setTimeout(show, 50); }, 's')), show = function () { var on = V.set().on, w = V.why(); more.hidden = !on || !!w; note.textContent = !on ? '' : w ? w + '，先用提示音帶。手機可以到設定的「文字轉語音」裝中文語音。' : V.near() ? '這台沒有台灣口音的語音，用的是其他國語語音。' : ''; note.hidden = !note.textContent; };
-    note.textContent = '正在找這台的中文語音'; more.hidden = true; V.ready().then(show); document.addEventListener('life-voice', show); return h('div', { class: 'log-talk' }, tog, more, note);
+    note.textContent = '正在準備語音'; more.hidden = true; V.ready().then(show); document.addEventListener('life-voice', show); return h('div', { class: 'log-talk' }, tog, more, note);
   };
   var open = function () {
     F3.again(); var L = actions(), able = L.filter(function (a) { return a.sec > 0; }), on = able.map(function (a) { return a.code; }), said = h('p', { class: 'm fig-sum', 'aria-live': 'polite' }), sound = LIFE.toggle({ label: '換動作時出聲', value: loud(), onchange: function (v) { LIFE.keep(SND, v); } });

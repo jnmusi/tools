@@ -12,6 +12,8 @@
       D.moves = {}; (d.rehab_moves || []).forEach(function (m) { D.moves[m.move_code] = m; }); D.flows = (d.rehab_flows || []).filter(function (f) { return D.moves[f.move_code]; }); D.watch = (d.watch_daily || []).filter(function (w) { return w.local_date === LIFE.date(); }).sort(function (a, b) { return a.occurred_at < b.occurred_at ? 1 : -1; })[0] || null; V.load(d.rehab_cues); D.ready = D.flows.length > 0; return D.ready;
     }, function () { return false; });
   };
+  /* 只做起身伸展也要：把台詞表和語音包接好，讀不到就照舊用內建語音 */
+  R.deskReady = async function () { await load(); if (!V.has('desk.first')) return false; if (await R.pack.open() !== 'ready') return false; R.pack.warm(V.deskFiles()); return true; };
   var modes = function () { var o = [], seen = {}; D.flows.forEach(function (f) { if (!seen[f.flow_mode]) { seen[f.flow_mode] = 1; o.push({ value: f.flow_mode, label: f.flow_name, slot: f.slot }); } }); return o; };
   var steps = function (mode, lv) { return D.flows.filter(function (f) { return f.flow_mode === mode && f.readiness_level === lv; }).sort(function (a, b) { return a.step_no - b.step_no; }); };
   /* 課表：settings 的 rehab.week，代號 0–6（週日是 0），值像 morning=甲|evening=乙|manual=1|neckOff=丙 */

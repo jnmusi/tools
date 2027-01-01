@@ -17,6 +17,10 @@ LIFE.rehab.voice = (function () {
       url(r).then(function (u) { if (my !== seq) return; var wait = function () { setTimeout(on, 1000 * (.5 + String(r.cue_text).length * .2)); }; if (!u) { wait(); return; } ear = new Audio(u); ear.onended = on; ear.onerror = wait; Promise.resolve(ear.play()).catch(wait); });
     }; go();
   };
+  /* 起身伸展的錄音：台詞表裡情境寫「desk.鍵」。字要和現在要念的一樣才算（動作改過名字就不拿舊錄音念） */
+  var bare = function (t) { return String(t || '').replace(/[\s，。；、！？]/g, ''); };
+  V.desk = function (key, text) { var r = (by['desk.' + key] || []).find(function (x) { return x.file_name && bare(x.cue_text) === bare(text); }), s = r && LIFE.rehab.pack.sec(r.file_name); return s ? { file: r.file_name, sec: s } : null; };
+  V.deskFiles = function () { return Object.keys(by).filter(function (k) { return k.indexOf('desk.') === 0; }).map(function (k) { return by[k][0].file_name; }); };
   /* 這些情境可能念到的檔（輪流的每一句都算），先讀好用 */
   V.files = function (groups) { return [].concat.apply([], groups.map(function (g) { var L = by[g] || [], F = friend ? L.filter(function (r) { return r.tone === 'friend'; }) : []; return (F.length ? F : L.filter(function (r) { return r.tone === 'plain'; })).map(function (r) { return r.file_name; }); })); };
   V.pause = function () { if (ear) { held = ear; ear.pause(); } }; V.resume = function () { if (held && held === ear) Promise.resolve(ear.play()).catch(function () {}); held = null; };
