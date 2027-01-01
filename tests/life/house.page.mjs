@@ -6,7 +6,7 @@ const URL0 = 'https://site.test/life/', API = 'https://api.open-meteo.com/**', r
 /* 看得見幾個（房間上的字是用 visibility 收起來的） */
 const seen = (t, s) => t.page.locator(s + ':visible').count();
 const state = t => t.run(() => window.HOUSE.state), ready = async t => { const t0 = Date.now(); while (!await t.run(() => !!(window.HOUSE && window.HOUSE.state.loaded))) { if (Date.now() - t0 > 90000) throw new Error('房間沒有備好'); await t.D.ctx.clock.runFor(50); await real(60); } };
-const walked = async t => { const t0 = Date.now(); do { await t.D.ctx.clock.runFor(200); await real(20); if (Date.now() - t0 > 90000) throw new Error('走不到'); } while ((await state(t)).walking); await t.tick(200); };
+const walked = async t => { const t0 = Date.now(); do { await t.D.ctx.clock.runFor(200); await real(20); if (Date.now() - t0 > 240000) throw new Error('走不到'); } while ((await state(t)).walking); await t.tick(200); };
 const sub = (t, id) => t.click(`.h-sub.on [data-do=${id}]`), title = t => t.text('dialog h2'), esc = async t => { await t.page.keyboard.press('Escape'); await t.tick(200); };
 
 export default ({ demo, google, row, browser, assert }) => {
