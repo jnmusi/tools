@@ -22,17 +22,18 @@
   async function draw(id, move) {
     var P = LIFE.pages[id], my = ++turn;
     if (cur && cur !== id && LIFE.pages[cur].leave) LIFE.pages[cur].leave();
-    var changed = cur !== id; cur = id; nav(); document.documentElement.dataset.at = id === 'home' ? 'home' : 'page'; if (window.HOUSE) window.HOUSE.show(id === 'home');
-    var body = h('div', { class: 'pg pg-' + id }), top = P.bare ? null : h('header', { class: 'top' }, h('div', { class: 'dt' }, h('h1', null, P.title), h('p', { class: 'm', id: 'sub' }, P.sub ? P.sub() : '')), h('div', { class: 'r', id: 'pill' }));
+    var changed = cur !== id; cur = id; nav(); document.documentElement.dataset.at = id === 'home' ? 'home' : 'page'; if (window.HOUSE) window.HOUSE.show(id === 'home'); LIFE.pa.on(!!P.paper, changed);
+    var body = h('div', { class: 'pg pg-' + id }), top = P.paper ? LIFE.pa.top() : P.bare ? null : h('header', { class: 'top' }, h('div', { class: 'dt' }, h('h1', null, P.title), h('p', { class: 'm', id: 'sub' }, P.sub ? P.sub() : '')), h('div', { class: 'r', id: 'pill' }));
     try {
       var got = P.tables && P.tables.length ? await LIFE.store.read(P.tables) : null; if (my !== turn) return;
       lastRead = got && got.at || lastRead;
       await P.render(body, args[id]); if (my !== turn) return;
-      var keepTop = changed ? 0 : (main.querySelector('.pg') || {}).scrollTop || 0;
-      LIFE.fill(main, top, body); body.scrollTop = keepTop; pill();
+      if (P.paper) LIFE.pa.title(top, P.head());
+      var roll = function () { return P.paper ? main.querySelector('.pa-in') : main.querySelector('.pg'); }, keepTop = changed ? 0 : (roll() || {}).scrollTop || 0;
+      LIFE.fill(main, top, body); if (roll()) roll().scrollTop = keepTop; pill();
       if (move && changed) (id === 'home' ? document.getElementById('house') : main).focus({ preventScroll: true });
     } catch (e) {
-      if (my !== turn) return; console.warn(e);
+      if (my !== turn) return; console.warn(e); if (P.paper) LIFE.pa.title(top, { title: P.title });
       LIFE.fill(main, top, LIFE.empty('讀不到資料：' + (e.message || e), LIFE.btn('再讀一次', function () { LIFE.refresh(true); }, 'p'))); pill();
     }
   }
@@ -78,7 +79,7 @@
   /* ---- 更多 ---- */
   function more() {
     var link = function (name, note, fn) { return h('button', { type: 'button', onclick: function () { s.close(); fn(); } }, name, h('span', { class: 'm' }, note || '')); }, w = window.HOUSE && window.HOUSE.weatherText();
-    var th = LIFE.seg({ label: '明暗', value: LIFE.themeNow(), options: [{ value: '', label: '跟著裝置' }, { value: 'light', label: '淺色' }, { value: 'dark', label: '深色' }], onchange: LIFE.setTheme }), n = LIFE.store.status().pending;
+    var th = LIFE.seg({ label: '明暗', value: LIFE.themeNow(), options: [{ value: '', label: '跟著窗外' }, { value: 'light', label: '淺色' }, { value: 'dark', label: '深色' }], onchange: LIFE.setTheme }), n = LIFE.store.status().pending;
     var s = LIFE.sheet({ title: '更多', body: [h('div', { class: 'ml' },
       link('今天的紀錄', '看、改、補以前的', function () { LIFE.go('log'); }), link('記一筆', '餐點、花費和其他', LIFE.logMenu), link('手錶數據', '', LIFE.log.watch), link('花費', '每天和每個月', function () { LIFE.go('money'); }), link('問題回報', '哪裡怪怪的、想怎麼改', function () { LIFE.feedback(); }),
       window.HOUSE ? link('唱片機', window.HOUSE.radioOn() ? '正在放，按一下停' : '爵士電台', function () { window.HOUSE.radio(); }) : null, window.HOUSE ? link('窗外的天氣', w ? '跟著天氣' : '', function () { window.HOUSE.weather(); }) : null), LIFE.field('明暗（功能頁）', th), h('div', { class: 'ml' },

@@ -15,7 +15,7 @@ LIFE.today = (function () {
   var MEALS = ['breakfast', 'lunch', 'dinner'], sort = function (L) { return L.slice().sort(function (a, b) { return Date.parse(a.occurred_at) - Date.parse(b.occurred_at); }); };
 
   /* 進行中的一餐：記在這台裝置，不用讀試算表也知道 */
-  T.eating = function () { var s = E.now; return s ? { go: 'meal', title: s.end ? '接著記這一餐' : '回到這一餐', sub: E.typeName(s.type) + '，' + LIFE.hm(s.start) + ' 開始' + (!s.end && E.pausedNow(s) ? '，暫停中' : '') } : null; };
+  T.eating = function () { var s = E.now; return s ? { go: 'meal', title: s.end ? '接著記這一餐' : '回到這一餐', sub: (s.end ? E.called(s.start, s.type) : E.typeName(s.type)) + '，' + LIFE.hm(s.start) + ' 開始' + (!s.end && E.pausedNow(s) ? '，暫停中' : '') } : null; };
   T.unknown = function () { return { known: false, main: T.eating() || { go: 'meal', title: '吃飯', sub: '' }, say: [], glass: null, pills: null, sleep: '', battery: '', tiles: {}, ring: 0 }; };
   /* 只算不碰畫面。d：今天的資料（保健品紀錄要含明天的）；watch：手錶那張表，讀不到給 null */
   T.facts = function (d, watch, now) {

@@ -17,17 +17,21 @@
   E.foodNums = function (f) { var t = byAi(f) ? '約 ' : ''; return [f.energy_kcal === null ? '' : t + LIFE.fmt(f.energy_kcal) + ' 大卡', f.protein_g === null ? '' : '蛋白質 ' + t + LIFE.fmt(f.protein_g) + ' 克'].filter(Boolean); };
   var md = function (d) { return d ? +d.slice(5, 7) + '/' + +d.slice(8, 10) : ''; };
   var from = function (f) { return f.nutrition_basis === 'label' ? ['包裝標示'] : f.nutrition_basis === 'official' ? ['店家公布'] : byAi(f) ? ['AI 估的', E.who(f), md(f.estimated_on || f.local_date), f.confidence ? '把握' + E.word(E.CONF, f.confidence) : '沒說把握'] : []; };
-  E.foodTag = function (f) { var a = from(f), l = lack(f), b = f._odd ? '數字看起來不對，先不用' : f._bad && f._bad.length ? '有格子寫錯：' + f._bad.map(E.whyText).join('；') : '', twin = f.source !== 'life_page' && foods.some(function (y) { return y !== f && y.food_code !== f.food_code && flat(y.food_name) === flat(f.food_name); }) ? '有另一道同名，可能重複' : ''; return a.length || l || b || twin ? h('small', { class: 'eat-tags' }, l ? h('i', { class: big(f) ? 'lack' : '' }, l) : null, a.length ? h('i', null, a.join('・')) : null, b ? h('i', { class: 'lack' }, b) : null, twin ? h('i', { class: 'lack' }, twin) : null) : null; };
-  E.foodBtn = function (f) { return h('button', { type: 'button', class: 'eat-q', 'aria-label': '問 AI：' + f.food_name, onclick: function () { E.foodAsk([f.food_code]); } }, '問 AI'); };
-  /* 清單最上面一行：還在等、收到了、或還有幾道沒熱量 */
+  E.foodTag = function (f, all) { var a = all ? from(f) : [], l = all || big(f) ? lack(f) : '', b = f._odd ? '數字看起來不對，先不用' : f._bad && f._bad.length ? '有格子寫錯：' + f._bad.map(E.whyText).join('；') : '', twin = f.source !== 'life_page' && foods.some(function (y) { return y !== f && y.food_code !== f.food_code && flat(y.food_name) === flat(f.food_name); }) ? '有另一道同名，可能重複' : ''; return a.length || l || b || twin ? h('small', { class: 'eat-tags' }, l ? h('i', { class: big(f) ? 'lack' : '' }, l) : null, a.length ? h('i', null, a.join('，')) : null, b ? h('i', { class: 'lack' }, b) : null, twin ? h('i', { class: 'lack' }, twin) : null) : null; };
+  E.foodLacks = function (L) { return L.filter(big).length; };
+  /* 清單最上面一行：還在等、或收到了要看一下的才有。缺熱量的不在這裡催，放在「整理常吃清單」 */
   E.foodBar = function (L) {
-    foods = L; var S = state(), n = L.filter(big).length, t, go = function () { open(); };
-    if (E.fa && E.fa.step === 'pick') t = null;
+    foods = L; var S = state(), t = null, go = function () { open(); };
     if (E.fa && E.fa.step === 'done') t = ['AI 回了 ' + E.fa.rep.items.length + ' 道，看過再存', '看一下'];
     else if (S && S.got.length) t = [E.who(S.got[0].now) + ' 寫進來 ' + S.got.length + ' 道', '看一下'];
     else if (S && (S.lost.length || S.more.length)) t = ['有寫進來，但有的沒收', '看一下']; else if (S) t = ['問了 ' + E.fa.items.length + ' 道，等對方寫入', '打開'];
-    else if (n) { t = [n + ' 道缺熱量或蛋白質', '一起問 AI']; go = function () { E.foodAsk(L.filter(big).slice(0, MAX).map(function (f) { return f.food_code; })); }; }
     return t ? h('button', { type: 'button', class: 'eat-bar', onclick: go }, h('span', null, t[0]), h('b', null, t[1])) : null;
+  };
+  /* 整理常吃清單：每一道是誰給的、缺什麼；點一道去問 AI，或從清單拿掉 */
+  E.foodTidy = function () {
+    var miss = foods.filter(big), s, ask = function (codes) { return function () { s.close(); E.foodAsk(codes); }; };
+    s = LIFE.sheet({ title: '整理常吃清單', sub: '點一道，可以請 AI 查熱量，或從清單拿掉。', body: h('div', { class: 'eat-tidyl' }, foods.map(function (f) { return h('button', { type: 'button', class: 'pa-row', 'aria-label': '問 AI：' + f.food_name, onclick: ask([f.food_code]) }, h('span', { class: 'n' }, f.food_name, h('small', null, E.foodNums(f).join('，') || '還沒有數字'), E.foodTag(f, true)), LIFE.icon('chev')); })),
+      foot: miss.length ? [LIFE.btn('一起問缺的 ' + Math.min(MAX, miss.length) + ' 道', ask(miss.slice(0, MAX).map(function (f) { return f.food_code; })), 'p')] : null });
   };
 
   /* ---------- 收到什麼 ---------- 編號對得上的，或問過以後別的入口寫的新一版 */

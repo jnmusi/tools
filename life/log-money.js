@@ -102,7 +102,7 @@
     var el = h('div', { class: 'mny-box' }), lock = false, hit = !!o.value, whole = WHOLE.includes(base()), pays = M.pays(), used = null, tie = h('button', { type: 'button', class: 'mny-tie', onclick: function () { used = tie.cost; hit = true; show(); tell(); } });
     /* 地方小的畫面（slim）：問這一句時先收起輸入格，要另外填再打開 */
     var own = LIFE.btn('另外填', function () { open = true; offer(); n.input.focus(); }, 's'), open = false;
-    var n = LIFE.num({ label: '花多少', unit: unit(base()), min: whole ? 1 : .01, max: MAX, step: whole ? 1 : .01, width: '5.4em', placeholder: '可略過', onchange: function () { tell(); } }), pay = null;
+    var n = LIFE.num({ label: '花多少', unit: unit(base()), min: whole ? 1 : .01, max: MAX, step: whole ? 1 : .01, width: '5.4em', placeholder: o.slim ? '可以不填' : '可略過', onchange: function () { tell(); } }), pay = null;
     var draw = function (v, old) {
       n.set(v.amount); var L = keepOld(pays, old && old.payment_code, old && old.payment_method);
       pay = LIFE.select({ label: '怎麼付', value: v.pay || null, options: [{ value: null, label: '沒記怎麼付' }].concat(chipsOf(L)), onchange: function () { tell(); } }); pay.el.hidden = !v.amount || !L.length; LIFE.fill(el, h('span', { class: 'fl' }, '花多少'), n, pay, tie, own); offer();

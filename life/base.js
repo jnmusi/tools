@@ -53,9 +53,11 @@ LIFE.loadCfg = function (fresh) { return LIFE.store.read('settings', { fresh: fr
 /* ---- 記在這台裝置的小東西（進行到一半的一餐、午休到點時刻等）。假資料模式分開放 ---- */
 LIFE.keep = function (key, v) { var k = 'life-' + (LIFE.demo ? 'demo-' : '') + key, S = LIFE.demo ? sessionStorage : localStorage; try { if (v === undefined) return JSON.parse(S.getItem(k)); if (v === null) S.removeItem(k); else S.setItem(k, JSON.stringify(v)); } catch (e) { return null; } };
 
-/* ---- 明暗：預設跟著裝置。三星瀏覽器會把淺色頁硬轉成深色、顏色全跑掉，所以直接給深色版 ---- */
+/* ---- 明暗：預設跟著窗外，和首頁的房間同一個判斷（house/index.js 的 modeOf）：白天與傍晚淺、夜裡深，不看裝置的深色模式。明確選了淺色或深色就照選的 ---- */
+LIFE.outside = function (t) { var n = (t === undefined ? new Date() : new Date(t)).getHours(); return n >= 6 && n < 16 ? 0 : n >= 16 && n < 19 ? 1 : 2; };
 LIFE.THEME = 'life-theme';
-LIFE.theme = function (t) { if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) { if (!m.dataset.o) m.dataset.o = m.content; m.content = t ? (t === 'dark' ? '#1C1814' : '#F5EEE2') : m.dataset.o; }); };
+LIFE.theme = function (t) { if (document.documentElement.dataset.theme === t) return; document.documentElement.dataset.theme = t; document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) { if (!m.dataset.o) m.dataset.o = m.content; m.content = t === 'dark' ? '#26272A' : m.dataset.o; }); };
 LIFE.themeNow = function () { try { return localStorage.getItem(LIFE.THEME) || ''; } catch (e) { return ''; } };
-LIFE.setTheme = function (t) { try { if (t) localStorage.setItem(LIFE.THEME, t); else localStorage.removeItem(LIFE.THEME); } catch (e) { /* 這次有效就好 */ } LIFE.theme(t || (/SamsungBrowser/.test(navigator.userAgent) ? 'dark' : '')); };
+LIFE.setTheme = function (t) { try { if (t) localStorage.setItem(LIFE.THEME, t); else localStorage.removeItem(LIFE.THEME); } catch (e) { /* 這次有效就好 */ } LIFE.theme(t || (LIFE.outside() === 2 ? 'dark' : 'light')); };
 LIFE.setTheme(LIFE.themeNow());
+setInterval(function () { if (!LIFE.themeNow()) LIFE.theme(LIFE.outside() === 2 ? 'dark' : 'light'); }, 30000); /* 天黑了跟著暗下來 */

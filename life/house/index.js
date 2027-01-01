@@ -274,6 +274,7 @@ window.HOUSE = {
   /* App 切到別頁就停止繪圖與聲音；回來從原來的地方接著 */
   show(on) {
     if (H.shown === on) return;
+    if (!on && H.snap && !H.frozen) H.pic = H.snap();
     H.shown = on;
     if (on && H.onshow) H.onshow();
     if (on) armed = !!(history.state && history.state.house) || armed;
@@ -281,6 +282,10 @@ window.HOUSE = {
     if (on) tick();
     H.dirty = 2;
     H.kick();
+  },
+  /* 離開房間那一刻的樣子（很小的一張），紙頁拿去當背景；沒有就空的 */
+  get picture() {
+    return H.frozen ? (still.hidden ? '' : still.src) : H.pic || '';
   },
   /* 唱片機的電台：「更多」裡也能開關 */
   radio: () => sound && sound.record(),
@@ -563,6 +568,19 @@ async function start() {
     document.documentElement.dataset.house = 'still';
     sync();
   }
+  /* 縮成很小的一張：畫完馬上抄，不必留住整個畫面 */
+  H.snap = () => {
+    try {
+      const c = document.createElement('canvas');
+      c.width = 160;
+      c.height = Math.round((160 * canvas.height) / canvas.width);
+      renderer.render(scene, cam);
+      c.getContext('2d').drawImage(canvas, 0, 0, c.width, c.height);
+      return c.toDataURL('image/jpeg', 0.8);
+    } catch {
+      return '';
+    }
+  };
   H.kick = () => {
     if (raf || !live()) return;
     last = performance.now();

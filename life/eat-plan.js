@@ -36,7 +36,15 @@
     var end = S[i], over = i === S.length - 1 && end.bites !== null && !open && done[i] >= end.bites; if (over) done[i] = end.bites; /* 排好的都吃完了：口數停在這裡，不跟著時間加 */
     var g = S[i], swallowed = !over && r >= E.BITE + g.chew * 1000 ? 1 : 0, now = g.bites === null || open ? 0 : Math.max(0, g.bites - done[i]), need = Math.max(0, now * E.biteMs(g, s.rest) - r), more = Math.max(0, now - swallowed);
     for (var q = i + 1; q < S.length; q++) { var b = Math.max(0, (S[q].bites || 0) - done[q]); need += b * E.biteMs(S[q], s.rest); more += b; }
-    return { bites: done.reduce(function (n, x) { return n + x; }, 0) + swallowed, r: r, seg: i, done: done, segLeft: g.bites === null || open ? null : Math.max(0, now - swallowed), over: over, need: need, more: more };
+    return { bites: done.reduce(function (n, x) { return n + x; }, 0) + swallowed, r: r, seg: i, done: done, segLeft: g.bites === null || open ? null : Math.max(0, now - swallowed), over: over, need: need, more: more, open: open };
+  };
+  /* 他自己記口數以後：照他按的次序走。T 是 s.tap（見 eat.js 的 E.tap）；這一樣的口數滿了，下一口就算下一樣的 */
+  E.walkTaps = function (s, active) {
+    var S = s.segs, T = s.tap, done = T.w.done.slice(), i = T.w.seg, open = !!T.w.open, last = T.at;
+    T.L.map(function (x) { return { at: x }; }).concat((s.jumps || []).filter(function (j) { return j.at > T.at; })).filter(function (x) { return x.at <= active; }).sort(function (a, b) { return a.at - b.at; }).forEach(function (x) {
+      if (x.seg !== undefined) { i = x.seg; open = !!x.open; return; } if (!open && S[i].bites !== null && done[i] >= S[i].bites && i < S.length - 1) i++; done[i]++; last = x.at;
+    });
+    var g = S[i], r = active - last; return { bites: done.reduce(function (n, x) { return n + x; }, 0), r: r, seg: i, done: done, segLeft: g.bites === null || open ? null : Math.max(0, g.bites - done[i]), over: i === S.length - 1 && g.bites !== null && !open && done[i] >= g.bites && r >= E.BITE + g.chew * 1000, open: open };
   };
   /* 換到第 i 段；那一段本來就吃完了，就吃到他說好為止 */
   E.jump = function (i) {
