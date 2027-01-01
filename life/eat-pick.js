@@ -101,7 +101,7 @@
     if (!P.meal && E.ask && E.ask.mealId && !D.meals.some(function (m) { return m.id === E.ask.mealId; })) E.askLost();
     var a = P.meal ? null : E.ask, on = a && a.mealId ? D.meals.find(function (m) { return m.id === a.mealId; }) : null; /* 正在問的那一餐 */
     var ctx = { D: D, usual: usual, T: T, on: on, timed: !!on && D.meal_pace.some(function (p) { return p.meal_id === on.id; }) }; /* timed：已經吃完記好的，問到了就好，不用再開始吃 */
-    var title = on && !a.made ? E.called(Date.parse(on.occurred_at), on.meal_type) : E.typeTitle(P.type || E.typeNow(), function (v) { P.type = v; E.hold(P); E.askTime(P); E.askType(v); });
+    var title = on && !a.made ? E.called(Date.parse(on.occurred_at), on.meal_type) : E.typeTitle(P.type || on && on.meal_type || E.typeNow(), function (v) { P.type = v; E.hold(P); E.askTime(P); E.askType(v); });
     if (a && a.step === 'done') return E.renderReport(el, P, ctx, title); /* 報告貼回來了，還沒開始吃 */
     if (a && a.step === 'asked') return E.renderAsked(el, P, ctx, title);
     if (on && !a.made) return E.renderTell(el, ctx, title); /* 記好的一餐，補上營養 */
