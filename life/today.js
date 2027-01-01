@@ -16,7 +16,7 @@ LIFE.today = (function () {
 
   /* 進行中的一餐：記在這台裝置，不用讀試算表也知道 */
   T.eating = function () { var s = E.now; return s ? { go: 'meal', title: s.end ? '接著記這一餐' : '回到這一餐', sub: (s.end ? E.called(s.start, s.type) : E.typeName(s.type)) + '，' + LIFE.hm(s.start) + ' 開始' + (!s.end && E.pausedNow(s) ? '，暫停中' : '') } : null; };
-  T.unknown = function () { return { known: false, main: T.eating() || { go: 'meal', title: '吃飯', sub: '' }, say: [], glass: null, pills: null, sleep: '', battery: '', tiles: {}, ring: 0 }; };
+  T.unknown = function () { return { known: false, main: T.eating() || { go: 'meal', title: '吃飯', sub: '' }, say: [], food: !!(E.now && !E.now.end), glass: null, pills: null, sleep: '', battery: '', tiles: {}, ring: 0 }; };
   /* 只算不碰畫面。d：今天的資料（保健品紀錄要含明天的）；watch：手錶那張表，讀不到給 null */
   T.facts = function (d, watch, now) {
     var date = LIFE.date(now), L = [], of = function (t) { return sort(d[t].filter(function (r) { return r.local_date === date; })); }, o = { known: true, say: [], sleep: '', battery: '' };
@@ -25,6 +25,9 @@ LIFE.today = (function () {
     var had = function (k) { return meals.some(function (m) { var hr = new Date(Date.parse(m.occurred_at)).getHours(); return m.meal_type ? m.meal_type === k : hr >= FROM[k] && hr < PAST[k]; }); };
     if (eating) L.push(eating);
     else if (MEALS.includes(type) && !had(type)) L.push({ go: 'meal', title: '吃' + E.typeName(type), sub: '這一餐還沒記' });
+
+    /* 桌上的碗：這一餐還沒記、正在吃，碗裡有飯菜；吃完、不是用餐時段就是空碗 */
+    o.food = eating ? !E.now.end : L.length > 0;
 
     var doses = LIFE.rules.dayDoses(date, d.supplements, d.supplement_schedule, d.supplement_logs, now), left = doses.filter(function (x) { return !x.log; }), late = left.filter(function (x) { return x.late; });
     o.pills = doses.length ? doses.map(function (x) { return !x.log; }) : null;

@@ -1,8 +1,8 @@
-/* 桌邊：有事才說話的幾句、一顆主要按鈕，還有桌上跟著紀錄變的水杯與藥盒。
+/* 桌邊：有事才說話的幾句、一顆主要按鈕，還有桌上跟著紀錄變的碗、水杯與藥盒。
    內容由 LIFE.today（../today.js）算好，用 house-today 事件送過來；還沒登入、讀不到時是 NOTHING：不說話、桌上是中性的樣子 */
 const V = new URL(import.meta.url).search;
 
-export const NOTHING = {known: false, main: {go: 'meal', title: '吃飯', sub: ''}, say: [], glass: null, pills: null, sleep: '', battery: '', tiles: {}, ring: 0};
+export const NOTHING = {known: false, main: {go: 'meal', title: '吃飯', sub: ''}, say: [], food: false, glass: null, pills: null, sleep: '', battery: '', tiles: {}, ring: 0};
 const NEUTRAL_GLASS = 0.8; // 不知道喝了多少：八分滿
 const AT = {meal: 'meal', cup: 'cup', pills: 'pills'}; // 每一句掛在桌上哪一樣東西
 
@@ -133,6 +133,7 @@ export function makeTable(H, root, go) {
       size: (k, px) => px / Math.hypot(spot[k][0] - st.x, spot[k][1] - st.y),
       dress() {
         level.value = now.glass === null ? NEUTRAL_GLASS : now.glass;
+        if (GM.rice) GM.rice.visible = !!now.food;
         const left = now.pills; // 每一樣還在不在；超過格數時照比例
         for (let i = 0; i < cells; i++) {
           const full = !left || (left.length <= cells ? !!left[i] : i < Math.ceil((left.filter(Boolean).length / left.length) * cells));
