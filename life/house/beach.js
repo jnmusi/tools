@@ -1,4 +1,4 @@
-/* 沙灘與近岸的海：沙面的起伏與踩痕、濕沙、浪花、海草、陽傘、小船。接在 sky.js 的著色器裡用
+/* 沙灘與近岸的海：沙面的起伏與踩痕、濕沙、浪花、海草。接在 sky.js 的著色器裡用
    每一層紋路都看「一個畫素蓋住多大一塊地」（foot）：比紋路還大就淡掉，遠處才不會出現規律的條紋 */
 export const BEACH = `
  const mat2 RT=mat2(.80,.60,-.60,.80);
@@ -46,16 +46,4 @@ export const BEACH = `
    face=smoothstep(.86,1.,v)*near*.9; return clamp((roll+tail)*brk*near,0.,1.); }
  float swash(vec2 wp,float off,float foot){ float w=.55+1.2*vn(vec2(wp.x*.21,time*.06)); float edge=smoothstep(w,.0,abs(off-.28*w))*(.55+.55*vn(wp*vec2(1.7,3.)+time*.25));
    float net=web(wp*vec2(1.,1.25)-vec2(0.,time*.10),foot)*smoothstep(8.5,.8,off)*smoothstep(-.2,.6,off)*.62; return clamp(max(edge,net),0.,1.); }
- /* 有高度的東西：陽傘是一片圓頂加一根桿子，小船是半個蛋殼；影子落在背著太陽的那邊 */
- vec2 drop2(float z){ vec2 o=sunDir.xy/max(sunDir.z,.18); return -o*min(1.,2.6/max(length(o),.01))*z; }
- void shade(inout vec3 c,vec2 wp,vec2 at,float foot,float k){ vec2 p=wp-at; c*=1.-k*smoothstep(1.55+foot,1.05,length(p-drop2(1.9))); c*=1.-k*.6*smoothstep(.07+foot,.02,abs(dot(p,normalize(vec2(-sunDir.y,sunDir.x)+1e-4))))*step(0.,dot(p,drop2(1.)))*step(length(p),length(drop2(1.9))); }
- void towel(inout vec3 c,vec2 wp,vec2 at,float a,vec3 col,float foot){ vec2 p=wp-at; p=vec2(p.x*cos(a)+p.y*sin(a),-p.x*sin(a)+p.y*cos(a)); vec2 q=abs(p)-vec2(.92,.44); float m=smoothstep(foot,-foot,max(q.x,q.y)); c=mix(c,mix(vec3(dot(sand,vec3(.4))),sand*1.2,.55)*mix(col,vec3(1.08,1.05,.98),step(.5,fract(p.x*2.2))*.75)*(.95+.1*vn(wp*6.)),m*.94); }
- void parasol(inout vec3 c,vec3 o,vec3 d,vec2 at,vec3 ca,float ph,float fa){ vec2 q=at-o.xy; float s=dot(q,d.xy)/dot(d.xy,d.xy); vec3 P=o+d*s; vec3 amb=mix(vec3(dot(sand,vec3(.4))),sand*1.2,.55); float px=fa*s; if(length(P.xy-at)>2.5) return;
-   if(P.z>0.&&P.z<1.9) c=mix(c,amb*vec3(.80,.74,.64),clamp((.045+px*.5-length(P.xy-at))/px,0.,1.)*min(1.,.09/px));
-   vec3 m=o-vec3(at,.60); float b=dot(m,d),q2=dot(m,m)-3.06,D=b*b-q2; if(D<=0.) return; float t=-b-sqrt(D); vec3 h=m+d*t; float cov=smoothstep(0.,px*2.,h.z-.98)*clamp(sqrt(D)/(px*3.),0.,1.); if(cov<=0.) return;
-   float a=atan(h.y,h.x)+ph; float sg=step(.5,fract(a*1.2732)); vec3 n=h/1.75; float li=.70+.42*max(dot(n,sunDir),0.)-.10*smoothstep(.06,.0,abs(fract(a*2.5465)-.5)-.44); c=mix(c,amb*mix(ca,vec3(1.12,1.09,1.02),sg)*li,cov); }
- void boat(inout vec3 c,vec3 o,vec3 d,vec2 at,float fa){ const mat2 B=mat2(.88,-.47,.47,.88); vec3 m=vec3(B*(o.xy-at),o.z),r=vec3(B*d.xy,d.z); vec3 amb=mix(vec3(dot(sand,vec3(.4))),sand*1.2,.55); float s=(.60-m.z)/r.z; vec2 e=(m.xy+r.xy*s)/vec2(2.35,.78); e.y*=1.+.35*e.x*e.x*step(0.,e.x); float u=length(e),px=fa*s;
-   vec3 k=vec3(2.45,.86,.62),mm=(m-vec3(0.,0.,.58))/k,rr=r/k; float a=dot(rr,rr),b=dot(mm,rr),D=b*b-a*(dot(mm,mm)-1.);
-   if(D>0.){ float t=(-b-sqrt(D))/a; float z=m.z+r.z*t; if(z<.60&&z>-.02){ vec3 n=normalize((mm+rr*t)/k); vec2 sl=B*sunDir.xy; c=mix(c,amb*mix(vec3(.44,.55,.58),vec3(1.04,1.02,.96),step(.40,z))*(.58+.5*max(dot(n,vec3(sl,sunDir.z)),0.)),clamp(sqrt(D)/(px*.9),0.,1.)); } }
-   if(u<1.06){ vec3 in1=amb*vec3(.58,.47,.36)*(.55+.5*smoothstep(-.7,.9,e.y)); in1=mix(in1,amb*vec3(.86,.72,.55),max(smoothstep(.09,.05,abs(e.x+.25)),smoothstep(.09,.05,abs(e.x-.35)))); c=mix(c,mix(in1,amb*vec3(1.08,1.05,.98),smoothstep(.84,.90,u)),smoothstep(1.03,.97,u)); } }
 `;

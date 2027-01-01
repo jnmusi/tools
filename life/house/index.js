@@ -124,7 +124,7 @@ function setQuiet(q) {
 /* 走到那裡，再打開那裡的功能 */
 function visit(id) {
   document.dispatchEvent(new CustomEvent('house-want', {detail: id}));
-  if (id === 'vinyl' && sound) sound.record(); // 點唱片：放，再點一次停
+  if (id === 'vinyl' && sound && (H.st.spot === 'vinyl' || !sound.playing)) sound.record(); // 點唱片：放；已經在放，走過去不會被關掉，站在旁邊再點才停
   if (W && !H.frozen) return W.go(W.SPOTS[id], {act: true});
   H.st.spot = id;
   H.arrived(id, true);

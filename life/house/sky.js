@@ -75,12 +75,7 @@ export function makeSky(H) {
      if(off<36.){ float face; float fo=surf(wp,off,foot,face); c*=1.-face*.20; c=mix(c,fc*(.90+.14*vn(wp*2.7)),max(fo*.90,off<9.?swash(wp,off,foot)*.85:0.)); } }
      if(off<1.2){ float wet; vec3 s=sandCol(wp,off,d,foot,sd2,wet);
        s=mix(s,sky(normalize(vec3(d.xy,-d.z+.02)),-1.),wet*(.04+.34*pow(1.+d.z,4.))*(.6+.6*vn(wp*vec2(.4,1.2))));                // 濕沙映著天
-       float k=.34*(w.x+w.y*.6+w.z*.35)*(1.-ov*.8);
-       towel(s,wp,vec2(-15.4,41.6),.5,vec3(.60,.74,.78),foot); towel(s,wp,vec2(-18.6,41.9),1.1,vec3(.90,.66,.55),foot); towel(s,wp,vec2(26.7,38.5),-.3,vec3(.88,.80,.58),foot);
-       shade(s,wp,vec2(-17.,43.),foot,k); shade(s,wp,vec2(25.,40.),foot,k);
-       { vec2 p=wp-vec2(6.,46.)-drop2(.35); p=vec2(p.x*.88+p.y*.47,-p.x*.47+p.y*.88); s*=1.-k*smoothstep(1.15,.8,length(p/vec2(2.45,.95))); }
        s=mix(s,mix(sand,hor,.5),smoothstep(.07,.0,-d.z)*.6); c=mix(s,c,smoothstep(-.15,1.1,off)); }
-     { vec3 o=vec3(cp.xy,ch); if(wp.y<66.&&wp.y>34.){ boat(c,o,d,vec2(6.,46.),fa); parasol(c,o,d,vec2(-17.,43.),vec3(.96,.62,.50),0.,fa); parasol(c,o,d,vec2(25.,40.),vec3(.52,.74,.76),.4,fa); } }
      if(off<0.){
        if(d.x>.05&&cp.y<2.){ for(int k=3;k>=0;k--){ float fk=float(k); float tt=(36.+fk*fk*9.+fk*13.-cp.x)/d.x;
        vec2 hp=cp.xy+d.xy*tt; float zh=ch+d.z*tt;      // 東邊一排一排的矮樹，看得到樹頂

@@ -124,6 +124,9 @@ export default ({ demo, google, row, browser, assert }) => {
     await spin(t); await t.run(() => __radio[1].say('error')); await t.tick(100); eq([(await radio(t)).state, await t.text('.h-note.on')], ['off', '電台現在接不上']); await spin(t); await t.run(() => { __radio[2].say('playing'); __radio[2].say('waiting'); }); await t.tick(8500); eq((await radio(t)).state, 'off');
     await t.run(() => Object.defineProperty(navigator, 'onLine', { value: false, configurable: true })); await spin(t); eq([(await radio(t)).count, await t.text('.h-note.on')], [3, '現在沒有網路，電台放不了']);
   }, { init: player });
+  demo('電台', '放著時走開再點唱片機：不會被關掉，小選單是「停下電台」，按一次就停', async t => {
+    await ready(t); await spin(t); await t.run(() => __radio[0].say('playing')); await t.tick(600); await t.run(() => HOUSE.inside.visit('sea')); await t.tick(600); await t.run(() => HOUSE.inside.visit('vinyl')); await t.tick(600); eq([(await radio(t)).state, (await t.text('.h-sub')).trim()], ['on', '停下電台']); await t.click('.h-sub button'); await t.tick(600); eq([(await radio(t)).state, (await t.text('.h-sub')).trim()], ['off', '放爵士電台']);
+  }, { init: player });
   demo('電台', '開始午休就斷線，不在背後用流量', async t => {
     await ready(t); await spin(t); await t.run(() => __radio[0].say('playing')); await t.tick(1500); eq((await radio(t)).state, 'on'); await t.run(() => { LIFE.track.live = () => true; }); await t.tick(1000); const r = await radio(t); eq([r.state, r.src], ['off', '']);
   }, { init: player });
