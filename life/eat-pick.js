@@ -28,7 +28,7 @@
       /* 清單沒有的：手填一樣 */
       typeIn: function () {
         var name = LIFE.text({ label: '名稱', placeholder: '吃的是什麼', required: true }), n = LIFE.stepper({ label: '份量', value: 1, min: .5, max: 20, step: .5, show: function (v) { return v + ' 份'; } });
-        var kcal = LIFE.num({ label: '熱量', unit: '大卡', min: 0, max: 9999 }), g = LIFE.num({ label: '蛋白質', unit: '克', min: 0, max: 999 }), keep = LIFE.toggle({ label: '也加進常吃清單', value: !foods.length });
+        var kcal = LIFE.num({ label: '熱量', unit: '大卡', min: 0, max: 9999 }), g = LIFE.num({ label: '蛋白質', unit: '克', min: 0, max: 999 }), keep = LIFE.toggle({ label: '也加進常吃清單', value: false });
         var s = LIFE.sheet({ title: '手填一樣', body: [LIFE.field('名稱', name), LIFE.field('份量', n), h('div', { class: 'eat-two' }, LIFE.field('一份的熱量', kcal), LIFE.field('一份的蛋白質', g)), h('p', { class: 'm mt0' }, '熱量和蛋白質不知道就空著。'), keep],
           foot: [LIFE.btn('加入這一餐', function () {
             try {
