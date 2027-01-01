@@ -42,10 +42,12 @@
     kidBox = LIFE.field('一個小孩算', kid);
     var s = LIFE.sheet({ title: '幾個人吃', sub: '一起吃的菜照人數分。自己點的飲料、湯，之後在「每道吃多少」選「自己的」。', body: h('div', { class: 'eat-people' }, h('div', { class: 'eat-line' }, h('span', null, '大人（含自己）'), step('大人', 'adults', 1)), h('div', { class: 'eat-line' }, h('span', null, '小孩'), step('小孩', 'kids', 0)), kidBox, say), foot: [LIFE.btn('好', function () { s.close(); o.onsave(p); }, 'p')] }); draw();
   };
+  /* 改記好的那一餐幾個人吃 */
+  E.askPeople = function (m, done) { E.peopleSheet({ value: E.peopleOf(m), onsave: function (p) { var ok = null; if (!LIFE.save(function () { ok = E.recount(m.id, E.peopleCols(p)); return true; })) return; if (ok === false) LIFE.toast('合計是你自己填的，沒有動'); if (done) done(); } }); };
   /* 一列「幾個人吃」。m 有給就是改記好的那一餐，沒有就先記在 P */
   E.peopleRow = function (P, m, done) {
-    var v = m ? E.peopleOf(m) : P.ppl, again = function () { if (done) done(); else if (!m) LIFE.refresh(); };
-    return PA.row({ name: '幾個人吃', cls: 'eat-ppl', value: E.peopleSay(v), onclick: function () { E.peopleSheet({ value: v, onsave: function (p) { if (m) { var ok = null; if (!LIFE.save(function () { ok = E.recount(m.id, E.peopleCols(p)); return true; }, {})) return; if (ok === false) LIFE.toast('合計是你自己填的，沒有動'); } else { P.ppl = p; E.hold(P); E.askTime(P); } again(); } }); } });
+    var v = m ? E.peopleOf(m) : P.ppl;
+    return PA.row({ name: '幾個人吃', cls: 'eat-ppl', value: E.peopleSay(v), onclick: function () { if (m) return E.askPeople(m, done); E.peopleSheet({ value: v, onsave: function (p) { P.ppl = p; E.hold(P); E.askTime(P); if (done) done(); else LIFE.refresh(); } }); } });
   };
 
   /* ---- 每道吃多少 ---- */
