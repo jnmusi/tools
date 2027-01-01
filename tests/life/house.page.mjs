@@ -64,6 +64,15 @@ export default ({ demo, google, row, browser, assert }) => {
     const a = await now(); eq(a.slice(0, 2), [true, true]); assert.equal(await seen(t, '.h-main'), 0); await walked(t); eq(await now(), [false, false, 0]); eq((await state(t)).spot, 'seat'); await real(700); assert.equal(await seen(t, '.h-main'), 1); eq(await t.run(() => !!(history.state && history.state.house)), false);
     await t.run(() => LIFE.go('log')); await t.tick(300); await t.page.goBack(); await t.until(() => document.documentElement.dataset.at === 'home', '回房間'); await t.tick(200); assert.equal((await state(t)).walking, false, '回來不重播');
   }, { gl: true });
+  demo('房間 3D', '繪圖中斷後轉方向，再按房子：選單和按鈕照樣能用；運動室的牆不會點到隔壁的畫', async t => {
+    await ready(t); await t.run(() => { HOUSE.inside.keep = true; }); await walked(t); await there(t, 'gym'); await walked(t);
+    eq(await t.run(() => { const H = HOUSE.inside, { st, V3 } = H, o = [st.x, st.y, st.z], m = H.META.P.frame, yaw = Math.atan2(m[0] - o[0], m[1] - o[1]); H.cam.lookAt(o[0] + Math.sin(yaw), o[1] + Math.cos(yaw), o[2]); H.cam.updateMatrixWorld(); const p = V3(...m).project(H.cam); return H.objAt((p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight, innerWidth, innerHeight) === 'camera'; }), false);
+    await t.click('.h-home'); await walked(t); await t.run(() => { document.querySelector('#house canvas').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext(); }); await t.until(() => HOUSE.state.still, '靜態圖'); await t.page.setViewportSize({ width: 844, height: 390 }); await real(300); await t.tick(400);
+    await t.click('.h-home'); await t.tick(600); eq([(await state(t)).walking, await seen(t, '.h-main')], [false, 1]); await t.tile('money'); assert.equal(await t.count('dialog'), 1);
+  }, { gl: true });
+  demo('房間 3D', '走到別處、轉方向、再往後退：回到現在這個方向的開場位置', async t => {
+    await ready(t); await t.run(() => { HOUSE.inside.keep = true; }); await walked(t); await there(t, 'sea'); await walked(t); await t.page.setViewportSize({ width: 844, height: 390 }); await real(300); await t.tick(200); await t.run(() => document.getElementById('house').focus()); await t.page.keyboard.press('ArrowDown'); await walked(t); eq([(await state(t)).spot, await t.run(() => Math.round(HOUSE.inside.st.x * 10) / 10)], ['seat', -1.6]);
+  }, { gl: true });
   demo('房間 3D', '進門：點一下跳過：直接到開場位置，那一下不會點到房間裡的東西；轉方向也不會卡在門口', async t => {
     await ready(t); await t.run(() => { HOUSE.inside.keep = true; }); await t.page.mouse.click(195, 560); await t.tick(200); eq([(await state(t)).walking, (await state(t)).spot, await t.count('dialog')], [false, 'seat', 0]); eq(await t.run(() => Math.round(HOUSE.inside.st.x * 10) / 10), .2);
     await t.page.mouse.click(195, 560); await t.tick(100); await t.page.reload(); await ready(t); await t.run(() => { HOUSE.inside.keep = true; }); await t.page.setViewportSize({ width: 844, height: 390 }); await real(300); await walked(t); eq([(await state(t)).spot, await t.run(() => [HOUSE.inside.GM.porch.visible, Math.round(HOUSE.inside.st.x * 10) / 10])], ['seat', [false, -1.6]]);

@@ -233,6 +233,7 @@ export function makeWalk(H, veil) {
   function back() {
     if (st.spot === 'seat' || (!hist.length && st.spot !== 'door')) return go(SPOTS.door, {noHist: true});
     const h = hist.pop();
+    if (h && h.spot === 'seat') return home(); // 中途可能轉過方向，照現在的方向回開場位置
     if (h) go({pos: h.pos, yaw: h.yaw, pitch: h.pitch, id: h.spot}, {noHist: true});
   }
   /* 往眼前最近、最正的站位走；在門口就是走回桌邊坐下 */
@@ -297,7 +298,7 @@ export function makeWalk(H, veil) {
   }
   /* 平板轉方向：站在開場位置、或正走回去的，換到那個方向的位置；走向別處的不打擾。人在別頁時先不動，回房間再換 */
   function settle() {
-    if (!H.ok || !H.shown || (H.walk ? H.walk.spot !== 'seat' || H.walk.tall === was : st.spot !== 'seat' || placed === null || placed === was)) return;
+    if (H.frozen || !H.ok || !H.shown || (H.walk ? H.walk.spot !== 'seat' || H.walk.tall === was : st.spot !== 'seat' || placed === null || placed === was)) return;
     go(SPOTS.seat, {noHist: true, force: true});
   }
   const home = () => {
