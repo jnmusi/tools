@@ -75,6 +75,10 @@ const open = id => {
   desk.away(); // 打開別的東西：電腦桌那邊就不要再蓋上來
   document.dispatchEvent(new CustomEvent('house-open', {detail: id}));
 };
+const sky = () => {
+  desk.away();
+  weather.open();
+};
 const later = id => ui.say(...LATER[id]);
 const ui = makeUI(stage, {
   go(id) {
@@ -94,6 +98,7 @@ const ui = makeUI(stage, {
   home: () => goHome(),
   eye() {
     if (H.walk) return;
+    desk.away();
     if (quiet) setQuiet(false);
     else menu = !menu;
     sync();
@@ -102,7 +107,7 @@ const ui = makeUI(stage, {
     if (sound) sound.toggle();
     sync();
   },
-  weather: () => weather.open(),
+  weather: () => sky(),
 });
 H.say = ui.say;
 H.note = ui.note;
@@ -295,6 +300,7 @@ window.HOUSE = {
     if (!on && H.snap && !H.frozen) H.pic = H.snap();
     H.shown = on;
     if (on && H.onshow) H.onshow();
+    if (on && W) W.settle(); // 在別頁轉過方向
     if (on) armed = !!(history.state && history.state.house) || armed;
     if (sound) sound.rest();
     if (on) tick();
@@ -308,7 +314,7 @@ window.HOUSE = {
   /* 唱片機的電台：「更多」裡也能開關 */
   radio: () => sound && sound.record(),
   radioOn: () => !!sound && sound.playing,
-  weather: () => weather.open(),
+  weather: () => sky(),
   weatherText: () => weather.now(),
   inside: H,
 };
@@ -435,7 +441,7 @@ async function start() {
   const paint = props.makeProps(H, load.unpack(propsRaw, META.props.arrays), load.unpack(light0, META.props.light).light),
     night = (H.stars = stars.makeStars(H, SD)),
     ocean = (H.ocean = sea.makeSea(H, night.uniforms));
-  touch.makeTouch(H, W);
+  H.objAt = touch.makeTouch(H, W).objAt;
   await table.dress3D();
   H.ready[first] = true;
   const w0 = weather.now();

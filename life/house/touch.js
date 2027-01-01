@@ -13,13 +13,13 @@ export function makeTouch(H, W) {
   // 直接點東西：每樣東西給一個看不見的盒子，手指寬度的餘裕隨距離放大；被牆擋住的不算
   const BOX = [
     ...(PC ? [['coffee', [PC[0] - 0.26, PC[1] - 0.26, PC[2] - 0.14], [PC[0] + 0.2, PC[1] + 0.26, PC[2] + 0.26], 1]] : []),
-    ['pills', [P.pills[0] - 0.2, P.pills[1] - 0.1, 0.56], [P.pills[0] + 0.2, P.pills[1] + 0.1, 0.65], 1],
+    ['pills', [P.pills[0] - 0.2, P.pills[1] - 0.1, 0.56], [P.pills[0] + 0.2, P.pills[1] + 0.1, 0.63], 1],
     ['cup', [P.cup[0] - 0.06, P.cup[1] - 0.06, 0.56], [P.cup[0] + 0.06, P.cup[1] + 0.06, 0.75], 1],
     ['vinyl', [PV[0] - 0.26, PV[1] - 0.2, PV[2] - 0.12], [PV[0] + 0.26, PV[1] + 0.2, PV[2] + 0.16], 1],
     ['camera', [P.frame[0] - 0.05, P.frame[1] - 0.4, P.frame[2] - 0.32], [P.frame[0] + 0.05, P.frame[1] + 0.4, P.frame[2] + 0.32], 1],
     ['cook', [P.stove[0] - 0.28, P.stove[1] - 0.3, P.stove[2] - 0.06], [P.stove[0] + 0.28, P.stove[1] + 0.3, P.stove[2] + 0.26], 1],
-    ['meal', [P.meal[0] - 0.2, P.meal[1] - 0.2, 0.56], [P.meal[0] + 0.2, P.meal[1] + 0.2, 0.78], 1],
-    ['money', [P.money[0] - 0.17, P.money[1] - 0.13, 0.56], [P.money[0] + 0.17, P.money[1] + 0.13, 0.68], 1],
+    ['meal', [P.meal[0] - 0.205, P.meal[1] - 0.205, 0.56], [P.meal[0] + 0.205, P.meal[1] + 0.205, 0.72], 1],
+    ['money', [P.money[0] - 0.17, P.money[1] - 0.12, 0.56], [P.money[0] + 0.14, P.money[1] + 0.12, 0.62], 1],
     ['watch', [P.watch[0] - 0.11, P.watch[1] - 0.11, 0.56], [P.watch[0] + 0.11, P.watch[1] + 0.11, 0.78], 1],
     ['body', [P.body[0] - 0.2, P.body[1] - 0.2, 1.66], [P.body[0] + 0.2, P.body[1] + 0.14, 2.2], 1],
     ['plant', [P.plant[0] - 0.28, P.plant[1] - 0.28, 0.45], [P.plant[0] + 0.28, P.plant[1] + 0.28, 1.35], 1],
@@ -50,6 +50,15 @@ export function makeTouch(H, W) {
     }
     return t0;
   }
+  /* 這條視線離盒子的中心多偏：0 是正中央，1 差不多是邊緣 */
+  function aside(o, d, a, b) {
+    const k = ['x', 'y', 'z'],
+      p = k.map((c, i) => (o[c] - (a[i] + b[i]) / 2) / ((b[i] - a[i]) / 2)),
+      v = k.map((c, i) => d[c] / ((b[i] - a[i]) / 2)),
+      dot = (m, n) => m[0] * n[0] + m[1] * n[1] + m[2] * n[2],
+      s = dot(p, v) / dot(v, v);
+    return Math.hypot(...p.map((q, i) => q - v[i] * s));
+  }
   function wallT(o, d) {
     let T = 60;
     const hit = (k, at, c, lo, hi) => {
@@ -72,18 +81,23 @@ export function makeTouch(H, W) {
       wt = wallT(o, d) + 0.3;
     let best = null,
       bs = 1e9;
+    const small = [];
     for (const [id, a, b, sm] of BOX) {
       if (id === st.spot && id !== 'gym' && id !== 'vinyl' && id !== 'desk') continue; // 唱片站在前面也能再點一下停掉；電腦站在前面也能再點進去
       const near = rayBox(o, d, a, b, 0),
         t = near >= 0 ? near : rayBox(o, d, a, b, sm ? 0.022 * Math.hypot(a[0] - o.x, a[1] - o.y) : 0.01);
       if (t < 0 || t > wt) continue;
-      const sc = t - (sm ? (near >= 0 ? 1.1 : 0.7) : 0);
-      if (sc < bs) {
-        bs = sc;
+      if (sm) small.push({id, t, off: aside(o, d, a, b), sc: t - (near >= 0 ? 1.1 : 0.7)});
+      else if (t < bs) {
+        bs = t;
         best = id;
       }
     }
-    return best;
+    if (!small.length) return best;
+    /* 盒子是方的、東西是圓的，斜著看會疊在一起：擺在一塊的幾樣都點到時，挑手指最靠近中心的那一樣 */
+    const first = Math.min(...small.map(s => s.t)),
+      hit = small.filter(s => s.t < first + 0.7).sort((p, q) => p.off - q.off)[0];
+    return hit.sc < bs ? hit.id : best;
   }
   /* 轉頭的角度夾在能看的範圍 */
   const turn = (yaw, pitch) => {

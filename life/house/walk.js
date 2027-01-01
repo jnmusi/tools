@@ -172,6 +172,7 @@ export function makeWalk(H, veil) {
       p1: target.pitch,
       spot: target.id || null,
       act: opt.act,
+      tall: was,
     };
     if (target.id !== 'seat') H.depart();
     H.desk.away();
@@ -213,6 +214,7 @@ export function makeWalk(H, veil) {
   function arrive(w) {
     const r = roomAt(st.x, st.y) || st.room;
     st.spot = w.spot || '';
+    if (st.spot === 'seat') placed = w.tall;
     if (r !== st.room && !w.act) H.say(ROOMS[r].n);
     st.room = r;
     H.arrived(st.spot, w.act);
@@ -269,7 +271,8 @@ export function makeWalk(H, veil) {
     go({pos: [fx, fy, 1.5], yaw: Math.abs(wrap(ya - st.yaw)) < 0.9 ? st.yaw : ya, pitch: Math.max(st.pitch, -0.3)});
   }
   /* 開場與門口的位置。橫的畫面：站在唱片機旁，窗、電腦桌、廚房、圓桌一眼看完；直的畫面：坐在桌邊，近一點、往下看一點 */
-  let was = null;
+  let was = null,
+    placed = null; // 現在這個開場位置是照哪個方向站的
   function fitTo(tall) {
     const D = SPOTS.door,
       S = SPOTS.seat;
@@ -279,14 +282,18 @@ export function makeWalk(H, veil) {
     D.pos = tall ? [-0.15, -3.2, 1.56] : [-0.15, -3.5, 1.45];
     D.at = tall ? [-0.2, 0.7, 0.15] : [-0.1, 1.6, 0.85];
     Object.assign(D, lookAt(D.pos, D.at));
-    const turned = was !== null && was !== tall;
     was = tall;
-    if (turned && st.spot === 'seat' && H.ok && H.shown) go(S, {noHist: true, force: true}); // 平板轉方向：換到那個方向的位置
+    settle();
+  }
+  /* 平板轉方向：站在開場位置、或正走回去的，換到那個方向的位置；走向別處的不打擾。人在別頁時先不動，回房間再換 */
+  function settle() {
+    if (!H.ok || !H.shown || placed === null || (H.walk ? H.walk.spot !== 'seat' || H.walk.tall === was : st.spot !== 'seat' || placed === was)) return;
+    go(SPOTS.seat, {noHist: true, force: true});
   }
   const home = () => {
     hist = [];
     H.walk = null;
     go(SPOTS.seat, {noHist: true, force: true});
   };
-  return {SPOTS, go, step: stepWalk, back, forward, home, walkTo, fitTo};
+  return {SPOTS, go, step: stepWalk, back, forward, home, walkTo, fitTo, settle};
 }

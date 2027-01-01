@@ -58,6 +58,23 @@ export default ({ demo, google, row, browser, assert }) => {
     const out = async () => { await t.click('.dd-bar button'); await t.tick(300); await walked(t); eq(await t.run(() => [HOUSE.inside.desk.at, HOUSE.spot, HOUSE.inside.shown]), ['', 'desk', true]); };
     await tap(); await out(); await tap(); await out();
   }, { gl: true, size: 'tablet' });
+  /* 桌上每樣東西：點正中央、點偏一點，都要是它自己 */
+  for (const [name, width, height] of [['橫', 1280, 800], ['手機橫', 844, 390], ['手機直', 390, 844], ['平板直', 800, 1280]]) demo('房間 3D', `${name} ${width}x${height}：桌上的東西和電腦、玻璃門，點到誰就是誰`, async t => {
+    await t.page.setViewportSize({ width, height }); await ready(t); await t.run(() => { HOUSE.inside.keep = true; }); await walked(t);
+    const at = (p, dx = 0, dy = 0) => t.run(([p, dx, dy]) => { const { cam, V3 } = HOUSE.inside, q = V3(...p).project(cam); return HOUSE.inside.objAt((q.x + 1) / 2 * innerWidth + dx, (1 - q.y) / 2 * innerHeight + dy, innerWidth, innerHeight); }, [p, dx, dy]), P = await t.run(() => HOUSE.inside.META.P);
+    for (const [id, p, r] of [['cup', [P.cup[0], P.cup[1], .66], 3], ['pills', [P.pills[0], P.pills[1], .6], 5], ['meal', [P.meal[0], P.meal[1], .66], 8], ['money', [P.money[0] + .02, P.money[1], .61], 5], ['watch', P.watch, 3]]) for (const [dx, dy] of [[0, 0], [r, 0], [-r, 0], [0, r], [0, -r]]) assert.equal(await at(p, dx, dy), id, `${id} 偏 ${dx},${dy}`);
+    if (width > height) assert.equal(await at(await t.run(() => HOUSE.inside.META.screen.c)), 'desk'); assert.equal(await at([-.3, 2.05, 1.7]), 'sea');
+    const [x, y] = await t.run(p => { const q = HOUSE.inside.V3(...p).project(HOUSE.inside.cam); return [(q.x + 1) / 2 * innerWidth, (1 - q.y) / 2 * innerHeight]; }, [P.cup[0], P.cup[1], .66]); await t.page.mouse.click(x, y); await walked(t); eq([(await state(t)).spot, await title(t)], ['cup', '喝水'], '真的點杯子');
+  }, { gl: true });
+  demo('房間 3D', '轉方向：在開場位置跟著換；在別頁轉，回房間才換；走向別處的途中轉，不會被拉回來', async t => {
+    const size = (width, height) => t.page.setViewportSize({ width, height }), x = () => t.run(() => Math.round(HOUSE.inside.st.x * 10) / 10);
+    await ready(t); await t.run(() => { HOUSE.inside.keep = true; }); await walked(t); assert.equal(await x(), .2); await size(844, 390); await real(300); await walked(t); assert.equal(await x(), -1.6);
+    await t.run(() => LIFE.go('log')); await t.tick(300); await size(390, 844); await real(300); await t.page.goBack(); await t.until(() => document.documentElement.dataset.at === 'home', '回房間'); await walked(t); assert.equal(await x(), .2, '回房間就換好');
+    await t.run(() => { HOUSE.inside.visit('sea'); }); await t.D.ctx.clock.runFor(200); await size(844, 390); await real(300); await walked(t); eq((await state(t)).spot, 'sea'); await t.click('.h-home'); await walked(t); assert.equal(await x(), -1.6);
+  }, { gl: true });
+  demo('電腦桌', '載入到一半看天氣、按小方格：不會蓋上來', async t => {
+    await ready(t); for (const s of ['.h-now', '.h-eye']) { await t.run(() => { HOUSE.inside.visit('desk'); }); await t.click(s); await t.tick(4000); eq(await t.run(() => [HOUSE.inside.desk.at, document.querySelector('#desk-day').classList.contains('on')]), ['', false], s); if (s === '.h-now') await esc(t); }
+  });
   demo('房間', '更多：以前首頁上的東西都還找得到', async t => {
     await ready(t); await t.tile('more'); for (const n of ['今天的紀錄', '記一筆', '手錶數據', '花費', '窗外的天氣', '重新讀取', '還沒送出']) has(await t.text('dialog'), new RegExp(n)); assert.equal(await t.count('dialog .vs'), 1, '明暗');
     await t.click('dialog button', '記一筆'); eq(await t.run(() => [...document.querySelectorAll('dialog [data-entry]')].map(b => b.dataset.entry).sort()), ['body', 'meal', 'money', 'nap', 'stretch', 'supp', 'water']); await t.click('dialog [data-entry=meal]'); has(await title(t), /餐/); await esc(t);
