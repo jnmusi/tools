@@ -24,5 +24,6 @@ export default ({ demo, assert }) => {
     await t.run(() => LIFE.feedback()); await t.tick(200); await t.btn('送出', D); await t.tick(100); assert.equal(await t.run(() => LIFE_DEMO.rows('feedback').length), 0);
     await t.fill('哪裡有問題', '字太小'); await t.btn('送出', D); await t.tick(600); const r = await t.run(() => LIFE_DEMO.rows('feedback')); assert.equal(r.length, 1); assert.deepEqual([r[0].content, r[0].status, !!r[0].app_version], ['字太小', 'open', true]);
     await t.run(() => LIFE.feedback('伸展')); await t.tick(300); assert.match(await t.text('.log-fb'), /還沒改[\s\S]*字太小/); await t.fits('問題回報');
+    await t.click(D + ' button[aria-label="關閉"]'); await t.tick(1500); await t.run(() => LIFE.store.add('feedback', { content: '字太小', status: 'done', reply: '放大了' })); await t.run(() => LIFE.feedback('伸展')); await t.tick(300); const x = await t.text('.log-fb'); assert.match(x, /改好了[\s\S]*字太小[\s\S]*放大了/); assert.doesNotMatch(x, /還沒改/);
   });
 };

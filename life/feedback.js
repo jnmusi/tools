@@ -9,7 +9,9 @@
       LIFE.save(function () { return LIFE.store.add('feedback', { content: what.get(), place: place, status: 'open', app_version: LIFE.env.version, device: innerWidth + 'x' + innerHeight }); }, { say: '記下了，下次開工先看這個', sheet: s });
     }, 'p')] });
     LIFE.store.read('feedback', { from: LIFE.date(new Date(Date.now() - 31 * 864e5)) }).then(function (d) {
-      var L = (d.feedback || []).slice().sort(function (a, b) { return a.occurred_at < b.occurred_at ? 1 : -1; }).slice(0, 5); if (L.length) LIFE.fill(past, h('p', { class: 'm' }, '最近回報的'), L.map(function (r) { return h('p', null, h('b', null, r.status === 'done' ? '改好了　' : '還沒改　'), r.content, r.reply ? h('span', { class: 'm' }, '　' + r.reply) : null); }));
+      /* Claude 改好後附加一列、內容照抄：同一件事只列最新的那一列 */
+      var m = new Map(); (d.feedback || []).forEach(function (r) { var o = m.get(r.content); if (!o || Date.parse(r.written_at) >= Date.parse(o.written_at)) m.set(r.content, r); });
+      var L = Array.from(m.values()).sort(function (a, b) { return a.occurred_at < b.occurred_at ? 1 : -1; }).slice(0, 5); if (L.length) LIFE.fill(past, h('p', { class: 'm' }, '最近回報的'), L.map(function (r) { return h('p', null, h('b', null, r.status === 'done' ? '改好了　' : '還沒改　'), r.content, r.reply ? h('span', { class: 'm' }, '　' + r.reply) : null); }));
     }, function () { /* 讀不到就不列 */ });
   };
 })(LIFE.h);
