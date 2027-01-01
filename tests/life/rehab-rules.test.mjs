@@ -33,8 +33,9 @@ test('換段與找流程：換掉、補在最後；找不到剛好的一套回 n
   assert.equal(R.flow([{ mode: 'x', level: 'rest' }], 'x', 'normal'), null); assert.equal(R.worst(['good', 'pain'], ['dizzy', 'pain', 'good']), 'pain');
 });
 
-test('下一段秒數：60 秒以下加 15、更長加 30；會痛減 30、太難減 15，最短 15；頭暈 60；多選取最需要保護的', () => {
-  const s = (sec, ...k) => R.next(sec, k).sec; assert.deepEqual(['easy', 'tight', 'stuck'].map(k => [s(30, k), s(60, k), s(90, k)]), Array(3).fill([45, 75, 120])); assert.deepEqual([s(30, 'pain'), s(90, 'pain'), s(30, 'tooHard'), s(90, 'tooHard'), s(180, 'dizzy'), s(30, 'justRight'), s(30)], [15, 60, 15, 75, 60, 30, 30]);
+test('下一段秒數：和原本的 App 一樣，六種長度乘七種感受；多選取最需要保護的', () => {
+  const K = ['easy', 'justRight', 'tight', 'stuck', 'pain', 'tooHard', 'dizzy'], T = { 30: [45, 30, 45, 45, 15, 15, 60], 60: [90, 60, 90, 90, 30, 45, 60], 90: [120, 90, 120, 120, 60, 75, 60], 120: [150, 120, 150, 150, 75, 105, 60], 150: [180, 150, 180, 180, 90, 135, 60], 180: [210, 180, 210, 210, 105, 165, 60] };
+  for (const sec in T) assert.deepEqual(K.map(k => R.next(+sec, [k]).sec), T[sec], sec); assert.equal(R.next(30).sec, 30);
   assert.equal(R.next(90, ['easy', 'pain']).feel, 'pain'); assert.equal(R.next(90, ['tooHard']).alt, true); assert.equal(R.next(90, ['pain', 'dizzy']).stop, true);
 });
 test('計時中的口令：一輪一輪照秒數，姿勢提醒、換方向、剩三十秒、收尾不被擠掉；放慢時整輪拉長；低調版短的不念收尾', () => {

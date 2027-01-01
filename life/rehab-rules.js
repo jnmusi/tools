@@ -32,8 +32,8 @@ LIFE.rehab = (function () {
   /* 做完一段的感受 → 下一段幾秒、口令放慢多少。多選時照 FEEL 的順序，最需要保護的先 */
   var FEEL = ['dizzy', 'pain', 'tooHard', 'stuck', 'tight', 'easy', 'justRight'], TEMPO = { easy: 1.15, tight: 1.35, stuck: 1.35, pain: 1.3, tooHard: 1.3, dizzy: 1.3 };
   var next = function (sec, keys) {
-    var k = worst(keys || [], FEEL) || 'justRight', more = sec <= 60 ? 15 : 30, d = { easy: more, tight: more, stuck: more, pain: -30, tooHard: -15 }[k] || 0;
-    return { feel: k, sec: k === 'dizzy' ? 60 : d ? Math.max(15, sec + d) : sec, tempo: TEMPO[k] || 1, alt: k === 'tooHard', stop: k === 'dizzy' };
+    var k = worst(keys || [], FEEL) || 'justRight', more = sec <= 30 ? 15 : 30, to = { easy: sec + more, tight: sec + more, stuck: sec + more, pain: Math.min(sec - 15, Math.round(sec * .6 / 15) * 15), tooHard: sec - 15 }[k];
+    return { feel: k, sec: k === 'dizzy' ? 60 : to === undefined ? sec : Math.max(15, to), tempo: TEMPO[k] || 1, alt: k === 'tooHard', stop: k === 'dizzy' };
   };
   /* '0=甲|8=乙' → [[0,'甲'],[8,'乙']] */
   var pairs = function (t) { return String(t || '').split('|').map(function (x) { var i = x.indexOf('='); return i < 0 ? null : [Number(x.slice(0, i)), x.slice(i + 1).trim()]; }).filter(function (x) { return x && isFinite(x[0]) && x[1]; }); };
