@@ -6,6 +6,21 @@ const V = new URL(import.meta.url).search,
 const LONG = 2.9, // 全程幾秒
   PUSH = 0.95; // 門推到底要多久
 
+const REST = 400; // 手指離開多久以後才算新的一下
+/* 手指按下就跳過，按鈕會立刻出現在手指底下；瀏覽器等手指放開才送出 click，會落在按鈕上。
+   所以這一下到放開為止、以及緊接著的連點，都吃掉 */
+function hush() {
+  const KINDS = ['pointerdown', 'pointerup', 'pointercancel', 'click'];
+  let off = 0;
+  const eat = e => {
+    e.stopPropagation();
+    if (e.cancelable) e.preventDefault();
+    clearTimeout(off);
+    if (e.type !== 'pointerdown') off = setTimeout(() => KINDS.forEach(k => removeEventListener(k, eat, true)), REST);
+  };
+  KINDS.forEach(k => addEventListener(k, eat, true));
+}
+
 export function makeEnter(H, stage) {
   const {GM, META, st, ease, wrap} = H,
     F = META.front,
@@ -24,8 +39,8 @@ export function makeEnter(H, stage) {
   return function enter(to, tall, done) {
     const a = tall ? F.stand : F.standWide,
       look = tall ? 0 : Math.atan2(F.lookWide[2] - a[2], F.lookWide[1] - a[1]),
-      b = to.pos,
-      turn = wrap(to.yaw),
+      {pos: b, yaw, pitch} = to, // 記下出發時的；途中轉方向，走完由 walk.js 再換位置
+      turn = wrap(yaw),
       // 一條彎：直直穿過門和玄關，進了客廳才轉向開場的位置
       way = [0, 1].map(i => [a[i], [-0.05, -4.7][i], [-0.1, -3.4][i], b[i]]),
       at = (p, u) => (1 - u) ** 3 * p[0] + 3 * (1 - u) ** 2 * u * p[1] + 3 * (1 - u) * u * u * p[2] + u ** 3 * p[3];
@@ -41,7 +56,7 @@ export function makeEnter(H, stage) {
       st.y = at(way[1], u);
       st.z = a[2] + (b[2] - a[2]) * u;
       st.yaw = turn * r;
-      st.pitch = look + (to.pitch - look) * r;
+      st.pitch = look + (pitch - look) * r;
       swing(F.open * ease(Math.max(0, Math.min(1, (t - 0.1) / PUSH))));
     };
     /* 收尾：門在身後關好，門外不用再畫 */
@@ -55,7 +70,7 @@ export function makeEnter(H, stage) {
       removeEventListener('pointerdown', skip, true);
       removeEventListener('keydown', skip, true);
       if (H.walk === w) H.walk = null;
-      Object.assign(st, {x: b[0], y: b[1], z: b[2], yaw: to.yaw, pitch: to.pitch});
+      Object.assign(st, {x: b[0], y: b[1], z: b[2], yaw, pitch});
       done();
     };
     /* 點一下或按任何鍵：直接到開場位置。這一下只用來跳過，不會順便點到房間裡的東西 */
@@ -64,6 +79,7 @@ export function makeEnter(H, stage) {
       e.stopPropagation();
       if (e.cancelable) e.preventDefault();
       end();
+      if (e.type === 'pointerdown') hush();
     };
     const w = (H.walk = {
       spot: 'seat',

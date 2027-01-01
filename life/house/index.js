@@ -625,9 +625,10 @@ async function start() {
   /* 全部備好，畫好第一格，才掀開 */
   fit();
   const D = W.SPOTS.seat,
+    upright = cam.aspect < 1,
     come = enters.makeEnter(H, stage);
   /* 平常從門外走進來；要求少一點動態的、或人已經在別頁的，直接在房間裡 */
-  const ready = !calm && H.shown ? come(D, cam.aspect < 1, () => W.here(D)) : null;
+  const ready = !calm && H.shown ? come(D, upright, () => W.here(D, upright)) : null;
   if (!ready) Object.assign(st, {x: D.pos[0], y: D.pos[1], z: D.pos[2], yaw: D.yaw, pitch: D.pitch});
   st.fov = lens();
   await renderer.compileAsync(scene, cam).catch(() => {});
@@ -641,7 +642,7 @@ async function start() {
   tick();
   uncover();
   if (ready) ready();
-  else W.here(D);
+  else W.here(D, upright);
   H.kick();
 
   /* 閒下來再拿其他時段的，先拿下一個；省流量模式等真的到了那個時段才拿 */

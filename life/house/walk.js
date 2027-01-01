@@ -212,9 +212,9 @@ export function makeWalk(H, veil) {
       arrive(w);
     }
   }
-  /* 已經站在開場的位置：不用走 */
-  function here(s) {
-    placed = was;
+  /* 已經站在開場的位置：不用走。tall 是站的時候照哪個方向；和現在不同（載入途中轉過）就換過去 */
+  function here(s, tall = was) {
+    placed = tall;
     st.spot = s.id;
     st.room = s.room;
     H.dirty = 2;
