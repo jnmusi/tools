@@ -32,7 +32,7 @@
   var end = function (early) { var was = E.now.was; E.patch({ end: { at: Date.now(), early: early }, pct: early ? null : typeof was === 'number' && was !== 100 ? was : E.now.cut ? E.now.cut.pct : 100 }); /* 說好先吃到幾成的，預選那個比例； 本來就記過吃了幾成的，照原本的預選 */ E.wakeUp(); LIFE.refresh(); };
 
   E.renderRun = function (el) {
-    live = ''; LIFE.store.read(['meals', 'meal_items', 'meal_pace', 'foods']).catch(function () { /* 讀不到也照樣計時 */ }); /* 先讀好，斷線時收尾也寫得成 */
+    live = ''; LIFE.store.read(['meals', 'meal_items', 'meal_shares', 'meal_pace', 'foods']).catch(function () { /* 讀不到也照樣計時 */ }); /* 先讀好，斷線時收尾也寫得成 */
     if (E.now.end) { view = null; return renderEnd(el); }
     var s = E.now, stop = E.pausedNow(s), born = Date.now();
     /* 剛換到這個畫面的半秒不收：連點「吃第一口」時，第二下不會按到別的 */
@@ -84,22 +84,23 @@
   var LONG = 12 * 60 * MIN; /* 過了這麼久就不是「還沒吃完」了 */
   function renderEnd(el) {
     var s = E.now, a = E.at(s, s.end.at), foot, quick;
-    var dish = PA.dish({ value: s.pct, note: function (v) { return v === null ? '拖外圈，或點下面' : a.bites + ' 口，拖外圈可以改'; }, onchange: function (v) { quick.set(v); E.patch({ pct: v }); s = E.now; } });
+    var dish = PA.dish({ value: s.pct, note: function (v) { return v === null ? '拖外圈，或點下面' : E.together(s.people) ? '你那份吃完了多少' : a.bites + ' 口，拖外圈可以改'; }, onchange: function (v) { quick.set(v); E.patch({ pct: v }); s = E.now; } });
     quick = LIFE.chips({ label: '吃了多少', value: s.pct, options: [{ value: 100, label: '全部' }, { value: 75, label: '四分之三' }, { value: 50, label: '一半' }, { value: 25, label: '四分之一' }], onchange: function (v) { dish.set(v); E.patch({ pct: v }); s = E.now; } }); quick.el.className = 'pa-seg';
     var can = s.own && !s.items.length, name = s.late.length ? E.title(s.late) : s.title, none = can && !s.late.length && name === E.typeName(s.type);
     var paid = LIFE.money.box({ slim: true, meal: s.mealId, at: s.start, value: s.payTouched ? s.spent : null, guess: s.spent, onchange: function (v) { E.patch({ spent: v, payTouched: true }); } });
+    var meal = LIFE.store.peek('meals').rows.find(function (x) { return x.id === s.mealId; }), back = function () { var m = LIFE.store.peek('meals').rows.find(function (x) { return x.id === s.mealId; }); if (m) E.patch({ people: E.peopleOf(m) }); LIFE.refresh(); };
     E.head = { title: E.called(s.start, s.type), sub: [h('span', { class: 'eat-span' }, (E.day(s.start) ? E.fullDay(s.start) + ' ' : '') + LIFE.hm(s.start) + ' 到 ' + LIFE.hm(s.end.at) + '，' + E.about(s.end.at - s.start) + (a.pauses ? '，暫停 ' + a.pauses + ' 次' : '')), h('button', { type: 'button', class: 'pa-link', onclick: timeSheet }, '改時刻')] };
     PA.put(el, h('div', { class: 'eat-end' }, s.end.stale ? h('p', { class: 'pa-note' }, '那時候沒有按結束，先記到 ' + LIFE.hm(s.end.at) + '。') : null, h('div', { class: 'eat-pct' }, dish, quick),
-      h('div', { class: 'pa-rows' }, PA.row({ name: '吃了什麼', cls: 'eat-ate', value: none ? '還沒寫，點這裡補' : name, onclick: can ? lateSheet : null, plain: true }), paid)),
+      h('div', { class: 'pa-rows' }, PA.row({ name: '吃了什麼', cls: 'eat-ate', value: none ? '還沒寫，點這裡補' : name, onclick: can ? lateSheet : null, plain: true }), meal && meal.source === 'life_page' ? E.peopleRow(null, meal, back) : null, E.tuneRow(meal, back), paid)),
     foot = PA.foot(PA.go('記下', function () { try { paid.get(); } catch (e) { return LIFE.toast(e.message, { bad: true }); } E.finish(); }), [Date.now() - s.end.at > LONG ? null : PA.alt('還沒吃完，繼續', function () { E.patch({ end: null, pct: null, seen: Date.now() }); E.wakeUp(); LIFE.refresh(); }), PA.alt('這一餐不記', function () { E.discard(); })]));
     LIFE.money.guard(foot, paid);
   }
   /* ---- 記好了 ---- */
   E.renderDone = function (el) {
     var d = E.done, m = LIFE.store.peek('meals').rows.find(function (x) { return x.id === d.id; }), old = E.day(d.start);
-    E.head = { title: '記好了', sub: E.called(d.start, d.type) + '，' + E.about(d.ms) + '，' + d.bites + ' 口' };
-    PA.put(el, h('div', { class: 'eat-done' }, LIFE.art.svg(180, 180, '<path d="M14 92h152a76 66 0 0 1-48 62H62a76 66 0 0 1-48-62z"/><path d="M14 92c0-9 34-16 76-16s76 7 76 16"/><path d="m106 70 62-44M122 72l56-30"/>', 'pa-relief'), h('p', null, old ? '補上了，這樣就齊了。' : '碗盤收好，休息一下。')),
-      PA.foot(PA.go('回房間', PA.close), [m && m.source === 'life_page' && m.energy_kcal === null && !E.ask ? PA.alt('請 AI 算這一餐的營養', function () { E.done = null; E.askLogged(m); }) : null]));
+    E.head = { title: '記好了', sub: E.called(d.start, d.type) + (d.logged ? ' ' + LIFE.hm(d.start) + (m && m.energy_kcal !== null ? '，' + (E.together(E.peopleOf(m)) ? '你那份 ' : '') + E.nums(m.energy_kcal, m.protein_g, m.is_nutrition_complete === false) : '') : '，' + E.about(d.ms) + '，' + d.bites + ' 口') };
+    PA.put(el, h('div', { class: 'eat-done' }, LIFE.art.svg(180, 180, '<path d="M14 92h152a76 66 0 0 1-48 62H62a76 66 0 0 1-48-62z"/><path d="M14 92c0-9 34-16 76-16s76 7 76 16"/><path d="m106 70 62-44M122 72l56-30"/>', 'pa-relief'), h('p', null, d.logged || old ? '補上了，這樣就齊了。' : '碗盤收好，休息一下。')),
+      PA.foot(PA.go('回房間', PA.close), [m && m.source === 'life_page' && m.energy_kcal === null && !E.ask ? PA.alt('請 AI 算這一餐的營養', function () { E.done = null; E.askLogged(m); }) : null, E.canTune(m) ? PA.alt('每道吃多少', function () { E.tuneSheet(m); }) : null]));
   };
   function timeSheet() {
     var s = E.now, t = LIFE.time({ label: '幾點吃完', value: LIFE.hm(s.end.at) });

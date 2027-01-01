@@ -14,7 +14,7 @@ if (!$('house')) {
   if (!again) { location.reload(); await new Promise(() => {}); }
 }
 // 載入順序有意義：共用的在前、app.js 最後。吃飯節奏改 eat 開頭的檔，首頁與日常紀錄改 home.js、photo.js 和 log 開頭的檔。
-const FILES = ['base.js', 'rules.js', 'rehab-rules.js', 'ui.js', 'timer.js', 'voice-lines.js', 'voice.js', 'fig.js', 'fig3d.js', 'art.js', 'photo.js', 'paper.js', 'eat.js', 'eat-report.js', 'eat-write.js', 'eat-plan.js', 'eat-pick.js', 'eat-ask.js', 'eat-food.js', 'eat-ready.js', 'eat-run.js', 'eat-set.js', 'watch.js', 'today.js', 'home.js', 'log-money.js', 'log-meal.js', 'log-supp.js', 'log-water.js', 'log-body.js', 'rehab-voice.js', 'rehab-pack.js', 'log-rehab.js', 'log-stretch.js', 'feedback.js', 'nap-sound.js', 'nap-check.js', 'log-nap.js', 'app.js'];
+const FILES = ['base.js', 'rules.js', 'rehab-rules.js', 'ui.js', 'timer.js', 'voice-lines.js', 'voice.js', 'fig.js', 'fig3d.js', 'art.js', 'photo.js', 'paper.js', 'eat.js', 'eat-share.js', 'eat-report.js', 'eat-write.js', 'eat-plan.js', 'eat-pick.js', 'eat-ask.js', 'eat-food.js', 'eat-ready.js', 'eat-run.js', 'eat-set.js', 'watch.js', 'today.js', 'home.js', 'log-money.js', 'log-meal.js', 'log-supp.js', 'log-water.js', 'log-body.js', 'rehab-voice.js', 'rehab-pack.js', 'log-rehab.js', 'log-stretch.js', 'feedback.js', 'nap-sound.js', 'nap-check.js', 'log-nap.js', 'app.js'];
 const DEMO_FILES = ['demo.js', 'kit.js']; // 只有假資料模式才載入
 const ONLY = { includeGrantedScopes: false }; // 只拿本頁要的權限，不帶同一用戶端在別頁同意過的範圍
 // 房間先載；它自己掀開載入畫面。真的載不到（檔案缺了）就不擋，直接給紀錄頁

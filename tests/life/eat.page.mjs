@@ -30,8 +30,8 @@ export default ({ demo, google, assert }) => {
   google('吃飯', '再點一次就取消；手填少了名稱、或清單已經有的，說清楚不收', async t => {
     await t.click('.eat-name', '芋頭粥'); await t.click('.eat-name', '芋頭粥'); eq(await t.count('.eat-sum'), 0); await t.btn('手填'); await t.btn('加入這一餐'); has(await t.text('#toast'), /名稱還沒填/); await t.fill('名稱', '蒸南瓜'); await t.btn('加入這一餐'); has(await t.text('#toast'), /已經有/); eq(await t.count('dialog'), 1);
   }, world());
-  google('吃飯', '清單是空的：說明怎麼辦；手填會順便加進清單，下次就點得到', async t => {
-    has(await t.text('.eat-list'), /還是空的/); await t.btn('手填'); await t.fill('名稱', '芋頭粥'); await t.fill('熱量', 300); await t.btn('加入這一餐'); await t.tick(300); const f = t.fake.rows('foods')[0]; eq([f.food_name, f.energy_kcal, f.protein_g, f.food_code === f.id, f.is_active], ['芋頭粥', 300, '', true, true]);
+  google('吃飯', '清單是空的：說明怎麼辦；手填時選了才加進清單，下次就點得到', async t => {
+    has(await t.text('.eat-list'), /還是空的/); await t.btn('手填'); await t.fill('名稱', '只吃一次的麵'); await t.btn('加入這一餐'); await t.tick(300); eq(t.fake.rows('foods').length, 0, '沒選就不進清單'); await t.click('.eat-name', '只吃一次的麵'); await t.btn('手填'); await t.fill('名稱', '芋頭粥'); await t.fill('熱量', 300); await t.click('dialog .tg', '也加進常吃清單'); await t.btn('加入這一餐'); await t.tick(300); const f = t.fake.rows('foods')[0]; eq([f.food_name, f.energy_kcal, f.protein_g, f.food_code === f.id, f.is_active], ['芋頭粥', 300, '', true, true]);
     await go(t); eq(t.fake.rows('meal_items').map(r => [r.food_code, r.energy_kcal]), [[f.id, 300]]);
   }, world({ foods: [] }));
   google('吃飯', '沒選直接開始：寫一列只有餐別的餐點，節奏連到它；收尾時可以補吃了什麼', async t => {

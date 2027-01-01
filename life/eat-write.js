@@ -31,7 +31,7 @@
   E.mealWrite = function (a, pics) {
     var at = a.meal.occurred_at, base = { op: 'create', occurred_at: at, local_date: a.meal.local_date, source: X('來源'), written_at: E.iso(a.at), meal_id: a.meal.id, item_name: X('品名'), servings: 1, note: X('假設'), portion_desc: X('份量'), eat_order: X('順序') };
     var F = a.fix, rows = F ? F.map(function (x, i) { return line('meal_items', Object.assign({}, base, NUTX, { id: a.pre + LIFE.p2(i + 1), op: x.fix ? 'correct' : 'create', corrects_id: x.fix || '' })); }) : [line('meal_items', Object.assign({}, base, NUTX, { id: a.pre + '01' }))];
-    return (F ? again(F) : ['請幫我算這一餐的營養，直接寫進我的試算表。']).concat(['', '【我吃的】' + LIFE.dayName(a.meal.local_date) + ' ' + LIFE.hm(at) + ' ' + E.typeName(a.meal.meal_type), E.noMoney(a.text) || '（看照片）'], pics ? ['（附 ' + pics + ' 張照片）'] : [], [''], how({ tab: 'meal_items', rowsay: F ? '只有這 ' + F.length + ' 列，照上面的順序。〔〕換成內容，其他照抄' : '一樣東西一列，便當、套餐拆開寫，湯和飲料也算。〔〕換成內容，其他照抄',
+    return (F ? again(F) : ['請幫我算這一餐的營養，直接寫進我的試算表。']).concat(['', '【我吃的】' + LIFE.dayName(a.meal.local_date) + ' ' + LIFE.hm(at) + ' ' + E.typeName(a.meal.meal_type), E.noMoney(a.text) || '（看照片）'], E.together(a.people) ? [E.tableSay(a.people)] : [], pics ? ['（附 ' + pics + ' 張照片）'] : [], [''], how({ tab: 'meal_items', rowsay: F ? '只有這 ' + F.length + ' 列，照上面的順序。〔〕換成內容，其他照抄' : '一樣東西一列，便當、套餐拆開寫，湯和飲料也算。〔〕換成內容，其他照抄',
       rows: rows, legend: (F ? '' : 'id 末兩碼從 01 起，第二樣 02、第三樣 03。') + '這一餐我已經記在 meals（' + a.meal.id + '），不要再新增 meals，合計我這邊會算。\n〔熱量〕大卡；〔蛋白質〕〔脂肪〕〔碳水〕〔纖維〕公克；〔鈉〕毫克，都是端上來的整份。〔份量〕約幾克。〔順序〕1 最先吃。〔假設〕一句：憑什麼估、哪裡沒把握',
       sample: line('meal_items', Object.assign({}, ex, EXN, { id: 'item_20010105_123000_exampl01', occurred_at: '2001-01-05T12:30:00+08:00', local_date: '2001-01-05', written_at: '2001-01-05T12:41:00+08:00', meal_id: 'meal_20010105_123000_example0', item_name: '芋頭炒麵', servings: 1, note: '照片看約一碗，油量用一般外食估', portion_desc: '一盤約 320 克', eat_order: 2 })) }), E.form(false, true)).join('\n');
   };
@@ -88,7 +88,7 @@
     var L = items.filter(function (x) { return x.meal_id === m.id; }).map(function (r) { var ai = r.source !== 'life_page', M = ai && LIFE.store.minted('meal_items', r.id); return { r: ai ? tidy('meal_items', r) : r, ai: ai, again: !!M && M.again, run: r.source + (M ? '|' + r.id.slice(0, -2) : ''), odd: [] }; }).concat(copies('meal_items').filter(function (b) { return b.as.meal_id === m.id; }).map(function (b) { return { r: Object.assign(b.as, { _bad: [] }), ai: true, again: false, run: b.row.source + '|' + b.id.slice(0, -2), odd: [] }; })), runs = [];
     L.forEach(function (y) { if (!y.again && !runs.includes(y.run)) runs.push(y.run); }); L.forEach(function (y) { if (y.again) y.run = runs.find(function (k) { return k.split('|')[0] === y.r.source; }) || runs[0] || 'again'; }); if (!runs.length && L.length) runs = ['again'];
     runs.forEach(function (k) { var R = L.filter(function (y) { return y.run === k && y.ai; }); sane(R.map(function (y) { return E.fromRow(y.r); }), true).forEach(function (f) { R[f.i].odd.push(f.text); }); });
-    if (pct === undefined) pct = m.eaten_pct === null ? 100 : m.eaten_pct; var of = function (k) { return L.filter(function (y) { return k === null || y.run === k; }); }, num = function (R, all) { return E.numbers(R.map(function (y) { return y.odd.length && !all ? blank(y.r) : y.r; }), pct); };
+    if (pct === undefined) pct = m.eaten_pct === null ? 100 : m.eaten_pct; var of = function (k) { return L.filter(function (y) { return k === null || y.run === k; }); }, num = function (R, all) { return E.numbers(E.portions(m, R.map(function (y) { return y.odd.length && !all ? blank(y.r) : y.r; })), pct); };
     var V = { rows: L, ai: L.filter(function (y) { return y.ai; }), base: of(runs[0]), runs: runs.map(function (k) { return { key: k, rows: of(k), who: from1(of(k)), num: num(of(k), true) }; }), num: num, all: L, odd: L.filter(function (y) { return y.odd.length; }).length };
     V.auto = num(V.base, false); V.can = [V.auto, num(V.base, true), num(L, false), num(L, true)].concat(V.runs.map(function (x) { return x.num; }));
     V.sig = JSON.stringify(L.map(function (y) { return [y.r.id].concat(NUTC.map(function (k) { return y.r[k]; })); })).split('').reduce(function (n, c) { return (n * 31 + c.charCodeAt(0)) >>> 0; }, 7);
@@ -101,12 +101,13 @@
   };
   /* 換成吃了幾成。合計是照品項算的就照品項重算；他改過的，照他的數字按比例 */
   E.atPct = function (m, items, pct, late) {
-    var V = E.mealView(m, items), p0 = m.eaten_pct === null ? 100 : m.eaten_pct, add = late && late.length ? E.rows(late) : [], use = V.base.map(function (y) { return y.odd.length ? blank(y.r) : y.r; });
+    var V = E.mealView(m, items), p0 = m.eaten_pct === null ? 100 : m.eaten_pct, add = late && late.length ? E.portions(m, E.rows(late)) : [], use = E.portions(m, V.base.map(function (y) { return y.odd.length ? blank(y.r) : y.r; }));
     if (V.rows.length && (!p0 || m.energy_kcal === null || !V.mine && same(m, V.auto))) return E.numbers(use.concat(add), pct); var hit = V.rows.length && V.can.find(function (n) { return same(m, n); });
     if (hit === V.auto) return E.numbers(use.concat(add), pct); if (!p0) return {}; var x = add.length ? E.numbers(add, pct) : null, o = {};
     NUTC.forEach(function (k) { if (m[k] !== null) o[k] = E.r1(m[k] * pct / p0 + (x && x[k] || 0)); else if (x && k !== 'fat_g' && x[k] !== null && !V.rows.length) o[k] = x[k]; }); return o;
   };
   var pick = function (m, V, n, who) { LIFE.store.correct('meals', m.id, Object.assign({}, n, { estimated_by: who + '・看過' })); E.sawMeal(m, V); };
+  E.sameNut = same;
   E.sawMeal = function (m, V) { var o = saw(), k = Object.keys(o); if (k.length > 30) delete o[k[0]]; o[m.id] = V.sig; LIFE.keep(SAW, o); };
   /* 這一餐要他決定的：兩份、不合理、和他改的不一樣。回節點陣列，沒有就空的。done 決定完重畫 */
   E.echo = echo;
@@ -127,7 +128,7 @@
   E.absorb = function (D) {
     var W = waits(), n = 0;
     D.meals.forEach(function (m) {
-      if (m.source !== 'life_page') return; var w = W.find(function (x) { return x.id === m.id; }), has = D.meal_items.some(function (x) { return x.meal_id === m.id && x.source !== 'life_page'; }), had = !has && m.energy_kcal !== null && m.estimated_by && !D.meal_items.some(function (x) { return x.meal_id === m.id; }) && LIFE.store.wrote('meal_items', m.id); if (!has && !had) return;
+      if (m.source !== 'life_page' || !E.canCount(m)) return; var w = W.find(function (x) { return x.id === m.id; }), has = D.meal_items.some(function (x) { return x.meal_id === m.id && x.source !== 'life_page'; }), had = !has && m.energy_kcal !== null && m.estimated_by && !D.meal_items.some(function (x) { return x.meal_id === m.id; }) && LIFE.store.wrote('meal_items', m.id); if (!has && !had) return;
       var V = E.mealView(m, D.meal_items); if (has && w && !w.got) { w.got = 1; E.expect(w); } if (V.mine || !(D.at > Date.parse(m.written_at) + 999)) return;
       var c = {}, who = from1(V.base); if (!same(m, V.auto) || (m.is_nutrition_complete === null ? null : m.is_nutrition_complete) !== V.auto.is_nutrition_complete) Object.assign(c, V.auto); if (has && m.estimated_by !== who && V.base.every(function (y) { return y.ai; })) c.estimated_by = who; if (has && m.title === E.typeName(m.meal_type)) c.title = E.title(V.base.map(function (y) { return { name: y.r.item_name }; })).slice(0, 60);
       if (Object.keys(c).length) { LIFE.store.correct('meals', m.id, c); n++; }
@@ -139,7 +140,7 @@
   E.waiting = open;
   E.look = function (say) {
     if (busy) return busy; last = Date.now();
-    busy = LIFE.store.read(['meals', 'meal_items', 'foods'], { fresh: true }).then(function (d) {
+    busy = LIFE.store.read(['meals', 'meal_items', 'meal_shares', 'foods'], { fresh: true }).then(function (d) {
       if (d.stale) { if (say) LIFE.toast('沒有連上，等一下再看', { bad: true }); return; }
       var n = E.absorb(d), news = E.foodNews(d.foods) || (say && E.offers().length ? 'AI 改了清單上的一道，看要不要用' : ''), a = E.ask, bad = a && a.step === 'asked' && a.mealId ? E.mealLost(a.mealId, a.pre, a.n0).length : 0;
       if (n) LIFE.toast('收到了：這一餐的營養寫進來了'); else if (news) LIFE.toast(news); else if (say) LIFE.toast(bad ? '有寫進來，但格式不對，看一下' : '還沒看到。對方回「已寫入」以後再看一次');

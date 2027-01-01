@@ -24,6 +24,7 @@ export const reply = (text, fill, copies = 1) => {
 };
 const FILL = L => (k, n) => ({ 來源: 'claude', 你的名字: 'Claude', 難嚼: 'soft', 每口嚼: 10, 口數: 12, 把握: 'medium', 依據: 'estimate', 順序: n + 1, 備註: 'AI 說：油量沒把握', 假設: '照片看約一碗', 份量: '一份約 200 克', ...(L[n] || L[1]) })[k];
 const FOODN = [{ 熱量: 90, 蛋白質: 2, 脂肪: 0.3, 碳水: 20, 纖維: 3, 鈉: 5 }, { 熱量: 85, 蛋白質: 1, 脂肪: 0.2, 碳水: 21, 纖維: 2, 鈉: 1 }], MEALN = [{ 品名: '燙青菜', 熱量: 80, 蛋白質: 3, 脂肪: 5, 碳水: 6, 纖維: 3, 鈉: 400 }, { 品名: '乾拌麵', 熱量: 450, 蛋白質: 13, 脂肪: 15, 碳水: 64, 纖維: 3, 鈉: 980 }];
+export { FILL, MEALN, world, text, back, write, askMeal };
 const text = t => t.run(() => window.__shared.length ? window.__shared[window.__shared.length - 1].text : window.__clip);
 const back = async t => { await t.tick(4 * S); await t.run(() => { window.dispatchEvent(new Event('focus')); }); await t.tick(500); };
 const write = (t, x) => x.rows.forEach(r => t.fake.put(x.tab, r));

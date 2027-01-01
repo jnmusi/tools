@@ -3,7 +3,7 @@
 (function (h) {
   var E = LIFE.eat, PA = LIFE.pa;
   E.pick = E.now ? null : LIFE.keep('eat-pick') || null; /* 選到一半的記在這台：切到別頁、等菜時手機把頁面關掉，都接得回來 */
-  var blank = function () { return { day: LIFE.date(), touched: false, n: {}, own: [], type: null, mode: 'min', min: null, hm: null, cut: false, meal: null, spent: null, ready: false }; }; /* spent：花多少 { amount, pay }，可以沒有 */
+  var blank = function () { return { day: LIFE.date(), touched: false, n: {}, own: [], type: null, mode: 'min', min: null, hm: null, cut: false, meal: null, spent: null, ready: false, when: 'now', at: null, ppl: null, pct: 100 }; }; /* spent：花多少 { amount, pay }，可以沒有 */
   E.blank = blank;
   var nums = E.nums = function (kcal, g, less) { var a = less ? '至少 ' : ''; return [kcal === null ? null : a + LIFE.fmt(kcal) + ' 大卡', g === null ? null : '蛋白質 ' + a + LIFE.fmt(g) + ' 克'].filter(Boolean).join('，'); };
   var parts = function (kcal, g) { return (nums(kcal, g) || '沒填熱量').split('，'); };
@@ -53,7 +53,7 @@
   var todaySheet = function (meals, paces, T, use) {
     var done = new Set(paces.map(function (p) { return p.meal_id; })), can = meals.some(function (m) { return !done.has(m.id); });
     var s = LIFE.sheet({ title: '今天已記的', sub: meals.length ? '合計 ' + (nums(T.energy, T.protein, T.energyAtLeast || T.proteinAtLeast) || '沒填熱量') + '。' + (can ? '點還沒計時的一餐，就用它來計時，不會再記一次。' : '') : null, body: meals.length ? meals.map(function (m) { return LIFE.row({ time: LIFE.hm(m.occurred_at), name: m.title, sub: nums(m.energy_kcal, m.protein_g, m.is_nutrition_complete === false) || '沒填熱量', pending: m._pending, right: done.has(m.id) ? '計時過了' : '用這一餐', onclick: done.has(m.id) ? null : function () { s.close(); use(m); } }); }) : LIFE.empty('今天還沒有記任何一餐。'),
-      foot: [LIFE.btn('補記以前吃的一餐', function () { s.close(); LIFE.open('meal'); })] });
+      foot: [LIFE.btn('補記以前吃的一餐', function () { s.close(); var P = E.pick; P.when = 'done'; P.meal = null; E.hold(P); LIFE.refresh(); })] });
   };
 
   /* 分鐘的加減：一次跳到下一個 5 的倍數 */
@@ -92,7 +92,7 @@
   /* 標題就是哪一餐，點一下可以換 */
   E.typeTitle = function (v, fn) { return LIFE.select({ label: '餐別', options: E.TYPES, value: v, onchange: fn }); };
   E.renderPick = async function (el, arg) {
-    var today = LIFE.date(), T4 = ['meals', 'meal_items', 'foods', 'meal_pace'], D = await LIFE.store.read(T4); if (E.absorb(D)) D = await LIFE.store.read(T4); /* 對方寫好的品項先算進這一餐 */
+    var today = LIFE.date(), T4 = ['meals', 'meal_items', 'meal_shares', 'foods', 'meal_pace'], D = await LIFE.store.read(T4); if (E.absorb(D)) D = await LIFE.store.read(T4); /* 對方寫好的品項先算進這一餐 */
     var news = E.foodNews(D.foods); D.foods = D.foods.map(E.whole); if (news) setTimeout(function () { LIFE.toast(news); }, 0);
     if (!E.pick || E.pick.day !== today) { LIFE.keep('eat-pick', null); E.pick = Object.assign(blank(), E.ask && E.ask.time || {}); } /* 去問 AI 時頁面可能被關掉：餐別和時間記在問到一半的那一份裡 */
     var P = E.pick, meals = D.meals.filter(function (m) { return m.local_date === today; }), T = LIFE.rules.dayTotal(meals), usual = E.usual(D.meal_pace);
@@ -101,7 +101,7 @@
     if (!P.meal && E.ask && E.ask.mealId && !D.meals.some(function (m) { return m.id === E.ask.mealId; })) E.askLost();
     var a = P.meal ? null : E.ask, on = a && a.mealId ? D.meals.find(function (m) { return m.id === a.mealId; }) : null; /* 正在問的那一餐 */
     var ctx = { D: D, usual: usual, T: T, on: on, timed: !!on && D.meal_pace.some(function (p) { return p.meal_id === on.id; }) }; /* timed：已經吃完記好的，問到了就好，不用再開始吃 */
-    var title = on && !a.made ? E.called(Date.parse(on.occurred_at), on.meal_type) : E.typeTitle(P.type || on && on.meal_type || E.typeNow(), function (v) { P.type = v; E.hold(P); E.askTime(P); E.askType(v); });
+    var title = on && !a.made ? E.called(Date.parse(on.occurred_at), on.meal_type) : E.typeTitle(P.type || on && on.meal_type || E.typeOf(P), function (v) { P.type = v; E.hold(P); E.askTime(P); E.askType(v); });
     if (a && a.step === 'done') return E.renderReport(el, P, ctx, title); /* 報告貼回來了，還沒開始吃 */
     if (a && a.step === 'asked') return E.renderAsked(el, P, ctx, title);
     if (on && !a.made) return E.renderTell(el, ctx, title); /* 記好的一餐，補上營養 */
@@ -110,23 +110,27 @@
     var less = function (y) { return y ? '至少 ' : ''; }, sofar = T.count ? '今天記了 ' + T.count + ' 餐' + (T.energy === null ? '' : '，' + less(T.energyAtLeast) + LIFE.fmt(T.energy) + ' 大卡') : '今天還沒有記任何一餐';
     E.head = { title: P.meal ? E.called(Date.parse(P.meal.occurred_at), P.meal.meal_type) : title, sub: h('button', { type: 'button', class: 'pa-link eat-today', onclick: function () { todaySheet(meals, D.meal_pace, T, function (m) { P.meal = m; E.hold(P); LIFE.refresh(); }); } }, sofar) };
 
-    var sum = h('p', { class: 'eat-sum', role: 'status' }), warn = h('div', { class: 'eat-warn', role: 'status' }), list = null, body, time, paid, items = function () { return P.meal ? E.mealView(P.meal, D.meal_items).use.map(function (y) { return E.fromRow(y.r); }) : list.chosen(); };
+    var sum = h('p', { class: 'eat-sum', role: 'status' }), warn = h('div', { class: 'eat-warn', role: 'status' }), list = null, body, time, paid, items = function () { return P.meal ? E.mealView(P.meal, D.meal_items).use.map(function (y) { return E.fromRow(y.r); }) : list.chosen(); }, late = E.isDone(P) && !P.meal, who = P.meal ? E.peopleOf(P.meal) : P.ppl, paced = function () { return E.together(who) ? [] : items(); }; /* 一桌菜只計時，不算口數 */
     var tally = function () {
-      var n = P.meal ? null : LIFE.rules.mealNumbers(E.rows(list.chosen()), 100), c = P.meal ? 0 : list.chosen().length;
-      sum.textContent = c ? '選了 ' + c + ' 樣，' + (nums(n.energy_kcal, n.protein_g, !n.is_nutrition_complete) || '沒填熱量') : ''; sum.hidden = !c;
+      var n = P.meal ? null : LIFE.rules.mealNumbers(E.portions(E.peopleCols(P.ppl), E.rows(list.chosen())), late ? E.pctOf(P) : 100), c = P.meal ? 0 : list.chosen().length;
+      sum.textContent = c ? '選了 ' + c + ' 樣，' + (E.together(P.ppl) ? '你那份 ' : '') + (nums(n.energy_kcal, n.protein_g, !n.is_nutrition_complete) || '沒填熱量') : ''; sum.hidden = !c;
       var W = over(n ? { energy: n.energy_kcal, protein: n.protein_g } : { energy: P.meal.energy_kcal, protein: P.meal.protein_g }, n ? { energy: plus(T.energy, n.energy_kcal), protein: plus(T.protein, n.protein_g) } : T);
       LIFE.fill(warn, W.map(function (t) { return h('p', null, t); })); warn.hidden = !W.length; if (time) time.say();
     };
     paid = P.meal && (P.meal.source !== 'life_page' || LIFE.money.linked(P.meal.id).length) ? null : E.payBox(P);
     if (P.meal) {
-      var L = items(), m = P.meal; body = h('div', { class: 'eat-food eat-used' }, h('p', { class: 'eat-said' }, m.title, h('small', null, LIFE.hm(m.occurred_at) + ' 記的，' + (nums(m.energy_kcal, m.protein_g, m.is_nutrition_complete === false) || '沒填熱量') + '。只加上計時，不會再記一次。')), L.length ? E.menu(L) : null,
-        h('div', { class: 'pa-rows' }, paid, m.source === 'life_page' && m.energy_kcal === null && !E.ask ? PA.row({ name: '問 AI 這一餐多少熱量', value: '', onclick: function () { E.askLogged(m); } }) : null, PA.row({ name: '改選別的', value: '', onclick: function () { P.meal = null; E.hold(P); LIFE.refresh(); } })));
+      var L = items(), m = P.meal; body = h('div', { class: 'eat-food eat-used' }, h('p', { class: 'eat-said' }, m.title, h('small', null, LIFE.hm(m.occurred_at) + ' 記的，' + (nums(m.energy_kcal, m.protein_g, m.is_nutrition_complete === false) || '沒填熱量') + '。只加上計時，不會再記一次。')), L.length ? E.menu(E.together(who) ? L.map(function (x) { return Object.assign({}, x, { bites: null }); }) : L) : null,
+        h('div', { class: 'pa-rows' }, paid, m.source === 'life_page' && m.energy_kcal === null && !E.ask ? PA.row({ name: '問 AI 這一餐多少熱量', value: '', onclick: function () { E.askLogged(m); } }) : null, P.meal.source === 'life_page' ? E.peopleRow(P, P.meal) : null, PA.row({ name: '改選別的', value: '', onclick: function () { P.meal = null; E.hold(P); LIFE.refresh(); } })));
     } else {
       list = E.list(P, D.foods, function () { E.hold(P); tally(); }, true); var lack = E.foodLacks(D.foods);
-      body = h('div', { class: 'eat-food' }, E.offerRow(LIFE.refresh), E.foodBar(D.foods), E.mealBar(D.meals, D.meal_items), E.askLine(), list,
-        h('div', { class: 'pa-rows' }, PA.row({ name: '手填一樣', value: '', onclick: list.typeIn }), D.foods.length ? PA.row({ name: '整理常吃清單', value: lack ? lack + ' 道缺熱量或蛋白質' : '', cls: 'eat-tidy', onclick: E.foodTidy }) : null), paid);
+      body = h('div', { class: 'eat-food' }, E.offerRow(LIFE.refresh), E.foodBar(D.foods), E.mealBar(D.meals, D.meal_items), E.whenSwitch(P), E.askLine(), h('div', { class: 'pa-rows eat-who' }, late ? E.whenRow(P) : null, E.peopleRow(P), late ? E.ateRow(P) : null), paid, list,
+        h('div', { class: 'pa-rows' }, PA.row({ name: '手填一樣', value: '', onclick: list.typeIn }), D.foods.length ? PA.row({ name: '整理常吃清單', value: lack ? lack + ' 道缺熱量或蛋白質' : '', cls: 'eat-tidy', onclick: E.foodTidy }) : null));
     }
-    time = E.timeRow(P, usual, items); tally();
+    P.retell = null; if (late) {
+      Object.defineProperty(P, 'retell', { value: tally, configurable: true, writable: true, enumerable: false }); tally(); var o = { P: P, paid: paid }, end = PA.foot(PA.go('記下', function () { o.items = items(); E.logDone(o); }), null, [warn, sum]); end.append(h('p', { class: 'pa-hint' }, '吃完才記的，存完就結束，不計時')); end.classList.add('eat-go');
+      PA.put(el, body, end); if (paid) { LIFE.money.guard(end, paid); E.payUp(body, paid); } return;
+    }
+    time = E.timeRow(P, usual, paced); tally();
     var foot = PA.foot(PA.go('吃第一口', function () { E.first({ P: P, D: D, time: time, paid: paid, items: items() }); }), null, [warn, sum, time]); foot.append(h('p', { class: 'pa-hint' }, '坐好再按，按了才開始計時')); foot.classList.add('eat-go');
     PA.put(el, body, foot); if (paid) { LIFE.money.guard(foot, paid); E.payUp(body, paid); }
   };

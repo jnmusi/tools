@@ -30,8 +30,8 @@
     var mine = rows.filter(home), o = {}; rows.forEach(function (r) { if (!home(r)) (o[r.currency] = o[r.currency] || []).push(r); });
     return { total: sum(mine), count: mine.length, other: Object.keys(o).map(function (k) { return { currency: k, total: sum(o[k]), count: o[k].length }; }) };
   };
-  /* 外食平均一餐：同一餐的幾筆算一餐，沒有連到餐點的一筆算一餐 */
-  M.perMeal = function (rows) { var L = rows.filter(function (r) { return home(r) && r.category_code === DINING; }), n = new Set(L.map(function (r) { return r.meal_id || r.id; })).size; return { meals: n, avg: n ? sum(L) / n : null }; };
+  /* 外食平均一餐：同一餐的幾筆算一餐，沒有連到餐點的一筆算一餐。幾個人一起吃的只算自己那份 */
+  M.perMeal = function (rows) { var L = rows.filter(function (r) { return home(r) && r.category_code === DINING; }), n = new Set(L.map(function (r) { return r.meal_id || r.id; })).size, who = new Map(LIFE.store.peek('meals').rows.map(function (m) { return [m.id, LIFE.eat.cut(LIFE.eat.peopleOf(m))]; })); return { meals: n, avg: n ? sum(L.map(function (r) { return { amount: (r.amount || 0) * (who.get(r.meal_id) || 1) }; })) / n : null }; };
   /* 別的入口寫的列可能漏欄：沒有日期就用時刻推；連時刻也沒有、或沒有金額、幣別的，算讀不懂，不加進合計 */
   var tidy = function (rows) {
     var ok = [], bad = 0; rows.forEach(function (r) { var d = /^\d{4}-\d\d-\d\d$/.test(r.local_date || '') ? r.local_date : r.occurred_at && !isNaN(Date.parse(r.occurred_at)) ? LIFE.date(Date.parse(r.occurred_at)) : null; if (!d || r.amount === null || !r.currency) bad++; else ok.push(Object.assign(r, { local_date: d })); }); return { rows: ok, bad: bad };
@@ -60,7 +60,7 @@
   };
   M.linked = function (id) { return LIFE.store.peek('expenses').rows.filter(function (r) { return r.meal_id === id; }); };
   var several = function (L) { var t = M.tally(L); return (t.count ? [M.say(t.total)] : []).concat(t.other.map(function (x) { return M.say(x.total, x.currency); })).join('、'); };
-  M.ofMeal = function (id) { var L = M.linked(id); return L.length ? several(L) + (L.length > 1 ? '，' + L.length + ' 筆' : '') : null; };
+  M.ofMeal = function (id) { var L = M.linked(id); if (!L.length) return null; var m = LIFE.store.peek('meals').rows.find(function (x) { return x.id === id; }), p = LIFE.eat.peopleOf(m), t = M.tally(L); return several(L) + (L.length > 1 ? '，' + L.length + ' 筆' : '') + (LIFE.eat.together(p) && t.count ? '，你那份約 ' + M.say(Math.round(t.total * LIFE.eat.cut(p))) : ''); };
   /* 只有一筆、是這一頁記的、又是預設幣別，才能在餐點那邊直接改；其他的到花費那邊改 */
   var simple = function (L) { return !L.length || L.length === 1 && G.mine(L[0]) && home(L[0]); };
   /* 餐點存好以後，讓花費跟上。v：{ amount, pay }，null＝金額沒有動。was：更正前的那一餐 */
@@ -197,7 +197,7 @@
       var long = (back ? '' : num(D.total)) + num(T.total) + (A.avg === null ? '' : num(Math.round(A.avg))), size = long.length > 20 ? ' xs' : long.length > 13 ? ' sm' : ''; /* 位數多就縮小，三格不貼在一起 */
       var step = function (n, text, icon) { var b = LIFE.icBtn(icon, text, function () { back += n; LIFE.refresh(); }); b.disabled = n < 0 ? !back : !L.some(function (r) { return r.local_date.slice(0, 7) < ym; }); return b; };
       var top = h('section', { class: 'cd mny-top' }, h('header', null, h('h2', null, (ym.slice(0, 4) === now.slice(0, 4) ? '' : ym.slice(0, 4) + ' 年 ') + +ym.slice(5) + ' 月'), h('div', { class: 'mny-nv' }, step(1, '上個月', 'back'), step(-1, '下個月', 'chev'))),
-        h('div', { class: 'mny-facts' + size }, back ? null : fact('今天', D.total, D.count + ' 筆'), fact(back ? '整個月' : '這個月', T.total, T.count + ' 筆'), fact('外食平均一餐', A.avg === null ? null : Math.round(A.avg), A.meals ? A.meals + ' 餐的平均' : '還沒有外食')),
+        h('div', { class: 'mny-facts' + size }, back ? null : fact('今天', D.total, D.count + ' 筆'), fact(back ? '整個月' : '這個月', T.total, T.count + ' 筆'), fact('外食平均一餐', A.avg === null ? null : Math.round(A.avg), A.meals ? A.meals + ' 餐，算你那份' : '還沒有外食')),
         T.other.length ? h('p', { class: 'm mny-fx' }, '另外還有 ' + T.other.map(function (x) { return M.say(x.total, x.currency) + '（' + x.count + ' 筆）'; }).join('、') + '，沒有加進來') : null, R.bad ? h('p', { class: 'm mny-fx mny-odd' }, '有 ' + R.bad + ' 列讀不懂（少了日期、金額或幣別），沒有加進來。到試算表的 expenses 補上就會出現') : null);
       var days = group(rows, function (r) { return r.local_date; }).map(function (x) { return [h('h3', null, h('span', null, LIFE.dayName(x[0])), h('span', null, several(x[1]))), x[1].map(function (r) { var K = G.kinds.expenses; return LIFE.row({ time: isNaN(Date.parse(r.occurred_at)) ? '' : LIFE.hm(r.occurred_at), name: K.name(r), sub: [K.sub(r), G.mine(r) ? '' : G.from(r) + ' 記的'].filter(Boolean).join('・'), right: K.right(r), pending: r._pending, onclick: function () { G.open('expenses', r); } }); })]; });
       var none = function () { return LIFE.empty(back ? '這個月沒有花費紀錄。' : '這個月還沒有花費。'); }, part = function (id, title, list) { return h('section', { class: 'cd mny-part', 'data-part': id, 'aria-label': title }, h('h2', null, title), h('div', { class: 'mny-list' }, list.length ? list : none())); };
