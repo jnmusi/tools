@@ -17,7 +17,7 @@
 :root[data-paper] .pa-ttl h1 select.inp{font:inherit;letter-spacing:inherit;min-height:44px;padding:0 30px 0 0;margin:-4px 0;border:0;background-color:transparent;background-position:right 11px center,right 5px center;border-radius:6px}.pa-ttl select option{font-size:16px;color:#2B2B28;background:#F3F1EC}
 
 /* 內容會捲，底固定；鍵盤跳出來、只剩一點高的時候整頁一起捲 */
-:root[data-paper] .pg{display:grid;grid-template:minmax(0,1fr) auto/minmax(0,1fr);padding:0;overflow:hidden;gap:0;max-width:none}.pa-in{overflow:hidden auto;overscroll-behavior:contain;padding:6px var(--side) 14px}
+:root[data-paper] .pg{display:grid;grid-template:minmax(0,1fr) auto/minmax(0,1fr);padding:0;overflow:hidden;gap:0;max-width:none}.pa-in{overflow:hidden auto;overscroll-behavior:contain;padding:3px var(--side) 5px}
 .pa-foot{display:grid;padding:10px var(--side) calc(10px + var(--safe))}:root[data-paper] .pa-foot .pa-go{min-height:58px;height:auto;width:100%;font-size:20px;letter-spacing:.1em;margin-top:6px;border-radius:12px}.pa-alt{display:flex;justify-content:space-between;align-items:center;gap:8px}.pa-alt.one{justify-content:center}.pa-alt .b.t{padding:0 6px;margin:0 -6px;min-height:48px;font-size:16px;color:light-dark(#4A4841,#D6D3CA)}.pa-hint{margin:8px 0 6px;text-align:center;font-size:14px;color:var(--mute)}
 @media(max-width:600px) and (max-height:420px){:root[data-paper] .pg{display:block;overflow:hidden auto}.pa-in{overflow:visible}}
 /* 一列 */

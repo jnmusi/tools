@@ -66,7 +66,8 @@ export async function device(browser, { size = 'phone', fake = makeFakeLife(), i
     /** 版面：不會左右捲、沒有元素超出畫面右邊 */
     t.fits = async what => { const r = await page.evaluate(() => { const w = innerWidth, scr = e => { for (let p = e.parentElement; p; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowX) && p.scrollWidth > p.clientWidth + 1) return true; return false; }; const root = document.querySelector('dialog[open]') || document.body; return [...root.querySelectorAll('*')].filter(e => { const b = e.getBoundingClientRect(); return b.width && !e.closest('.h-glow, #paper-bg') /* 背景那張模糊的圖故意放大一點，外框有裁 */ && !e.ownerSVGElement /* 圖裡面被裁掉的部分不算，整張圖還是要在邊界內 */ && (b.right > w + 1 || b.left < -1) && !scr(e); }).slice(0, 3).map(e => e.tagName + '.' + e.className); }); assert.deepEqual(r, [], (what || '畫面') + '超出左右邊界'); };
     /** 一頁看完：主要區塊不用捲 */
-    t.noScroll = async () => { const r = await page.evaluate(() => { const e = document.querySelector('#main .pg'); return e.scrollHeight - e.clientHeight; }); assert.ok(r <= 1, '要捲 ' + r + 'px 才看得完'); };
+/* 一頁看完。紙頁捲的是裡面那一層（.pa-in）；清單頁（選這一餐、看報告）清單本來就要捲，list＝true 時只要求整頁不捲、主要按鈕看得到 */
+    t.noScroll = async list => { const r = await page.evaluate(list => Math.max(0, ...[...document.querySelectorAll('#main .pg' + (list ? '' : ', #main .pa-in'))].map(e => e.scrollHeight - e.clientHeight)), !!list); assert.ok(r <= 1, '要捲 ' + r + 'px 才看得完'); if (list) assert.ok(await page.evaluate(() => [...document.querySelectorAll('.pa-go')].every(b => b.getBoundingClientRect().bottom <= innerHeight)), '主要按鈕看不到'); };
     /** 假資料模式 */
     t.demo = async (hash = '') => { await page.goto(BASE + '/life/?demo=1' + (hash ? '#' + hash : '')); await t.until(() => !document.getElementById('wrap').classList.contains('pre-auth') && !!document.querySelector('#main .pg, #main .emp'), '試用畫面'); await t.tick(500); return t; };
     /** 正式模式：開頁、按登入、進到首頁 */

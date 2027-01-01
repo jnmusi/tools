@@ -78,7 +78,7 @@ export default ({ demo, google, assert }) => {
   }, Object.assign(seed(), { at: 'eat' }));
 
   for (const height of [844, 690]) google('花費與吃飯', `看報告時填，高 ${height}：一頁看完；先記下就寫餐點、品項、花費，店家照報告`, async t => {
-    await t.page.setViewportSize({ width: 384, height }); await t.run(s => { LIFE.eat.ask = { step: 'done', text: '', at: Date.now(), rep: Object.assign(LIFE.eat.parseReport(s), { place: '轉角麵舖' }) }; LIFE.refresh(); }, R.exact); await t.tick(300); await t.noScroll(); await t.fill('花多少', '1165'); await t.pick('怎麼付', '信用卡'); await t.fits('填了金額'); await t.noScroll(); if (process.env.SHOT) await t.shot(`${process.env.SHOT}/report-${height}.png`);
+    await t.page.setViewportSize({ width: 384, height }); await t.run(s => { LIFE.eat.ask = { step: 'done', text: '', at: Date.now(), rep: Object.assign(LIFE.eat.parseReport(s), { place: '轉角麵舖' }) }; LIFE.refresh(); }, R.exact); await t.tick(300); await t.noScroll(true); await t.fill('花多少', '1165'); await t.pick('怎麼付', '信用卡'); await t.fits('填了金額'); await t.noScroll(true); if (process.env.SHOT) await t.shot(`${process.env.SHOT}/report-${height}.png`);
     assert.ok(await t.run(() => document.querySelector('.eat-rep .eat-list').clientHeight) >= 40, '清單還看得到'); await t.btn('先記下'); await t.tick(500); const m = t.fake.rows('meals')[0]; eq(last(t, 'expenses', ['amount', 'merchant', 'payment_code', 'meal_id']), [1165, '轉角麵舖', 'credit', m.id]); eq([...new Set(t.fake.appends.map(a => a.table))], ['meals', 'meal_items', 'expenses']);
   }, Object.assign(seed(), { at: 'eat' }));
 

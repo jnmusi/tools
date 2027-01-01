@@ -205,9 +205,9 @@
   E.repMeal = function (P, D, spent) {
     var R = E.ask.rep; if (R.items.some(function (x) { return !x.name; })) throw new Error('有一樣沒有名稱，點它補上');
     var id = E.ask.mealId, m = E.askMeal(); if (E.ask.keep) toFoods(R.items, D.foods, R.place, R.by);
-    var extra = { place: R.place, estimated_by: R.by, suggested_min: R.minutes, order_reason: R.reason }, old = mealOf(id), o = { type: P.type || E.typeNow(), items: R.items, title: m.title || E.title(R.items), extra: extra, onmeal: m.onmeal, spent: spent };
-    if (!old) return o; /* 按「請 AI 算」時已經記了一列：品項掛上去、合計更正進去，不另外記 */
-    E.addItems(id, R.items); o.meal = LIFE.store.correct('meals', id, Object.assign({ title: o.title, meal_type: o.type }, E.numbers(E.rows(R.items), 100), extra)); E.forget(id); o.eat = R.items; o.items = []; return o;
+    var extra = { place: R.place, estimated_by: R.by, suggested_min: R.minutes, order_reason: R.reason }, old = mealOf(id), pct = old && old.eaten_pct !== null ? old.eaten_pct : 100, o = { type: old && !E.ask.made ? old.meal_type : P.type || old && old.meal_type || E.typeNow(), items: R.items, title: m.title || E.title(R.items), extra: extra, onmeal: m.onmeal, spent: spent };
+    if (!old) return o; /* 按「請 AI 算」時已經記了一列：品項掛上去、合計更正進去，不另外記。早就記好的一餐，餐別照原本的、合計照當時吃了多少算 */
+    E.addItems(id, R.items); o.meal = LIFE.store.correct('meals', id, Object.assign({ title: o.title, meal_type: o.type }, E.numbers(E.rows(R.items), pct), extra)); E.forget(id); o.eat = R.items; o.items = []; return o;
   };
   E.renderReport = function (el, P, ctx, title) {
     var D = ctx.D, R = E.ask.rep, F = E.check(R), S = E.sums(R.items), bad = F.filter(function (f) { return f.bad; }), chew = LIFE.cfg('pace.chew_sec') || 0, rest = LIFE.cfg('pace.rest_sec') || 0;

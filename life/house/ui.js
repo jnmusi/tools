@@ -123,7 +123,9 @@ export function makeUI(root, on) {
         b.setAttribute('aria-label', b.dataset.name + (line ? '，' + line : ''));
         b.classList.toggle('hot', go === hot);
       }
-      menu.querySelector('.ring').style.strokeDasharray = ring ? `${ring * 100} 100` : '0 100';
+      const arc = menu.querySelector('.ring');
+      arc.style.display = ring ? '' : 'none'; // 沒有資料就不畫，圓頭的線長度是零也會留一點
+      arc.style.strokeDasharray = `${ring * 100} 100`;
     },
     /* 只看房間：字都收起來，左下角的圖示留著 */
     quiet(on) {
