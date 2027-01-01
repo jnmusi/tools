@@ -6,11 +6,17 @@ import { signIn, signOut, getState, AuthError, setLoginHint } from '../shared/au
 import { mountRenew } from '../shared/renew.js?v=1';
 
 const VERSION = window.LIFE_VERSION, DEMO = new URLSearchParams(location.search).get('demo') === '1';
+const $ = id => document.getElementById(id);
+// 剛更新的十分鐘內，瀏覽器可能拿舊的頁面配新的程式：重新整理一次就會對上；只試一次，不會一直重來
+if (!$('house')) {
+  let again = false;
+  try { again = sessionStorage.getItem('life-refreshed') === VERSION; sessionStorage.setItem('life-refreshed', VERSION); } catch { again = true; }
+  if (!again) { location.reload(); await new Promise(() => {}); }
+}
 // 載入順序有意義：共用的在前、app.js 最後。吃飯節奏改 eat 開頭的檔，首頁與日常紀錄改 home.js、photo.js 和 log 開頭的檔。
 const FILES = ['base.js', 'rules.js', 'ui.js', 'timer.js', 'voice-lines.js', 'voice.js', 'fig.js', 'fig3d.js', 'art.js', 'photo.js', 'eat.js', 'eat-report.js', 'eat-write.js', 'eat-plan.js', 'eat-pick.js', 'eat-ask.js', 'eat-food.js', 'eat-ready.js', 'eat-run.js', 'eat-set.js', 'watch.js', 'today.js', 'home.js', 'log-money.js', 'log-meal.js', 'log-supp.js', 'log-water.js', 'log-body.js', 'log-stretch.js', 'nap-sound.js', 'nap-check.js', 'log-nap.js', 'app.js'];
 const DEMO_FILES = ['demo.js', 'kit.js']; // 只有假資料模式才載入
 const ONLY = { includeGrantedScopes: false }; // 只拿本頁要的權限，不帶同一用戶端在別頁同意過的範圍
-const $ = id => document.getElementById(id);
 // 房間先載；它自己掀開載入畫面。真的載不到（檔案缺了）就不擋，直接給紀錄頁
 const house = import('./house/index.js?v=' + VERSION).catch(e => { console.warn(e); $('cover')?.remove(); if (atHome()) location.hash = 'log'; });
 const atHome = () => !location.hash || location.hash === '#home';

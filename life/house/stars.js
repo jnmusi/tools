@@ -337,6 +337,7 @@ export function makeStars(H, SD) {
   };
   function showStar(id, t, sub, txt, dir, con) {
     cardOn = true;
+    H.note('', 0); // 有介紹了，提示就收掉
     cardOf = id;
     aim = null;
     clearTimeout(cardT);

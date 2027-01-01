@@ -173,6 +173,7 @@ export function makeWalk(H, veil) {
       spot: target.id || null,
       act: opt.act,
     };
+    if (target.id !== 'seat') H.depart();
     st.vy = st.vp = 0;
     if (H.still) {
       veil.style.opacity = 1;

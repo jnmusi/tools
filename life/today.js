@@ -10,6 +10,7 @@ LIFE.today = (function () {
   T.GLASS_ML = 1500; /* 桌上那杯喝到見底是多少毫升；只用來畫水面，不是建議量 */
   T.OLD = HOUR; /* 資料放超過這麼久就當作不知道 */
   var AGAIN = 10 * MIN; /* 首頁開著的時候，隔多久自己重讀一次 */
+  var FROM = { breakfast: 5, lunch: 11, dinner: 17 };
   var PAST = { breakfast: 11, lunch: 15, dinner: 22 }; /* 用餐時段幾點結束，跟 E.typeNow 一樣；過了還沒記，就不能說都照顧到了 */
   var MEALS = ['breakfast', 'lunch', 'dinner'], sort = function (L) { return L.slice().sort(function (a, b) { return Date.parse(a.occurred_at) - Date.parse(b.occurred_at); }); };
 
@@ -20,8 +21,10 @@ LIFE.today = (function () {
   T.facts = function (d, watch, now) {
     var date = LIFE.date(now), L = [], of = function (t) { return sort(d[t].filter(function (r) { return r.local_date === date; })); }, o = { known: true, say: [], sleep: '', battery: '' };
     var eating = T.eating(), type = E.typeNow(), meals = of('meals');
+    /* 這一餐記了沒：沒寫餐別的，照吃的時刻算是哪一餐 */
+    var had = function (k) { return meals.some(function (m) { var hr = new Date(Date.parse(m.occurred_at)).getHours(); return m.meal_type ? m.meal_type === k : hr >= FROM[k] && hr < PAST[k]; }); };
     if (eating) L.push(eating);
-    else if (MEALS.includes(type) && !meals.some(function (m) { return m.meal_type === type; })) L.push({ go: 'meal', title: '吃' + E.typeName(type), sub: '這一餐還沒記' });
+    else if (MEALS.includes(type) && !had(type)) L.push({ go: 'meal', title: '吃' + E.typeName(type), sub: '這一餐還沒記' });
 
     var doses = LIFE.rules.dayDoses(date, d.supplements, d.supplement_schedule, d.supplement_logs, now), left = doses.filter(function (x) { return !x.log; }), late = left.filter(function (x) { return x.late; });
     o.pills = doses.length ? doses.map(function (x) { return !x.log; }) : null;
@@ -35,11 +38,12 @@ LIFE.today = (function () {
     /* 第一件放主要按鈕，其他的在東西旁邊說 */
     var top = L.shift(); o.main = top ? { go: top.go, title: top.main || top.title, sub: top.main ? [top.title, top.sub].filter(Boolean).join('，') : top.sub } : null;
     o.say = L.map(function (x) { return { go: x.go, title: x.title, sub: x.sub }; });
-    var clock = new Date(now).getHours(), missed = MEALS.some(function (k) { return clock >= PAST[k] && !meals.some(function (m) { return m.meal_type === k; }); });
-    o.rest = missed || !(meals.length || W.length || doses.some(function (x) { return x.log; })) ? '目前沒有要做的事' : '今天都照顧到了';
+    var clock = new Date(now).getHours(), missed = MEALS.some(function (k) { return clock >= PAST[k] && !had(k); });
+    /* 錯過一餐、還有保健品沒吃、整天沒有喝水或吃飯的紀錄：都不能說照顧到了 */
+    o.rest = missed || left.length || !W.length || !meals.length ? '目前沒有要做的事' : '今天都照顧到了';
     var w = watch && sort(watch.filter(function (r) { return r.local_date === date; })).pop();
     if (w && w.sleep_min) o.sleep = '昨晚睡 ' + LIFE.mins(w.sleep_min);
-    if (w && w.body_battery_latest !== null) o.battery = '身體電量 ' + w.body_battery_latest + '／100';
+    if (w && w.body_battery_latest !== null) o.battery = '身體電量 ' + w.body_battery_latest + '／100，' + LIFE.hm(w.occurred_at) + ' 的資料';
     return o;
   };
 

@@ -240,6 +240,7 @@ export function makeSound(H, busy, onRadio) {
   document.addEventListener('visibilitychange', rest);
   setInterval(() => {
     const h = !!busy();
+    if (radio.state !== 'off' && window.LIFE && LIFE.track && LIFE.track.live()) radio.stop(); // 午休開始就斷線，不在背後白用流量
     if (h !== hush) {
       hush = h;
       mix();

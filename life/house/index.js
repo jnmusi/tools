@@ -138,6 +138,9 @@ H.arrived = (id, act) => {
   sync();
 };
 
+/* 出發時就放好，走到一半按返回鍵也是回桌邊 */
+H.depart = () => arm();
+
 /* 回桌邊：左下角的房子、Esc、手機返回鍵同一件事。離開桌邊時多放一格瀏覽紀錄，返回鍵才不會直接離開 */
 const arm = () => {
   if (armed || !H.shown) return;
@@ -193,7 +196,11 @@ function tick() {
   if (light && w !== tick.was) light.weather(w ? w.kind : 'clear', !H.loaded);
   tick.was = w;
   if (m === H.mode || !H.ok) return;
-  if (H.frozen === 'none') showStill(m).then(() => sync());
+  if (H.frozen) {
+    H.frozen = 'none'; // 太慢而停在某一格的，換時段時改用備好的圖
+    canvas.hidden = true;
+    showStill(m).then(() => sync());
+  }
   else if (light && H.ready[m]) {
     light.mode(m);
     sync();
@@ -226,11 +233,15 @@ async function showStill(m) {
 async function fail(why) {
   if (H.frozen) return;
   H.frozen = 'none';
+  const {walk} = H; // 走到一半中斷：直接當作走到了，不然所有按鈕都在等它走完
+  H.walk = null;
+  if (walk) H.st.spot = walk.spot || 'seat';
   console.info('首頁用靜態圖：' + why);
   canvas.hidden = true;
   await showStill(modeNow());
   addEventListener('resize', () => showStill(H.mode));
   uncover();
+  if (walk) H.arrived(H.st.spot, walk.act);
 }
 
 window.HOUSE = {
