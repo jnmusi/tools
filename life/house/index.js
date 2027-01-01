@@ -200,8 +200,7 @@ function tick() {
     H.frozen = 'none'; // 太慢而停在某一格的，換時段時改用備好的圖
     canvas.hidden = true;
     showStill(m).then(() => sync());
-  }
-  else if (light && H.ready[m]) {
+  } else if (light && H.ready[m]) {
     light.mode(m);
     sync();
   } else if (addLight) addLight(m).then(tick, () => {});
@@ -239,10 +238,10 @@ async function fail(why) {
   console.info('首頁用靜態圖：' + why);
   canvas.hidden = true;
   await showStill(modeNow());
-  addEventListener('resize', () => showStill(H.mode));
   uncover();
-  if (walk) H.arrived(H.st.spot, walk.act);
+  if (walk) H.arrived(H.st.spot, walk.act && H.shown); // 人已經在別頁就不要跳出面板
 }
+addEventListener('resize', () => H.frozen === 'none' && showStill(H.mode));
 
 window.HOUSE = {
   get spot() {
@@ -576,8 +575,10 @@ async function start() {
     step = calm ? 0 : 0.3;
   Object.assign(st, {x: D.pos[0] - Math.sin(D.yaw) * step, y: D.pos[1] - Math.cos(D.yaw) * step, z: D.pos[2], yaw: D.yaw, pitch: D.pitch, fov: lens()});
   await renderer.compileAsync(scene, cam).catch(() => {});
+  if (H.frozen) return;
   draw(0, performance.now());
   await new Promise(ok => (document.hidden ? ok() : requestAnimationFrame(() => requestAnimationFrame(ok))));
+  if (H.frozen) return; // 載入途中繪圖中斷或逾時，已經換成靜態圖
   light = lit;
   addLight = add;
   H.loaded = true;
