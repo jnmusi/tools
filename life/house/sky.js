@@ -1,7 +1,8 @@
 /* 窗外：天空、雲、海、沙灘。最後才畫，只畫窗外露出來的地方。ov＝陰的程度（0 晴、1 全陰），天氣由 weather.js 查、light.js 換算 */
 const V = new URL(import.meta.url).search,
   THREE = await import('../body3d/three.min.js' + V),
-  {NOISE, ST, stencil} = await import('./shaders.js' + V);
+  {NOISE, ST, stencil} = await import('./shaders.js' + V),
+  {BEACH} = await import('./beach.js' + V);
 
 export function makeSky(H) {
   const {scene, U} = H,
@@ -45,6 +46,7 @@ export function makeSky(H) {
      float dm=smoothstep(1.38,1.7,abs(az)); if(dm>0.){ float hd=(.010+.026*vn(vec2(az*3.3,5.))+.007*vn(vec2(az*70.,9.)))*dm;
      c=mix(c,mix(land,hz,.45)*(.92+.12*vn(vec2(az*90.,d.z*60.))),smoothstep(hd,hd-.003,d.z)); } }
    return c; }
+ ${BEACH}
  void main(){ vec3 d=normalize(vD); vec3 cp=cameraPosition;
 #ifdef MIR
    d.y=-d.y; cp.y=2.*mirY-cp.y;
@@ -55,52 +57,31 @@ export function makeSky(H) {
      float bend=smoothstep(10.,150.,wp.x);                                                      // 海岸線往東南彎過去
      float shore=52.+2.5*sin(wp.x*.035+1.)+1.2*vn(wp.xx*.11)-74.*bend; float sw=.55*sin(time*.45+wp.x*.09)+.35*sin(time*.31+wp.x*.21+2.);
      float off=(wp.y-shore)*mix(1.,.82,bend)-sw;
-     vec2 q=wp*vec2(.95,2.5)+vec2(time*.06,time*.2); float n1=vn(q)+.5*vn(q*2.3-time*.07); float n2=vn(q.yx*1.7+5.)+.5*vn(q.yx*3.9+time*.09);
-     vec3 n=normalize(vec3((n1-.75)*.045*far,(n2-.75)*.065*far,1.)); vec3 r=reflect(d,n); r.z=abs(r.z)+.02; r=normalize(r);
+     float fa=length(fwidth(d)); float foot=t*fa*mix(1.,1./max(-d.z,.02),.38);                      // 一個畫素蓋住的地有多大
+     vec2 sd2=normalize(sunDir.xy+1e-4); float ff=t*fa/max(-d.z,.02)*.20;
+     c=vec3(0.); vec3 fc=vec3(dot(hor,vec3(.34)))+.25*hor;
+     if(off>-.3){ vec2 dr=vec2(time*.10,time*.28);                                                // 沙子蓋住的地方不算海
+     float a1=ln(RT*wp*vec2(.55,1.)+dr*.5,.55,ff),a2=ln(wp*vec2(.5,1.)+dr,1.3,ff),a3=ln(RT*wp+dr*1.4,2.7,ff),a4=ln(wp.yx-dr*1.7,5.3,ff);
+     float sw1=ln(RT*wp*vec2(.30,1.)+dr*.4,.16,ff*.8),sw2=ln(wp*vec2(.22,1.)+dr*.5,.30,ff*.8); float n1=a1+.7*a2+.5*a3+.35*a4+.7*sw1+.7*sw2,n2=ln(wp*vec2(.6,1.)-dr*.4,.6,ff)+.7*ln(RT*wp*vec2(.6,1.)+dr,1.5,ff)+.6*ln(wp-dr,3.1,ff);
+     vec3 n=normalize(vec3(n2*.085,n1*.13,1.)); vec3 r=reflect(d,n); r.z=abs(r.z)+.02; r=normalize(r);
      float F=.03+.97*pow(1.-max(dot(-d,n),0.),5.); vec3 rs=sky(r,-1.);
-     vec3 body=mix(seaNear,seaCol,smoothstep(4.,75.,off)); body=mix(body,seaCol*vec3(.82,.90,1.06),smoothstep(60.,420.,off));
-     body=mix(mix(sand,seaNear,.42),body,smoothstep(0.,10.,off));
-     float shal=smoothstep(16.,1.,off); body*=1.+shal*.22*(smoothstep(.42,.8,vn(wp*vec2(1.5,3.1)+n1*.5+time*.08))-.4);                // 淺水看得到沙底的紋
-     c=mix(body*(.95+.07*n1*far),rs,clamp(F,0.,1.)*mix(.46,.30,shal));
-     float sdr=max(dot(r,sunDir),0.); c+=sunCol*glit*(pow(sdr,90.)*(.35+.65*smoothstep(1.0,1.5,n1+n2*.6)*far)+pow(sdr,34.)*1.1*step(.962,vn(wp*vec2(4.,7.)+time*.7))*far);
-     // 陽光閃爍
-     c=mix(c,sky(normalize(vec3(d.xy,.03)),0.),smoothstep(.022,.0,-d.z)*.6);
-     vec3 fc=vec3(dot(hor,vec3(.34)))+.25*hor;                                                  // 浪：岸邊一條白，外面兩三道細的
-     float wv=fract((off+1.5*vn(wp*.15))/11.-time*.035); float crest=smoothstep(.0,.05,wv)*smoothstep(.17,.05,wv)*smoothstep(36.,6.,off)*smoothstep(1.,3.,off)*(.4+.6*vn(wp*vec2(.9,2.)+time*.2));
-     float fw=.7+1.3*vn(vec2(wp.x*.23,time*.05)); float foam=smoothstep(fw,.0,abs(off-.5*fw))*(.5+.5*vn(wp*vec2(1.2,3.)+time*.3));       // 浪花線有厚有薄
-     float lace=smoothstep(.52,.74,vn(wp*vec2(1.3,2.4)+vec2(0.,time*.1))+.25*vn(wp*5.))*smoothstep(9.,1.,off)*smoothstep(-.3,.8,off);
-     float f2=smoothstep(.9,.0,abs(off-3.2-1.5*vn(vec2(wp.x*.3,time*.07))))*(.3+.7*vn(wp*vec2(1.6,4.)-time*.2));
-     c=mix(c,fc,max(max(foam*.82,crest*.5),max(lace*.42,f2*.4)));
-     { float e=-d.z/length(d.xy); for(int b=0;b<0;b++){ float a0=b==0?.31:-.52; float e0=b==0?.0105:.0062;
-     float sz=b==0?1.9:1.1; float da=atan(d.x,d.y)-a0; float tt=(e0-e)/(.0085*sz);       // 遠遠的帆船
-         float sail=step(0.,tt)*step(tt,1.)*step(0.,da)*step(da,.0042*sz*(1.-tt))+step(0.,tt)*step(tt,.8)*step(da,-.0005*sz)*step(-.0026*sz*(1.-tt/.8),da);
-         float hull=step(-.12,tt)*step(tt,.0)*step(abs(da-.0006*sz),.0046*sz);
-         c=mix(c,fc*1.08,sail*.92); c=mix(c,fc*.35,hull*.8); } }
-     if(off<0.){ vec2 sd2=normalize(sunDir.xy+1e-4); float amb=dot(sand,vec3(.4));
-       float dz=clamp(smoothstep(-16.,-40.,off)*smoothstep(4.,30.,wp.x)+smoothstep(34.,14.,wp.y)*.6,0.,1.);              // 沙丘：東邊整片、房子腳下一點
-       float dh=fbm(wp*.05)-fbm(wp*.05+sd2*.12); vec3 s=sand*(.94+.09*fbm(wp*.12+3.)+.03*vn(wp*5.))*(1.+dh*1.5*(.45+.55*dz))*(.97+.05*sin(wp.y*2.2+3.*vn(wp*.3)));
-       { float wl=off+7.+2.2*vn(wp.xx*.17); float wr=smoothstep(.62,.85,vn(wp*vec2(1.1,3.6)))*smoothstep(1.5,.0,abs(wl));
-       s=mix(s,vec3(.30,.33,.22)*amb*1.3,wr*.55); s+=amb*.5*step(.988,hash(floor(wp*5.)))*smoothstep(-22.,-3.,off);
-       }   // 潮線上的海草、細碎的貝殼
-       s=mix(s,s*.66+rs*.24,smoothstep(-7.,-.3,off)*(.75+.25*vn(wp*vec2(.5,1.3))));                                           // 濕沙
-       float ty=38.+3.*sin(wp.x*.07)+1.5*sin(wp.x*.19); float sdn=step(.5,fract(wp.x*.65))*2.-1.; float fp=smoothstep(.17,.07,length(vec2((fract(wp.x*1.3)-.5)/1.3,(wp.y-ty-sdn*.18)*1.5)));
-       s*=1.-.07*fp*step(-45.,wp.x)*step(wp.x,30.);   // 很淡的腳印
-       { vec2 g=wp/2.6; vec2 id=floor(g); vec2 f=fract(g)-.5-(vec2(hash(id+2.3),hash(id+6.1))-.5)*.6;
-       float gz=clamp(smoothstep(27.,15.,wp.y+5.*vn(wp.xx*.05))+dz,0.,1.)*smoothstep(.3,.6,vn(id*.21+3.));
-       float ex=step(.72,hash(id+4.))*gz; float rr=length(f)/(.16+.16*hash(id+9.));   // 一叢一叢的草
-         rr+=.5*(vn(wp*3.1)-.5); s*=1.-.12*smoothstep(1.5,.8,length(f+sd2*.07)/(.16+.16*hash(id+9.)))*ex;
-         s=mix(s,mix(land,sand,.35)*vec3(1.08,1.12,.9)*(.9+.35*vn(wp*vec2(14.,5.))),smoothstep(1.,.6,rr)*ex*.8);
-         }
-       { vec2 p=wp-vec2(-17.,43.); float sh=smoothstep(1.35,1.1,length(p+sd2*1.3)); s*=1.-.3*sh; float u=length(p);
-       float sg=step(.5,fract(atan(p.y,p.x)*1.2732)); s=mix(s,amb*mix(vec3(1.02,.74,.64),vec3(1.1,1.06,.98),sg)*(.9+.1*(1.-u)),smoothstep(1.25,1.18,u));
-       }   // 兩把陽傘
-       { vec2 p=wp-vec2(25.,40.); float sh=smoothstep(1.2,1.,length(p+sd2*1.2)); s*=1.-.3*sh; float u=length(p);
-       float sg=step(.5,fract(atan(p.y,p.x)*1.2732+.5)); s=mix(s,amb*mix(vec3(.80,.92,.84),vec3(1.1,1.06,.98),sg),smoothstep(1.1,1.03,u));
-       }
-       { vec2 p=wp-vec2(6.,47.5); p=vec2(p.x*.88+p.y*.47,-p.x*.47+p.y*.88); float sh=smoothstep(1.1,.9,length((p+sd2*.5)/vec2(2.3,.85)));
-       s*=1.-.25*sh; float hb=length(p/vec2(2.2,.72)); s=mix(s,amb*mix(vec3(.62,.66,.62),vec3(1.08,1.04,.96),smoothstep(.68,.78,hb)),smoothstep(1.,.94,hb));
-       }   // 拉上岸的小船
-       c=mix(s,mix(sand,hor,.5),smoothstep(.07,.0,-d.z)*.6);
+     float dep=off+9.*(vn(wp*vec2(.028,.06))-.5)*smoothstep(4.,22.,off); float gust=fbm(wp*vec2(.011,.034)+vec2(time*.006,0.))-.47;   // 深淺不齊、風吹過的暗塊
+     vec3 body=mix(seaNear*vec3(.90,.97,1.),seaCol,smoothstep(6.,58.,dep)); body=mix(body,seaCol*vec3(.80,.89,1.06),smoothstep(60.,420.,off));
+     body=mix(mix(sand*.80,seaNear,.45),body,smoothstep(0.,13.,dep)); float shal=smoothstep(15.,1.,off);
+     body*=1.+shal*.5*ln(RT*wp+n1*.6+time*.08,1.7,ff)+gust*.42*smoothstep(12.,50.,off)+n1*.22;
+     c=mix(body,rs,clamp(F,0.,1.)*mix(.46,.26,shal));
+     float sdr=max(dot(r,sunDir),0.); c+=sunCol*glit*(pow(sdr,90.)*(.45+.9*smoothstep(.1,.5,n1+n2))+pow(sdr,34.)*1.3*smoothstep(.36,.46,ln(wp*vec2(.6,1.)+time*.16,4.4,ff)));   // 陽光閃爍
+     c=mix(c,sky(normalize(vec3(d.xy,.03)),0.),smoothstep(.030,.0,-d.z)*.55);
+     if(off<36.){ float face; float fo=surf(wp,off,foot,face); c*=1.-face*.20; c=mix(c,fc*(.90+.14*vn(wp*2.7)),max(fo*.90,off<9.?swash(wp,off,foot)*.85:0.)); } }
+     if(off<1.2){ float wet; vec3 s=sandCol(wp,off,d,foot,sd2,wet);
+       s=mix(s,sky(normalize(vec3(d.xy,-d.z+.02)),-1.),wet*(.04+.34*pow(1.+d.z,4.))*(.6+.6*vn(wp*vec2(.4,1.2))));                // 濕沙映著天
+       float k=.34*(w.x+w.y*.6+w.z*.35)*(1.-ov*.8);
+       towel(s,wp,vec2(-15.4,41.6),.5,vec3(.60,.74,.78),foot); towel(s,wp,vec2(-18.6,41.9),1.1,vec3(.90,.66,.55),foot); towel(s,wp,vec2(26.7,38.5),-.3,vec3(.88,.80,.58),foot);
+       shade(s,wp,vec2(-17.,43.),foot,k); shade(s,wp,vec2(25.,40.),foot,k);
+       { vec2 p=wp-vec2(6.,46.)-drop2(.35); p=vec2(p.x*.88+p.y*.47,-p.x*.47+p.y*.88); s*=1.-k*smoothstep(1.15,.8,length(p/vec2(2.45,.95))); }
+       s=mix(s,mix(sand,hor,.5),smoothstep(.07,.0,-d.z)*.6); c=mix(s,c,smoothstep(-.15,1.1,off)); }
+     { vec3 o=vec3(cp.xy,ch); if(wp.y<66.&&wp.y>34.){ boat(c,o,d,vec2(6.,46.),fa); parasol(c,o,d,vec2(-17.,43.),vec3(.96,.62,.50),0.,fa); parasol(c,o,d,vec2(25.,40.),vec3(.52,.74,.76),.4,fa); } }
+     if(off<0.){
        if(d.x>.05&&cp.y<2.){ for(int k=3;k>=0;k--){ float fk=float(k); float tt=(36.+fk*fk*9.+fk*13.-cp.x)/d.x;
        vec2 hp=cp.xy+d.xy*tt; float zh=ch+d.z*tt;      // 東邊一排一排的矮樹，看得到樹頂
            float ld=smoothstep(-12.,-28.,(hp.y-52.+74.*smoothstep(10.,150.,hp.x))*.82); float cl=smoothstep(.36,.58,vn(vec2(hp.y*.05+fk*3.1,7.)));
