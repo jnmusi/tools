@@ -5,6 +5,7 @@ const ICON = {
   home: '<path d="M4 11.2 12 4.500l8 6.700V19a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M9.800 20v-5.200h4.400V20"/>',
   tiles:
     '<rect x="4" y="4.500" width="6.500" height="6.500" rx="1.600"/><rect x="13.500" y="4.500" width="6.500" height="6.500" rx="1.600"/><rect x="4" y="13.500" width="6.500" height="6.500" rx="1.600"/><rect x="13.500" y="13.500" width="6.500" height="6.500" rx="1.600"/>',
+  close: '<path d="M6.500 6.500l11 11M17.500 6.500l-11 11"/>',
   sound:
     '<path d="M4 10v4h3.200L11.500 17.500v-11L7.200 10z"/><path class="on" d="M14.800 9.200a4 4 0 0 1 0 5.600M17.300 6.900a7.300 7.300 0 0 1 0 10.200"/><path class="off" d="m15 9.800 4.400 4.400M19.400 9.800 15 14.200"/>',
 };
@@ -20,44 +21,27 @@ const SKY = {
   rain: () => LOW + '<path d="M8.500 17.500l-1 3M12.500 17.500l-1 3M16.500 17.500l-1 3"/>',
   storm: () => LOW + '<path d="M12.800 15.500l-2.600 3.200h3.200l-2 3"/>',
 };
-/* 選單的線圖，和左下角同一種線 */
-const LINE = {
-  meal: '<path d="M4 11.500h16a8 8 0 0 1-5.300 7.500H9.300A8 8 0 0 1 4 11.500z"/><path d="m8 8.500 9.500-4.500M10.500 8.500l8.500-2.500"/>',
-  water: '<path d="M6.500 4.500h11l-1.300 15H7.800z"/><path d="M7.200 11.500c1.800-1.100 3.200 1 4.900 0s3-.9 4.700 0"/>',
-  money: '<path d="M6 4.500h11a1.500 1.500 0 0 1 1.500 1.500v12a1.500 1.500 0 0 1-1.500 1.500H6z"/><path d="M9 4.500v15M12 9h3.500M12 12.500h3.500"/>',
-  nap: '<path d="M5.500 11V8.500a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2V11"/><path d="M4 12.500a1.500 1.500 0 0 1 3 0V14h10v-1.500a1.500 1.500 0 0 1 3 0V17H4zM6 17v1.800M18 17v1.800"/>',
-  coffee:
-    '<path d="M6.500 5h11l-3.600 6.200h-3.800z"/><path d="M8.800 13.200h6.400l1.300 4.600a1.300 1.300 0 0 1-1.200 1.700H8.700a1.300 1.300 0 0 1-1.200-1.700z"/><path d="M12 11.200v2"/>',
-  body: '<circle cx="12" cy="6.200" r="2.500"/><path d="M6.500 19.500v-4.200c0-2.800 2-4.300 5.500-4.300s5.500 1.500 5.500 4.300v4.200M9.300 15v4.500M14.700 15v4.500"/>',
-  gym: '<path d="M8.500 12h7M6.500 7.500v9M17.500 7.500v9M4 9.700v4.600M20 9.700v4.600"/>',
-  watch: '<circle cx="12" cy="12" r="5"/><path d="M9.200 7.700 9.800 4h4.400l.6 3.700M9.200 16.300l.6 3.700h4.400l.6-3.700M12 9.800V12l1.500 1"/>',
-  desk: '<rect x="4" y="5" width="16" height="10.500" rx="1.300"/><path d="M12 15.500V19M8.500 19h7M7.500 8.700h4M7.500 11.700h7"/>',
-  sea: '<path d="M8.300 10.500a3.700 3.700 0 0 1 7.400 0"/><path d="M3.500 13.500c1.700-1.200 2.800 1.100 4.300 0s2.700-1.100 4.200 0 2.700 1.100 4.200 0 2.600-1.200 4.300 0M5.500 17.500c1.500-1.100 2.500 1 4 0s2.500-1 4 0 2.500 1 5 0"/>',
-  bath: '<path d="M12 4.500c3 3.600 4.700 6 4.700 8.500a4.700 4.700 0 0 1-9.400 0c0-2.500 1.700-4.900 4.700-8.500z"/><path d="M9.800 13.200a2.300 2.300 0 0 0 2 2.300"/>',
-  room: '<path d="M3.500 12S6.500 6.500 12 6.500 20.500 12 20.500 12 17.500 17.500 12 17.500 3.500 12 3.500 12z"/><circle cx="12" cy="12" r="2.500"/>',
-};
-/* 選單：[走去哪, 小標, 朗讀的完整名稱, 樣式]。小標兩個字，最後一格三個字 */
+/* 選單是一面瓷磚：[走去哪, 名稱, 朗讀的完整名稱, 格子, 浮雕的畫框, 浮雕]。名稱下面那行小字與哪一塊是綠色，由今天的紀錄決定（today.js 的 tiles） */
+const WAVE = (y, n) => `M0 ${y}${'c14-9 26 8 40 0s26-8 40 0'.repeat(n)}`;
 const TILES = [
-  ['meal', '吃飯'],
-  ['water', '喝水'],
-  ['money', '記帳'],
-  ['nap', '午休'],
-  ['coffee', '咖啡', '咖啡，還沒開放'],
-  ['body', '身體', '身體感覺'],
-  ['gym', '運動'],
-  ['watch', '手錶'],
-  ['desk', '行程', '行程，還沒開放'],
-  ['sea', '看海'],
-  ['bath', '盥洗', '盥洗，還沒開放', 'soon'],
-  ['room', '看房間', '收起所有的字，只看房間'],
+  ['meal', '吃飯', '', 'a', '180 180', '<path d="M14 92h132a66 66 0 0 1-42 62H56a66 66 0 0 1-42-62z"/><path d="M14 92c0-9 30-16 66-16s66 7 66 16"/><path d="m96 70 62-44M112 72l56-30"/>'],
+  ['water', '喝水', '喝水與保健品', 'b', '200 100', `<path d="${WAVE(22, 3)}"/><path d="${WAVE(38, 3)}"/>`],
+  ['nap', '午休', '', 'c', '108 108', '<path d="M66 20a34 34 0 1 0 22 50 28 28 0 0 1-22-50z"/>'],
+  ['money', '記帳', '', 'd', '108 108', '<path d="M28 18h52v64H28zM40 18v64M52 36h18M52 50h18"/>'],
+  ['body', '身體', '身體感覺', 'e', '108 108', '<circle cx="54" cy="30" r="13"/><path d="M26 92V72c0-16 12-22 28-22s28 6 28 22v20"/>'],
+  ['gym', '運動', '', 'f', '108 108', '<path d="M34 54h40M26 34v40M82 34v40M15 43v22M93 43v22"/>'],
+  ['watch', '手錶', '', 'g', '200 100', '<circle cx="150" cy="46" r="31"/><path d="M150 30v16l10 7"/><path class="ring" pathLength="100" d="M150 15a31 31 0 1 1-.01 0"/>'],
+  ['vinyl', '唱片', '唱片機，爵士電台', 'h', '200 100', '<circle cx="140" cy="50" r="62"/><circle cx="140" cy="50" r="50"/><circle cx="140" cy="50" r="38"/><circle cx="140" cy="50" r="17"/><circle cx="140" cy="50" r="3.500"/>'],
+  ['room', '看房間', '收起所有的字，只看房間', 'i', '108 108', '<path d="M14 52s14-22 40-22 40 22 40 22-14 22-40 22-40-22-40-22z"/><circle cx="54" cy="52" r="10"/>'],
+  ['more', '更多', '更多：設定、紀錄清單、登出', 'j', '108 108', '<circle cx="36" cy="54" r="3.500"/><circle cx="54" cy="54" r="3.500"/><circle cx="72" cy="54" r="3.500"/>'],
 ];
 
 export function makeUI(root, on) {
   root.insertAdjacentHTML(
     'beforeend',
     `<div class="h-room" aria-live="polite"></div>
-    <div class="h-menu away" role="navigation" aria-label="選單">${TILES.map(([go, name, full, cls]) => `<button type="button" data-go="${go}" class="${cls || ''}" aria-label="${full || name}"><i>${svg(LINE[go], 1.35)}</i><b>${name}</b></button>`).join('')}<button type="button" class="h-more" data-go="more" aria-label="更多：設定、紀錄清單、登出">更多</button></div>
-    <div class="h-left"><button type="button" class="h-home" aria-label="回到桌邊">${svg(ICON.home)}</button><button type="button" class="h-eye" aria-label="所有入口" aria-expanded="false">${svg(ICON.tiles)}</button><button type="button" class="h-sound" aria-label="聲音">${svg(ICON.sound)}</button></div>
+    <div class="h-menu away" role="navigation" aria-label="選單">${TILES.map(([go, name, full, area, box, art]) => `<button type="button" data-go="${go}" data-name="${full || name}" aria-label="${full || name}" style="grid-area:${area}"><svg viewBox="0 0 ${box}" preserveAspectRatio="${go === 'watch' ? 'xMaxYMid meet' : 'xMaxYMin slice'}" aria-hidden="true">${art}</svg><b>${name}</b><small></small></button>`).join('')}</div>
+    <div class="h-left"><button type="button" class="h-home" aria-label="回到桌邊">${svg(ICON.home)}</button><button type="button" class="h-eye" aria-label="所有入口" aria-expanded="false">${svg(ICON.tiles)}${svg(ICON.close)}</button><button type="button" class="h-sound" aria-label="聲音">${svg(ICON.sound)}</button></div>
     <div class="h-sub"></div><div class="h-note" aria-live="polite"></div><div class="h-star" aria-live="polite"></div>
     <a class="h-radio" target="_blank" rel="noopener noreferrer"></a>
     <div class="h-top"><button type="button" class="h-now" aria-label="現在時間，按一下看窗外的天氣"><span class="t">--:--</span><span class="d"><span class="dd"></span><span class="wi"></span><span class="tp"></span></span></button><div class="h-sleep"></div></div>`,
@@ -126,8 +110,20 @@ export function makeUI(root, on) {
     },
     menu(show, mode) {
       menu.classList.toggle('away', !show);
-      menu.classList.toggle('night', mode === 2);
+      root.classList.toggle('night', mode === 2);
+      root.classList.toggle('menuing', !!show);
       eye.setAttribute('aria-expanded', String(show));
+    },
+    /* 瓷磚上的小字；hot 那一塊是綠色；ring 是手錶那圈（0 到 1） */
+    tiles(text, hot, ring) {
+      for (const b of menu.children) {
+        const go = b.dataset.go,
+          line = text[go] || '';
+        b.querySelector('small').textContent = line;
+        b.setAttribute('aria-label', b.dataset.name + (line ? '，' + line : ''));
+        b.classList.toggle('hot', go === hot);
+      }
+      menu.querySelector('.ring').style.strokeDasharray = ring ? `${ring * 100} 100` : '0 100';
     },
     /* 只看房間：字都收起來，左下角的圖示留著 */
     quiet(on) {

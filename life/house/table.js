@@ -2,7 +2,7 @@
    內容由 LIFE.today（../today.js）算好，用 house-today 事件送過來；還沒登入、讀不到時是 NOTHING：不說話、桌上是中性的樣子 */
 const V = new URL(import.meta.url).search;
 
-export const NOTHING = {known: false, main: {go: 'meal', title: '吃飯', sub: ''}, say: [], glass: null, pills: null, sleep: '', battery: ''};
+export const NOTHING = {known: false, main: {go: 'meal', title: '吃飯', sub: ''}, say: [], glass: null, pills: null, sleep: '', battery: '', tiles: {}, ring: 0};
 const NEUTRAL_GLASS = 0.8; // 不知道喝了多少：八分滿
 const AT = {meal: 'meal', cup: 'cup', pills: 'pills'}; // 每一句掛在桌上哪一樣東西
 

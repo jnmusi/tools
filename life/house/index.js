@@ -78,6 +78,7 @@ const ui = makeUI(stage, {
     menu = false;
     if (id === 'more') open('more');
     else if (id === 'room') setQuiet(true);
+    else if (id === 'vinyl' && !sound) return;
     else visit(id);
     sync();
   },
@@ -176,12 +177,20 @@ addEventListener('popstate', () => {
 });
 armed = !!(history.state && history.state.house); // 在房間裡重新整理過
 
+/* 瓷磚上的小字與綠色那一塊：只用今天真的有的紀錄；讀不到就只剩名稱 */
+const HOT = {meal: 'meal', cup: 'water', pills: 'water'};
+function tiles() {
+  const x = table.now,
+    on = sound && sound.state.radio;
+  ui.tiles({...x.tiles, vinyl: on === 'on' ? '爵士電台播放中' : on === 'joining' ? '接通中' : ''}, x.known && x.main ? HOT[x.main.go] : '', x.ring);
+}
 /* 字跟著狀態走 */
 function sync() {
   const {spot} = H.st,
     list = !H.walk && !menu && (spot === 'vinyl' && sound ? [['record', sound.playing ? '停下電台' : '放爵士電台']] : HERE[spot] && HERE[spot].length > 1 ? HERE[spot] : null);
   ui.choices(list || null);
   ui.menu(H.ok && !H.walk && menu, H.mode);
+  tiles();
   ui.quiet(quiet);
   table.show(!!H.ok && !H.walk && !quiet && !menu);
   table.place();
@@ -297,6 +306,7 @@ sound = (await import('./sound.js' + V)).makeSound(H, busy, (state, why) => {
 const today = x => {
   table.set(x);
   ui.sleep(x.sleep);
+  tiles();
   sync();
 };
 document.addEventListener('house-today', e => today(e.detail));

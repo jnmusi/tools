@@ -16,7 +16,7 @@ LIFE.today = (function () {
 
   /* 進行中的一餐：記在這台裝置，不用讀試算表也知道 */
   T.eating = function () { var s = E.now; return s ? { go: 'meal', title: s.end ? '接著記這一餐' : '回到這一餐', sub: E.typeName(s.type) + '，' + LIFE.hm(s.start) + ' 開始' + (!s.end && E.pausedNow(s) ? '，暫停中' : '') } : null; };
-  T.unknown = function () { return { known: false, main: T.eating() || { go: 'meal', title: '吃飯', sub: '' }, say: [], glass: null, pills: null, sleep: '', battery: '' }; };
+  T.unknown = function () { return { known: false, main: T.eating() || { go: 'meal', title: '吃飯', sub: '' }, say: [], glass: null, pills: null, sleep: '', battery: '', tiles: {}, ring: 0 }; };
   /* 只算不碰畫面。d：今天的資料（保健品紀錄要含明天的）；watch：手錶那張表，讀不到給 null */
   T.facts = function (d, watch, now) {
     var date = LIFE.date(now), L = [], of = function (t) { return sort(d[t].filter(function (r) { return r.local_date === date; })); }, o = { known: true, say: [], sleep: '', battery: '' };
@@ -44,6 +44,10 @@ LIFE.today = (function () {
     var w = watch && sort(watch.filter(function (r) { return r.local_date === date; })).pop();
     if (w && w.sleep_min) o.sleep = '昨晚睡 ' + LIFE.mins(w.sleep_min);
     if (w && w.body_battery_latest !== null) o.battery = '身體電量 ' + w.body_battery_latest + '／100，' + LIFE.hm(w.occurred_at) + ' 的資料';
+    /* 選單瓷磚上的小字 */
+    var hot = o.main && o.main.go, n = meals.length, dl = left.length && doses.length ? '保健品還有 ' + left.length + ' 樣' : '';
+    o.ring = w && w.body_battery_latest !== null ? w.body_battery_latest / 100 : 0;
+    o.tiles = { meal: eating ? eating.sub : hot === 'meal' ? E.typeName(type) + '還沒記' : n ? '今天記了 ' + n + ' 餐' : '', water: hot === 'pills' ? dl : W.length ? '今天 ' + LIFE.fmt(ml) + ' 毫升' : dl, watch: o.ring ? '電量 ' + w.body_battery_latest + '，' + LIFE.hm(w.occurred_at) : o.sleep };
     return o;
   };
 
