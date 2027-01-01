@@ -15,7 +15,7 @@ LIFE.today = (function () {
   var MEALS = ['breakfast', 'lunch', 'dinner'], sort = function (L) { return L.slice().sort(function (a, b) { return Date.parse(a.occurred_at) - Date.parse(b.occurred_at); }); };
 
   /* 進行中的一餐：記在這台裝置，不用讀試算表也知道 */
-  T.eating = function () { var s = E.now; return s ? { go: 'meal', title: s.end ? '接著記這一餐' : '回到這一餐', sub: (s.end ? E.called(s.start, s.type) : E.typeName(s.type)) + '，' + LIFE.hm(s.start) + ' 開始' + (!s.end && E.pausedNow(s) ? '，暫停中' : '') } : null; };
+  T.eating = function () { var s = E.now; return s ? { go: 'meal', title: s.end ? '接著記這一餐' : '回到這一餐', sub: (s.end ? E.called(s.start, s.type) : E.typeName(s.type)) + '，' + LIFE.hm(s.start) + ' 開始' + (!s.end && E.pausedNow(s) ? '，暫停中' : ''), on: true } : null; };
   T.unknown = function () { return { known: false, main: T.eating() || { go: 'meal', title: '吃飯', sub: '' }, say: [], food: !!(E.now && !E.now.end), glass: null, pills: null, sleep: '', battery: '', tiles: {}, ring: 0 }; };
   /* 只算不碰畫面。d：今天的資料（保健品紀錄要含明天的）；watch：手錶那張表，讀不到給 null */
   T.facts = function (d, watch, now) {
@@ -39,7 +39,7 @@ LIFE.today = (function () {
     if (hour >= T.WATER_FROM && hour < T.WATER_TO && now - since >= T.WATER_GAP) L.push({ go: 'cup', title: last ? '水喝了 ' + LIFE.fmt(ml) + ' 毫升' : '今天還沒記喝水', sub: last ? '上一次是 ' + LIFE.hm(last.occurred_at) : '', main: '喝杯水' });
 
     /* 第一件放主要按鈕，其他的在東西旁邊說 */
-    var top = L.shift(); o.main = top ? { go: top.go, title: top.main || top.title, sub: top.main ? [top.title, top.sub].filter(Boolean).join('，') : top.sub } : null;
+    var top = L.shift(); o.main = top ? { on: !!top.on, go: top.go, title: top.main || top.title, sub: top.main ? [top.title, top.sub].filter(Boolean).join('，') : top.sub } : null;
     o.say = L.map(function (x) { return { go: x.go, title: x.title, sub: x.sub }; });
     var clock = new Date(now).getHours(), missed = MEALS.some(function (k) { return clock >= PAST[k] && !had(k); });
     /* 錯過一餐、還有保健品沒吃、整天沒有喝水或吃飯的紀錄：都不能說照顧到了 */

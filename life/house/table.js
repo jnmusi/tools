@@ -59,6 +59,7 @@ export function makeTable(H, root, go) {
     const here = show && (H.st.spot === 'seat' || H.st.spot === 'door');
     root.classList.toggle('homeui', here);
     bat.classList.toggle('on', show && H.st.spot === 'watch' && !!now.battery);
+    document.documentElement.toggleAttribute('data-meal-said', here && !!now.main && !!now.main.on);
     const talk = here && H.st.spot === 'seat';
     says.classList.toggle('on', talk);
     says.classList.toggle('stack', !!H.frozen);

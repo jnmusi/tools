@@ -77,3 +77,8 @@
 .dd-bar{flex:none;display:flex;padding:env(safe-area-inset-top) max(8px,env(safe-area-inset-right)) 0 max(8px,env(safe-area-inset-left));background:#1B211D;color:#F1EEE6}
 .dd-bar button{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:0;background:none;color:inherit;font:500 16px/1 'House','Noto Serif TC',serif;letter-spacing:.06em}.dd-bar button:focus-visible{outline:2px solid currentColor;outline-offset:-4px}
 @media(prefers-reduced-motion:reduce){#desk-day,.h-scr u{transition:none}}
+/* 從門外走進來的時候，字都先收著 */
+.h-top,.h-left,.h-radio{transition:opacity .6s}.entering :is(.h-top,.h-left,.h-radio){opacity:0;pointer-events:none}
+:root[data-entering] :is(#pill,#live){visibility:hidden}
+/* 桌邊的主要按鈕已經在說進行中的那一餐：上面那條不用再說一次 */
+:root[data-meal-said] #live [data-live=eat]{display:none}

@@ -145,6 +145,7 @@ export function makeWalk(H, veil) {
     return out;
   }
   function go(target, opt = {}) {
+    if (H.walk && H.walk.skip) H.walk.skip(); // 還在進門：直接算走到了
     if (H.walk && !opt.force) return;
     const from = [st.x, st.y],
       pts = route(from, [target.pos[0], target.pos[1]]);
@@ -210,6 +211,15 @@ export function makeWalk(H, veil) {
       H.walk = null;
       arrive(w);
     }
+  }
+  /* 已經站在開場的位置：不用走 */
+  function here(s) {
+    placed = was;
+    st.spot = s.id;
+    st.room = s.room;
+    H.dirty = 2;
+    H.arrived(s.id);
+    settle();
   }
   function arrive(w) {
     const r = roomAt(st.x, st.y) || st.room;
@@ -287,13 +297,14 @@ export function makeWalk(H, veil) {
   }
   /* 平板轉方向：站在開場位置、或正走回去的，換到那個方向的位置；走向別處的不打擾。人在別頁時先不動，回房間再換 */
   function settle() {
-    if (!H.ok || !H.shown || placed === null || (H.walk ? H.walk.spot !== 'seat' || H.walk.tall === was : st.spot !== 'seat' || placed === was)) return;
+    if (!H.ok || !H.shown || (H.walk ? H.walk.spot !== 'seat' || H.walk.tall === was : st.spot !== 'seat' || placed === null || placed === was)) return;
     go(SPOTS.seat, {noHist: true, force: true});
   }
   const home = () => {
+    if (H.walk && H.walk.skip) H.walk.skip();
     hist = [];
     H.walk = null;
     go(SPOTS.seat, {noHist: true, force: true});
   };
-  return {SPOTS, go, step: stepWalk, back, forward, home, walkTo, fitTo, settle};
+  return {SPOTS, go, step: stepWalk, back, forward, home, walkTo, fitTo, settle, here};
 }

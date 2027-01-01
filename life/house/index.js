@@ -370,8 +370,8 @@ async function start() {
   ]);
   files.catch(() => {});
   const THREE = await import('../body3d/three.min.js' + V);
-  const [walk, lights, shells, doors, mirrors, skies, props, stars, sea, touch] = await Promise.all(
-    ['walk', 'light', 'shell', 'door', 'mirror', 'sky', 'props', 'stars', 'sea', 'touch'].map(f => import('./' + f + '.js' + V)),
+  const [walk, lights, shells, doors, mirrors, skies, props, stars, sea, touch, enters] = await Promise.all(
+    ['walk', 'light', 'shell', 'door', 'mirror', 'sky', 'props', 'stars', 'sea', 'touch', 'enter'].map(f => import('./' + f + '.js' + V)),
   );
   const renderer = new THREE.WebGLRenderer({canvas, antialias: true, stencil: true, powerPreference: 'high-performance'});
   const [META, shellRaw, propsRaw, light0, lm, skyPic, cloudPic, SD] = await files;
@@ -622,11 +622,14 @@ async function start() {
   });
   new ResizeObserver(fit).observe(stage);
 
-  /* 全部備好，畫好第一格，才掀開；掀開時往前走一小步 */
+  /* 全部備好，畫好第一格，才掀開 */
   fit();
   const D = W.SPOTS.seat,
-    step = calm ? 0 : 0.3;
-  Object.assign(st, {x: D.pos[0] - Math.sin(D.yaw) * step, y: D.pos[1] - Math.cos(D.yaw) * step, z: D.pos[2], yaw: D.yaw, pitch: D.pitch, fov: lens()});
+    come = enters.makeEnter(H, stage);
+  /* 平常從門外走進來；要求少一點動態的、或人已經在別頁的，直接在房間裡 */
+  const ready = !calm && H.shown ? come(D, cam.aspect < 1, () => W.here(D)) : null;
+  if (!ready) Object.assign(st, {x: D.pos[0], y: D.pos[1], z: D.pos[2], yaw: D.yaw, pitch: D.pitch});
+  st.fov = lens();
   await renderer.compileAsync(scene, cam).catch(() => {});
   if (H.frozen) return;
   draw(0, performance.now());
@@ -637,7 +640,8 @@ async function start() {
   H.loaded = true;
   tick();
   uncover();
-  if (H.shown) W.go(D, {noHist: true, force: true});
+  if (ready) ready();
+  else W.here(D);
   H.kick();
 
   /* 閒下來再拿其他時段的，先拿下一個；省流量模式等真的到了那個時段才拿 */

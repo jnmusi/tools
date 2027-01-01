@@ -110,5 +110,5 @@
   LIFE.row = function (o) { return h(o.onclick ? 'button' : 'div', { class: 'rw', type: o.onclick ? 'button' : null, onclick: o.onclick }, o.time ? h('time', null, o.time) : null, o.dot ? h('i', { class: 'dot c-' + o.dot }) : null, h('span', { class: 'x' }, h('b', null, o.name), o.sub || o.pending ? h('small', null, o.sub, o.pending ? h('em', null, (o.sub ? '・' : '') + '還沒送出') : null) : null), o.right ? h('span', { class: 'rt' }, o.right) : null); };
   LIFE.empty = function (text, btn) { return h('div', { class: 'emp' }, h('p', null, text), btn); };
   /* 進行中的事（午休倒數、吃到一半）在每一頁最上面放一條：LIFE.live('nap', { text:'午休到 13:20', go:fn })；結束給 null */
-  LIFE.lives = {}; LIFE.live = function (id, o) { if (o) LIFE.lives[id] = o; else delete LIFE.lives[id]; LIFE.fill(document.getElementById('live'), Object.keys(LIFE.lives).map(function (k) { var x = LIFE.lives[k]; return h('button', { type: 'button', class: 'lv', onclick: x.go }, h('i'), h('span', null, x.text), LIFE.icon('chev')); })); };
+  LIFE.lives = {}; LIFE.live = function (id, o) { if (o) LIFE.lives[id] = o; else delete LIFE.lives[id]; LIFE.fill(document.getElementById('live'), Object.keys(LIFE.lives).map(function (k) { var x = LIFE.lives[k]; return h('button', { type: 'button', class: 'lv', 'data-live': k, onclick: x.go }, h('i'), h('span', null, x.text), LIFE.icon('chev')); })); };
 })(LIFE.h);
