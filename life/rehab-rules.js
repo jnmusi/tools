@@ -37,11 +37,11 @@ LIFE.rehab = (function () {
   };
   /* '0=甲|8=乙' → [[0,'甲'],[8,'乙']] */
   var pairs = function (t) { return String(t || '').split('|').map(function (x) { var i = x.indexOf('='); return i < 0 ? null : [Number(x.slice(0, i)), x.slice(i + 1).trim()]; }).filter(function (x) { return x && isFinite(x[0]) && x[1]; }); };
-  /* 計時中哪一秒念哪一句。m：{ move, cycle 一輪幾秒, cues 一輪裡的 [[秒, 鍵]], marks [[走到幾成, 鍵]], swap 換方向後對調的兩個鍵 }；o：{ low 早上低調版, tempo }。
+  /* 計時中哪一秒念哪一句。m：{ move, cycle 一輪幾秒, cues 一輪裡的 [[秒, 鍵]], marks [[走到幾成, 鍵]], swap 換方向後對調的兩個鍵 }；o：{ low 早上低調版, tempo, tail 收尾那句要提早幾秒 }。
      must 是一定要念的（姿勢提醒、換邊、剩三十秒、收尾），一輪一輪的呼吸口令碰到它們就讓開 */
   var cues = function (m, sec, o) {
     o = o || {}; var k = Math.max(1, o.tempo || 1), out = [], end = sec, turn = null, has = function (x) { return !o.has || o.has(x); };
-    if (sec > 20 && !(o.low && sec <= 30)) { end = sec - 7.5; out.push({ at: end, key: 'final10', must: true }); }
+    if (sec > 20 && !(o.low && sec <= 30)) { end = sec - (o.tail || 7.5); out.push({ at: end, key: 'final10', must: true }); }
     if (sec > 60) out.push({ at: sec - 30, key: 'remain30', must: true }); if (sec >= 75 && has('mid-' + m.move)) out.push({ at: sec * .4, key: 'mid-' + m.move, must: true });
     (m.marks || []).forEach(function (x) { if (sec < 50) return; out.push({ at: sec * x[0], key: x[1], must: true }); if (m.swap) turn = sec * x[0]; });
     var must = out.slice(), C = (m.cycle || 0) * k; if (C > 0) for (var t = 0; t < end; t += C) m.cues.forEach(function (x) {

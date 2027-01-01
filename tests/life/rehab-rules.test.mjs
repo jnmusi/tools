@@ -42,3 +42,6 @@ test('計時中的口令：一輪一輪照秒數，姿勢提醒、換方向、�
   assert.deepEqual([at('turn'), at('remain30'), at('mid-x'), at('final10')], ['45', '60', '36', '82.5']); assert.deepEqual(P.filter(x => !x.must).map(x => x.at + x.key).join(' '), '0u 5f 10d 15b 20u 25f 30d 40u 50d 55f 65b 70d 75f'); /* 換方向以後 f、b 對調；跟一定要念的撞在一起就讓開 */
   assert.deepEqual(Array.from(R.cues({ move: 'x', cycle: 10, cues: [[0, 'a']] }, 30, { tempo: 1.35 }), x => x.at), [0, 13.5, 22.5]); assert.deepEqual(Array.from(R.cues({ move: 'x', cycle: 12, cues: [[0, 'a']] }, 30, { low: true }), x => x.key), ['a', 'a', 'a']);
 });
+test('友善版的收尾倒數比較長，要提早 9.3 秒開始', () => {
+  const end = o => Array.from(R.cues({ move: 'x', cycle: 0, cues: [] }, 90, o)).find(x => x.key === 'final10').at; assert.equal(end({}), 82.5); assert.ok(Math.abs(end({ tail: 9.3 }) - 80.7) < 1e-9);
+});
