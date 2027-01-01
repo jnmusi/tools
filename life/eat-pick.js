@@ -100,7 +100,7 @@
     if (P.meal) P.meal = D.meals.find(function (m) { return m.id === P.meal.id; }) || null; /* 剛被作廢就不能用了 */
     if (!P.meal && E.ask && E.ask.mealId && !D.meals.some(function (m) { return m.id === E.ask.mealId; })) E.askLost();
     var a = P.meal ? null : E.ask, on = a && a.mealId ? D.meals.find(function (m) { return m.id === a.mealId; }) : null; /* 正在問的那一餐 */
-    var ctx = { D: D, usual: usual, T: T, on: on, timed: !!on && D.meal_pace.some(function (p) { return p.meal_id === on.id; }) }; /* timed：已經吃完記好的，問到了就好，不用再開始吃 */
+    var ctx = { D: D, usual: usual, T: T, on: on, timed: !!on && (!!a.done || D.meal_pace.some(function (p) { return p.meal_id === on.id; })) }; /* timed：已經吃完記好的，問到了就好，不用再開始吃 */
     var title = on && !a.made ? E.called(Date.parse(on.occurred_at), on.meal_type) : E.typeTitle(P.type || on && on.meal_type || E.typeOf(P), function (v) { P.type = v; E.hold(P); E.askTime(P); E.askType(v); });
     if (a && a.step === 'done') return E.renderReport(el, P, ctx, title); /* 報告貼回來了，還沒開始吃 */
     if (a && a.step === 'asked') return E.renderAsked(el, P, ctx, title);
@@ -108,7 +108,7 @@
 
     /* 今天已記的：一句話，點開看 */
     var less = function (y) { return y ? '至少 ' : ''; }, sofar = T.count ? '今天記了 ' + T.count + ' 餐' + (T.energy === null ? '' : '，' + less(T.energyAtLeast) + LIFE.fmt(T.energy) + ' 大卡') : '今天還沒有記任何一餐';
-    E.head = { title: P.meal ? E.called(Date.parse(P.meal.occurred_at), P.meal.meal_type) : title, sub: h('button', { type: 'button', class: 'pa-link eat-today', onclick: function () { todaySheet(meals, D.meal_pace, T, function (m) { P.meal = m; E.hold(P); LIFE.refresh(); }); } }, sofar) };
+    E.head = { title: P.meal ? E.called(Date.parse(P.meal.occurred_at), P.meal.meal_type) : title, sub: h('button', { type: 'button', class: 'pa-link eat-today', onclick: function () { todaySheet(meals, D.meal_pace, T, function (m) { P.meal = m; P.when = 'now'; E.hold(P); LIFE.refresh(); }); } }, sofar) };
 
     var sum = h('p', { class: 'eat-sum', role: 'status' }), warn = h('div', { class: 'eat-warn', role: 'status' }), list = null, body, time, paid, items = function () { return P.meal ? E.mealView(P.meal, D.meal_items).use.map(function (y) { return E.fromRow(y.r); }) : list.chosen(); }, late = E.isDone(P) && !P.meal, who = P.meal ? E.peopleOf(P.meal) : P.ppl, paced = function () { return E.together(who) ? [] : items(); }; /* 一桌菜只計時，不算口數 */
     var tally = function () {

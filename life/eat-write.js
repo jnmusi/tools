@@ -128,7 +128,7 @@
   E.absorb = function (D) {
     var W = waits(), n = 0;
     D.meals.forEach(function (m) {
-      if (m.source !== 'life_page' || !E.canCount(m)) return; var w = W.find(function (x) { return x.id === m.id; }), has = D.meal_items.some(function (x) { return x.meal_id === m.id && x.source !== 'life_page'; }), had = !has && m.energy_kcal !== null && m.estimated_by && !D.meal_items.some(function (x) { return x.meal_id === m.id; }) && LIFE.store.wrote('meal_items', m.id); if (!has && !had) return;
+      if (m.source !== 'life_page' || !E.canCount(m)) return; var w = W.find(function (x) { return x.id === m.id; }), has = D.meal_items.some(function (x) { return x.meal_id === m.id && x.source !== 'life_page'; }), had = !has && m.energy_kcal !== null && m.estimated_by && !D.meal_items.some(function (x) { return x.meal_id === m.id; }) && LIFE.store.wrote('meal_items', m.id), ours = !has && m.estimated_by && E.together(E.peopleOf(m)) && D.meal_items.some(function (x) { return x.meal_id === m.id; }); /* 一起吃的：別台調過每道，這台重讀後補算 */ if (!has && !had && !ours) return;
       var V = E.mealView(m, D.meal_items); if (has && w && !w.got) { w.got = 1; E.expect(w); } if (V.mine || !(D.at > Date.parse(m.written_at) + 999)) return;
       var c = {}, who = from1(V.base); if (!same(m, V.auto) || (m.is_nutrition_complete === null ? null : m.is_nutrition_complete) !== V.auto.is_nutrition_complete) Object.assign(c, V.auto); if (has && m.estimated_by !== who && V.base.every(function (y) { return y.ai; })) c.estimated_by = who; if (has && m.title === E.typeName(m.meal_type)) c.title = E.title(V.base.map(function (y) { return { name: y.r.item_name }; })).slice(0, 60);
       if (Object.keys(c).length) { LIFE.store.correct('meals', m.id, c); n++; }

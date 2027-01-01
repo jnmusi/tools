@@ -100,7 +100,7 @@
     var d = E.done, m = LIFE.store.peek('meals').rows.find(function (x) { return x.id === d.id; }), old = E.day(d.start);
     E.head = { title: '記好了', sub: E.called(d.start, d.type) + (d.logged ? ' ' + LIFE.hm(d.start) + (m && m.energy_kcal !== null ? '，' + (E.together(E.peopleOf(m)) ? '你那份 ' : '') + E.nums(m.energy_kcal, m.protein_g, m.is_nutrition_complete === false) : '') : '，' + E.about(d.ms) + '，' + d.bites + ' 口') };
     PA.put(el, h('div', { class: 'eat-done' }, LIFE.art.svg(180, 180, '<path d="M14 92h152a76 66 0 0 1-48 62H62a76 66 0 0 1-48-62z"/><path d="M14 92c0-9 34-16 76-16s76 7 76 16"/><path d="m106 70 62-44M122 72l56-30"/>', 'pa-relief'), h('p', null, d.logged || old ? '補上了，這樣就齊了。' : '碗盤收好，休息一下。')),
-      PA.foot(PA.go('回房間', PA.close), [m && m.source === 'life_page' && m.energy_kcal === null && !E.ask ? PA.alt('請 AI 算這一餐的營養', function () { E.done = null; E.askLogged(m); }) : null, E.canTune(m) ? PA.alt('每道吃多少', function () { E.tuneSheet(m); }) : null]));
+      PA.foot(PA.go('回房間', PA.close), [m && m.source === 'life_page' && m.energy_kcal === null && !E.ask ? PA.alt('請 AI 算這一餐的營養', function () { E.done = null; E.askLogged(m, true); }) : null, E.canTune(m) ? PA.alt('每道吃多少', function () { E.tuneSheet(m); }) : null]));
   };
   function timeSheet() {
     var s = E.now, t = LIFE.time({ label: '幾點吃完', value: LIFE.hm(s.end.at) });

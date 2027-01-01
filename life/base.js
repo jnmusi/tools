@@ -56,7 +56,7 @@ LIFE.keep = function (key, v) { var k = 'life-' + (LIFE.demo ? 'demo-' : '') + k
 /* ---- 明暗：預設跟著窗外，和首頁的房間同一個判斷（house/index.js 的 modeOf）：白天與傍晚淺、夜裡深，不看裝置的深色模式。明確選了淺色或深色就照選的 ---- */
 LIFE.outside = function (t) { var n = (t === undefined ? new Date() : new Date(t)).getHours(); return n >= 6 && n < 16 ? 0 : n >= 16 && n < 19 ? 1 : 2; };
 LIFE.THEME = 'life-theme';
-LIFE.theme = function (t) { if (document.documentElement.dataset.theme === t) return; document.documentElement.dataset.theme = t; document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) { if (!m.dataset.o) m.dataset.o = m.content; m.content = t === 'dark' ? '#26272A' : m.dataset.o; }); };
+LIFE.theme = function (t) { if (document.documentElement.dataset.theme === t) return; document.documentElement.dataset.theme = t; document.querySelectorAll('meta[name="theme-color"]').forEach(function (m) { if (!m.dataset.o) m.dataset.o = m.content; m.content = t === 'dark' ? '#2A2018' : m.dataset.o; }); };
 LIFE.themeNow = function () { try { return localStorage.getItem(LIFE.THEME) || ''; } catch (e) { return ''; } };
 LIFE.setTheme = function (t) { try { if (t) localStorage.setItem(LIFE.THEME, t); else localStorage.removeItem(LIFE.THEME); } catch (e) { /* 這次有效就好 */ } LIFE.theme(t || (LIFE.outside() === 2 ? 'dark' : 'light')); };
 LIFE.setTheme(LIFE.themeNow());

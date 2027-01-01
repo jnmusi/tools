@@ -17,12 +17,13 @@ LIFE.pa = {};
     at = m; bg.className = 't' + m; var put = function (src) { LIFE.fill(bg, h('img', { src: src, alt: '' })); }; if (mine) return put(mine);
     import('./house/load.js?v=' + LIFE.env.version).then(function (x) { return x.image('still-' + (innerWidth < innerHeight ? 'p' : 'l') + '-' + m + '.jpg'); }).then(function (i) { if (at === m) put(i.src); }).catch(function (e) { console.warn(e); /* 沒有圖就是素的底色 */ });
   };
-  A.on = function (yes, changed) {
-    root.toggleAttribute('data-paper', yes); if (!yes) { if (bg) LIFE.fill(bg); at = -1; return; }
+  /* yes 是不是紙頁；away 人在房間外面的某一頁：不是紙頁也墊著房間的樣子 */
+  A.on = function (yes, changed, away) {
+    root.toggleAttribute('data-paper', yes); if (!yes && !away) { if (bg) LIFE.fill(bg); at = -1; return; }
     if (!bg) { bg = h('div', { id: 'paper-bg', 'aria-hidden': 'true' }); document.getElementById('wrap').before(bg); } back(changed);
-    if (changed) { main.classList.remove('rise'); void main.offsetWidth; main.classList.add('rise'); }
+    if (changed && yes) { main.classList.remove('rise'); void main.offsetWidth; main.classList.add('rise'); }
   };
-  setInterval(function () { if (A.open()) back(false); }, 30000);
+  setInterval(function () { if (at !== -1) back(false); }, 30000);
 
   /* ---- 紙的上緣：標題、還沒送出的提醒、叉叉 ---- */
   A.top = function () { return h('header', { class: 'pa-top' }, h('div', { class: 'pa-ttl' }), h('div', { class: 'r', id: 'pill' }), h('div', { class: 'pa-side' }), h('button', { type: 'button', class: 'pa-x', 'aria-label': '關閉，回房間', title: '回房間', onclick: A.close }, LIFE.icon('x')), h('div', { class: 'pa-sub', id: 'sub' })); };

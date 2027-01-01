@@ -22,7 +22,7 @@
   async function draw(id, move) {
     var P = LIFE.pages[id], my = ++turn;
     if (cur && cur !== id && LIFE.pages[cur].leave) LIFE.pages[cur].leave();
-    var changed = cur !== id; cur = id; nav(); document.documentElement.dataset.at = id === 'home' ? 'home' : 'page'; if (window.HOUSE) window.HOUSE.show(id === 'home'); LIFE.pa.on(!!P.paper, changed);
+    var changed = cur !== id; cur = id; nav(); document.documentElement.dataset.at = id === 'home' ? 'home' : 'page'; if (window.HOUSE) window.HOUSE.show(id === 'home'); LIFE.pa.on(!!P.paper, changed, id !== 'home');
     var body = h('div', { class: 'pg pg-' + id }), top = P.paper ? LIFE.pa.top() : P.bare ? null : h('header', { class: 'top' }, h('div', { class: 'dt' }, h('h1', null, P.title), h('p', { class: 'm', id: 'sub' }, P.sub ? P.sub() : '')), h('div', { class: 'r', id: 'pill' }));
     try {
       var got = P.tables && P.tables.length ? await LIFE.store.read(P.tables) : null; if (my !== turn) return;

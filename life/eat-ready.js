@@ -25,7 +25,7 @@
       var plan = o.time.plan(), until = o.time.until(); if (!(LIFE.cfg('pace.chew_sec') > 0) || LIFE.cfg('pace.rest_sec') === null) { LIFE.toast('先設定一口嚼幾秒、停幾秒'); return E.settings(); }
       if (until) E.untilAt(until, Date.now()); else if (plan === null) throw new Error('先選大概吃幾分鐘');
       var spent = o.paid && o.paid.get();
-      if (o.rep) x = E.repMeal(P, o.D, spent); else { var m = P.meal || !a ? {} : E.askMeal(); x = { spent: spent || null, meal: P.meal, type: E.typeOf(P), items: P.meal ? [] : o.items, eat: P.meal ? o.items : null, title: o.items.length ? null : m.title, onmeal: m.onmeal, people: P.ppl }; }
+      if (o.rep) x = E.repMeal(P, o.D, spent); else if (!P.meal && a && a.made && a.mealId && E.mealBy(a.mealId)) { var k = E.adopt(P, o.items, Date.now(), 100); x = { spent: spent || null, meal: k, type: k.meal_type, items: [], eat: o.items.length ? o.items : E.dishes(k).map(function (r) { return E.fromRow(r); }), title: k.title }; } else { var m = P.meal || !a ? {} : E.askMeal(); x = { spent: spent || null, meal: P.meal, type: E.typeOf(P), items: P.meal ? [] : o.items, eat: P.meal ? o.items : null, title: o.items.length ? null : m.title, onmeal: m.onmeal, people: P.ppl }; }
     } catch (e) { return LIFE.toast(e.message, { bad: true }); }
     E.start(Object.assign(x, { plan: plan, until: until, cut: P.cut }));
   };

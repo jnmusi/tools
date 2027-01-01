@@ -1,7 +1,7 @@
 /* 生活節奏的共用樣式。底色與標題字和首頁的房間同一套：暖的紙色、思源宋體標題；圓角與深綠的按鈕照每日行程（day/style.css）。介面不用藍色（tests/checks/static.mjs 會查）。
    吃飯節奏的樣式寫在 eat.css，首頁與日常紀錄寫在 log.css，這裡只放共用的 */
 :root{color-scheme:light dark;--f:"Figtree","Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
---fh:"House","Noto Serif TC","Songti TC","PMingLiU",serif;--bg:light-dark(#F5EEE2,#1C1814);--pn:light-dark(#FFFBF3,#27211B);--sol:light-dark(#FFFCF6,#2D261F);--ink:light-dark(#2A1E14,#F5ECDF);--mute:light-dark(#675444,#BDAC97);--line:light-dark(#E5DAC8,#3E352B);--two:light-dark(#EFE5D5,#372F26);--pri:light-dark(#1F6B45,#8FD6A6);--pi:light-dark(#FFFFFF,#10231A);--sun:light-dark(#E3A21A,#F2C14E);--acc:light-dark(#1F6B45,#8FD6A6);--crit:light-dark(#B3261E,#F5958B);
+--fh:"House","Noto Serif TC","Songti TC","PMingLiU",serif;--bg:light-dark(#F5EEE2,#1C1814);--pn:light-dark(#FFFBF3,#27211B);--sol:light-dark(#FFFCF6,#2D261F);--ink:light-dark(#2A1E14,#F5ECDF);--mute:light-dark(#4A3B2D,#DCCDB7);--line:light-dark(#E5DAC8,#3E352B);--two:light-dark(#EFE5D5,#372F26);--pri:light-dark(#1F6B45,#8FD6A6);--pi:light-dark(#FFFFFF,#10231A);--sun:light-dark(#E3A21A,#F2C14E);--acc:light-dark(#1F6B45,#8FD6A6);--crit:light-dark(#B3261E,#F5958B);
 /* 分類的四個色點：a 琥珀、r 玫瑰、g 綠、o 橘 */
 --ca:light-dark(#E3A21A,#D9A232);--cr:light-dark(#C9588F,#D06A9C);--cg:light-dark(#3F9560,#58B07A);--co:light-dark(#E8743F,#E98356);
 --r:14px;--R:24px;--spr:linear(0,.035 2.1%,.281 6.7%,.723 12.9%,.938 16.7%,1.03,1.06 24.3%,1.065,1.05 32.8%,1.015 41%,.995 50%,.99 57%,1);--sh:0 1px 2px rgba(60,40,20,.08);--safe:env(safe-area-inset-bottom,0px)}
