@@ -468,9 +468,11 @@ export async function canOpen() {
 export const pickSource = () => pickOne(LIFE_SHEET_ID, '選取「生活數據」');
 /** 選一次手錶的舊表。選過以後，每次打開頁面只用 drive.file 讀它 */
 export const pickWatch = () => pickOne(WATCH_SHEET_ID, '選取手錶數據的舊表');
-async function pickOne(id, title) {
+/** 選一次伸展語音包（自己雲端硬碟裡的 zip），編號從設定來 */
+export const pickPack = id => pickOne(String(id || ''), '選取伸展語音包', ['application/zip', 'application/x-zip-compressed']);
+async function pickOne(id, title, mimeTypes = ['application/vnd.google-apps.spreadsheet']) {
   await signIn([SHEETS_READONLY, ...SCOPE], { includeGrantedScopes: false });
   const { meta } = await loadSettings([], STAR_SETTINGS_SHEET_ID);
-  const r = await pickFiles({ fileIds: [id], apiKey: meta.picker_api_key, appId: meta.picker_app_id, title, mimeTypes: ['application/vnd.google-apps.spreadsheet'] });
+  const r = await pickFiles({ fileIds: [id], apiKey: meta.picker_api_key, appId: meta.picker_app_id, title, mimeTypes });
   return r.action === 'picked' && r.docs.some(d => d.id === id);
 }

@@ -17,6 +17,8 @@ LIFE.rehab.voice = (function () {
       url(r).then(function (u) { if (my !== seq) return; var wait = function () { setTimeout(on, 1000 * (.5 + String(r.cue_text).length * .2)); }; if (!u) { wait(); return; } ear = new Audio(u); ear.onended = on; ear.onerror = wait; Promise.resolve(ear.play()).catch(wait); });
     }; go();
   };
+  /* 這些情境可能念到的檔（輪流的每一句都算），先讀好用 */
+  V.files = function (groups) { return [].concat.apply([], groups.map(function (g) { var L = by[g] || [], F = friend ? L.filter(function (r) { return r.tone === 'friend'; }) : []; return (F.length ? F : L.filter(function (r) { return r.tone === 'plain'; })).map(function (r) { return r.file_name; }); })); };
   V.pause = function () { if (ear) { held = ear; ear.pause(); } }; V.resume = function () { if (held && held === ear) Promise.resolve(ear.play()).catch(function () {}); held = null; };
   return V;
 })();

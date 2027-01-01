@@ -17,7 +17,7 @@
     if (id === 'eat') LIFE.go('eat'); else if (id === 'watch') LIFE.log.watch(); else if (id === 'more') more(); else LIFE.open(id);
   };
   /* 現在有沒有別的聲音要出來：午休的聲音與鬧鐘、伸展引導。有的話海浪先讓路 */
-  LIFE.noisy = function () { return !!(document.querySelector('dialog.alarm[open], dialog[open] :is(.fig-run, .log-night)') || LIFE.track && LIFE.track.live() || window.speechSynthesis && speechSynthesis.speaking); };
+  LIFE.noisy = function () { return !!(document.querySelector('dialog.alarm[open], dialog[open] :is(.fig-run, .log-rh, .log-night)') || LIFE.track && LIFE.track.live() || window.speechSynthesis && speechSynthesis.speaking); };
   function where() { var id = location.hash.slice(1); return LIFE.pages[id] ? id : 'home'; }
   async function draw(id, move) {
     var P = LIFE.pages[id], my = ++turn;
@@ -80,7 +80,7 @@
     var link = function (name, note, fn) { return h('button', { type: 'button', onclick: function () { s.close(); fn(); } }, name, h('span', { class: 'm' }, note || '')); }, w = window.HOUSE && window.HOUSE.weatherText();
     var th = LIFE.seg({ label: '明暗', value: LIFE.themeNow(), options: [{ value: '', label: '跟著裝置' }, { value: 'light', label: '淺色' }, { value: 'dark', label: '深色' }], onchange: LIFE.setTheme }), n = LIFE.store.status().pending;
     var s = LIFE.sheet({ title: '更多', body: [h('div', { class: 'ml' },
-      link('今天的紀錄', '看、改、補以前的', function () { LIFE.go('log'); }), link('記一筆', '餐點、花費和其他', LIFE.logMenu), link('手錶數據', '', LIFE.log.watch), link('花費', '每天和每個月', function () { LIFE.go('money'); }),
+      link('今天的紀錄', '看、改、補以前的', function () { LIFE.go('log'); }), link('記一筆', '餐點、花費和其他', LIFE.logMenu), link('手錶數據', '', LIFE.log.watch), link('花費', '每天和每個月', function () { LIFE.go('money'); }), link('問題回報', '哪裡怪怪的、想怎麼改', function () { LIFE.feedback(); }),
       window.HOUSE ? link('唱片機', window.HOUSE.radioOn() ? '正在放，按一下停' : '爵士電台', function () { window.HOUSE.radio(); }) : null, window.HOUSE ? link('窗外的天氣', w ? '跟著天氣' : '', function () { window.HOUSE.weather(); }) : null), LIFE.field('明暗（功能頁）', th), h('div', { class: 'ml' },
       h('button', { type: 'button', onclick: function () { s.close(); LIFE.refresh(true); } }, '重新讀取', h('span', { class: 'm' }, lastRead ? LIFE.hm(lastRead) + ' 讀的' : '')),
       h('button', { type: 'button', onclick: function () { s.close(); queue(); } }, '還沒送出', h('span', { class: 'm' }, [n ? n + ' 筆' : ''].concat(extra()).filter(Boolean).join('、') || '沒有')),

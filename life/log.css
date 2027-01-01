@@ -70,3 +70,5 @@
 .log-rh-dial{display:grid;justify-items:center}.log-rh-two{display:grid;gap:14px;align-items:center}.log-rh-say{min-height:3em;margin:0;text-align:center;font-size:18px;line-height:1.5}.log-rh-next{margin:0}
 .log-rh-film{display:block;width:100%;aspect-ratio:16/9;border:0;border-radius:14px;background:#000}
 @media (min-width:700px){.log-rh-two:has(img){grid-template-columns:1.2fr 1fr}}
+.log-rh-pack{display:grid;gap:8px;justify-items:start}.log-rh-pack:empty{display:none}
+.log-fb{display:grid;gap:6px}.log-fb p{margin:0}

@@ -82,11 +82,16 @@
       var b = 'life' + Math.random().toString(36).slice(2), meta = { id: x.file, name: x.k + '.jpg', mimeType: 'image/jpeg', parents: [parent] };
       return call(UP + '?uploadType=multipart&fields=id', { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + b }, body: new Blob(['--' + b + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(meta) + '\r\n--' + b + '\r\nContent-Type: image/jpeg\r\n\r\n', x.blob, '\r\n--' + b + '--']) });
     },
-    get: async function (id) { var a = await A(), r = await fetch(API + '/' + encodeURIComponent(id) + '?alt=media', { headers: { Authorization: 'Bearer ' + await a.getToken(SCOPE) } }); if (!r.ok) throw new Error(r.status === 404 ? 'Drive 裡找不到這張照片' : '照片讀不到（' + r.status + '）'); return r.blob(); } };
+    get: async function (id) { var a = await A(), r = await fetch(API + '/' + encodeURIComponent(id) + '?alt=media', { headers: { Authorization: 'Bearer ' + await a.getToken(SCOPE) } }); if (!r.ok) throw new Error(r.status === 404 ? 'Drive 裡找不到這張照片' : '照片讀不到（' + r.status + '）'); return r.blob(); },
+    slice: async function (id, from, to) { var a = await A(), c = new AbortController(), t = setTimeout(function () { c.abort(); }, 30000); try { var r = await fetch(API + '/' + encodeURIComponent(id) + '?alt=media', { signal: c.signal, headers: { Authorization: 'Bearer ' + await a.getToken(SCOPE), Range: 'bytes=' + (from < 0 ? from : from + '-' + (to - 1)) } }); if (!r.ok) { var e = new Error('語音包讀不到（' + r.status + '）'); e.status = r.status; throw e; } var b = new Uint8Array(await r.arrayBuffer()); return r.status === 200 ? cut(b, from, to) : { bytes: b }; } finally { clearTimeout(t); } } };
+  var cut = function (b, from, to) { return { bytes: from < 0 ? b.slice(from) : b.slice(from, to) }; }; /* 伺服器不理範圍、整個給的時候 */
   /* 假資料模式：不連線，照片只在這個分頁的記憶體 */
   var box = P.demoFiles = new Map(), net = function () { if (window.LIFE_DEMO.offline) throw new TypeError('沒有網路'); };
-  var fake = { id: async function () { net(); return 'demo-file-' + (box.size + 1); }, folder: async function () { return 'demo'; }, send: async function (x) { net(); box.set(x.file, x.blob); }, get: async function (id) { if (!box.has(id)) throw new Error('試用資料沒有這張照片'); return box.get(id); } };
+  var fake = { id: async function () { net(); return 'demo-file-' + (box.size + 1); }, folder: async function () { return 'demo'; }, send: async function (x) { net(); box.set(x.file, x.blob); }, get: async function (id) { if (!box.has(id)) throw new Error('試用資料沒有這張照片'); return box.get(id); },
+    slice: async function (id, from, to) { net(); if (!box.has(id)) { var e = new Error('沒有這個檔'); e.status = 404; throw e; } return cut(new Uint8Array(await box.get(id).arrayBuffer()), from, to); } };
   var D = LIFE.demo ? fake : real;
+  /* 讀檔案的一段：from 負數是倒數幾個位元組。回 { bytes }。伸展語音包用（rehab-pack.js） */
+  P.slice = function (id, from, to) { return D.slice(id, from, to); };
 
   /* ---------- 傳 ---------- */
   var busy = null, again = false, timer = null, fails = 0;
