@@ -8,7 +8,7 @@ export default ({ demo, assert }) => {
   const start = async t => { await t.btn('選好了'); await t.btn('吃第一口'); await t.tick(900); eq(await held(t), 1); };
   const opt = { at: 'eat', init };
   demo('螢幕', '用餐中做伸展：伸展結束，螢幕還是亮著', async t => {
-    await start(t); await t.run(() => LIFE.open('stretch')); await t.tick(400); await t.btn('跟著做', 'dialog'); await t.tick(600); eq(await held(t), 1);
+    await start(t); await t.run(() => LIFE.open('stretch')); await t.small(); await t.btn('跟著做', 'dialog'); await t.tick(600); eq(await held(t), 1);
     await t.btn('結束', 'dialog'); await t.tick(400); eq(await held(t), 1); eq(await t.run(() => [...LIFE.wake.who].join()), 'eat');
   }, opt);
   demo('螢幕', '用餐中開始午休再起來：螢幕還是亮著', async t => {

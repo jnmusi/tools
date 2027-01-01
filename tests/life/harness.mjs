@@ -50,6 +50,8 @@ export async function device(browser, { size = 'phone', fake = makeFakeLife(), i
     t.btn = (has, within = '') => t.click((within ? within + ' ' : '') + 'button', has);
     t.fill = async (label, v) => { await page.locator(`[aria-label="${label}"]:visible`).last().fill(String(v)); await t.tick(20); };
     t.pick = async (label, text) => { await page.locator(`select[aria-label="${label}"]:visible`).last().selectOption({ label: text }); await t.tick(20); };
+    /** 伸展先開「今天的狀況」；要測起身伸展的從「起身動一動」進去。清單沒填的環境本來就直接開起身伸展 */
+    t.small = async () => { await t.tick(300); if (await t.count('.log-rh-sum')) { await t.btn('起身動一動', 'dialog'); await t.tick(200); } };
     /** 在頁面裡跑：t.run(() => LIFE.store.add(...)) */
     t.run = (fn, a) => page.evaluate(fn, a);
     t.status = () => page.evaluate(() => { const s = LIFE.store.status(); return { pending: s.pending, stuck: s.stuck, state: s.state }; });
