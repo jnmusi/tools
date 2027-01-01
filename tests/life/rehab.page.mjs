@@ -14,12 +14,16 @@ export default ({ demo, assert }) => {
     await t.click(D + ' [aria-label="今天的徒手治療"] button', '有去'); assert.match(await t.text('.log-rh-sum'), /只做恢復[\s\S]*外部復健/); await t.click(D + ' [aria-label="今天的徒手治療"] button', '沒有'); await t.pick('做哪一套', '晚上乙套'); assert.match(await t.text('.log-rh-sum'), /晚上乙套[\s\S]*照常/);
     await t.btn('頭暈', D); assert.match(await t.text('.log-rh-sum'), /休息/); await t.btn('先休息，晚點再說', D); await t.tick(200); assert.equal(await t.count(D), 0); assert.equal((await rows(t)).length, 0);
   });
+  demo('早晚復健', '徒手治療次數用完：存進設定、不再問有沒有去，下次打開還記得；按錯可以關回來', async t => {
+    await start(t); assert.match(await t.text(D), /今天的徒手治療/); assert.doesNotMatch(await t.text(D), /頸部治療已經結束/); await t.click(D + ' .tg', '徒手治療次數已用完'); await t.tick(300); assert.doesNotMatch(await t.text(D), /今天的徒手治療/); assert.deepEqual(await t.run(() => LIFE_DEMO.rows('settings').filter(r => r.setting_key === 'rehab.manual_done').map(r => String(r.setting_value)).pop()), 'true');
+    await t.click(D + ' button[aria-label="關閉"]'); await t.tick(300); await start(t); assert.doesNotMatch(await t.text(D), /今天的徒手治療/); await t.click(D + ' .tg', '徒手治療次數已用完'); await t.tick(300); assert.match(await t.text(D), /今天的徒手治療/); await t.fits('外部治療');
+  });
   demo('早晚復健', '感受會改下一段的秒數，再下一段沒有調整就回到原本的；太難改做替代動作', async t => {
     await start(t); await begin(t); await go(t); await t.tick(31000); await t.click(D + ' [aria-label="這一段的感覺"] button', '會痛'); assert.match(await t.text('.log-rh-next'), /30 秒改成 15 秒/); await t.btn('下一段', D); await t.tick(200); assert.match(await t.text(D), /調整好了/); await t.btn('看下一個動作', D); await t.tick(200); assert.match(await t.text(D), /左邊[\s\S]*0:15/);
     await go(t); await t.tick(16000); await t.btn('下一段', D); await t.tick(200); assert.match(await t.text(D), /轉肩乙[\s\S]*1:30/); const R = await eff(t); assert.deepEqual(R.map(r => [r.sec, r.feel]), [[30, 'pain'], [15, null]]);
   });
   demo('早晚復健', '計時中的口令照秒數念；戴耳機用友善版；休息時不念、時間停住', async t => {
-    await start(t); await t.click(D + ' .tg'); await begin(t); await t.tick(300); assert.match(await said(t), /sideRight2/); await go(t); await t.tick(12000); assert.match(await said(t), /cyA cyB cyA/);
+    await start(t); await t.click(D + ' .tg', '戴著耳機'); await begin(t); await t.tick(300); assert.match(await said(t), /sideRight2/); await go(t); await t.tick(12000); assert.match(await said(t), /cyA cyB cyA/);
     await t.btn('休息一下', D); const a = await t.text(D + ' .dial b'); await t.tick(8000); assert.equal(await t.text(D + ' .dial b'), a); await t.btn('繼續', D); await t.tick(20000); assert.match(await t.text(D), /這一段做完了/); assert.match(await said(t), /final10 segmentDone/);
   });
   demo('早晚復健', '中途離開：做完的都在，沒做完的不記；沒網路時先存這台，連上補送', async t => {
