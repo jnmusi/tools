@@ -4,7 +4,8 @@ const V = new URL(import.meta.url).search;
 const load = await import('./load.js' + V),
   {makeUI} = await import('./ui.js' + V),
   {makeWeather} = await import('./weather.js' + V),
-  {makeTable} = await import('./table.js' + V);
+  {makeTable} = await import('./table.js' + V),
+  {makeDesk} = await import('./desk.js' + V);
 
 const stage = document.getElementById('house'),
   canvas = stage.querySelector('canvas'),
@@ -21,7 +22,6 @@ const HERE = {
     ['water', '喝水'],
     ['supp', '保健品'],
   ],
-  supp: [['supp']],
   cup: [['water']],
   pills: [['supp']],
   money: [['money']],
@@ -36,8 +36,8 @@ const HERE = {
 };
 const LATER = {
   coffee: ['咖啡', '還沒開放。之後有手沖計時、水溫和繞圈的語音引導'],
-  bell: ['門鈴', '還沒開放。之後接家裡的門鈴和攝影機'],
-  desk: ['行程', '還沒開放。之後從這裡接每日行程'],
+  camera: ['家中攝影', '還沒開放。之後這張畫會換成家裡攝影機的畫面'],
+  cook: ['烹飪', '還沒開放。之後接食譜和計時'],
   bath: ['盥洗', '還沒開放。之後記盥洗和保養'],
   fitness: ['健身', '還沒開放。之後接訓練紀錄'],
   office: ['辦公室伸展', '還沒開放。之後帶你站起來動一動'],
@@ -105,6 +105,7 @@ H.say = ui.say;
 H.note = ui.note;
 H.glow = ui.glow;
 const table = makeTable(H, stage, id => visit(id));
+const desk = (H.desk = makeDesk(H, stage, {still: () => !!H.frozen, back: () => history.back()}));
 H.closeMenu = () => {
   const was = menu;
   menu = false;
@@ -126,6 +127,11 @@ function setQuiet(q) {
 function visit(id) {
   document.dispatchEvent(new CustomEvent('house-want', {detail: id}));
   if (id === 'vinyl' && sound && (H.st.spot === 'vinyl' || !sound.playing)) sound.record(); // 點唱片：放；已經在放，走過去不會被關掉，站在旁邊再點才停
+  if (id === 'desk') {
+    if (desk.at) return; // 已經在載入或拉近
+    desk.prepare();
+    if (H.st.spot === 'desk' && !H.walk) return H.arrived('desk', true);
+  } else desk.away();
   if (W && !H.frozen) return W.go(W.SPOTS[id], {act: true});
   H.st.spot = id;
   H.arrived(id, true);
@@ -134,7 +140,8 @@ H.visit = visit;
 H.arrived = (id, act) => {
   if (id !== 'seat') arm();
   else disarm(); // 自己走回桌邊的
-  if (act && LATER[id]) later(id);
+  if (act && id === 'desk') desk.start();
+  else if (act && LATER[id]) later(id);
   else if (act && HERE[id] && HERE[id].length === 1) open(HERE[id][0][0]);
   sync();
 };
@@ -155,6 +162,7 @@ const disarm = () => {
 };
 function toSeat() {
   menu = false;
+  desk.away();
   if (W && !H.frozen) W.home();
   else {
     H.st.spot = 'seat';
@@ -169,6 +177,10 @@ H.goHome = goHome;
 addEventListener('popstate', () => {
   if (location.hash && location.hash !== '#home') return;
   const inside = !!(history.state && history.state.house);
+  if (desk.open && !(history.state && history.state.day)) {
+    armed = inside;
+    return desk.leave().then(sync);
+  }
   if (armed && !inside) {
     armed = false;
     if (H.stars && H.stars.hideStar()) arm(); // 先收起星星的介紹，再按才離開
@@ -243,6 +255,7 @@ async function fail(why) {
   H.frozen = 'none';
   const {walk} = H; // 走到一半中斷：直接當作走到了，不然所有按鈕都在等它走完
   H.walk = null;
+  if (walk && walk.stop) walk.stop();
   if (walk) H.st.spot = walk.spot || 'seat';
   console.info('首頁用靜態圖：' + why);
   canvas.hidden = true;
@@ -507,6 +520,7 @@ async function start() {
     }
     stepMirror();
     table.place();
+    desk.place();
     renderer.render(scene, cam);
   }
   const live = () => H.shown && !document.hidden && !H.frozen;

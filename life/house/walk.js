@@ -32,16 +32,16 @@ export function makeWalk(H, veil) {
     cup: {n: '喝水', pos: [P.cup[0] - 0.06, P.cup[1] - 0.66, 1.06], at: [P.cup[0], P.cup[1], 0.66]},
     living: {n: '客廳', pos: [-0.1, -2.3, 1.5], at: [-0.2, 1.8, 0.95]},
     meal: {n: '吃飯', pos: [bowl[0] + toward[0] * 0.84, bowl[1] + toward[1] * 0.84, 1.16], at: [bowl[0] + toward[0] * 0.35, bowl[1] + toward[1] * 0.35, 0.57]},
-    water: {n: '喝水', pos: [2.13, TW[1] + TW[3] / 2, 1.57], at: [2.63, TW[1] + TW[3] / 2, 0.9]},
-    supp: {n: '保健品', pos: [1.98, P.supp[1], 1.42], at: P.supp},
+    water: {n: '喝水', pos: [P.cup[0] - 0.08, P.cup[1] - 1.02, 1.2], at: [P.cup[0], (P.cup[1] + P.pills[1]) / 2, 0.6]}, // 杯子和藥盒都看得到
     money: {n: '記帳', pos: [-0.22, -1.42, 1.05], at: P.money},
     watch: {n: '手錶', pos: [1.42, -0.42, 1.02], at: P.watch},
-    desk: {n: '行程', pos: [1.97, 1.27, 1.2], at: [2.85, 1.4, 1.03]},
+    desk: {n: '每日行程', pos: [1.97, 1.3, 1.16], at: [2.85, 1.34, 1.07]},
     body: {n: '身體感覺', pos: [1.45, 1.02, 1.5], at: P.body},
     nap: {n: '午休', pos: [-2.27, 0.32, 1.06], at: [-0.9, 2.05, 1.15]},
     coffee: {n: '咖啡', pos: [1.72, PC[1] + 0.25, 1.5], at: PC},
     vinyl: {n: '唱片', pos: [PV[0] + 0.12, PV[1] + 1.0, 1.42], at: PV},
-    bell: P.bell ? {n: '門鈴', pos: [P.bell[0] + 1.15, P.bell[1] - 0.1, 1.5], at: P.bell} : {n: '門鈴', pos: [-0.15, -3.2, 1.5], at: [0, 1, 1]},
+    camera: {n: '家中攝影', pos: [P.frame[0] + 1.75, P.frame[1] - 0.15, 1.5], at: P.frame},
+    cook: {n: '烹飪', pos: [P.stove[0] - 0.95, P.stove[1] + 0.3, 1.5], at: P.stove},
     plant: {n: '盆栽', pos: [-1.38, 0.5, 1.4], at: P.plant},
     sea: {n: '看海', pos: [-0.12, 2.72, 1.56], at: [-0.12, 9, 1.98]},
     kitchen: {n: '廚房', pos: [1.5, 0.45, 1.5], at: [2.72, -2.2, 1.05]},
@@ -174,6 +174,7 @@ export function makeWalk(H, veil) {
       act: opt.act,
     };
     if (target.id !== 'seat') H.depart();
+    H.desk.away();
     st.vy = st.vp = 0;
     if (H.still) {
       veil.style.opacity = 1;
@@ -186,6 +187,7 @@ export function makeWalk(H, veil) {
   }
   function stepWalk(dt) {
     const w = H.walk;
+    if (w.dive) return w.dive(dt); // 電腦桌的鏡頭拉近（desk.js）
     w.t = Math.min(1, w.dur ? w.t + dt / w.dur : 1);
     const e = ease(w.t);
     let d = e * w.len,

@@ -12,7 +12,7 @@ export const FILES = {
   'lm-0.webp': '5880852fde',
   'lm-1.webp': 'add677f113',
   'lm-2.webp': '91d3cc9d68',
-  'meta.json': 'e75f96221b',
+  'meta.json': '00418febe5',
   'props.bin': '0f6cc96380',
   'shell.bin': '81f7735f77',
   'sky-0.jpg': '46d77167cf',

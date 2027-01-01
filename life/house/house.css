@@ -6,7 +6,7 @@
 #house button{font:inherit;color:inherit;touch-action:manipulation;min-width:44px;min-height:44px}#house button:focus-visible{outline:2px solid #FFF3DC;outline-offset:2px}
 
 /* --base：左下角圖示那一排的底；--over：那一排的上面 */
-#house{--base:max(8px,env(safe-area-inset-bottom));--over:calc(var(--base) + 62px)}
+#house{--base:max(8px,env(safe-area-inset-bottom));--over:calc(var(--base) + 72px)}
 
 /* 選單：平常收著，按小方格才出來。一面瓷磚，有大有小；圖是壓在磚上的浮雕，同一個顏色深一點。白天是白瓷，夜裡是深灰；最該做的那一塊是綠的 */
 #house{--tile:#F3F1EC;--tink:#2B2B28;--tsub:#625F57;--cut:#D8D4CA;--lit:#FFFFFF;--edge:inset 0 1px 0 #FFF,inset 0 -1px 0 rgba(70,66,58,.16),0 1px 2px rgba(30,28,24,.28);--hot:#24543C;--hcut:#1B4430;--hlit:#37694F}
@@ -23,7 +23,7 @@
 
 /* 左下三個圖示、右上時間與天氣與昨晚睡眠、右下電台名稱 */
 .h-left{position:absolute;z-index:4;left:max(14px,env(safe-area-inset-left));bottom:var(--base);display:flex;padding:0 4px;border-radius:13px;color:#FFFBF2;background:rgba(44,42,38,.34);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);transition:background .3s,color .3s}.menuing .h-left{background:var(--tile);color:var(--tink);box-shadow:var(--edge)}.h-eye svg+svg,.menuing .h-eye svg:first-child{display:none}.menuing .h-eye svg+svg{display:block}
-.h-left button{width:46px;height:46px;display:grid;place-items:center;opacity:.92;transition:opacity .5s}.h-left button:active{opacity:.5}.h-left svg{display:block;width:25px;height:25px;stroke-width:1.4}
+.h-left button{width:58px;height:56px;display:grid;place-items:center;opacity:.92;transition:opacity .5s}.h-left button:active{opacity:.5}.h-left svg{display:block;width:32px;height:32px;stroke-width:1.35}
 .h-sound .off,.h-sound.mute .on{display:none}.h-sound.mute .off{display:inline}
 .quiet .h-left button{opacity:.6}
 .h-top{position:absolute;z-index:4;right:max(18px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));text-align:right;text-shadow:0 0 1px rgba(36,32,28,.55),0 1px 3px rgba(36,32,28,.55),0 0 14px rgba(36,32,28,.5)}
@@ -31,7 +31,7 @@
 .h-now .t{display:block;font-weight:300;font-size:42px;line-height:1;letter-spacing:.01em;font-variant-numeric:tabular-nums}.h-now .d{display:flex;justify-content:flex-end;align-items:center;gap:7px;margin-top:4px;font-size:14px;letter-spacing:.06em}.h-now .wi:empty,.h-now .tp:empty{display:none}.h-now svg{width:19px;height:19px;stroke-width:1.5;display:block}
 .h-now{display:block;margin-left:auto;text-align:right;text-shadow:inherit}.h-sleep{margin-top:7px;font-size:14px;line-height:1.3;letter-spacing:.06em;opacity:.94}.h-sleep:empty{display:none}
 @media(max-height:480px){.h-now .t{font-size:36px}}
-.h-radio{position:absolute;z-index:4;right:max(14px,env(safe-area-inset-right));bottom:var(--base);min-height:46px;display:flex;align-items:center;color:inherit;font-size:13px;letter-spacing:.03em;white-space:nowrap;opacity:.85;text-decoration:none;text-shadow:0 1px 4px rgba(30,18,8,.8)}.h-radio[href]{text-decoration:underline;text-decoration-color:rgba(255,250,240,.4);text-underline-offset:4px}.h-radio:empty{display:none}
+.h-radio{position:absolute;z-index:4;right:max(14px,env(safe-area-inset-right));bottom:var(--base);min-height:56px;display:flex;align-items:center;color:inherit;font-size:13px;letter-spacing:.03em;white-space:nowrap;opacity:.85;text-decoration:none;text-shadow:0 1px 4px rgba(30,18,8,.8)}.h-radio[href]{text-decoration:underline;text-decoration-color:rgba(255,250,240,.4);text-underline-offset:4px}.h-radio:empty{display:none}
 
 /* 桌邊：東西旁邊的一句話、底下一顆主要按鈕 */
 .h-says{position:absolute;inset:0;z-index:2;pointer-events:none;opacity:0;visibility:hidden;transition:opacity .5s,visibility 0s .5s}.h-says.on{opacity:1;visibility:visible;transition:opacity .5s}
@@ -45,13 +45,13 @@
 .h-foot p{margin:0;white-space:nowrap}.h-ok{font-size:17px;letter-spacing:.14em;text-indent:.14em;text-shadow:0 1px 8px rgba(30,18,8,.7)}.h-hint{display:none;font-size:13px;letter-spacing:.04em;opacity:.9;text-shadow:0 1px 5px rgba(30,18,8,.85)}:root[data-signin] .h-hint{display:block}
 @media(min-width:700px),(max-height:520px){#house .h-main:not([hidden]){display:flex;align-items:baseline;justify-content:center;gap:14px;min-width:0;padding:12px 28px 13px;border-radius:12px}.h-main b{font-size:18px}.h-main small{margin-top:0}.h-foot{gap:3px}}
 @media(min-width:700px){.h-foot{bottom:max(14px,env(safe-area-inset-bottom))}}
-.h-bat{position:absolute;z-index:3;left:0;right:0;bottom:calc(var(--base) + 74px);text-align:center;font-size:21px;letter-spacing:.1em;text-shadow:0 1px 9px rgba(30,18,8,.75);opacity:0;transition:opacity .5s;pointer-events:none}.h-bat.on{opacity:1}
+.h-bat{position:absolute;z-index:3;left:0;right:0;bottom:calc(var(--base) + 84px);text-align:center;font-size:21px;letter-spacing:.1em;text-shadow:0 1px 9px rgba(30,18,8,.75);opacity:0;transition:opacity .5s;pointer-events:none}.h-bat.on{opacity:1}
 /* 靜態圖沒有「東西旁邊」可以指：那幾句排在主要按鈕上面 */
 .h-says.stack{inset:auto 0 calc(var(--over) + 104px);display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding:0 12px}#house .stack .h-say{position:static}#house .stack .h-say:not(.on){display:none}
-@media(min-width:700px),(max-height:520px){.h-says.stack{bottom:calc(var(--base) + 84px)}}
+@media(min-width:700px),(max-height:520px){.h-says.stack{bottom:calc(var(--base) + 94px)}}
 
 /* 一句話、角落的小選單、星星的介紹 */
-.h-room{position:absolute;z-index:3;left:24px;right:24px;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 58px);text-align:center;font-size:21px;letter-spacing:.2em;text-indent:.2em;text-shadow:0 1px 6px rgba(30,16,6,.75),0 0 2px rgba(30,16,6,.6);opacity:0;transition:opacity .7s ease;pointer-events:none}.h-room.on{opacity:1}.h-room small{display:block;font-size:16px;letter-spacing:.06em;text-indent:0;margin-top:8px;line-height:1.6}
+.h-room{position:absolute;z-index:3;left:24px;right:24px;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 68px);text-align:center;font-size:21px;letter-spacing:.2em;text-indent:.2em;text-shadow:0 1px 6px rgba(30,16,6,.75),0 0 2px rgba(30,16,6,.6);opacity:0;transition:opacity .7s ease;pointer-events:none}.h-room.on{opacity:1}.h-room small{display:block;font-size:16px;letter-spacing:.06em;text-indent:0;margin-top:8px;line-height:1.6}
 .h-room.must{bottom:max(calc(var(--over) + 74px),15%)}.quiet .h-room:not(.must){opacity:0}
 /* 小選單：一條分段的玻璃列 */
 .h-sub{position:absolute;z-index:3;left:50%;bottom:var(--over);transform:translateX(-50%);display:flex;max-width:calc(100vw - 24px);border-radius:12px;background:var(--tile);color:var(--tink);box-shadow:var(--edge);opacity:0;visibility:hidden;transition:opacity .5s}.h-sub.on{opacity:1;visibility:visible}
@@ -66,3 +66,14 @@
 .h-sky{border:0;border-radius:18px;padding:22px 24px 18px;width:min(380px,calc(100vw - 40px));background:#FBF6EC;color:#2E1F14;font:15px/1.7 'Noto Sans TC',sans-serif;box-shadow:0 12px 40px rgba(30,18,8,.35)}.h-sky::backdrop{background:rgba(30,20,10,.35)}.h-sky h2{font:500 21px/1.4 'House','Noto Serif TC',serif;margin:0 0 6px}.h-sky p{margin:8px 0}.h-sky .s{font-size:13.5px;color:#6A5442}.h-sky a{color:#7A4524}
 .h-sky .do{display:flex;gap:10px;margin:14px 0}.h-sky .end{justify-content:flex-end;margin:6px 0 0}.h-sky button{min-height:44px;padding:0 18px;border-radius:12px;background:#EDE3D2;color:inherit;font:inherit;border:0}.h-sky .p{background:#8C5430;color:#FFFBF2}.h-sky button:disabled{opacity:.5}
 @media(prefers-reduced-motion:reduce){.h-glow,.h-halo{animation-name:none}}
+
+/* 電腦螢幕上的載入畫面：desk.js 每一格把它貼回螢幕的四個角；沒有 3D 時整面蓋上 */
+.h-scr{position:absolute;z-index:5;left:0;top:0;width:1056px;height:600px;transform-origin:0 0;display:flex;flex-direction:column;justify-content:center;padding:0 120px;box-sizing:border-box;background:#1B211D;color:#F1EEE6;pointer-events:none}.h-scr[hidden]{display:none}
+.h-scr p{margin:0;font-size:30px;letter-spacing:.06em;color:#B9C4BB}.h-scr b{font-weight:500;font-size:92px;line-height:1.3;letter-spacing:.08em}.h-scr i{display:block;height:4px;margin:44px 0 24px;background:#39443D}.h-scr u{display:block;height:100%;background:#9CC7AC;transform-origin:0 50%;scale:.06 1;transition:scale .5s ease}.h-scr small{font-size:28px;min-height:1.3em;letter-spacing:.04em;color:#B9C4BB}
+.h-scr.flat{position:fixed;z-index:9;width:auto;height:auto;inset:0;padding:0 max(28px,8vw)}.h-scr.flat b{font-size:46px}.h-scr.flat p,.h-scr.flat small{font-size:17px}.h-scr.flat i{margin:24px 0 14px;height:3px}
+/* 每日行程整頁 */
+#desk-day{position:fixed;z-index:60;inset:0;height:100dvh;display:flex;flex-direction:column;background:#1B211D;opacity:0;pointer-events:none;transition:opacity .3s ease}#desk-day.on{opacity:1;pointer-events:auto}
+#desk-day iframe{flex:1;width:100%;min-height:0;border:0;display:block;background:transparent}
+.dd-bar{flex:none;display:flex;padding:env(safe-area-inset-top) max(8px,env(safe-area-inset-right)) 0 max(8px,env(safe-area-inset-left));background:#1B211D;color:#F1EEE6}
+.dd-bar button{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 12px;border:0;background:none;color:inherit;font:500 16px/1 'House','Noto Serif TC',serif;letter-spacing:.06em}.dd-bar button:focus-visible{outline:2px solid currentColor;outline-offset:-4px}
+@media(prefers-reduced-motion:reduce){#desk-day,.h-scr u{transition:none}}

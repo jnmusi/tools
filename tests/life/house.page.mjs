@@ -21,9 +21,22 @@ export default ({ demo, google, row, browser, assert }) => {
       await t.tile(go); if (pick) await sub(t, pick); has(await title(t), want, go); await esc(t); assert.equal(await t.count('dialog'), 0); eq((await state(t)).spot, go, '關掉後還在原地'); await t.click('.h-home'); eq((await state(t)).spot, 'seat');
     }
     await t.tile('watch'); assert.equal(await t.count('dialog'), 1); await esc(t); await t.click('.h-home');
-    for (const go of ['coffee', 'desk', 'bath']) { await there(t, go); has(await t.text('.h-room'), /還沒開放/); assert.equal(await t.count('dialog'), 0); await t.click('.h-home'); }
+    for (const go of ['coffee', 'camera', 'cook', 'bath']) { await there(t, go); has(await t.text('.h-room'), /還沒開放/); assert.equal(await t.count('dialog'), 0); await t.click('.h-home'); }
     await t.tile('gym'); await sub(t, 'fitness'); has(await t.text('.h-room'), /健身[\s\S]*還沒開放/); await sub(t, 'office'); has(await t.text('.h-room'), /辦公室伸展[\s\S]*還沒開放/); await t.click('.h-home');
     await t.tile('meal'); await t.until(() => location.hash === '#eat' && document.querySelector('#main .pg-eat'), '吃飯流程');
+  });
+  demo('電腦桌', '點電腦桌：先在背景打開每日行程，好了才整頁蓋上；返回鍵、回房間都回到電腦桌前，再進去是同一頁', async t => {
+    const at = () => t.run(() => { const b = document.querySelector('#desk-day'), f = b && b.querySelector('iframe'); return [HOUSE.inside.desk.at, HOUSE.spot, !!b && b.classList.contains('on'), !!b && b.inert, f ? new URL(f.src).pathname : '']; });
+    const inside = async () => { await t.until(() => HOUSE.inside.desk.at === 'on', '每日行程'); await t.tick(600); };
+    await ready(t); await there(t, 'desk'); assert.equal(await seen(t, '.h-scr'), 1, '載入畫面'); has(await t.text('.h-scr'), /每日行程/); eq((await at()).slice(2, 4), [false, true], '還沒好之前點不到');
+    await inside(); eq(await at(), ['on', 'desk', true, false, '/day/']); assert.equal(await seen(t, '.h-scr'), 0);
+    has(await t.run(() => document.querySelector('#desk-day iframe').contentDocument.querySelector('#gate').innerText), /每日行程/, '沒登入停在它自己的登入畫面');
+    await t.run(() => { document.querySelector('#desk-day iframe').contentWindow.__same = 1; }); await t.page.goBack(); await t.tick(600); eq(await at(), ['', 'desk', false, true, '/day/']);
+    await there(t, 'desk'); await inside(); assert.equal(await t.run(() => document.querySelector('#desk-day iframe').contentWindow.__same), 1, '沒有重新載入');
+    await t.click('.dd-bar button'); await t.tick(600); eq((await at()).slice(0, 3), ['', 'desk', false]); await t.page.goBack(); await t.tick(600); eq((await state(t)).spot, 'seat', '再按一次才回桌邊');
+  });
+  demo('電腦桌', '還在載入就走開：不會過一會兒突然蓋上每日行程', async t => {
+    await ready(t); await t.run(() => { HOUSE.inside.visit('desk'); }); await t.click('.h-home'); await t.tick(4000); eq(await t.run(() => [HOUSE.inside.desk.at, HOUSE.spot, document.querySelector('#desk-day').classList.contains('on')]), ['', 'seat', false]); assert.equal(await seen(t, '.h-scr'), 0);
   });
   demo('房間', '更多：以前首頁上的東西都還找得到', async t => {
     await ready(t); await t.tile('more'); for (const n of ['今天的紀錄', '記一筆', '手錶數據', '花費', '窗外的天氣', '重新讀取', '還沒送出']) has(await t.text('dialog'), new RegExp(n)); assert.equal(await t.count('dialog .vs'), 1, '明暗');

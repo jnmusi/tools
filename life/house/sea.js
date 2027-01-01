@@ -1,7 +1,8 @@
 /* 海上的東西：照時間走的大小船與船燈、遠遠出水的海豚 */
 const V = new URL(import.meta.url).search,
   THREE = await import('../body3d/three.min.js' + V),
-  {ST, stencil} = await import('./shaders.js' + V);
+  {ST, stencil} = await import('./shaders.js' + V),
+  {fishBoat, squidBoat, sailBoat, dolphin} = await import('./hulls.js' + V);
 
 const FARZ = 'gl_Position.z=gl_Position.w*.99985;';
 export function makeSea(H, starU) {
@@ -12,7 +13,7 @@ export function makeSea(H, starU) {
     scene.add(o);
     return o;
   };
-  // 船：位置照時間走，大船遠、小船近；往左（南）看到紅燈，往右（北）看到綠燈
+  // 船：位置照時間走，大船在海平線上，漁船和帆船也在一公里多以外；往左（南）看到紅燈，往右（北）看到綠燈
   const SHIPS = [],
     B = (P, C, I, x0, z0, x1, z1, c, x2 = x0, x3 = x1) => {
       const o = P.length / 3;
@@ -96,38 +97,62 @@ export function makeSea(H, starU) {
       for (let x = -50; x < 42; x += 11.5) L.push([x, 11.3, y, 0.95]);
       for (let x = -42; x < 28; x += 14) L.push([x, 15.7, y, 0.85]);
     }
-    if (kind === 'fish') {
-      b(-8, 0, 8, 2.0, [0.18, 0.38, 0.42], -8.4, 10.2);
-      b(-8.4, 2, 10.2, 2.5, W, -8.4, 10.8);
-      b(-3, 2.5, 2.4, 5.6, W, -3, 1.8);
-      b(-2.2, 3.8, 1.4, 4.9, [0.2, 0.26, 0.3]);
-      b(-1.2, 5.6, -0.9, 10, [0.55, 0.5, 0.42]);
-      b(-7, 2.5, -6.8, 7, [0.55, 0.5, 0.42]);
-      b(5.6, 2.5, 5.8, 6.4, [0.55, 0.5, 0.42]);
+    /* 這三種的形狀在 hulls.js，這裡只有燈 */
+    if (kind === 'fish')
       L = [
-        [-1, 10.2, w, 1.1],
-        [-1, 7, 0, 1],
-        [-5, 5.4, y, 0.9],
+        [-3.2, 10.4, w, 1.0],
+        [-1.4, 5.6, 0, 0.9],
+        [-6, 4.6, y, 0.8],
       ];
-    }
     if (kind === 'squid') {
-      b(-13, 0, 13, 2.6, [0.86, 0.86, 0.82], -13.4, 15);
-      b(-5, 2.6, 3, 7, W, -5, 2);
-      b(-11, 8.4, 11, 8.8, [0.5, 0.5, 0.48]);
       const s = [0.86, 1, 0.93];
       for (let x = -10; x <= 10; x += 4) L.push([x, 8, s, 2.1]);
     }
-    if (kind === 'yacht') {
-      b(-5, 0, 5, 1.2, W, -5.2, 6.4);
-      b(-0.6, 1.6, -0.4, 15, [0.75, 0.7, 0.6]);
-      b(-0.4, 2.2, 4.6, 14.4, [0.97, 0.96, 0.92], -0.4, -0.3);
-      b(-4.6, 2.2, -0.7, 13.2, [0.97, 0.96, 0.92], -0.8, -0.7);
+    if (kind === 'yacht')
       L = [
-        [0, 15.4, w, 0.9],
-        [2, 1.8, 0, 0.8],
+        [0.3, 15.2, w, 0.8],
+        [2, 1.8, 0, 0.7],
       ];
-    }
     return {P, C, I, L};
+  }
+  /* 立體的小船：照太陽的方向受光，慢慢搖；水裡有一道晃動的倒影。凸的零件由下往上畫，背面不畫，就不用另外比前後 */
+  function solid(k, D, v, ph, ty, L) {
+    const u = {
+        o: {value: V3(0, D, -10.5)},
+        yaw: {value: (v < 0 ? Math.PI : 0) + (v < 0 ? -1 : 1) * (0.2 + 0.25 * ph)}, // 稍微斜一點，看得到船頭
+        sc: {value: 1.15},
+        hz: {value: Math.min(0.5, D / 6500)},
+      },
+      g = SOLID[k](),
+      make = (flip, order) =>
+        add2(
+          new THREE.Mesh(
+            g,
+            stencil(
+              new THREE.ShaderMaterial({
+                uniforms: Object.assign({flip: {value: flip}}, u, U),
+                side: flip < 0 ? THREE.BackSide : THREE.FrontSide,
+                transparent: true,
+                depthWrite: false,
+                vertexShader: `attribute vec3 nor,col; uniform vec3 o; uniform float yaw,sc,time,flip; varying vec3 c,n; varying float z;
+  void main(){ float ph=o.x*.01+o.y; float ro=.035*sin(time*.55+ph), pi=.022*sin(time*.43+ph*1.7); vec3 p=position,m=nor;
+  p.yz=mat2(cos(ro),sin(ro),-sin(ro),cos(ro))*p.yz; m.yz=mat2(cos(ro),sin(ro),-sin(ro),cos(ro))*m.yz; p.z+=p.x*pi+.10*sin(time*.7+ph);
+  mat2 r=mat2(cos(yaw),sin(yaw),-sin(yaw),cos(yaw)); p.xy=r*p.xy; m.xy=r*m.xy; c=col; n=m; z=p.z;
+  if(flip<0.) p.x+=.55*sin(p.z*2.3-time*1.6+ph)*min(1.,p.z*.25);
+  vec3 q=o+vec3(p.xy*sc,p.z*sc*(flip<0.?-.62:1.)); gl_Position=projectionMatrix*viewMatrix*vec4(q,1.); ${FARZ} }`,
+                fragmentShader: `precision highp float; uniform vec3 w,hor,sunDir,sunCol; uniform float hz,flip,ov; varying vec3 c,n; varying float z;
+  void main(){ if(z<-.05) discard; vec3 N=normalize(n); float sun=max(dot(N,sunDir),0.)*(1.-.8*ov), sk=.5+.5*N.z;
+  vec3 l=w.x*(vec3(.66,.71,.75)*(.62+.38*sk)+vec3(.62,.58,.50)*sun)+w.y*(vec3(.30,.25,.28)*(.55+.45*sk)+vec3(.72,.42,.26)*sun)+w.z*vec3(.045,.055,.075);
+  vec3 d=c*l*1.12; d=mix(d,pow(hor,vec3(1./2.2))*(w.x*.86+w.y*.8+w.z),hz*(w.x+w.y*.9+w.z*.5)); gl_FragColor=vec4(d,flip<0.?.34*(1.-w.z*.5)*smoothstep(9.,0.,z):1.); }`,
+              }),
+              ST.NotEqual,
+            ),
+          ),
+          order,
+        );
+    const under = make(-1, 5.48),
+      o = make(1, 5.5);
+    SHIPS.push({k, D, v, ph, ty, o, under, u, L});
   }
   const shipDefs = [
     ['box', 6200, 8.6, 0.12, 1],
@@ -135,22 +160,28 @@ export function makeSea(H, starU) {
     ['ferry', 3000, 8.2, 0.4, 1],
     ['squid', 2700, 0.7, 0.3, 2],
     ['squid', 3300, -0.6, 0.71, 2],
-    ['fish', 820, 2.6, 0.24, 0],
-    ['fish', 560, -2.1, 0.66, 0],
-    ['fish', 1150, -3.0, 0.88, 0],
-    ['yacht', 430, 1.7, 0.55, 3],
+    ['fish', 1900, 2.6, 0.24, 0],
+    ['fish', 1450, -2.1, 0.66, 0],
+    ['fish', 2500, -3.0, 0.88, 0],
+    ['yacht', 1400, 1.7, 0.55, 3],
   ];
-  const LP = [];
+  const LP = [],
+    SOLID = {fish: fishBoat, squid: squidBoat, yacht: sailBoat};
   for (const [k, D, v, ph, ty] of shipDefs) {
     const h = hull(k),
       g = new THREE.BufferGeometry();
+    if (SOLID[k]) {
+      solid(k, D, v, ph, ty, h.L);
+      for (const l of h.L) LP.push([SHIPS.length - 1, l]);
+      continue;
+    }
     g.setAttribute('position', new THREE.Float32BufferAttribute(h.P, 3));
     g.setAttribute('col', new THREE.Float32BufferAttribute(h.C, 3));
     g.setIndex(h.I);
     const u = {
       o: {value: V3(0, D, -10.5)},
       s: {value: v < 0 ? -1 : 1},
-      sc: {value: k === 'fish' || k === 'yacht' ? 1.35 : k === 'squid' ? 1.5 : 1.15},
+      sc: {value: 1.15},
       hz: {value: Math.min(0.62, D / 9500)},
     };
     const o = add2(
@@ -227,6 +258,7 @@ export function makeSea(H, starU) {
       s.x = x;
       s.u.o.value.set(x, s.D, -10.5);
       s.o.visible = !(s.ty === 3 && H.mw[2] > 0.5) && !(s.ty === 2 && H.mw[0] > 0.5);
+      if (s.under) s.under.visible = s.o.visible;
     }
     LP.forEach(([si, l], i) => {
       const s = SHIPS[si],
@@ -244,76 +276,35 @@ export function makeSea(H, starU) {
     });
     P.needsUpdate = C.needsUpdate = true;
   }
-  // 海豚：遠遠一小群，安靜地露出背、再滑下去；沒有水花
-  const COUNT = 3,
-    LAST = 15; // 一次大約幾秒
-  const dolU = {c: {value: V3(0, 240, -10.5)}, t: {value: -1}, s: {value: 1}};
-  const body = () => {
-    const P = [],
-      K = [],
-      I = [],
-      M = 22;
-    /* 身體側面的厚度：吻部細、背最高、往尾巴收 */
-    const thick = u =>
-      u < 0.12 ? 0.1 + 0.9 * Math.sqrt(u / 0.12) * 0.55 : u < 0.42 ? 0.595 + 0.405 * Math.sin((((u - 0.12) / 0.3) * Math.PI) / 2) : Math.pow(Math.max(0, Math.cos((((u - 0.42) / 0.58) * Math.PI) / 2)), 0.85) * 0.94 + 0.06;
-    for (let d = 0; d < COUNT; d++) {
-      let o = P.length / 3;
-      for (let i = 0; i <= M; i++) {
-        const u = i / M,
-          h = thick(u) * 0.27;
-        P.push(u, h, 0, u, -h * 0.85, 0);
-        K.push(d, 0, d, 0);
-        if (i < M) I.push(o + i * 2, o + i * 2 + 1, o + i * 2 + 2, o + i * 2 + 1, o + i * 2 + 3, o + i * 2 + 2);
-      }
-      o = P.length / 3; // 背鰭
-      for (const [u, h] of [
-        [0.4, 0.22],
-        [0.6, 0.2],
-        [0.6, 0.62],
-        [0.52, 0.5],
-        [0.655, 0.6],
-      ]) {
-        P.push(u, h, 0);
-        K.push(d, 1);
-      }
-      I.push(o, o + 1, o + 3, o + 3, o + 1, o + 2, o + 2, o + 1, o + 4);
-      o = P.length / 3; // 水面上很淡的一圈
-      for (const [u, h] of [
-        [-1, -1],
-        [1, -1],
-        [1, 1],
-        [-1, 1],
-      ]) {
-        P.push(u, h, 0);
-        K.push(d, 2);
-      }
-      I.push(o, o + 1, o + 2, o, o + 2, o + 3);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
-    g.setAttribute('k', new THREE.Float32BufferAttribute(K, 2));
-    g.setIndex(I);
-    return g;
-  };
+  /* 海豚：遠遠三四隻，安靜地換氣。沿著一個大圓弧滑過水面，只露出背和背鰭，再滑下去；沒有跳躍、沒有水花 */
+  const COUNT = 4,
+    LAST = 17; // 一次大約幾秒
+  const dolU = {c: {value: V3(0, 240, -10.5)}, t: {value: -1}, yaw: {value: 0}};
   const dolphins = add2(
     new THREE.Mesh(
-      body(),
+      dolphin(COUNT),
       stencil(
         new THREE.ShaderMaterial({
           uniforms: Object.assign(dolU, U),
-          side: THREE.DoubleSide,
+          side: THREE.FrontSide,
           transparent: true,
           depthWrite: false,
-          vertexShader: `attribute vec2 k; uniform vec3 c; uniform float t,s,time; varying vec3 q; varying float vk,al;
-  void main(){ float S=2.05, R=3.3, dl=k.x*1.15+step(1.5,k.x)*.5, tt=t-dl, rep=step(6.6,tt), l=tt-rep*6.6; float th=-1.28+l*.72;
-  float bx=c.x+s*(2.1*S*(dl*.4+rep*3.1)-k.x*3.4*S), by=c.y+k.x*9.-step(1.5,k.x)*15.; vk=k.y; al=step(0.,l)*step(l,3.7); vec3 P;
-  if(k.y>1.5){ float e=clamp(l/3.7,0.,1.); P=vec3(bx+s*S*(mix(-2.4,2.4,e))+position.x*S*2.1,by+position.y*S*1.0,-10.46); q=vec3(position.xy,0.); al*=smoothstep(.0,.35,e)*smoothstep(1.,.55,e); }
-  else { float a=th+(.5-position.x)*2.7/R; float r=R+position.y; P=vec3(bx+s*S*r*sin(a),by,-10.5+S*(r*cos(a)-2.70)); q=vec3(position.x,position.y,P.z+10.5-.05*sin(time*1.3+P.x)); }
-  gl_Position=projectionMatrix*viewMatrix*vec4(P,1.); ${FARZ} }`,
-          fragmentShader: `precision highp float; uniform vec3 w; varying vec3 q; varying float vk,al; void main(){ if(al<.01) discard;
-  if(vk>1.5){ float r=length(q.xy); gl_FragColor=vec4(vec3(.90,.95,.94)*(w.x+w.y*.85+w.z*.30),al*.20*smoothstep(1.,.45,r)*smoothstep(.1,.5,r)); return; }
-  if(q.z<0.) discard; float up=smoothstep(-.12,.24,q.y); vec3 a=mix(vec3(.46,.55,.58),vec3(.17,.24,.28),up); a+=vec3(.20,.22,.22)*smoothstep(.17,.25,q.y)*step(vk,.5)*.6;
-  gl_FragColor=vec4(a*(w.x+w.y*vec3(.80,.62,.62)+w.z*vec3(.22,.27,.34)),smoothstep(0.,.10,q.z)*(w.x*.92+w.y*.92+w.z*.85)); }`,
+          vertexShader: `attribute vec3 nor; attribute vec2 k; uniform vec3 c; uniform float t,yaw,time; varying vec3 q,n; varying float vk,al;
+  const float L=2.9,R=3.7; // 身長、弧的半徑（公尺）
+  void main(){ float d=k.x, size=1.-.13*mod(d*1.7,1.)-.16*step(2.5,d), len=L*size; float tt=t-(d*.95+.5*step(1.5,d)), rep=clamp(floor(tt/4.6),0.,2.), l=tt-rep*4.6;
+  float th=-1.02+l*.62; vk=k.y; al=step(0.,tt)*step(l,3.5); vec2 at=vec2(rep*6.2-d*2.6+tt*.25,(mod(d,2.)*2.-1.)*(1.6+1.3*d)); vec3 P;
+  if(k.y>1.5){ float e=clamp((l-.7)/2.8,0.,1.); P=vec3(at.x+mix(-.9,1.1,e)+position.x*(1.3+1.5*e)*size,at.y+position.y*(.9+1.5*e)*size,.03); q=vec3(position.xy,e); n=vec3(0.,0.,1.); al*=smoothstep(0.,.25,e)*smoothstep(1.,.45,e); }
+  else { float a=th+(.44-position.x)*len/R, r=R+position.y*len; float sa=sin(a),ca=cos(a); P=vec3(at.x+r*sa,at.y+position.z*len,r*ca-R+.03*size); n=vec3(-nor.x*ca+nor.y*sa,nor.z,nor.x*sa+nor.y*ca); q=vec3(position.xy,P.z-.035*sin(time*1.7+P.x*2.1)); }
+  mat2 m=mat2(cos(yaw),sin(yaw),-sin(yaw),cos(yaw)); P.xy=m*P.xy; n.xy=m*n.xy; gl_Position=projectionMatrix*viewMatrix*vec4(c+P,1.); ${FARZ} }`,
+          fragmentShader: `precision highp float; uniform vec3 w,hor,sunDir; uniform float time,ov; varying vec3 q,n; varying float vk,al; void main(){ if(al<.01) discard;
+  vec3 sky=pow(hor,vec3(1./2.2));
+  if(vk>1.5){ float r=length(q.xy); float rg=sin(r*15.-q.z*9.)*smoothstep(1.,.5,r)*smoothstep(.12,.4,r); gl_FragColor=vec4(rg>0.?sky:vec3(.10,.16,.20)*(w.x+w.y*.8+w.z*.3),al*.17*abs(rg)); return; }
+  if(q.z<0.) discard; vec3 N=normalize(n); float sun=max(dot(N,sunDir),0.)*(1.-.8*ov);
+  vec3 a=mix(vec3(.43,.47,.49),vec3(.19,.225,.25),smoothstep(-.02,.045,q.y)); a=mix(a,vec3(.16,.19,.215),step(.5,vk));
+  vec3 V=normalize(vec3(0.,-1.,.06)),Hh=normalize(sunDir+V); float sp=pow(max(dot(N,Hh),0.),38.)*(1.-ov), fr=pow(1.-max(dot(N,V),0.),3.);
+  vec3 c=a*(w.x*(vec3(.66,.72,.78)*(.6+.4*N.z)+vec3(.55,.52,.46)*sun)+w.y*(vec3(.44,.38,.42)*(.6+.4*N.z)+vec3(.66,.40,.26)*sun)+w.z*vec3(.17,.21,.27));
+  c=mix(c,sky*(w.x*.8+w.y*.75+w.z*1.),fr*.34+.10)+vec3(1.,.96,.88)*sp*(w.x*.42+w.y*.38+w.z*.06); c=mix(c,sky,smoothstep(.07,0.,q.z)*.38);   // 濕的背反著天光；貼水的一圈淡淡的白
+  gl_FragColor=vec4(c,smoothstep(0.,.05,q.z)); }`,
         }),
         ST.NotEqual,
       ),
@@ -324,8 +315,8 @@ export function makeSea(H, starU) {
   let wait = 14 + Math.random() * 22, // 還有幾秒出現
     age = -1;
   function appear() {
-    const far = 200 + Math.random() * 130;
-    dolU.s.value = Math.random() < 0.5 ? -1 : 1;
+    const far = 170 + Math.random() * 110;
+    dolU.yaw.value = (Math.random() < 0.5 ? Math.PI : 0) + (Math.random() - 0.5) * 0.7;
     dolU.c.value.set((Math.random() - 0.5) * far * 0.55, far, -10.5);
     age = 0;
     dolphins.visible = true;
@@ -346,5 +337,5 @@ export function makeSea(H, starU) {
       dolphins.visible = false;
     }
   }
-  return {step, busy: () => age >= 0, appear};
+  return {step, busy: () => age >= 0, appear, ships: SHIPS, pod: dolU};
 }
