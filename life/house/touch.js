@@ -73,7 +73,7 @@ export function makeTouch(H, W) {
     let best = null,
       bs = 1e9;
     for (const [id, a, b, sm] of BOX) {
-      if (id === st.spot && id !== 'gym' && id !== 'vinyl') continue; // 唱片站在前面也能再點一下停掉
+      if (id === st.spot && id !== 'gym' && id !== 'vinyl' && id !== 'desk') continue; // 唱片站在前面也能再點一下停掉；電腦站在前面也能再點進去
       const near = rayBox(o, d, a, b, 0),
         t = near >= 0 ? near : rayBox(o, d, a, b, sm ? 0.022 * Math.hypot(a[0] - o.x, a[1] - o.y) : 0.01);
       if (t < 0 || t > wt) continue;

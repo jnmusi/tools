@@ -71,7 +71,10 @@ try {
   /* 照預設 */
 }
 
-const open = id => document.dispatchEvent(new CustomEvent('house-open', {detail: id}));
+const open = id => {
+  desk.away(); // 打開別的東西：電腦桌那邊就不要再蓋上來
+  document.dispatchEvent(new CustomEvent('house-open', {detail: id}));
+};
 const later = id => ui.say(...LATER[id]);
 const ui = makeUI(stage, {
   go(id) {
@@ -286,6 +289,8 @@ window.HOUSE = {
   },
   /* App 切到別頁就停止繪圖與聲音；回來從原來的地方接著 */
   show(on) {
+    if (on && desk.open) return; // 每日行程開著，房間在底下休息
+    if (!on) desk.away(); // 換到別頁：還在載入的電腦桌收掉
     if (H.shown === on) return;
     if (!on && H.snap && !H.frozen) H.pic = H.snap();
     H.shown = on;

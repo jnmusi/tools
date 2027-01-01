@@ -38,6 +38,26 @@ export default ({ demo, google, row, browser, assert }) => {
   demo('電腦桌', '還在載入就走開：不會過一會兒突然蓋上每日行程', async t => {
     await ready(t); await t.run(() => { HOUSE.inside.visit('desk'); }); await t.click('.h-home'); await t.tick(4000); eq(await t.run(() => [HOUSE.inside.desk.at, HOUSE.spot, document.querySelector('#desk-day').classList.contains('on')]), ['', 'seat', false]); assert.equal(await seen(t, '.h-scr'), 0);
   });
+  demo('電腦桌', '載入到一半打開「更多」或換到別頁：不會蓋上來；回房間也不會自己衝進去', async t => {
+    const on = () => t.run(() => [HOUSE.inside.desk.at, document.querySelector('#desk-day').classList.contains('on')]);
+    await ready(t); await t.run(() => { HOUSE.inside.visit('desk'); }); await t.tile('more'); await t.tick(4000); eq(await on(), ['', false]); assert.equal(await t.count('dialog'), 1);
+    await t.click('dialog button', '今天的紀錄'); await t.until(() => document.querySelector('#main .pg-log'), '紀錄頁'); await t.page.goBack(); await t.until(() => document.documentElement.dataset.at === 'home', '回房間'); await t.tick(600);
+    await t.run(() => { HOUSE.inside.visit('desk'); LIFE.go('log'); }); await t.tick(4000); await t.page.goBack(); await t.until(() => document.documentElement.dataset.at === 'home', '回房間'); await t.tick(3000); eq(await on(), ['', false]);
+  });
+  demo('電腦桌', '用每日行程時切出去再回來：房間不在背後動起來；瀏覽器「往前」再進去，一次就退得回來', async t => {
+    const on = async () => { await t.until(() => HOUSE.inside.desk.at === 'on', '每日行程'); await t.tick(600); };
+    await ready(t); await there(t, 'desk'); await on(); await t.run(() => LIFE.refresh(true)); await t.tick(600); eq(await t.run(() => [HOUSE.inside.desk.at, HOUSE.inside.shown]), ['on', false]);
+    await t.click('.dd-bar button'); await t.tick(600); assert.equal(await t.run(() => HOUSE.inside.shown), true); await t.page.goForward(); await t.tick(400); await there(t, 'desk'); await on(); await t.page.keyboard.press('Escape'); await t.tick(600); eq(await t.run(() => [HOUSE.inside.desk.at, HOUSE.spot]), ['', 'desk'], '一次就退');
+  });
+  demo('電腦桌', '沒有網路：馬上說，不讓人等；連上後再點就進得去', async (t, D) => {
+    await ready(t); await D.ctx.setOffline(true); await there(t, 'desk'); has(await t.text('.h-room'), /沒有網路/); assert.equal(await seen(t, '.h-scr'), 0); await D.ctx.setOffline(false); await there(t, 'desk'); await t.until(() => HOUSE.inside.desk.at === 'on', '每日行程');
+  });
+  demo('房間 3D', '電腦桌：手點螢幕進去，退回來站在桌前再點一次，還是進得去', async t => {
+    await ready(t); await t.run(() => { HOUSE.inside.keep = true; }); await walked(t);
+    const tap = async () => { const [x, y] = await t.run(() => { const { cam, META, V3 } = HOUSE.inside, p = V3(...META.screen.c).project(cam); return [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight]; }); await t.page.mouse.click(x, y); const t0 = Date.now(); while (await t.run(() => HOUSE.inside.desk.at) !== 'on') { if (Date.now() - t0 > 90000) throw new Error('進不去'); await t.D.ctx.clock.runFor(100); await real(20); } await t.tick(600); };
+    const out = async () => { await t.click('.dd-bar button'); await t.tick(300); await walked(t); eq(await t.run(() => [HOUSE.inside.desk.at, HOUSE.spot, HOUSE.inside.shown]), ['', 'desk', true]); };
+    await tap(); await out(); await tap(); await out();
+  }, { gl: true, size: 'tablet' });
   demo('房間', '更多：以前首頁上的東西都還找得到', async t => {
     await ready(t); await t.tile('more'); for (const n of ['今天的紀錄', '記一筆', '手錶數據', '花費', '窗外的天氣', '重新讀取', '還沒送出']) has(await t.text('dialog'), new RegExp(n)); assert.equal(await t.count('dialog .vs'), 1, '明暗');
     await t.click('dialog button', '記一筆'); eq(await t.run(() => [...document.querySelectorAll('dialog [data-entry]')].map(b => b.dataset.entry).sort()), ['body', 'meal', 'money', 'nap', 'stretch', 'supp', 'water']); await t.click('dialog [data-entry=meal]'); has(await title(t), /餐/); await esc(t);

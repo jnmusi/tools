@@ -42,7 +42,7 @@ export function makeDesk(H, root, {still, back}) {
   };
   /* 先在背景打開。按下去的那一刻就做，登入視窗才不會被當成廣告擋掉 */
   function prepare() {
-    if (frame) return;
+    if (frame || navigator.onLine === false) return;
     box = document.createElement('section');
     box.id = 'desk-day';
     box.setAttribute('aria-label', '每日行程');
@@ -79,7 +79,7 @@ export function makeDesk(H, root, {still, back}) {
           }
         }, 120);
     });
-    ready.catch(() => {});
+    ready.catch(() => at || drop()); // 沒人在等的那次失敗也清掉，下次重新打開
   }
   function drop() {
     if (box) box.remove();
@@ -93,6 +93,7 @@ export function makeDesk(H, root, {still, back}) {
   /* 走到了 */
   async function start() {
     if (at) return;
+    if (!frame && navigator.onLine === false) return H.say('每日行程', '現在沒有網路，連上以後再點一次');
     prepare();
     at = 'load';
     face.querySelector('p').textContent = new Intl.DateTimeFormat('zh-TW', {month: 'long', day: 'numeric', weekday: 'long'}).format(new Date()).replace(/ ?星期/, ' 週');
@@ -125,7 +126,7 @@ export function makeDesk(H, root, {still, back}) {
   }
   function enter() {
     at = 'on';
-    history.pushState({house: 1, day: 1}, '');
+    if (!(history.state && history.state.day)) history.pushState({house: 1, day: 1}, ''); // 從瀏覽器的「往前」過來的，這一格已經在了
     box.style.transform = '';
     box.inert = false;
     box.classList.add('on');
@@ -133,7 +134,7 @@ export function makeDesk(H, root, {still, back}) {
       if (at !== 'on') return;
       face.hidden = true;
       window.HOUSE.show(false); // 房間停下來，不和每日行程搶
-      frame.focus();
+      box.querySelector('button').focus({preventScroll: true}); // 還沒點進去之前，Esc 也能退
     }, 320);
   }
   /* 退回電腦桌前。頁面留著，再走進來就是剛才的樣子 */
@@ -227,7 +228,12 @@ export function makeDesk(H, root, {still, back}) {
     },
     /* 走開了：還在載入就收掉那一面，頁面在背景繼續讀 */
     away() {
-      if (at && at !== 'on') rest();
+      if (!at || at === 'on') return;
+      if (H.walk && H.walk.dive) {
+        H.walk = null; // 拉近到一半：人回到桌前，不要貼在螢幕上
+        Object.assign(H.st, {x: from.p[0], y: from.p[1], z: from.p[2], yaw: from.yaw, pitch: from.pitch});
+      }
+      rest();
     },
     get at() {
       return at;
