@@ -141,18 +141,18 @@
     /* 餐點表單裡的時刻可以改：照改過的找 */
     var at = null, atNow = function () { try { return at || (typeof o.at === 'function' ? o.at() : o.at) || Date.now(); } catch (e) { return Date.now(); } }, named = function (r) { return M.say(r.amount) + (r.merchant ? '（' + r.merchant + '）' : ''); }, offer = function () { var id = mealId(), r = id && M.linked(id).length ? null : M.looseCost(atNow()); tie.cost = r; tie.hidden = !r; var tight = !!o.slim && !!r && !open && n.input.value === ''; el.classList.toggle('tight', tight); own.hidden = !tight; if (o.slim && !tight) tie.hidden = true; if (r) words(tie, '剛才記過 ' + named(r), '就是這一餐'); face(); };
     var alive = function (id) { var on = tiedNow(); return LIFE.store.peek('expenses').rows.find(function (r) { return r.id === id && !on(r); }) || null; };
-    var get = function () { if (used && !alive(used.id)) { used = null; hit = false; show(); throw new Error('剛才那一筆已經不在了，再看一次花多少'); } if (!used && !lock && re()) throw Object.assign(new Error('這一餐的花費有變，看一下花多少，再按一次'), { swap: true }); if (lock) return null; if (used) return { amount: used.amount, pay: used.payment_code, use: used.id };
+    var get = function () { if (used && !alive(used.id)) { used = null; hit = false; show(); throw Object.assign(new Error('剛才那一筆已經不在了，再看一次花多少'), { swap: true }); } if (!used && !lock && re()) throw Object.assign(new Error('這一餐的花費有變，看一下花多少，再按一次'), { swap: true }); if (lock) return null; if (used) return { amount: used.amount, pay: used.payment_code, use: used.id };
       var w = way.get(), v = { amount: n.get(), pay: w.pay }, b = billNow(); if (was) v.was = was.id; else if (!ready() && (o.value && o.value.was || o.payId)) v.was = o.value && o.value.was || o.payId; var id = mealId(); if (id && (b || was)) v.of = id; /* 這個數字是看著哪一餐的填的 */ if (w.acct || was && was.account_code || w.pay && w.pay !== CASH && M.accts().length) v.acct = w.acct; if (b) { if (v.amount === null) { if (seen) v.no = true; } else if (b.shop) v.shop = b.shop; } return v; };
     var tell = function () { var v; try { v = get(); } catch (e) { return; } hit = true; face(); if (o.onchange) o.onchange(v); };
     var drawn = null, drawnRow = null, forget = function () { var had = !!o.value; o.value = null; hit = false; seen = false; if (had && o.onchange) o.onchange(null); };
     /* 畫好以後換成別餐，或這一餐多了、少了花費：重畫。自己填的數字留著；看著那一餐填的不帶走。回 true＝畫面換過 */
     var re = function () {
-      var id = mealId(), L = id ? M.linked(id) : [], row = L[0] ? L[0].id : null; if (id === drawn && (row === drawnRow || !ready())) return false;
+      var id = mealId(), L = id ? M.linked(id) : [], row = L.map(function (x) { return x.id; }).join() || null; if (id === drawn && (row === drawnRow || !ready())) return false;
       if (row && id === drawn && !drawnRow && row === (o.value && o.value.was || o.payId)) { was = L[0]; drawnRow = row; return false; } /* 花費剛讀到，就是他改的那一筆：改的留著 */
       var keep = row === null && !was && !seen && amount() !== null; if (keep) { drawn = id; drawnRow = null; return false; } o.value = o.value || {}; forget(); show(); return true;
     };
     var show = function () {
-      var p = LIFE.store.peek('expenses'), id = mealId(), L = id ? M.linked(id) : [], r = L[0]; drawn = id; drawnRow = r ? r.id : null;
+      var p = LIFE.store.peek('expenses'), id = mealId(), L = id ? M.linked(id) : [], r = L[0]; drawn = id; drawnRow = L.map(function (x) { return x.id; }).join() || null;
       /* 草稿是別餐的，或這一餐後來才有花費（到「花費」記了又連上）：草稿不算，照現在的 */
       if (o.value && !o.value.use && (o.value.of && o.value.of !== id || r && o.value.was !== r.id)) forget();
       lock = !simple(L);
@@ -163,7 +163,7 @@
       draw(hit && o.value ? o.value : r ? { amount: r.amount, pay: r.payment_code, acct: r.account_code } : !p.loaded && o.guess || { amount: b ? b.amount : null, pay: M.lastPay() }, r);
     };
     show(); var move = function (t) { at = t; if (!used && !lock) offer(); };
-    if (!LIFE.store.peek('expenses').loaded) LIFE.store.read('expenses').then(function () { if (!hit) show(); else if (!used && !lock && re()) LIFE.toast('這一餐的花費有變，看一下花多少'); }).catch(function () { /* 讀不到就先照這台知道的 */ });
+    if (!LIFE.store.peek('expenses').loaded) LIFE.store.read('expenses').then(function () { if (!hit) show(); else if (el.isConnected && !used && !lock && re()) LIFE.toast('這一餐的花費有變，看一下花多少'); }).catch(function () { /* 讀不到就先照這台知道的 */ });
     /* 要連上的那一筆，存檔前先向試算表重讀：別台已經作廢或連走了就不寫，免得把它救回來。沒有網路、四秒沒回應就照這台知道的 */
     var check = async function () {
       if (!used) return true; try { await Promise.race([LIFE.store.read(['expenses', 'meals'], { fresh: true }), new Promise(function (ok) { setTimeout(ok, 4000); })]); } catch (e) { /* 連不上：照這台知道的 */ }
