@@ -22,8 +22,8 @@
 @media(min-width:900px){:root[data-paper] #col:has(.pg-log){width:min(1080px,100%)}.day-v.vs{display:none}.pg-log .day[data-view]{grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(28px,4vw,56px)}.day[data-view] .day-g{display:grid;overflow:hidden auto;padding-inline:12px;margin-inline:-12px}.day[data-view] .cd.log-day{display:flex}:root[data-paper] .pg-log .pa-foot .pa-go{width:min(420px,100%);margin-inline:auto}}
 /* 上面多了提醒，或吃飯和午休兩條同時在：列矮一點，還是一頁看完 */
 @media(max-width:600px){:is(.pg-log .pa-in:has(>:is(.log-bad,.log-watch)),#col:has(.lv+.lv) .pg-log) .day-c{min-height:36px;padding:0}:is(.pg-log .pa-in:has(>:is(.log-bad,.log-watch)),#col:has(.lv+.lv) .pg-log) :is(.day-c>b,.day-c>small){line-height:1.16}#col:has(.lv+.lv) .pg-log .day-c.on{margin-block:1px}.pg-log .pa-in>:is(.log-bad,.log-watch){margin-bottom:2px}}
-@media(max-width:600px) and (max-height:820px){.day-v.vs .chp{min-height:40px}.day-c{min-height:44px;padding:2px 0}.day-c>b{font-size:17px;line-height:1.25}.day-c>small{font-size:13px;line-height:1.25}:root[data-paper] .pg-log .pa-foot{padding-top:2px}}
-@media(max-width:600px) and (min-height:760px) and (max-height:820px){.day-c{min-height:50px}}
+@media(max-width:600px) and (max-height:880px){.day-v.vs .chp{min-height:40px}.day-c{min-height:44px;padding:2px 0}.day-c>b{font-size:17px;line-height:1.25}.day-c>small{font-size:13px;line-height:1.25}:root[data-paper] .pg-log .pa-foot{padding-top:2px}}
+@media(max-width:600px) and (min-height:760px) and (max-height:880px){.day-c{min-height:50px}}
 @media(max-height:480px){:root[data-paper] .pg-log .pa-in{display:block}.log-list{overflow:visible}}
 
 /* 看一筆 */

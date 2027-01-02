@@ -17,7 +17,7 @@ export default ({ google, demo, assert }) => {
     await t.page.setViewportSize({ width: 384, height }); await t.run(() => LIFE.go('eat')); await t.tick(400); await t.btn('吃第一口'); await t.tick(2000); await t.run(() => LIFE.go('log')); await t.tick(600); await t.click('#main [data-entry=nap]'); await t.btn('開始午休', 'dialog'); await t.tick(400); await t.page.keyboard.press('Escape'); await t.tick(900);
     assert.equal(await t.count('.lv'), 2); await t.noScroll(); assert.match(await t.text('[data-tile=food]'), /正在吃飯/); assert.match(await t.text('[data-tile=nap]'), /午休中/);
   }, { size: 'phone', at: 'log' });
-  for (const height of [780, 700]) demo('紀錄頁', `紙頁，手機高 ${height}：今天的數字一頁看完；切到一筆一筆，重畫後還在那一種；叉叉回房間`, async t => {
+  for (const height of [915, 844, 780, 700]) demo('紀錄頁', `紙頁，手機高 ${height}：今天的數字一頁看完；切到一筆一筆，重畫後還在那一種；叉叉回房間`, async t => {
     await t.page.setViewportSize({ width: 384, height }); await t.tick(400); await t.noScroll(); await t.fits('今天'); assert.equal(await t.count('#main [data-tile]'), 9); assert.equal(await t.run(() => document.querySelector('.log-list').getClientRects().length), 0);
     await t.btn('一筆一筆', '.day-v'); await t.run(() => LIFE.refresh()); await t.tick(300); assert.equal(await t.count('#main [data-tile]'), 0); assert.ok(await t.run(() => document.querySelector('.log-list').clientHeight) > 200); await t.fits('一筆一筆'); await t.click('.pa-x'); await t.tick(400); assert.equal(await t.run(() => document.documentElement.dataset.at), 'home');
   }, { size: 'phone', at: 'log' });

@@ -71,7 +71,7 @@ export default ({ demo, google, assert }) => {
     const r = await t.run(() => LIFE_DEMO.rows('supplement_logs').slice(-1)[0]); assert.deepEqual([r.local_date, r.occurred_at.slice(0, 16), r.scheduled_at], ['2026-03-12', '2026-03-12T00:15', '2026-03-11T21:15:00+08:00']); assert.match(await t.text('[data-dose=s01_t2]'), /吃了/);
     await t.page.keyboard.press('Escape'); await t.tick(200); assert.match(await t.text('.log-list'), /應吃 昨天 21:15/); assert.match(await t.text('[data-tile=supp]'), /0\/4 次/);
   });
-  demo('過午夜', '前一天的手錶資料標明是哪一天；今日飲食歸零', async (t, D) => { await D.ctx.clock.fastForward(15 * 3600e3); await t.tick(31000); assert.match(await t.text('[data-tile=sleep]'), /昨天[\s\S]*今天的還沒進來/); assert.match(await t.text('[data-tile=battery]'), /昨天 07:40 的資料/); assert.equal((await t.text('[data-tile=food]')).trim(), '餐點'); assert.match(await t.run(() => document.querySelector('#main [data-entry=meal]').getAttribute('aria-label')), /今天還沒記/); });
+  demo('過午夜', '前一天的手錶資料標明是哪一天；今日飲食歸零', async (t, D) => { await D.ctx.clock.fastForward(15 * 3600e3); await t.tick(31000); assert.match(await t.text('[data-tile=sleep]'), /昨天[\s\S]*今天的還沒進來/); assert.match(await t.text('[data-tile=battery]'), /昨天 07:40 的資料/); assert.match((await t.text('[data-tile=food]')).trim(), /^餐點\s*還沒記$/); assert.match(await t.run(() => document.querySelector('#main [data-entry=meal]').getAttribute('aria-label')), /今天還沒記/); });
 
   google('午休', '選長度開始，到點一直響，按起來了才停並補上結束', async t => {
     await enter(t, 'nap'); await t.btn('25 分', 'dialog'); assert.match(await t.text('.log-say'), /10:30 叫你\s*睡 25 分/); await save(t, '開始午休'); const r = common(t, 'naps', 'nap'); assert.deepEqual([r.planned_min, r.planned_wake_at.slice(0, 16), r.ended_at, r.duration_min], [25, '2026-03-11T10:30', '', '']);
