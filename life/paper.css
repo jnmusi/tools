@@ -4,7 +4,7 @@
 --r:10px;--R:12px;--sh:none;--pl1:light-dark(#FFFFFF,#7A6650);--pl2:light-dark(#F8F3EA,#665340);--pl3:light-dark(#E6DDCD,#4E3F31);--plw:light-dark(#F1EADD,#5A4939);--plc:light-dark(#DCD2C0,#463829);--pls:light-dark(rgba(186,179,163,.5),rgba(20,20,22,.34));--ring:light-dark(#24543C,#8FBFA3);--cut:light-dark(rgba(92,76,56,.34),rgba(255,232,198,.30));--lit:light-dark(rgba(255,255,255,.6),rgba(0,0,0,.18));
 --peek:clamp(16px,calc((100dvh - 560px)*.31),104px);--side:22px}
 :root[data-paper] body{font-size:16px;font-weight:500;background:light-dark(#D6CBB8,#2A2018)}
-#paper-bg{position:fixed;inset:0;overflow:hidden;pointer-events:none}#paper-bg img{width:100%;height:100%;object-fit:cover;display:block;filter:blur(5px) brightness(.98);scale:1.08}:root[data-at=home] #paper-bg{display:none}#paper-bg.t2 img{filter:blur(5px) brightness(.92)}
+#paper-bg{position:fixed;inset:0;overflow:hidden;pointer-events:none}#paper-bg img{width:100%;height:100%;object-fit:cover;display:block;filter:blur(max(5px,.45vw)) brightness(.98);scale:1.08}:root[data-at=home] #paper-bg{display:none}#paper-bg.t2 img{filter:blur(max(5px,.45vw)) brightness(.92)}
 
 /* 一張紙：手機滿寬；寬的畫面置中，不拉滿，也不會太高 */
 :root[data-paper] #nav{display:none}:root[data-paper] #app{grid-template:minmax(0,1fr)/minmax(0,1fr)}:root[data-paper] #col{width:min(560px,100%);margin:0 auto;padding-top:var(--peek)}

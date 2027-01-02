@@ -365,6 +365,7 @@ async function start() {
     load.bytes('props.bin'),
     load.bytes(`light-${first}.bin`),
     load.image(`lm-${first}.webp`),
+    load.image(`lc-${first}.webp`),
     load.image(`sky-${first}.jpg`),
     load.image(cloud(first)),
     load.json('stars.json'),
@@ -375,7 +376,7 @@ async function start() {
     ['walk', 'light', 'shell', 'door', 'mirror', 'sky', 'props', 'stars', 'sea', 'touch', 'enter'].map(f => import('./' + f + '.js' + V)),
   );
   const renderer = new THREE.WebGLRenderer({canvas, antialias: true, stencil: true, powerPreference: 'high-performance'});
-  const [META, shellRaw, propsRaw, light0, lm, skyPic, cloudPic, SD] = await files;
+  const [META, shellRaw, propsRaw, light0, lm, lc, skyPic, cloudPic, SD] = await files;
   if (H.frozen) return;
   META.P.counter = META.P.coffee || [2.76, -2.8, 1.02];
   META.P.vinyl = META.P.vinyl || [-1.95, -3.15, 0.78];
@@ -399,7 +400,7 @@ async function start() {
       needsUpdate: true,
       ...(wrap ? {wrapS: 1000, wrapT: 1001} : {}),
     });
-  const texs = {lm: tex(lm), sk: tex(skyPic, true), cl: tex(cloudPic, true)};
+  const texs = {lm: tex(lm), lc: tex(lc), sk: tex(skyPic, true), cl: tex(cloudPic, true)};
   /* 所有材質共用的一組變數：w 三個時段的比重、lm 光照圖、sk 天色、cl 雲、ov 陰、rain 雨 */
   const U = {
     w: num(V3(1, 0, 0)),
@@ -455,9 +456,10 @@ async function start() {
     (asked[m] =
       asked[m] ||
       (async () => {
-        const [raw, a, b, c] = await Promise.all([load.bytes(`light-${m}.bin`), load.image(`lm-${m}.webp`), load.image(`sky-${m}.jpg`), load.image(cloud(m))]);
+        const [raw, a, k, b, c] = await Promise.all([load.bytes(`light-${m}.bin`), load.image(`lm-${m}.webp`), load.image(`lc-${m}.webp`), load.image(`sky-${m}.jpg`), load.image(cloud(m))]);
         paint(m, load.unpack(raw, META.props.light).light);
         U['lm' + m].value = tex(a);
+        U['lc' + m].value = tex(k);
         U['sk' + m].value = tex(b, true);
         U['cl' + m].value = tex(c, true);
         H.ready[m] = true;
@@ -470,7 +472,11 @@ async function start() {
   let ratio = Math.min(devicePixelRatio || 1, 2),
     wide = 70;
   /* 坐在桌邊時鏡頭靠近一點 */
-  const lens = () => ((H.walk ? H.walk.spot : H.st.spot) === 'seat' ? wide - (cam.aspect < 1 ? 4 : 2) : wide);
+  const lens = () => {
+    const at = H.walk ? H.walk.spot : H.st.spot;
+    /* 電腦桌在寬螢幕上用窄一點的鏡頭，旁邊的花瓶、杯子才不會被拉歪 */
+    return at === 'seat' ? wide - (cam.aspect < 1 ? 4 : 2) : at === 'desk' && cam.aspect > 1 ? Math.min(wide, 42) : wide;
+  };
   function fit() {
     const w = stage.clientWidth,
       h = stage.clientHeight;
@@ -595,14 +601,16 @@ async function start() {
     document.documentElement.dataset.house = 'still';
     sync();
   }
-  /* 縮成很小的一張：畫完馬上抄，不必留住整個畫面 */
+  /* 別頁的背景：縮小再模糊。大小跟著螢幕，電腦上才不會放大成一格一格；畫完馬上抄，不必留住整個畫面 */
   H.snap = () => {
     try {
       const c = document.createElement('canvas');
-      c.width = 160;
-      c.height = Math.round((160 * canvas.height) / canvas.width);
+      c.width = Math.round(Math.min(960, Math.max(320, stage.clientWidth / 2)));
+      c.height = Math.round((c.width * canvas.height) / canvas.width);
       renderer.render(scene, cam);
-      c.getContext('2d').drawImage(canvas, 0, 0, c.width, c.height);
+      const x = c.getContext('2d');
+      x.imageSmoothingQuality = 'high';
+      x.drawImage(canvas, 0, 0, c.width, c.height);
       return c.toDataURL('image/jpeg', 0.8);
     } catch {
       return '';

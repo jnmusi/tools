@@ -49,7 +49,7 @@ export function makeShell(H, a) {
       vertexShader: `attribute float mid; uniform float mirY; varying vec2 vUv; varying vec3 vP; varying vec3 vN;
   varying float vM; void main(){vUv=uv;vP=position;vN=normal;vM=mid; vec3 q=position;\n#ifdef MIR\n q.y=2.*mirY-q.y;
   \n#endif\n gl_Position=projectionMatrix*viewMatrix*vec4(q,1.);}`,
-      fragmentShader: `precision highp float; uniform sampler2D lm0,lm1,lm2; uniform vec3 w,lmax,winL; uniform float expo,mirY;
+      fragmentShader: `precision highp float; uniform sampler2D lm0,lm1,lm2,lc0,lc1,lc2; uniform vec3 w,lmax,winL; uniform float expo,mirY;
   varying vec2 vUv; varying vec3 vP; varying vec3 vN; varying float vM; ${NOISE} ${TONE}
  vec3 wood(vec2 p,vec3 a,vec3 b,float pw){ float row=floor(p.y/pw); float off=hash(vec2(row,3.))*7.;
  float plank=floor((p.x+off)/1.9); float h=hash(vec2(row,plank)); vec2 q=vec2((p.x+off)*1.3,p.y*38.)+h*31.;
@@ -57,11 +57,13 @@ export function makeShell(H, a) {
    float gy=(.5-abs(fract(p.y/pw)-.5))*pw, gx=(.5-abs(fract((p.x+off)/1.9)-.5))*1.9; vec2 fw=fwidth(p)+1e-5;
    float ky=clamp(.0028/fw.y,0.,1.), kx=clamp(.0028/fw.x,0.,1.);
    float gap=max((1.-smoothstep(.0008,.0022+fw.y,gy))*ky,(1.-smoothstep(.0008,.0022+fw.x,gx))*kx); return c*(1.-.34*gap); }
+ /* 光照圖拆成兩張：lm 是亮度，lc 是顏色偏多少（小張、不失真）。合在一張壓縮時，暗牆會變成一塊塊不同顏色的格子 */
+ vec3 lit(sampler2D L,sampler2D C,vec2 u){ float y=texture2D(L,u).g; vec2 c=texture2D(C,u).rg; vec3 o; o.r=c.x+.75; o.b=c.y+.25; o.g=(1.-.299*o.r-.114*o.b)/.587; o*=y; return o*o; }
  void main(){ ${CAMP} vec3 a; vec3 n=abs(vN); float gloss=0., tsh=0.; vec2 tnr=vec2(0.);
    ${chain}
    a=a*a*(a*.305+.682)+a*.0125;
-   vec3 l=texture2D(lm0,vUv).rgb; l=l*l*lmax.x*w.x; if(w.y>0.){vec3 t=texture2D(lm1,vUv).rgb; l+=t*t*lmax.y*w.y;
-   } if(w.z>0.){vec3 t=texture2D(lm2,vUv).rgb; l+=t*t*lmax.z*w.z;}
+   vec2 lu=vUv+(vec2(hash(gl_FragCoord.xy*.37+.5),hash(gl_FragCoord.yx*.41+9.5))-.5)*.0011; /* 每一點隨機偏一點點取，亮度的階梯化成細顆粒 */
+   vec3 l=vec3(0.); if(w.x>0.) l+=lit(lm0,lc0,lu)*lmax.x*w.x; if(w.y>0.) l+=lit(lm1,lc1,lu)*lmax.y*w.y; if(w.z>0.) l+=lit(lm2,lc2,lu)*lmax.z*w.z;
    l=lcol(l); vec3 col=a*l; vec3 V=normalize(vP-camP);
    if(gloss>0.&&vN.z>.5){ vec3 r=reflect(V,vec3(0.,0.,1.)); if(r.y>.02){ float t=(${WIN.y.toFixed(2)}-vP.y)/r.y;
    vec3 h=vP+r*t; float sft=.10+.05*t; float in1=smoothstep(${WIN.l[0].toFixed(2)}-sft,${WIN.l[0].toFixed(2)}+sft,h.x)*smoothstep(${WIN.l[1].toFixed(2)}+sft,${WIN.l[1].toFixed(2)}-sft,h.x)*step(-2.9,vP.x), in2=smoothstep(${WIN.g[0].toFixed(2)}-sft,${WIN.g[0].toFixed(2)}+sft,h.x)*smoothstep(${WIN.g[1].toFixed(2)}+sft,${WIN.g[1].toFixed(2)}-sft,h.x)*step(vP.x,-2.9);
@@ -69,7 +71,7 @@ export function makeShell(H, a) {
    col+=winL*m*F*gloss; } }
    if(tsh>0.){ vec3 Nn=normalize(vec3(-1.,tnr*.10)); vec3 r=reflect(V,Nn); float s=pow(max(dot(r,normalize(vec3(-.55,.78,.22))),0.),10.);
    col+=winL*s*.30*tsh+dot(l,vec3(.33))*.05*tsh*pow(1.-max(dot(-V,Nn),0.),3.); }
-   gl_FragColor=vec4(tone(col),1.); }`,
+   gl_FragColor=vec4(tone(col)+(hash(gl_FragCoord.xy*.37+.5)-.5)/220.,1.); }`, // 撒一點點細雜訊，暗牆的漸層才不會一階一階
     });
   const sgeo = new THREE.BufferGeometry();
   sgeo.setAttribute('position', new THREE.BufferAttribute(a.s_pos, 3));

@@ -97,7 +97,7 @@ export function makeProps(H, a, light, m0) {
   else if(vK<5.5){ t=.82+.34*vn(p.xy*34.+p.z*19.); ks=.22; sh=30.; rim=.10; }
   else if(vK<6.5){ t=.97+.05*sin(p.z*260.); }
   else if(vK<7.5){ }
-  else if(vK<8.5){ ks=.55; sh=36.; rim=.16; }
+  else if(vK<8.5){ A=vA+.07*step(dot(vA,vec3(.33)),.06); /* 深色的金屬（螢幕外框、燈架）不要黑成一片 */ ks=.55; sh=36.; rim=.16; }
   else if(vK<9.5){ ks=.25; sh=50.; rim=.08; }
   else if(vK<10.5){ vec2 q=fl?p.xy:vec2(atan(p.y,p.x)*.22+p.x+p.y,p.z); float wv=sin(q.y*330.)*.5+.5;
   float br=sin(q.x*210.+3.14*floor(q.y*330./3.1416))*.5+.5; t=.80+.26*(wv*.55+br*.45)+.06*vn(q*30.);

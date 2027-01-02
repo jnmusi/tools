@@ -35,7 +35,7 @@ export function makeWalk(H, veil) {
     water: {n: '喝水', pos: [P.cup[0] - 0.08, P.cup[1] - 1.02, 1.2], at: [P.cup[0], (P.cup[1] + P.pills[1]) / 2, 0.6]}, // 杯子和藥盒都看得到
     money: {n: '記帳', pos: [-0.22, -1.42, 1.05], at: P.money},
     watch: {n: '手錶', pos: [1.42, -0.42, 1.02], at: P.watch},
-    desk: {n: '每日行程', pos: [1.97, 1.3, 1.16], at: [2.85, 1.34, 1.07]},
+    desk: {n: '每日行程', pos: [0, 1, 2].map(i => META.screen.c[i] + META.screen.n[i] * 0.95), at: META.screen.c}, // 站在螢幕正前方，和螢幕垂直：螢幕是方的，字不會上寬下窄
     body: {n: '身體感覺', pos: [1.45, 1.02, 1.5], at: P.body},
     nap: {n: '午休', pos: [-2.27, 0.32, 1.06], at: [-0.9, 2.05, 1.15]},
     coffee: {n: '咖啡', pos: [1.72, PC[1] + 0.25, 1.5], at: PC},
