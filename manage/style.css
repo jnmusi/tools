@@ -401,3 +401,6 @@ svg.rate polyline{fill:none;stroke-width:2}svg.rate .lm{stroke:var(--acc);fill:v
 .sgb{flex:none;width:40px;min-height:44px;border-radius:8px;border:1px solid var(--bd);background:var(--field);font-weight:700;color:var(--ink)}.sgb.on{background:var(--accbg);border-color:var(--acc);color:var(--acc)}.sgb.dis{opacity:.3;pointer-events:none}.sgrow .mini{min-height:40px;padding:0 12px}
 .cklist{margin:4px 0 0;padding-left:22px;font-size:15px;line-height:1.7}
 .opt.two.warn{border-color:var(--warn);background:var(--warnbg)}.opt.two.warn small{color:var(--warn)}
+
+/* v14.13.0 理財儲蓄：他可以用多少錢、登記花掉的 */
+.mosp{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.mosp .opt b{font-size:20px}.mosp .opt span{font-size:13px;color:var(--sub)}.mowh{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.mowh .mini{min-height:36px;padding:0 12px}

@@ -3,7 +3,7 @@
 // 存檔：每動一下先存在這台（localStorage），再寫進孩子的資料表；寫不進去時右上角出現「點一下繼續」，連上後補寫，紀錄不會不見。
 // 只有平板的帳號（設定表 kid_account）能操作；大人的帳號打開只能看，不寫檔（2026-12-25 定）。
 // 只打開來看不會寫檔。寫進雲端的回應斷掉、或同一個帳號開了兩台時，以雲端那份為底把這台的動作重做一遍（engine.js replay），做不了的會跟他說。
-// 每 20 秒讀一次大人那邊的檔（這週給哪幾顆硬幣、這週不給、對帳），換日、換週也在這時候補上。
+// 每 20 秒讀一次大人那邊的檔（清點好了沒、這週不給、對帳、按「結束」），換日、換週也在這時候補上；在等大人按的時候每 5 秒讀一次（v2.4.0）。
 // 代碼：E1 沒設定、E2 登入沒完成、E3 設定表讀不到、E4 設定表寫錯、E5 程式檔載不到、E6 資料表沒有分享給這個帳號、E7 帳號不對、E9 其他。
 // 網址 ?demo=1＝示範：假的錢、不登入、不碰雲端，關掉就消失；&day=YYYY-MM-DD 可指定從哪天開始。
 import { isConfigured, STAR_SETTINGS_SHEET_ID } from '../shared/config.js';
@@ -11,13 +11,13 @@ import { signIn, signOut, getState, onChange, googleFetch, AuthError, setLoginHi
 import { loadSettings, SettingsError, SHEETS_RW } from '../shared/settings.js';
 import { parseAccess } from '../star/settings-map.js';
 import { accountEmail, accountAllowed, FILE_SCOPE } from '../star/sync.js';
-import { loadMoney, readJson, writeJson, newId, musicBox, VERSION } from './store.js?v=2.3.0';
-import { makePlayer, keepBox } from './music.js?v=2.3.0';
+import { loadMoney, readJson, writeJson, newId, musicBox, VERSION } from './store.js?v=2.5.0';
+import { makePlayer, keepBox } from './music.js?v=2.5.0';
 
 const E = window.Engine, ZY = window.ZY, Q = new URLSearchParams(location.search), DEMO = Q.get('demo') === '1';
 const SCOPES = [SHEETS_RW, FILE_SCOPE], ONLY = { includeGrantedScopes: false };
 const $ = id => document.getElementById(id);
-const LAST_KEY = 'money-last-account', LOCAL_KEY = 'money-kid-2', POLL_MS = 20000;
+const LAST_KEY = 'money-last-account', LOCAL_KEY = 'money-kid-2', POLL_MS = 20000, WAIT_MS = 5000;
 const DEV = newId(); // 這一次開頁的代號
 const player = makePlayer({ keep: keepBox(), canLoad: () => getState().signedIn, onStep: (n, all) => { const g = $('gatesong'); g.hidden = n >= all && g.hidden; g.textContent = n < all ? `音樂第一次要下載：${n}／${all}` : '音樂下載好了'; } }); // 一打開就放這台留著的歌，不用等登入
 let state = null, live = null, ids = null, ops = [], stamp = '', turn = 0, view = false, viewSeen = 0, dirty = false, writing = false, timer = 0, acc = null, demoDay = '';
@@ -31,8 +31,14 @@ function build() {
   if (!live || !live.run || !live.run.id) { state = null; return false; }
   let ch = false; if (!state || state.run !== live.run.id) { state = E.fromRun(live.run); ops = []; ch = true; }
   if (E.applyLive(state, live, today())) ch = true;
+  if (tryEnd()) ch = true;
   if (ch) keep();
   return ch;
+}
+/** 大人按了「結束」：大人看到的買賣跟現在一樣才算完（他之後又改了，大人要再按一次） */
+function tryEnd() {
+  const s = state, x = !view && s.week >= 1 && E.open(s) && live.ends && live.ends[E.weekStart(s, s.week)]; if (!x) return false;
+  if (E.step(s) !== 'trade' || x.sig !== E.endSig(s) || !E.submit(s).ok) return false; s.rev = (s.rev || 0) + 1; save(); return true;
 }
 /** 他按的每一個動作都記下來；兩台都動過、或寫進去了但回應斷掉時，用來重做 */
 E.OPS.forEach(f => { const fn = E[f]; E[f] = (s, ...a) => {
@@ -67,14 +73,13 @@ async function flush() {
   finally { turn++; writing = false; if (dirty && getState().signedIn) { clearTimeout(timer); timer = setTimeout(flush, 4000); } }
 }
 window.MONEY = {
-  demo: DEMO, version: VERSION, save, music: () => player.now(),
+  demo: DEMO, version: VERSION, get view() { return view; }, save, music: () => player.now(),
   state() { build(); return state; },
   /** 人在筒裡時用：同一週之內才把大人剛改的套進來，回傳有沒有變 */
   sync() { return !!(live && live.run && state && live.run.id === state.run && E.weekOf(state, today()) === state.week) && build(); },
-  /** 大人核對硬幣了沒：'' 還沒看、'ok' 通過、'again' 請他重放（他按了「都放好了」就回到還沒看） */
-  pass(w) { w = w || (state && state.week); const b = state && E.subOf(state, w), x = b && live && live.passes && live.passes[E.weekStart(state, w)]; return !x || x.id !== b.id ? '' : x.ok ? 'ok' : x.redo === b.redo ? 'again' : ''; },
-  /** 示範沒有大人，按一下當作通過 */
-  demoPass() { if (DEMO) state.subs.forEach(b => { live.passes = live.passes || {}; live.passes[E.weekStart(state, b.week)] = { id: b.id, ok: true, redo: b.redo }; }); },
+  /** 示範沒有大人：按一下當作清點好、按了「結束」 */
+  demoCount() { if (DEMO) live.weeks[E.weekStart(state, state.week)] = { c: E.coinsFor(state, live.weeks, state.week).c, ok: true }; },
+  demoEnd() { if (DEMO) { live.ends = live.ends || {}; live.ends[E.weekStart(state, state.week)] = { sig: E.endSig(state) }; } },
   demoNext() { demoDay = E.weekOf(state, demoDay) < 1 ? state.startYmd : E.addDays(E.weekStart(state, E.weekOf(state, demoDay)), 7); window.MONEY_APP.refresh(); }
 };
 
@@ -147,7 +152,7 @@ async function begin() {
   build(); if (dirty) save();
   if (!state) { // 登入好了，只是大人還沒按開始：每 15 秒自己再看一次，也可以先玩示範
     gate('登入好了！等爸爸媽媽按「開始」，就會打開。', [['先玩玩看', () => { location.href = './?demo=1'; }], ['再看一次', again, 'ghost']], '', last.get()); clearTimeout(waitT); waitT = setTimeout(again, 15000); return; }
-  if (!appOn) { await new Promise((res, rej) => { const s = document.createElement('script'); s.src = './app.js?v=' + VERSION; s.onload = res; s.onerror = () => rej(new KidError('E5', '載入 app.js 失敗')); document.body.appendChild(s); }); appOn = true; await window.MONEY_APP.start(); if (!DEMO) { setInterval(tick, POLL_MS); } }
+  if (!appOn) { await new Promise((res, rej) => { const s = document.createElement('script'); s.src = './app.js?v=' + VERSION; s.onload = res; s.onerror = () => rej(new KidError('E5', '載入 app.js 失敗')); document.body.appendChild(s); }); appOn = true; await window.MONEY_APP.start(); if (!DEMO) { loop(); } }
   else window.MONEY_APP.refresh();
   $('gate').hidden = true;
 }
@@ -156,6 +161,8 @@ async function poll() {
   live = await readJson(googleFetch, ids.live); player.set(live.music); const t = turn, far = await readJson(googleFetch, ids.kid); if (t === turn && !writing) merge(far); // 讀的時候剛好在寫就下次再看
   if (!live.run || !state || live.run.id !== state.run) { if (live.run && !window.MONEY_APP.busy()) window.MONEY_APP.refresh(); return; } window.MONEY_APP.refresh(); }
 async function tick() { if (document.hidden) return; if (!getState().signedIn) { linkUi(true); if (!window.MONEY_APP.busy()) window.MONEY_APP.refresh(); return; } try { await poll(); if (dirty) flush(); else linkUi(false); } catch (e) { console.warn(e); if (e && (e.name === 'AuthError' || e.status === 401)) linkUi(true); } }
+/** 等大人清點、等大人按「結束」時讀得勤一點，按了很快就有反應 */
+function loop() { const st = state && E.step(state); setTimeout(async () => { await tick(); loop(); }, st === 'count' || st === 'settle' || st === 'trade' ? WAIT_MS : POLL_MS); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && appOn && !DEMO) tick(); });
 onChange(() => { if (appOn && !DEMO && !getState().signedIn) linkUi(true); });
 

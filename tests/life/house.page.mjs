@@ -7,7 +7,8 @@ const URL0 = 'https://site.test/life/', API = 'https://api.open-meteo.com/**', r
 const seen = (t, s) => t.page.locator(s + ':visible').count();
 const state = t => t.run(() => window.HOUSE.state), ready = async t => { const t0 = Date.now(); while (!await t.run(() => !!(window.HOUSE && window.HOUSE.state.loaded))) { if (Date.now() - t0 > 90000) throw new Error('房間沒有備好'); await t.D.ctx.clock.runFor(50); await real(60); } };
 const there = async (t, id) => { await t.run(id => HOUSE.inside.visit(id), id); await t.tick(300); }; /* 選單上沒有的地方：房間裡點得到 */
-const walked = async t => { const t0 = Date.now(); do { await t.D.ctx.clock.runFor(200); await real(20); if (Date.now() - t0 > 240000) throw new Error('走不到'); } while ((await state(t)).walking); await t.tick(200); };
+/* 等多久用頁面自己的時鐘算（走路最多 30 秒），不看真的時間：GitHub 的機器畫 3D 慢好幾倍，看真的時間會把慢當成壞 */
+const walked = async t => { let n = 0; do { await t.D.ctx.clock.runFor(200); await real(20); if (++n > 150) throw new Error('走不到'); } while ((await state(t)).walking); await t.tick(200); };
 const sub = (t, id) => t.click(`.h-sub.on [data-do=${id}]`), title = t => t.text('dialog h2'), esc = async t => { await t.page.keyboard.press('Escape'); await t.tick(200); };
 
 export default ({ demo, google, row, browser, assert }) => {
@@ -54,7 +55,7 @@ export default ({ demo, google, row, browser, assert }) => {
   });
   demo('房間 3D', '電腦桌：手點螢幕進去，退回來站在桌前再點一次，還是進得去', async t => {
     await ready(t); await t.run(() => { HOUSE.inside.keep = true; }); await walked(t);
-    const tap = async () => { const [x, y] = await t.run(() => { const { cam, META, V3 } = HOUSE.inside, p = V3(...META.screen.c).project(cam); return [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight]; }); await t.page.mouse.click(x, y); const t0 = Date.now(); while (await t.run(() => HOUSE.inside.desk.at) !== 'on') { if (Date.now() - t0 > 90000) throw new Error('進不去'); await t.D.ctx.clock.runFor(100); await real(20); } await t.tick(600); };
+    const tap = async () => { const [x, y] = await t.run(() => { const { cam, META, V3 } = HOUSE.inside, p = V3(...META.screen.c).project(cam); return [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight]; }); await t.page.mouse.click(x, y); let n = 0; while (await t.run(() => HOUSE.inside.desk.at) !== 'on') { if (++n > 300) throw new Error('進不去'); await t.D.ctx.clock.runFor(100); await real(20); } await t.tick(600); };
     const out = async () => { await t.click('.dd-bar button'); await t.tick(300); await walked(t); eq(await t.run(() => [HOUSE.inside.desk.at, HOUSE.spot, HOUSE.inside.shown]), ['', 'desk', true]); };
     await tap(); await out(); await tap(); await out();
   }, { gl: true, size: 'tablet' });

@@ -22,9 +22,9 @@ var CLOCK='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="c
 function sideHtml(){ var o=C.dots(), nw=window.MG_NEWS?window.MG_NEWS.todo():0, mo=!!(window.MG_MONEY&&window.MG_MONEY.wait&&window.MG_MONEY.wait());
   var t=function(v,ic,l,dot,why){ var on=V.tab===v||C.WIDE()&&v==='now'&&C.starTab(); return '<button type="button" class="'+(on?'on':'')+'" data-a="gotab" data-v="'+v+'"'+(on?' aria-current="page"':'')+'>'+ic+'<span>'+l+'</span>'+(dot?'<i class="dot" title="'+why+'"></i><span class="vh">，'+why+'</span>':'')+'</button>'; };
   if(C.WIDE()){ var why=[o.now||o.week?'平板送來申請':'',o.log?'有格沒登記':''].filter(Boolean).join('、');
-    return '<p class="snm">成長管理室</p>'+t('now',IC.week,'星星冒險',why,why)+t('money',IC.money,'理財儲蓄',mo,'有硬幣等你看')+t('cfg',IC.cfg,'設定',nw>0,'有新聞等你看'); }
+    return '<p class="snm">成長管理室</p>'+t('now',IC.week,'星星冒險',why,why)+t('money',IC.money,'理財儲蓄',mo,'等你按結束')+t('cfg',IC.cfg,'設定',nw>0,'有新聞等你看'); }
   return '<p class="snm">成長管理室</p><p class="sgp">星星冒險</p>'+t('now',CLOCK,'現在',o.now,'平板送來申請')+t('log',IC.log,'紀錄',o.log,'有格沒登記')+t('week',IC.week,'本週',o.week,'平板送來申請')
-    +'<p class="sgp">其他</p>'+t('money',IC.money,'理財儲蓄',mo,'有硬幣等你看')+t('cfg',IC.cfg,'設定',nw>0,'有新聞等你看'); }
+    +'<p class="sgp">其他</p>'+t('money',IC.money,'理財儲蓄',mo,'等你按結束')+t('cfg',IC.cfg,'設定',nw>0,'有新聞等你看'); }
 
 /* ---------- 現在 ---------- */
 /* 步驟清單：一步一列，點了跟手機的步驟格一樣（同一個動作）；最後一列＝今天加一步 */

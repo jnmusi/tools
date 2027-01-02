@@ -406,3 +406,16 @@ body.inroom .note .cbtn { pointer-events: none; }
 .goals, .goals:has(.goal + .goal) { display: flex; flex-direction: column; width: 100%; max-width: none; gap: .3em; } .goal, .goals:has(.goal + .goal) .goal { display: flex; align-items: center; gap: .6em; padding: .25em .7em; font-size: .85em; } .goal .gh { flex: 1 1 auto; } .goal .gl { flex: none; font-size: .8em; } .goal .gb { flex: none; flex-wrap: nowrap; margin: 0; }
 .late2:empty { display: none; } .roadpaper { width: min(23em, 92vw); max-width: none; } .roadpaper .late2 { opacity: 1; font-size: .9em; }
 .amount.low { padding-top: .1em; padding-bottom: .1em; } .amount.low b { font-size: 1.4em; } .amount.low ~ .tray.low { gap: .4em; } .amount.low ~ .tray.low .cbtn { font-size: .74em; padding: .45em .6em .4em; min-width: 0; }
+
+/* ---------- v2.4.0：一步一步來、結束的畫面 ---------- */
+.jar.dim img { filter: brightness(.42) saturate(.55); } .jar.dim :is(.lights, .halo) { display: none; } .jar.dim .tag { opacity: .62; }
+.barn { font-size: .82em; margin-top: .2em; display: flex; justify-content: space-between; gap: 1em; } .barn .zt { justify-content: flex-start; }
+#hud .note { left: 50%; max-width: 50vw; } .pouch { z-index: 1; }
+#endscr { position: fixed; inset: 0; z-index: 50; visibility: hidden; opacity: 0; transition: opacity 1.4s ease, visibility 0s 1.4s; background: radial-gradient(120% 90% at 50% 30%, #3b3263, #1c1836 60%, #0e0c1d); color: #fff6e0; font-size: calc(74px * var(--u)); text-align: center; }
+#endscr.on { visibility: visible; opacity: 1; transition: opacity 1.4s ease; } #endscr > div { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .55em; transition: opacity 2.4s ease; } #endscr .zt { justify-content: center; }
+#endscr .off { opacity: 0; background: #000; color: #b9ae97; } #endscr.dark .off { opacity: 1; } #endscr .e1 { font-size: 1.5em; } #endscr .e3 { font-size: .9em; opacity: .85; }
+.ejars { display: flex; gap: .5em; } .ejars img { height: 27vh; opacity: 0; animation: ejar 1.6s ease forwards; } @keyframes ejar { from { opacity: 0; transform: translateY(-3vh); } to { opacity: 1; transform: none; } }
+body.endoff :is(#view, #view *, #hud, #hud *, #room, #room *) { visibility: hidden !important; }
+body.ended :is(#demo, #demoend) { z-index: 52; opacity: 1 !important; pointer-events: auto !important; visibility: visible !important; } body.ended #link { z-index: 52; }
+body.tall #endscr { font-size: 24px; } body.tall .ejars img { height: 16vh; }
+.outs .ln { grid-template-columns: 2.6em 1fr auto; } .outs .am { display: flex; align-items: center; gap: .1em; } .outs .am b { font-weight: 400; font-size: 1.5em; color: #b2471f; }
