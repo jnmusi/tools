@@ -5,7 +5,8 @@
   var F = LIFE.fig, X = LIFE.fig3 = { mod: null, maps: [] /* 正開著的 3D 身體 */ }, wait = null, dead = false, LIMIT = 20000;
   /* 有沒有 WebGL 2，只問一次 */
   var able = null; X.can = function () { if (dead) return false; if (able === null) { try { var c = document.createElement('canvas'), g = c.getContext('webgl2', { failIfMajorPerformanceCaveat: false }); able = !!g; if (g) { var e = g.getExtension('WEBGL_lose_context'); if (e) e.loseContext(); } } catch (e) { able = false; } } return able; };
-  X.off = function () { dead = true; X.mod = null; document.dispatchEvent(new Event('life-3d')); };
+  var was = null; X.on = function () { if (!was) return; dead = false; X.mod = was; document.dispatchEvent(new Event('life-3d')); }; /* 繪圖被系統收走又還回來（App 放到背景再切回來）：下一次打開就用回 3D */
+  X.off = function () { dead = true; was = X.mod || was; X.mod = null; document.dispatchEvent(new Event('life-3d')); };
   /* 失敗或太久時先用平面圖，這個面板裡不再等；重新打開面板（again）才再試。瀏覽器會記住載入失敗的網址，所以每次重試換一個 try */
   var tries = 0, load = null, fail = false, url = function (f) { return './body3d/' + f + '?v=' + LIFE_ENV.version + (tries ? '&try=' + tries : ''); };
   X.again = function () { fail = false; };

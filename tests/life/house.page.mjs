@@ -272,5 +272,11 @@ export default ({ demo, google, row, browser, assert }) => {
     let n = 0, old = 1; await D.ctx.route(u => u.origin === 'https://site.test' && /\/life\/$/.test(u.pathname), async r => { n++; if (n > old) return r.fallback(); await r.fulfill({ contentType: 'text/html', body: '<!DOCTYPE html><html><body><section id="gate"></section><script src="./version.js"></script></body></html>' }); });
     await t.page.goto(URL0); await t.until(() => window.HOUSE && HOUSE.state.loaded, '新頁面'); eq(n, 2); await t.run(() => sessionStorage.clear()); n = 0; old = 9; await t.page.goto(URL0); await real(2500); eq(n, 2); D.errors.length = 0;
   }));
+  demo('房間 3D', 'App 放到背景、繪圖被系統收走又還回來：自動接著畫，還能走動；走到一半的、還在換時段的也是', async t => {
+    const lose = () => t.run(() => { window.__x = HOUSE.inside.renderer.getContext().getExtension('WEBGL_lose_context'); window.__x.loseContext(); }), back = async () => { await t.run(() => window.__x.restoreContext()); await t.until(() => !HOUSE.state.still, '接著畫'); await t.tick(300); }, view = () => t.run(() => [document.querySelector('#house canvas').hidden, document.querySelector('#house>img').hidden, document.documentElement.dataset.house]);
+    await ready(t); await t.run(() => { HOUSE.inside.keep = true; }); await walked(t); await lose(); await t.until(() => HOUSE.state.still === 'none', '靜態圖'); await real(300); eq(await view(), [true, false, 'still']); await back(); eq(await view(), [false, true, 'live']); const n = await t.run(() => HOUSE.inside.renderer.info.render.frame); await t.tick(600); assert.ok(await t.run(() => HOUSE.inside.renderer.info.render.frame) > n, '有在畫');
+    await there(t, 'sea'); await t.D.ctx.clock.runFor(300); await lose(); await t.until(() => HOUSE.state.still === 'none', '又中斷'); await real(300); await back(); const s = await state(t); eq([s.walking, s.spot], [false, 'sea']); await t.click('.h-home'); await walked(t); eq((await state(t)).spot, 'seat');
+    await t.run(() => LIFE.go('log')); await t.tick(300); await lose(); await real(300); await back(); eq((await state(t)).running, false, '在別的頁不畫'); await t.page.goBack(); await t.until(() => document.documentElement.dataset.at === 'home', '回房間'); await t.tick(400); eq([(await state(t)).running, await view()], [true, [false, true, 'live']]);
+  }, { gl: true });
 };
 

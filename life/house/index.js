@@ -255,7 +255,8 @@ async function showStill(m) {
   if (n === pic) return;
   pic = n;
   const i = await load.image(n).catch(() => null);
-  if (i && pic === n) still.src = i.src;
+  if (pic !== n) return; // 圖還沒到就轉了方向，或 3D 已經回來了
+  if (i) still.src = i.src;
   still.hidden = !i;
 }
 async function fail(why) {
@@ -618,7 +619,30 @@ async function start() {
   });
   canvas.addEventListener('webglcontextlost', e => {
     e.preventDefault();
+    if (!H.frozen) broke = {mode: H.mode, walk: !!H.walk};
     fail('繪圖中斷');
+  });
+  /* 手機把 App 放到背景時，系統會把繪圖收回去；還回來以後材質和程式 three.js 會自己重送，這裡把房間接著畫 */
+  let broke = null;
+  canvas.addEventListener('webglcontextrestored', async () => {
+    if (!broke || !H.loaded || H.frozen !== 'none') return;
+    await renderer.compileAsync(scene, cam).catch(() => {});
+    if (!broke || renderer.getContext().isContextLost()) return;
+    const {mode, walk} = broke;
+    broke = null;
+    pic = '';
+    H.frozen = '';
+    H.mode = mode;
+    if (walk && W.SPOTS[st.spot]) W.here(W.SPOTS[st.spot]); // 走到一半中斷的，直接站到那裡
+    times = [];
+    fit();
+    draw(0, performance.now());
+    canvas.hidden = false;
+    still.hidden = true;
+    document.documentElement.dataset.house = 'live';
+    tick();
+    sync();
+    H.kick();
   });
   new ResizeObserver(fit).observe(stage);
 
