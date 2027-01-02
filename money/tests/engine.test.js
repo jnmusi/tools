@@ -8,7 +8,7 @@ function mk(o) { o = o || {}; o.seed = o.seed || 'seed-test'; o.startYmd = o.sta
 
 /* 每個筒至少 10 元（規則書 v0.9）：第一個星期就能買一份 */
 eq([R.minEach, R.minFull, R.offerPct], [10, 0, 10], '每個筒至少 10 元；都滿了可以全部投資；奉獻一成');
-R.offerPct = 0; R.minFull = 5;   // 前面的情境是沒有奉獻、滿了以後各 5 元時寫的：設定表改成那樣，引擎也要對。奉獻的測試在最後面
+R.steps = false; R.offerPct = 0; R.minFull = 5;   // 前面的情境是沒有奉獻、滿了以後各 5 元時寫的：設定表改成那樣，引擎也要對。奉獻的測試在最後面
 (function () {
   var s = E.newState({ seed: 'min10', startYmd: '2026-12-26' }), sy = function (x) { E.applyLive(s, { weeks: {}, adjusts: [] }, E.weekStart(s, x)); }, dr = function (b, L) { L.forEach(function (v) { okk(E.drop(s, b, v).ok, '丟 ' + b + ' ' + v); }); }, jr = function () { return E.BUCKETS.slice(0, 5).map(function (b) { return E.jarTotal(s, b); }); };
   E.advanceTo(s, 1); sy(1); eq([E.pocket(s).spare, E.maxCart(s, 'dep'), E.maxCart(s, 'fund'), E.maxCart(s, 'stock')], [10, 1, 1, 1], '第一個星期，三家店都買得起一份'); okk(E.setCart(s, 'stock', 1).ok, '還沒分就先選一份也可以'); eq(E.setCart(s, 'dep', 1).err, 'cash', '只夠一份');
@@ -329,6 +329,50 @@ E.RULES.minEach = 5;
   /* 設定表 */
   var kv = { allowance: 50, min_each: 10, min_full: 0, need_line: 100, max_goals: 2, dep_price: 10, dep_back: 11, dep_weeks: 4, tree_max: 2000, stock_most: 500, solo_limit: 100, split_at: 20, fund_start: 10, fund_min: 5, stock_start: 10, stock_min: 3, month_weeks: 4, quarter_weeks: 13, budget_month: 200, coins_default: '10x2 5x4 1x10' }, mv = []; ['fund', 'stock'].forEach(function (p) { R[p].moves.forEach(function (m) { mv.push({ prod: p, move: m[0], pct: m[1] }); }); });
   eq([E.setRules(kv, mv).minFull, R.offerPct], [0, 10], 'min_full 可以是 0；沒寫 offer_pct 就是一成'); kv.min_full = 5; eq(E.setRules(kv, mv).minFull, 5, '設定表還沒改以前也讀得到'); kv.offer_pct = 10; kv.coins_default = '10x5'; var er = ''; try { E.setRules(kv, mv); } catch (e) { er = e.message; } okk(/coins_default/.test(er), '預設硬幣分不出奉獻會說'); kv.min_full = 0; kv.coins_default = '10x2 5x4 1x10'; E.setRules(kv, mv);
+})();
+
+/* ---------- v2.4.0 一步一步來（SK-032～039）：清點好才有錢、投進去不能拿回、分享→需要→看結果→投資→買、大人按結束 ---------- */
+(function () {
+  R.steps = true; R.offerPct = 10; R.minFull = 0; R.minEach = 10;
+  var C = { 10: 3, 5: 4 }, ymd = function (s, w) { return E.weekStart(s, w); }, full = function (c) { return { c: E.cloneCoins(c), ok: true }; };
+  var go = function (s, W, w) { E.applyLive(s, { weeks: W, adjusts: [] }, ymd(s, w)); }, D = function (s, b, L) { L.forEach(function (v) { okk(E.drop(s, b, v).ok, '投 ' + b + ' ' + v + ' ' + E.step(s)); }); };
+  var s = mk({ seed: 'st', startYmd: '2027-01-02' }), W = {}, sum = function (s) { var p = E.shown(s); return p.bag + p.need + p.share + p.invest + p.want; };
+  go(s, W, 1); eq([E.step(s), E.shown(s).bag, E.drop(s, 'offer', 5).ok], ['count', 0, false], '還沒清點：口袋 0 元，不能投');
+  W[ymd(s, 1)] = { c: C }; go(s, W, 1); eq([E.step(s), E.shown(s).bag], ['count', 0], '只存了金額、還沒清點，也是 0 元');
+  W[ymd(s, 1)] = full(C); go(s, W, 1); eq([E.step(s), E.shown(s).bag], ['offer', 50], '清點好：50 元');
+  eq([E.drop(s, 'need', 10).err, E.drop(s, 'invest', 10).err, E.setCart(s, 'stock', 1).ok], ['offer', 'order', false], '要照順序');
+  D(s, 'offer', [5]); okk(E.takeBack(s, ['offer']).ok, '按「投進去」以前可以改'); D(s, 'offer', [5]); okk(E.commit(s).ok); eq([E.takeBack(s, ['offer']).ok, E.canTakeBack(s, ['offer']), E.commit(s).ok], [false, false, false], '投進去就不能拿回');
+  W[ymd(s, 1)] = full({ 10: 5, 5: 2 }); go(s, W, 1); eq(E.shown(s).bag, 45, '投進去以後，大人改金額也不影響這次'); delete W[ymd(s, 1)]; go(s, W, 1); eq(E.shown(s).bag, 45); W[ymd(s, 1)] = full(C);
+  D(s, 'give', [5]); E.commit(s); eq(E.step(s), 'need'); eq(E.fillPlan(s, 'need').sum, 30); D(s, 'need', [10]); eq([E.unput(s).ok, E.shown(s).bag], [true, 40], '沒按就離開：回到口袋');
+  D(s, 'need', [10, 10, 10]); E.commit(s); eq([E.step(s), E.maxCart(s, 'stock'), E.shown(s).bag], ['invest', 0, 10], '剩 10 元：先投進投資筒，才能買'); D(s, 'invest', [5, 5]); eq(E.step(s), 'loose'); E.commit(s);
+  eq([E.step(s), E.shown(s).bag, E.shown(s).invest, sum(s), E.maxCart(s, 'stock')], ['trade', 0, 10, 50, 1]); var g0 = E.endSig(s); okk(E.setCart(s, 'stock', 1).ok); okk(E.endSig(s) !== g0, '買了東西，結束要對的那張就不一樣'); eq([sum(s), E.setCart(s, 'dep', 1).ok], [50, false]);
+  okk(E.submit(s).ok); eq([E.step(s), E.BUCKETS.map(function (b) { return E.jarTotal(s, b); }), s.subs[0].jars.invest.c, s.offerN], ['closed', [30, 0, 5, 10, 0, 5], { 50: 0, 10: 0, 5: 2, 1: 0 }, 1]); okk(E.checkState(s));
+  /* 第二個星期：忘了清點就是 0 元，之後補得回來；看過結果才投投資筒；買不起留著 */
+  go(s, W, 2); eq([E.step(s), E.shown(s).bag], ['count', 0]); go(s, W, 3); eq([E.step(s), E.shown(s).bag], ['count', 0], '沒清點的星期不會自動給'); W[ymd(s, 2)] = full(C); W[ymd(s, 3)] = full(C); go(s, W, 3); eq([E.shown(s).bag, E.pocket(s).offerDue], [100, 10], '補給上個星期的');
+  var fillTo = function (s) { var n = 0, y; while ((y = E.step(s)) !== 'trade' && n++ < 999) { if (y === 'see') { E.markSeen(s, s.week); continue; } if (y === 'loose') { E.commit(s); continue; } var b = y === 'offer' ? 'offer' : y === 'share' || y === 'order2' ? 'give' : y === 'invest' ? 'invest' : 'need'; if (![10, 5, 1, 50].some(function (v) { return E.drop(s, b, v).ok; })) return y; } return y; };
+  while (E.step(s) !== 'see') { var y0 = E.step(s), bb = y0 === 'offer' ? 'offer' : y0 === 'share' ? 'give' : 'need'; if (![10, 5, 1].some(function (v) { return E.drop(s, bb, v).ok; })) break; E.commit(s); } eq([E.step(s), E.drop(s, 'invest', 5).err || E.drop(s, 'invest', 10).err], ['see', 'see'], '先看結果，再投投資筒'); eq(fillTo(s), 'trade'); okk(E.submit(s).ok);
+  /* 忘了按結束：已經是下一個星期 */
+  W[ymd(s, 4)] = full(C); go(s, W, 4); eq(fillTo(s), 'trade'); var had = s.dep.length; okk(E.setCart(s, 'dep', 1).ok); var t4 = E.shown(s), p4 = [t4.need, t4.share, t4.invest, t4.want]; go(s, W, 5); eq([s.dep.length, E.subOf(s, 4).auto, E.step(s)], [had + 1, 1, 'count'], '都弄好了只差按結束：照他選的算完'); eq(p4, [s.buckets.need, s.buckets.give + s.buckets.offer, E.jarTotal(s, 'invest'), s.buckets.want]);
+  W[ymd(s, 5)] = full(C); go(s, W, 5); E.markSeen(s, 5); D(s, 'offer', [5]); E.commit(s); D(s, 'give', [5]); go(s, W, 6); eq([E.subOf(s, 5).auto, E.subOf(s, 5).jars.offer.amt, E.subOf(s, 5).jars.give.amt, E.subOf(s, 5).jars.invest.amt], [2, 5, 0, 45], '只投到一半：剩下的算進投資筒'); okk(E.checkState(s)); eq(s.offerN, 5);
+  /* 不給的那次也能結束；拿錢出來用不會卡住 */
+  W[ymd(s, 6)] = { skip: true }; go(s, W, 6); eq(fillTo(s), 'trade'); okk(E.submit(s).ok, '這次不給也能按結束'); eq(E.step(s), 'closed');
+  /* 對帳以後，投進去的還在 */
+  W[ymd(s, 7)] = full(C); go(s, W, 7); E.markSeen(s, 7); D(s, 'offer', [5]); E.commit(s); E.applyLive(s, { weeks: W, adjusts: [{ id: 'q', bucket: 'invest', to: E.custody(s), at: new Date(E.parseYmd(ymd(s, 7)).getTime()).toISOString() }] }, ymd(s, 7)); eq(E.putSum(s, ['offer']), 5);
+  /* 兩台、斷線：以雲端為底重做 */
+  var base = mk({ seed: 'rp', startYmd: '2027-01-02' }), L = { weeks: {}, adjusts: [] }; L.weeks['2027-01-02'] = full(C); E.applyLive(base, L, '2027-01-02'); var a = JSON.parse(JSON.stringify(base)), ops = [], op = function (f, x) { okk(E.doOp(a, ops, 'd1', f, x || []).ok, f); };
+  E.setClock(function () { return E.parseYmd('2027-01-02').getTime(); }); op('drop', ['offer', 5]); op('drop', ['give', 5]); op('commit'); [10, 10, 10].forEach(function (v) { op('drop', ['need', v]); }); op('commit'); op('drop', ['invest', 5]); op('unput'); op('drop', ['invest', 5]); op('drop', ['invest', 5]); op('commit'); op('setCart', ['fund', 1]); op('submit');
+  var rr = E.replay(base, ops, L, '2027-01-02'); E.setClock(null); eq([rr.failed, rr.state.buckets, rr.state.fund.units], [0, a.buckets, 1], '重做一遍，結果一樣');
+  /* 任何硬幣、任何順序，都不會卡住，錢也不會多或少 */
+  var q = 11, rnd = function (k) { q = (q * 1103515245 + 12345) & 0x7fffffff; return Math.floor(q / 0x7fffffff * k); }, stuck = [], lost = [], back = 0, n = 0;
+  for (var g = 0; g < 150; g++) { s = mk({ seed: 'sg' + g, startYmd: '2027-01-02', need: rnd(3) ? rnd(140) : 0, give: rnd(3) ? rnd(140) : 0, invest: rnd(3) ? 0 : rnd(60) }); W = {};
+    for (var w = 1; w <= 20; w++) { n++; if (rnd(12)) W[ymd(s, w)] = rnd(10) ? full(rnd(2) ? C : E.coinsFit(30 + rnd(120))) : { skip: true }; go(s, W, w); if (w === 1) E.markSeen(s, 1); if (E.step(s) === 'count') continue;
+      var t0 = sum(s), k = 0, y, stop = rnd(15) ? 999 : rnd(8), last = ''; if (s.earn) t0 = null;
+      while ((y = E.step(s)) !== 'trade' && k++ < 900 && k < stop) { if (y === 'see') { E.markSeen(s, w); continue; } if (y === 'loose' || !rnd(4)) E.commit(s); if (y === 'loose') continue; var b = y === 'offer' ? 'offer' : y === 'share' || y === 'order2' ? 'give' : y === 'invest' ? 'invest' : 'need';
+        if (![50, 10, 5, 1].sort(function () { return rnd(2) - .5; }).some(function (v) { return E.drop(s, b, v).ok; })) { stuck.push([g, w, y, JSON.stringify(s.draft.put.length), JSON.stringify(E.hand(s))]); break; } if (y === 'need' && last === 'x') back++; }
+      if (t0 != null && sum(s) !== t0) lost.push([g, w, t0, sum(s)]); if (k >= stop) continue; if (y !== 'trade') continue;
+      ['dep', 'fund', 'stock'].forEach(function (p) { if (p !== 'dep' && s[p].units && !rnd(4)) E.setSell(s, p, 1 + rnd(s[p].units)); else if (rnd(2)) E.setCart(s, p, rnd(1 + E.maxCart(s, p))); }); if (rnd(8)) { var v0 = E.shown(s), r = E.submit(s); if (!r.ok) stuck.push([g, w, 'submit', r.err]); else if (r.ok && !r.sub.harvest && [v0.need, v0.share, v0.invest, v0.want].join() !== [s.buckets.need, s.buckets.home + s.buckets.give + s.buckets.offer, E.jarTotal(s, 'invest'), s.buckets.want].join()) lost.push([g, w, 'end']); }
+      if (!E.checkState(s)) lost.push([g, w, 'state']); } }
+  eq([stuck.slice(0, 4), lost.slice(0, 4)], [[], []], '一步一步來：' + n + ' 個星期，卡住 ' + stuck.length + '，對不上 ' + lost.length);
 })();
 
 console.log(pass + ' 項通過，' + failN + ' 項失敗'); process.exit(failN ? 1 : 0);

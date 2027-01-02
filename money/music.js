@@ -32,7 +32,7 @@ export function keepBox(name) {
 
 /** @param {{keep:object, canLoad:Function, onStep:Function}} o keep＝keepBox()；canLoad()＝現在能不能下載；onStep(好了幾首, 全部幾首)。登入後用 from(musicBox) 接上大人的歌 */
 export function makePlayer(o) {
-  let cfg = {}, rev = null, tracks = [], place = 'room', cur = null, touched = true, loading = false, file = null, told = false; // touched：可以出聲（先當作可以，瀏覽器不准才等他碰畫面）
+  let cfg = {}, rev = null, tracks = [], place = 'room', cur = null, touched = true, loading = false, file = null, told = false, ended = false; // touched：可以出聲（先當作可以，瀏覽器不准才等他碰畫面）
   const url = {}, stamp = {}, pos = {};
   const vol = () => (cfg.off ? 0 : cfg.quiet ? VOL_QUIET : VOL);
   function fade(a, to, done) { // a＝{el, id}；同一首只留最後一次的漸變
@@ -51,7 +51,7 @@ export function makePlayer(o) {
   const ready = () => songsFor(tracks, cfg.where, place).filter(t => url[t.id]);
   /** 照現在的地方、開關、下載好的歌，決定要不要換 */
   function sync() {
-    if (cfg.off || document.hidden || !touched) { if (cur && !cur.el.paused) { if (document.hidden) { clearInterval(cur.t); cur.el.pause(); } else drop(); } return; }
+    if (cfg.off || ended || document.hidden || !touched) { if (cur && !cur.el.paused) { if (document.hidden) { clearInterval(cur.t); cur.el.pause(); } else drop(); } return; }
     const list = ready();
     if (cur && list.some(t => t.id === cur.id)) { const a = cur; if (a.el.paused) a.el.play().catch(e => refused(a, e)); fade(a, vol()); return; }
     if (list.length) play(list[0]); else drop();
@@ -82,6 +82,7 @@ export function makePlayer(o) {
   document.addEventListener('visibilitychange', sync);
   const go = p => () => { if (place !== p) { place = p; sync(); } };
   ['enter', 'jar', 'leave', 'home'].forEach(n => document.addEventListener('money:' + n, go('room')));
+  document.addEventListener('money:end', () => { ended = true; sync(); }); document.addEventListener('money:awake', () => { ended = false; sync(); }); // 結束的畫面：只放那一小段，背景音樂停
   document.addEventListener('money:market', go('market'));
   document.addEventListener('money:shop', e => go(SHOPS.includes(e.detail) ? e.detail : 'market')());
   return {
