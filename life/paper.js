@@ -2,12 +2,13 @@
    ---- 一頁怎麼寫 ----
      LIFE.page('eat', { paper: true, head() { return { title, sub, side } }, render(el) { LIFE.pa.put(el, 內容, 底) } })
        title、sub 是字或節點；side 是右上叉叉旁邊的鈕。內容太長時自己捲，底（主要按鈕那一塊）固定在下面
+     要一步一步做、做完就收起來的（伸展），用 LIFE.sheet({ paper: true, … })：一樣的紙，寫法和面板相同
      LIFE.pa.foot(主要按鈕, [其餘的文字鈕])   LIFE.pa.row({ name, value, note, onclick })   LIFE.pa.dish({...}) 素白的盤子
    ---- 關掉 ---- 叉叉、手機返回鍵、Esc、從上面往下滑，都是回房間。背景是離開房間那一刻的樣子（很小的一張，放大就是模糊的），不為它一直畫 3D */
 'use strict';
 LIFE.pa = {};
 (function (h) {
-  var A = LIFE.pa, root = document.documentElement, main = document.getElementById('main'), bg = null, at = -1, mute = null;
+  var A = LIFE.pa, root = document.documentElement, main = document.getElementById('main'), bg = null, at = -1, mute = null, held = 0;
   A.open = function () { return root.hasAttribute('data-paper'); };
   A.close = function () { LIFE.go('home'); };
 
@@ -19,10 +20,14 @@ LIFE.pa = {};
   };
   /* yes 是不是紙頁；away 人在房間外面的某一頁：不是紙頁也墊著房間的樣子 */
   A.on = function (yes, changed, away) {
-    root.toggleAttribute('data-paper', yes); if (!yes && !away) { if (bg) LIFE.fill(bg); at = -1; return; }
+    root.toggleAttribute('data-paper', yes); root.toggleAttribute('data-held', !!held); if (!yes && !away) { if (bg) LIFE.fill(bg); at = -1; return; }
     if (!bg) { bg = h('div', { id: 'paper-bg', 'aria-hidden': 'true' }); document.getElementById('wrap').before(bg); } back(changed);
-    if (changed && yes) { main.classList.remove('rise'); void main.offsetWidth; main.classList.add('rise'); }
+    if (changed && yes && !held) { main.classList.remove('rise'); void main.offsetWidth; main.classList.add('rise'); }
   };
+  /* 整張紙的面板（LIFE.sheet 的 paper）：開著的時候房間休息。一步換下一步會先開新的、再收舊的，所以用數的，中間不會閃一下房間。滑得掉的才加往下拉 */
+  A.held = function () { return held > 0; };
+  A.hold = function (el, slide) { held++; if (held === 1) { el.classList.add('rise'); LIFE.stage(true); } if (slide) pull(el, function () { return true; }, function () { el.close(); }); };
+  A.free = function () { held--; if (!held) LIFE.stage(); };
   setInterval(function () { if (at !== -1) back(false); }, 30000);
 
   /* ---- 紙的上緣：標題、還沒送出的提醒、叉叉 ---- */
@@ -58,19 +63,21 @@ LIFE.pa = {};
   };
 
   /* ---- 關掉的手勢 ---- 從上緣、或內容已經在最上面時往下拉。盤子、輸入格、會左右拖的不算 */
-  var from = null, go = false;
-  main.addEventListener('touchstart', function (e) {
-    from = null; go = false; if (!A.open() || e.touches.length !== 1 || e.target.closest('input,textarea,select,.art-pad,[role=slider]')) return;
-    for (var p = e.target; p && p !== main; p = p.parentElement) if (p.scrollTop > 0) return; from = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() };
-  }, { passive: true });
-  main.addEventListener('touchmove', function (e) {
-    if (!from) return; if (e.touches.length !== 1) { end(false); return; } var dx = e.touches[0].clientX - from.x, dy = e.touches[0].clientY - from.y;
-    if (!go) { if (dy < -6 || Math.abs(dx) > 12 && Math.abs(dx) > dy) { from = null; return; } if (dy < 12) return; go = true; main.classList.add('pull'); }
-    if (e.cancelable) e.preventDefault(); main.style.translate = '0 ' + Math.max(0, dy - 12) + 'px';
-  }, { passive: false });
-  var end = function (ok) { if (go) { main.classList.remove('pull'); main.style.translate = ''; if (ok) A.close(); } from = null; go = false; };
-  main.addEventListener('touchend', function (e) { if (!go) { from = null; return; } var dy = e.changedTouches[0].clientY - from.y; end(dy > 110 || dy > 48 && dy / (Date.now() - from.t) > .6); });
-  main.addEventListener('touchcancel', function () { end(false); });
+  function pull(box, on, off) {
+    var from = null, go = false, end = function (ok) { if (go) { box.classList.remove('pull'); box.style.translate = ''; if (ok) off(); } from = null; go = false; };
+    box.addEventListener('touchstart', function (e) {
+      from = null; go = false; if (!on() || e.touches.length !== 1 || e.target.closest('input,textarea,select,.art-pad,[role=slider]')) return;
+      for (var p = e.target; p && p !== box; p = p.parentElement) if (p.scrollTop > 0) return; from = { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() };
+    }, { passive: true });
+    box.addEventListener('touchmove', function (e) {
+      if (!from) return; if (e.touches.length !== 1) { end(false); return; } var dx = e.touches[0].clientX - from.x, dy = e.touches[0].clientY - from.y;
+      if (!go) { if (dy < -6 || Math.abs(dx) > 12 && Math.abs(dx) > dy) { from = null; return; } if (dy < 12) return; go = true; box.classList.add('pull'); }
+      if (e.cancelable) e.preventDefault(); box.style.translate = '0 ' + Math.max(0, dy - 12) + 'px';
+    }, { passive: false });
+    box.addEventListener('touchend', function (e) { if (!go) { from = null; return; } var dy = e.changedTouches[0].clientY - from.y; end(dy > 110 || dy > 48 && dy / (Date.now() - from.t) > .6); });
+    box.addEventListener('touchcancel', function () { end(false); });
+  }
+  pull(main, A.open, A.close);
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && A.open() && !e.defaultPrevented && !document.querySelector('dialog[open]') && !e.target.closest('input,textarea,select')) A.close(); });
   /* 鍵盤跳出來：把正在打字的那一格帶到看得到的地方 */
   if (window.visualViewport) visualViewport.addEventListener('resize', function () { var a = document.activeElement; if (a && a.matches('input:not([type=checkbox]),textarea') && (A.open() || a.closest('dialog'))) { clearTimeout(mute); mute = setTimeout(function () { a.scrollIntoView({ block: 'center' }); }, 120); } });

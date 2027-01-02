@@ -38,5 +38,17 @@ export default ({ demo, assert }) => {
     const flat = async w => { await t.fits(w); const x = await t.run(() => { const b = document.querySelector('dialog .sb'); return b.scrollHeight - b.clientHeight; }); assert.ok(x <= 1, w + '要捲 ' + x); };
     await start(t); await t.fits('今天的狀況'); await t.btn('準備器材', D); await t.tick(200); await flat('器材'); await t.btn('齊了，開始', D); await t.tick(300); await flat('學動作'); await t.btn('會了，開始', D); await t.tick(200); await flat('倒數'); await t.btn('直接開始', D); await t.tick(500); await flat('計時'); await t.tick(31000); await flat('感受'); await t.btn('先到這裡', D); await t.tick(200); await t.fits('收尾');
   }, { size });
+  const pull = (t, sel) => t.run(sel => { const L = document.querySelectorAll(sel), e = L[L.length - 1], r = e.getBoundingClientRect(), go = (k, dy) => { const o = new Touch({ identifier: 1, target: e, clientX: r.x + 20, clientY: r.y + 6 + dy }); e.dispatchEvent(new TouchEvent(k, { bubbles: true, cancelable: true, touches: k === 'touchend' ? [] : [o], changedTouches: [o] })); }; go('touchstart', 0); for (let i = 1; i <= 6; i++) go('touchmove', 40 * i); go('touchend', 240); }, sel);
+  demo('早晚復健', '紙頁：每一步都是同一張紙，中間不會閃出房間；收起來回到房間，房間接著畫', async t => {
+    const at = () => t.run(() => [document.documentElement.dataset.at, document.documentElement.hasAttribute('data-held'), document.querySelectorAll('dialog.pap').length]);
+    const open = async () => { await t.run(() => LIFE.open('stretch')); await t.tick(400); };
+    await t.run(() => { window.__at = []; new MutationObserver(() => window.__at.push(document.documentElement.dataset.at)).observe(document.documentElement, { attributes: true, attributeFilter: ['data-at'] }); });
+    await open(); assert.deepEqual(await at(), ['page', true, 1]); await begin(t); await go(t); assert.deepEqual(await at(), ['page', true, 1]); await t.tick(31000); await t.btn('先到這裡', D); await t.tick(200); await t.btn('回報問題', D); await t.tick(200); await t.page.keyboard.press('Escape'); await t.tick(200); assert.deepEqual(await at(), ['page', true, 1], '關掉回報還在收尾'); assert.ok(!(await t.run(() => window.__at)).includes('home'), '做到一半閃出房間');
+    await t.btn('存好，結束', D); await t.tick(500); assert.deepEqual(await at(), ['home', false, 0]); assert.equal(await t.run(() => document.documentElement.hasAttribute('data-paper')), false);
+  });
+  demo('早晚復健', '紙頁：還沒計時的往下拉就收起來，計時中拉不掉；從今天的紀錄打開，收起來還在那一頁', async t => {
+    await t.run(() => LIFE.open('stretch')); await t.tick(400); await pull(t, 'dialog header h2'); await t.tick(300); assert.equal(await t.count(D), 0); assert.equal(await t.run(() => document.documentElement.dataset.at), 'home');
+    await t.run(() => LIFE.go('log')); await t.tick(300); await t.run(() => LIFE.open('stretch')); await t.tick(400); await begin(t); await go(t); await pull(t, 'dialog header h2'); await t.tick(300); assert.equal(await t.count('.log-rh'), 1); await t.click(D + ' button[aria-label="關閉"]'); await t.tick(400); assert.deepEqual(await t.run(() => [document.documentElement.dataset.at, document.documentElement.hasAttribute('data-paper'), location.hash]), ['page', false, '#log']); assert.equal(await t.count('#main .pg-log'), 1);
+  });
   demo('早晚復健', '清單還沒填：直接開原本的起身伸展', async t => { await t.run(() => { LIFE_DEMO.rows('rehab_flows').length = 0; return LIFE.store.read('rehab_flows', { fresh: true }).then(() => 1); }); await start(t); assert.match(await t.text(D), /起身伸展/); });
 };

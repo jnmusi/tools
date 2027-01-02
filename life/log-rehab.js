@@ -33,15 +33,15 @@
         go.disabled = !L.length; go.textContent = st.symptom.length ? '先休息，晚點再說' : '準備器材';
       };
       var go = LIFE.btn('準備器材', function () { if (st.symptom.length) { V.say('stopSafety'); LIFE.toast('先坐下或躺著休息，不要突然站起來。'); s.close(); return; } LIFE.sound.ready(); s.close(true); ready(plan, st); }, 'p'), ear = LIFE.toggle({ label: '戴著耳機（友善版語氣）', value: false, onchange: function (v) { V.friend(v); } }); V.friend(false);
-      var yn = function (k, name) { return LIFE.field('今天的' + name, LIFE.seg({ label: '今天的' + name, value: null, options: [{ value: true, label: '有去' }, { value: false, label: '沒有' }], onchange: function (v) { st.went[k] = v; calc(); } })); };
+      var line = function (label, c) { var f = LIFE.field(label, c); f.classList.add('log-rh-line'); return f; }, yn = function (k, name) { return line('今天的' + name, LIFE.seg({ label: '今天的' + name, value: null, options: [{ value: true, label: '有去' }, { value: false, label: '沒有' }], onchange: function (v) { st.went[k] = v; calc(); } })); };
       /* 今天有排、還沒整個結束的才問；說結束就不再問，改照沒有治療的日子排。按錯可以關回來 */
       var asked = h('div', { class: 'log-rh-ask' }), ask = function () { LIFE.fill(asked, ALL.filter(function (x) { return day[x[0]] && !done[x[0]]; }).map(function (x) { return yn(x[0], x[1]); })); asked.hidden = !asked.children.length; }; ask();
       var ended = function (x) { return LIFE.toggle({ label: x[2], value: done[x[0]], onchange: function (v) { done[x[0]] = v; delete st.went[x[0]]; ask(); calc(); LIFE.setCfg('rehab.' + x[0] + '_done', v, null, { value_type: 'boolean', unit: null, description: x[2] + '；true 之後不再問有沒有去' }); } }); };
       var other = LIFE.select({ label: '做哪一套', value: null, options: [{ value: null, label: '照課表' }].concat(modes()), onchange: function (v) { st.pick = v; calc(); } });
-      LIFE.put(box, [LIFE.field('肩頸緊痛', LIFE.chips({ label: '肩頸緊痛 0 到 10', grid: 11, value: 0, options: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], onchange: function (v) { st.tight = v; calc(); } })), LIFE.field('有沒有這些症狀', LIFE.chips({ label: '症狀', multi: true, value: [], options: ['頭暈', '手麻', '噁心', '心悸'], onchange: function (v) { st.symptom = v; calc(); } }), '沒有就不用按'), LIFE.field('跟手錶的判讀比', LIFE.seg({ label: '感覺', value: 'same', options: [{ value: 'worse', label: '比較累' }, { value: 'same', label: '差不多' }, { value: 'better', label: '比較好' }], onchange: function (v) { st.feeling = v; calc(); } })), asked, LIFE.field('做哪一套', other), ear, ALL.filter(function (x) { return W.some(function (d) { return d && d[x[0]]; }); }).map(ended)]);
+      LIFE.put(box, [LIFE.field('肩頸緊痛', LIFE.chips({ label: '肩頸緊痛 0 到 10', grid: 11, value: 0, options: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10], onchange: function (v) { st.tight = v; calc(); } })), LIFE.field('有沒有這些症狀', LIFE.chips({ label: '症狀', multi: true, value: [], options: ['頭暈', '手麻', '噁心', '心悸'], onchange: function (v) { st.symptom = v; calc(); } }), '沒有就不用按'), line('跟手錶的判讀比', LIFE.seg({ label: '感覺', value: 'same', options: [{ value: 'worse', label: '比較累' }, { value: 'same', label: '差不多' }, { value: 'better', label: '比較好' }], onchange: function (v) { st.feeling = v; calc(); } })), asked, line('做哪一套', other), ear, ALL.filter(function (x) { return W.some(function (d) { return d && d[x[0]]; }); }).map(ended)]);
       /* 語音包：選過就不出現；沒選過、讀不到時說清楚，不擋著做 */
       var voice = h('div', { class: 'log-rh-pack', 'aria-live': 'polite' }), K = R.pack, pack = function (st) { LIFE.fill(voice, st === 'pick' ? [h('p', { class: 'm' }, '語音還差一步：選一次語音包，以後就不用再選。'), LIFE.btn('選語音包', function () { K.pick().then(function (ok) { pack(ok ? 'ready' : K.state); }, function (e) { LIFE.toast(e.message, { bad: true }); }); }, 's')] : st === 'off' ? h('p', { class: 'm' }, '現在讀不到語音，先看字做。') : null); }; K.open().then(pack);
-      var s = LIFE.sheet({ title: '伸展', body: [out, box, voice], foot: [LIFE.btn('起身動一動', function () { s.close(); small(); }), go] }); calc();
+      var s = LIFE.sheet({ title: '伸展', paper: true, body: [out, box, voice], foot: [LIFE.btn('起身動一動', function () { s.close(); small(); }), go] }); calc();
     });
   };
 
@@ -55,7 +55,7 @@
   var ready = function (plan, st) {
     R.pack.warm(V.files(need(plan)));
     var all = []; plan.L.forEach(function (x) { lines(String(D.moves[x.move_code].gear || '').replace(/、/g, '；')).forEach(function (g) { if (!all.includes(g)) all.push(g); }); });
-    var s = LIFE.sheet({ title: '器材放手邊', sub: plan.L[0].flow_name, body: all.length ? LIFE.chips({ label: '器材', multi: true, value: [], options: all.map(function (g) { var f = plan.L.findIndex(function (x) { return String(D.moves[x.move_code].gear || '').indexOf(g) >= 0; }); return { value: g, label: g, note: '第 ' + (f + 1) + ' 段' }; }) }) : h('p', null, '這一套不用器材。'), foot: [LIFE.btn('齊了，開始', function () { V.hush(); s.close(); run(plan, st); }, 'p')], onclose: function () { V.hush(); } }); V.say('gearCheck');
+    var s = LIFE.sheet({ title: '器材放手邊', paper: true, sub: plan.L[0].flow_name, body: all.length ? LIFE.chips({ label: '器材', multi: true, value: [], options: all.map(function (g) { var f = plan.L.findIndex(function (x) { return String(D.moves[x.move_code].gear || '').indexOf(g) >= 0; }); return { value: g, label: g, note: '第 ' + (f + 1) + ' 段' }; }) }) : h('p', null, '這一套不用器材。'), foot: [LIFE.btn('齊了，開始', function () { V.hush(); s.close(); run(plan, st); }, 'p')], onclose: function () { V.hush(); } }); V.say('gearCheck');
   };
 
   /* ---- 一段一段做 ---- */
@@ -63,7 +63,7 @@
     var L = plan.L.map(function (x) { return Object.assign({}, x); }), i = 0, sid = null, last = null, n = 0, c = null, over = false, tempo = 1, alt = false, low = plan.L[0].slot === 'morning' && LIFE.cfg('rehab.low_mode') === plan.mode, feels = [], caption = h('p', { class: 'log-rh-say', 'aria-live': 'polite' }), segs = L.map(function () { return h('i'); }), bar = h('div', { class: 'fig-seg', role: 'img' }, segs), main = h('div', { class: 'log-rh-main' });
     LIFE.wake.on('rehab'); V.show = function (t) { caption.textContent = t; };
     var stop = function () { if (c) c.stop(); c = null; V.hush(); };
-    var s = LIFE.sheet({ title: '伸展', stay: true, body: h('div', { class: 'log-rh' }, bar, main, caption), foot: [], onclose: function () { over = true; stop(); V.show = null; LIFE.wake.off('rehab'); if (n) LIFE.toast('記下了 ' + n + ' 段'); LIFE.refresh(); G.tell(); } }), foot = function (B) { LIFE.fill(s.foot, B); }, head = function (t) { s.el.querySelector('h2').textContent = t; };
+    var s = LIFE.sheet({ title: '伸展', paper: true, stay: true, body: h('div', { class: 'log-rh' }, bar, main, caption), foot: [], onclose: function () { over = true; stop(); V.show = null; LIFE.wake.off('rehab'); if (n) LIFE.toast('記下了 ' + n + ' 段'); LIFE.refresh(); G.tell(); } }), foot = function (B) { LIFE.fill(s.foot, B); }, head = function (t) { s.el.querySelector('h2').textContent = t; };
     /* 示範：圖放在自己的雲端；影片按了才連 YouTube，只放要看的那一段 */
     var shown = function (m) {
       var pic = h('div', { class: 'log-rh-pic' }); if (m.image_file_id && R.image) R.image(m.image_file_id).then(function (u) { if (u && !over) LIFE.fill(pic, h('img', { src: u, alt: m.move_name + '的示範圖' })); }); return pic;

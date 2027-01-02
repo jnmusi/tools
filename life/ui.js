@@ -16,13 +16,14 @@
   LIFE.icBtn = function (icon, label, fn) { return h('button', { type: 'button', class: 'ic', 'aria-label': label, title: label, onclick: fn }, LIFE.icon(icon)); };
 
   /* ---- 面板：手機從底下升起，平板與電腦在中間。返回鍵、Esc、點外面、✕ 都能關 ----
+     paper:true 是整張的紙頁（paper.js），樣子和吃飯頁同一套；接著開下一張時背景不動
      var s = LIFE.sheet({ title, sub, body:節點或陣列, foot:[按鈕], wide:true, onclose:fn, stay:true（點外面不關） });  s.close()  s.body.replaceChildren(...) */
   LIFE.sheet = function (o) {
     var body = h('div', { class: 'sb' }, o.body), foot = o.foot ? h('div', { class: 'sf' }, o.foot) : null, down = null;
-    var el = h('dialog', { class: 'sheet' + (o.wide ? ' wide' : ''), 'aria-label': o.title, onclose: function () { el.remove(); if (o.onclose) o.onclose(); },
+    var el = h('dialog', { class: 'sheet' + (o.paper ? ' pap' : o.wide ? ' wide' : ''), 'aria-label': o.title, onclose: function () { el.remove(); if (o.paper) LIFE.pa.free(); if (o.onclose) o.onclose(); },
       onpointerdown: function (e) { down = e.target; }, onclick: function (e) { if (e.target === el && down === el && !o.stay) el.close(); } },
     h('div', { class: 'sw' }, h('header', null, h('div', null, h('h2', { tabindex: '-1', autofocus: true }, o.title), o.sub ? h('p', { class: 'm' }, o.sub) : null), LIFE.icBtn('x', '關閉', function () { el.close(); })), body, foot));
-    lay().append(el); el.showModal();
+    if (o.paper) LIFE.pa.hold(el, !o.stay); lay().append(el); el.showModal();
     return { el: el, body: body, foot: foot, close: function () { if (el.open) el.close(); } };
   };
   /* 問一句：LIFE.ask({ title, text, ok:'作廢', no:'留著', danger:true }).then(function(yes){}) */

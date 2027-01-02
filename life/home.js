@@ -15,10 +15,10 @@
   var tell = G.tell = function () { document.dispatchEvent(new Event('life-log')); };
   G.listen = function (fn) { document.addEventListener('life-log', fn); return function () { document.removeEventListener('life-log', fn); }; };
 
-  /* 登記與更正用同一張表單：{ table, title, sub, edit:要更正的那筆, fields:[…], data() → 欄位, photo:可以附照片, say, bye() → 存好後演完一小段動作要幾毫秒，再收面板 } */
+  /* 登記與更正用同一張表單：{ table, title, sub, edit:要更正的那筆, fields:[…], data() → 欄位, photo:可以附照片, say, paper:整張紙的樣子, bye() → 存好後演完一小段動作要幾毫秒，再收面板 } */
   G.form = function (o) {
     var when = LIFE.when(o.edit ? { value: new Date(o.edit.occurred_at) } : { label: '時刻' }), note = LIFE.text({ label: '備註', placeholder: '可以不寫', value: o.edit && o.edit.note }), pic = o.photo ? LIFE.photo.picker() : null;
-    var done = false, s = LIFE.sheet({ title: (o.edit ? '更正：' : '') + o.title, sub: o.sub, body: [o.fields, pic ? LIFE.field(o.edit ? '加照片' : '照片', pic) : null, LIFE.field(o.whenLabel || '什麼時候', when), LIFE.field('備註', note)],
+    var done = false, s = LIFE.sheet({ title: (o.edit ? '更正：' : '') + o.title, paper: o.paper, sub: o.sub, body: [o.fields, pic ? LIFE.field(o.edit ? '加照片' : '照片', pic) : null, LIFE.field(o.whenLabel || '什麼時候', when), LIFE.field('備註', note)],
       foot: [LIFE.btn(o.edit ? '存更正' : '記下', function () {
         if (done) return; var shots = [], row = LIFE.save(function () {
           if (pic) shots = pic.get(); var v = Object.assign(o.data(), { note: note.get() }), t = when.get();

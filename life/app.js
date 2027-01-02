@@ -18,11 +18,13 @@
   };
   /* 現在有沒有別的聲音要出來：午休的聲音與鬧鐘、伸展引導。有的話海浪先讓路 */
   LIFE.noisy = function () { return !!(document.querySelector('dialog.alarm[open], dialog[open] :is(.fig-run, .log-rh, .log-night)') || LIFE.track && LIFE.track.live() || window.speechSynthesis && speechSynthesis.speaking); };
+  /* 房間要不要畫、後面墊什麼：在房間裡才畫；別的頁、或開著一張紙（LIFE.sheet 的 paper）時房間休息，墊離開那一刻的樣子 */
+  var stage = LIFE.stage = function (fresh) { var held = LIFE.pa.held(), home = cur === 'home' && !held; document.documentElement.dataset.at = home ? 'home' : 'page'; if (window.HOUSE) window.HOUSE.show(home); LIFE.pa.on(!!LIFE.pages[cur].paper || held, fresh, !home); };
   function where() { var id = location.hash.slice(1); return LIFE.pages[id] ? id : 'home'; }
   async function draw(id, move) {
     var P = LIFE.pages[id], my = ++turn;
     if (cur && cur !== id && LIFE.pages[cur].leave) LIFE.pages[cur].leave();
-    var changed = cur !== id; cur = id; nav(); document.documentElement.dataset.at = id === 'home' ? 'home' : 'page'; if (window.HOUSE) window.HOUSE.show(id === 'home'); LIFE.pa.on(!!P.paper, changed, id !== 'home');
+    var changed = cur !== id; cur = id; nav(); stage(changed);
     var body = h('div', { class: 'pg pg-' + id }), top = P.paper ? LIFE.pa.top() : P.bare ? null : h('header', { class: 'top' }, h('div', { class: 'dt' }, h('h1', null, P.title), h('p', { class: 'm', id: 'sub' }, P.sub ? P.sub() : '')), h('div', { class: 'r', id: 'pill' }));
     try {
       var got = P.tables && P.tables.length ? await LIFE.store.read(P.tables) : null; if (my !== turn) return;
