@@ -62,7 +62,7 @@ export function makeShell(H, a) {
  void main(){ ${CAMP} vec3 a; vec3 n=abs(vN); float gloss=0., tsh=0.; vec2 tnr=vec2(0.);
    ${chain}
    a=a*a*(a*.305+.682)+a*.0125;
-   vec2 lu=vUv+(vec2(hash(gl_FragCoord.xy*.37+.5),hash(gl_FragCoord.yx*.41+9.5))-.5)*.0011; /* 每一點隨機偏一點點取，亮度的階梯化成細顆粒 */
+   vec2 lu=vUv+(vec2(hash(gl_FragCoord.xy*.37+.5),hash(gl_FragCoord.yx*.41+9.5))-.5)*.0004; /* 每一點隨機偏一點點取，亮度的階梯化成細顆粒 */
    vec3 l=vec3(0.); if(w.x>0.) l+=lit(lm0,lc0,lu)*lmax.x*w.x; if(w.y>0.) l+=lit(lm1,lc1,lu)*lmax.y*w.y; if(w.z>0.) l+=lit(lm2,lc2,lu)*lmax.z*w.z;
    l=lcol(l); vec3 col=a*l; vec3 V=normalize(vP-camP);
    if(gloss>0.&&vN.z>.5){ vec3 r=reflect(V,vec3(0.,0.,1.)); if(r.y>.02){ float t=(${WIN.y.toFixed(2)}-vP.y)/r.y;
