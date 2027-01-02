@@ -167,11 +167,21 @@ row('載入', '等太久：有上次的結果就能先看', async () => { let c 
 // ---- 用量 ----
 var usage = d => d[CAL.personal].push(allDay('uz', -5, '週用量｜2026-03-06 21:00 起', '2026-03-07 10:00｜現況｜週 3%｜x\n2026-03-09 08:00｜現況｜週 12%｜x\n2026-03-10 08:00｜現況｜週 26%｜x\n2026-03-11 08:55｜現況｜週 44%｜x'));
 only('用量', '剩多少、今天還能用、照理、預估、該更新了，數字等於舊版', async u => {
-  const t = await u.text('.uc'); assert.match(t, /還剩[\s\S]*5\d[\s\S]*點/); assert.match(t, /今天還能用[\s\S]*點/); assert.match(t, /照理 \d+/); assert.match(t, /照目前速度/); assert.match(t, /該更新了/);
+  const t = await u.text('.uc'); assert.match(t, /這週還剩[\s\S]*5\d 點/); assert.match(t, /今天還能用[\s\S]*點/); assert.match(t, /照理 \d+/); assert.match(t, /照目前速度/); assert.match(t, /該更新了/);
   const x = await u.page.evaluate(() => { const o = uzlState(), l = uzLock(model.today, o.E.u); return { n: l.n, ex: uzExp(SM.nowTaipei()), s: uzProj(o.L.u, o.L.dt + ' ' + o.L.at).outS }; }); assert.ok(t.includes('今天用到這裡就停') && t.includes(x.n + '%') && t.includes('照理 ' + x.ex) && t.includes(x.s), JSON.stringify(x));
   await u.nv('pop', 'usage'); assert.equal(await u.count('#lay svg.ch polyline'), 3);
 }, { seed: usage });
-only('用量', '手機右上角小圓圈，點了看全部', async u => { assert.match(await u.page.evaluate(() => document.querySelector('.ug').getAttribute('aria-label')), /還剩 \d+ 點/); assert.equal(await u.text('.ug b'), await u.page.evaluate(() => String(NV.uz().left))); await u.click('.ug'); assert.match(await u.lay(), /這週走勢/); }, { seed: usage, mobile: true });
+only('用量', '手機右上角小圓圈是今天還能用幾點，點了看全部', async u => { assert.match(await u.page.evaluate(() => document.querySelector('.ug').getAttribute('aria-label')), /這週還剩 \d+ 點/); assert.equal(await u.text('.ug b'), await u.page.evaluate(() => { const o = uzlState(); return NV.uNum(uzLock(model.today, o.E.u).n - Math.round(o.E.u)); })); await u.click('.ug'); assert.match(await u.lay(), /這週走勢/); }, { seed: usage, mobile: true });
+// 大字＝今天停在減已用（工單 DAY-005）：夠用、剛好、超過、早上就用完、週五重置後沒有停止點
+for (const mobile of [false, true]) only('用量', '大字是今天還能用幾點，超過是負數紅字' + (mobile ? '（手機）' : ''), async u => {
+  const look = lk => u.page.evaluate(([lk, mobile]) => { const old = window.uzLock; window.uzLock = () => lk; const d = document.createElement('div'); d.innerHTML = mobile ? NV.uRing() : NV.uCard(); window.uzLock = old; const b = d.querySelector(mobile ? '.ug' : '.ub > b'), a = d.querySelector('.ug .a'); return { n: d.querySelector(mobile ? '.ug b' : '.ub > b').textContent, hot: b.classList.contains(mobile ? 'low' : 'hot'), arc: a ? +a.getAttribute('stroke-dasharray').split(' ')[0] / (2 * Math.PI * 19) : 0, label: mobile ? '' : d.querySelector('.ub > span').textContent }; }, [lk, mobile]);
+  const used = await u.page.evaluate(() => NV.uz().u), M = '\u2212', near = (a, b) => assert.ok(!mobile || Math.abs(a - b) < 0.01, a + ' ' + b);
+  let r = await look({ n: used + 3, base: used - 4 }); assert.equal(r.n, '3'); assert.equal(r.hot, false); near(r.arc, 4 / 7); if (!mobile) assert.equal(r.label, '今天還能用');
+  r = await look({ n: used, base: used - 4 }); assert.equal(r.n, '0'); assert.equal(r.hot, false); near(r.arc, 1);
+  r = await look({ n: used - 2, base: used - 9 }); assert.equal(r.n, M + '2'); assert.equal(r.hot, true); near(r.arc, 1);
+  r = await look({ n: null, base: 95 }); assert.equal(r.n, String(95 - used)); assert.equal(r.hot, true); near(r.arc, 1);
+  r = await look(null); assert.equal(r.n, mobile ? '－' : String(95 - used)); assert.equal(r.hot, false); near(r.arc, 0); if (!mobile) assert.equal(r.label, '這週還剩');
+}, { seed: usage, mobile });
 only('用量', '用到 70%：多一顆檢討對話', async u => { assert.match(await u.text('.uc'), /開用量檢討對話/); assert.match(await u.text('.uc'), /建議模型會降成/); }, { seed: d => { usage(d); d[CAL.personal].at(-1).description += '\n2026-03-11 09:55｜現況｜週 72%｜x'; } });
 
 // ---- 新增 ----
