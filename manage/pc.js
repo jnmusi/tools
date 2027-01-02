@@ -56,9 +56,10 @@ function nowBody(wide,out0){ var M=MG.M, bar=wide?function(){ return ''; }:C.wee
   if(d&&!(kp.isTry&&d.submitted)){ var x=MG.nctx(lk); if(!x.live)return out(L+C.editorHtml(lk),C.otherSlotCard(lk)+miss()+bar());
     return out(L+C.sentBar(x)+C.lockHero(C.heroHtml(x))+C.liveLate(x)+C.numsHtml(x)+C.nextCard(x)+C.feedHtml(x),stepsCard(x)); }
   if(kp.isTry&&d&&d.submitted)return out(L+C.trySentCard(lk),bar());
-  if(M.byKey[lk])return out(L+C.resultCard(lk)+miss(),C.otherSlotCard(lk)+bar());
+  var rc=C.recapCard(lk), oth=rc?'':C.otherSlotCard(lk); L=rc+L; /* v14.11.2 平板還留著早上的總結：那張卡放最上面（工單 SK-031） */
+  if(M.byKey[lk])return out(L+C.resultCard(lk)+miss(),oth+bar());
   if(!kp.isTry&&kp.date===M.today&&C.noRegDay(M.today))return L?out(L,C.weekendCard(M.today)+miss()+bar()+tryBtn()):out(C.weekendCard(M.today)+miss()+tryBtn(),bar());
-  return out(L+C.idleCard(lk)+miss()+tryBtn(),C.otherSlotCard(lk)+bar()); }
+  return out(L+C.idleCard(lk)+miss()+tryBtn(),oth+bar()); }
 
 /* ---------- 紀錄：左邊兩週表，右邊直接看明細 ---------- */
 function logSel(){ var M=MG.M, r=''; if(!M)return ''; if(V.logSel&&M.byKey[V.logSel])return V.logSel; M.days14.some(function(x){ r=x.N?x.date+'|N':x.M?x.date+'|M':''; return !!r; }); return r; }

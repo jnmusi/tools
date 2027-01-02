@@ -422,6 +422,9 @@ function resultCard(key){ var M=MG.M, s=M.byKey[key], kp=MG.fkParts(key), per=(s
     +(tg===true?'<div class="echo"><span class="ok">'+IC.chk+'平板已收到</span></div>':(tg===false&&MG.tabletState().known)?'<div class="echo"><span class="dim">平板還沒收到</span></div>':'')
     +(MG.sumOpen(kp.date,kp.slot)?btn('sumend','結束回顧（平板回到等待畫面）','big b-pri',dA({key:key})):'') /* v14.11.0 平板的總結留到大人按這顆（工單 SK-025） */
     +'<div class="g2">'+btn('sheet','看明細','opt',dA({s:'detail',key:key}))+btn('reopen','改這一格','opt',dA({key:key}))+'</div></div>'; }
+/* v14.11.2 早上一送出，「現在」頁就改看今晚，剛送出的那張卡不會出現，「結束回顧」按不到（工單 SK-031）：
+   平板還留著另一格的總結時，那張卡放最上面，按了「結束回顧」才收；那一格又有修改還沒更新時照舊用另一格的小卡 */
+function recapCard(lk){ var kp=MG.fkParts(lk), o=kp.slot==='M'?'N':'M', ok=kp.date+'|'+o; return !kp.isTry&&MG.M.byKey[ok]&&!MG.fdGet(ok)&&UI.writing!==ok&&MG.sumOpen(kp.date,o)?resultCard(ok):''; }
 function trySentCard(key){ var d=MG.fdGet(key)||{}, x=MG.nctx(key), sum=(UI.trySent&&UI.trySent.sum)||(RUN.lastSlotDone&&RUN.lastSlotDone['try']?RUN.lastSlotDone.sum:null)||MG.slotSummary(x,x.d);
   return '<div class="card idlecard tryl"><div class="irow"><div class="grow"><div class="lab">試跑送出（沒寫日曆）</div><div class="wbig">'+STAR+' '+sum.stars+'<small> / '+sum.full+'</small></div></div><span class="badge todo">試跑</span></div>'
     +'<div class="sum"><span>超時的步驟</span><b>'+esc((sum.over||[]).join('、')||'沒有')+'</b></div>'
@@ -456,9 +459,10 @@ function nowHtml(){ var M=MG.M; V.tick=[]; if(!M)return '<div class="card"><div 
     return h+'<div class="card idlecard"><div class="t">'+esc(tl)+'</div><div class="hsub">舊制的格照時間記，送出時由大人選星數</div>'+btn('page',(d?'繼續記':'開始記')+(kp.slot==='M'?'今早':'今晚'),'big b-pri wide',dA({key:lk}))+'</div>'+otherSlotCard(lk)+missAlert()+tryRow(); }
   if(d&&!(kp.isTry&&d.submitted)){ var x=MG.nctx(lk); if(!x.live)return h+editorHtml(lk); return h+sentBar(x)+liveCellHtml(x); }
   if(kp.isTry&&d&&d.submitted)return h+trySentCard(lk);
-  if(M.byKey[lk])return h+resultCard(lk)+otherSlotCard(lk)+missAlert()+weekBar();
+  var rc=recapCard(lk), oth=rc?'':otherSlotCard(lk); h=rc+h; /* v14.11.2 */
+  if(M.byKey[lk])return h+resultCard(lk)+oth+missAlert()+weekBar();
   if(!kp.isTry&&kp.date===M.today&&noRegDay(M.today))return h+weekendCard(M.today)+missAlert()+weekBar()+tryRow(); /* v13.3.0 週末合卡 */
-  return h+idleCard(lk)+otherSlotCard(lk)+missAlert()+weekBar()+tryRow(); }
+  return h+idleCard(lk)+oth+missAlert()+weekBar()+tryRow(); }
 /* v13.7.3 試跑中「現在」頁最上面：正式的那格被擋住的說明，點了開抽屜（轉成正式／結束試跑） */
 function tryNote(kp){ var nm=kp.slot==='M'?'今早':'今晚'; return '<button type="button" class="alert tryalert" data-a="sheet" data-s="tryBusy">試跑中：下面記的是試跑，不算正式的'+nm+'。按這裡轉成正式或結束試跑，才能記正式的 ›</button>'; }
 function tryAskNote(){ return '<button type="button" class="alert tryalert" data-a="tryask">剛才的試跑（'+(UI.tryAsk.slot==='M'?'今早':'今晚')+'，'+(UI.tryAsk.n||0)+' 步）還沒處理：按這裡回到試跑、轉成正式或結束 ›</button>'; }
@@ -1086,7 +1090,7 @@ if(SUBS.indexOf(HASH)>=0)hashDone();
 window.addEventListener('hashchange',function(){ var h=String(location.hash||'').slice(1); if(SUBS.indexOf(h)<0)return; hashDone(); MG.leaveEdit(); V.tab='cfg'; V.sub=h; V.sheet=null; V.page=null; if(window.MG_PAGES)window.MG_PAGES.leave(h); renderAll(); });
 if(window.MG_PC){ PCV=window.MG_PC({V:V,A:A,$:$,MQ:MQ,WQ:WQ,WIDE:WIDE,logTable:logTable,IC:IC,STAR:STAR,btn:btn,dA:dA,T:T,starSfx:starSfx,shortName:shortName,slotName:slotName,pillHtml:pillHtml,slotChip:slotChip,dots:dots,starTab:starTab,cfgHtml:cfgHtml,cfgList:cfgList,moneyHtml:moneyHtml,weekParts:weekParts,goalBar:goalBar,
   logHtml:logHtml,detailSheet:detailSheet,remindSheet:remindSheet,drawPage:drawPage,tryBar:tryBar,openSheet:openSheet,renderSheet:renderSheet,render:renderAll,todoList:todoList,nextOf:nextOf,stripDefs:stripDefs,
-  groundCard:groundCard,heroHtml:heroHtml,lockHero:lockHero,liveLate:liveLate,nextCard:nextCard,numsHtml:numsHtml,feedHtml:feedHtml,tryNote:tryNote,tryAskNote:tryAskNote,settleCard:settleCard,satCard:satCard,sentBar:sentBar,editorHtml:editorHtml,trySentCard:trySentCard,resultCard:resultCard,otherSlotCard:otherSlotCard,missAlert:missAlert,weekBar:weekBar,weekendCard:weekendCard,noRegDay:noRegDay,idleCard:idleCard}); }
+  groundCard:groundCard,heroHtml:heroHtml,lockHero:lockHero,liveLate:liveLate,nextCard:nextCard,numsHtml:numsHtml,feedHtml:feedHtml,tryNote:tryNote,tryAskNote:tryAskNote,settleCard:settleCard,satCard:satCard,sentBar:sentBar,editorHtml:editorHtml,trySentCard:trySentCard,resultCard:resultCard,recapCard:recapCard,otherSlotCard:otherSlotCard,missAlert:missAlert,weekBar:weekBar,weekendCard:weekendCard,noRegDay:noRegDay,idleCard:idleCard}); }
 renderAll();
 MG.start();
 })();
