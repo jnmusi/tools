@@ -44,10 +44,25 @@ jobs:
         env: { REPORT: /tmp/report.md }
       - run: npm run day
         working-directory: tests
-      - run: npm run life
+      - run: npm run life:rules
         working-directory: tests
       - if: always()
         run: '[ -f /tmp/report.md ] && cat /tmp/report.md >> "$GITHUB_STEP_SUMMARY" || true'
+  life:
+    name: 生活節奏情境（${{ matrix.part }}/6）
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: { part: [1, 2, 3, 4, 5, 6] }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: npm ci
+        working-directory: tests
+      - run: npm run life:page
+        working-directory: tests
+        env: { SHARD: '${{ matrix.part }}/6' }
   live:
     name: 線上版號等於這次的版號
     if: github.ref == 'refs/heads/main'
