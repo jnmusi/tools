@@ -116,7 +116,7 @@
   function lateSheet() {
     LIFE.store.read('foods').then(function (d) {
       var sel = { n: {}, own: [] }; E.now.late.forEach(function (x) { if (x.code) sel.n[x.code] = x.n; else sel.own.push(Object.assign({}, x)); });
-      var L = E.list(sel, d.foods.map(E.whole), function () {}), w = LIFE.sheet({ title: '補上吃了什麼', sub: '照端上來的份量選', body: L, foot: [LIFE.btn('手填一樣', L.typeIn), LIFE.btn('就這些', function () { E.patch({ late: L.chosen() }); w.close(); LIFE.refresh(); }, 'p')] });
+      var L = E.list(sel, d.foods.map(E.whole), function () {}), w = LIFE.sheet({ title: '補上吃了什麼', sub: '照端上來的份量選', body: L, foot: [LIFE.btn('加一道', L.typeIn), LIFE.btn('就這些', function () { E.patch({ late: L.chosen() }); w.close(); LIFE.refresh(); }, 'p')] });
     }).catch(function () { LIFE.toast('現在讀不到常吃清單，等一下再試', { bad: true }); });
   }
 

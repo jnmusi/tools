@@ -93,4 +93,11 @@ export default ({ demo, google, assert }) => {
     if (size === 'phone' && scheme === 'dark') await t.page.setViewportSize({ width: 384, height: 690 }); await t.tick(200); await t.fill('這餐點了什麼', MEAL); await see('打點了什麼', '1打點了什麼'); await t.btn('請 AI 算'); await t.tick(4 * S); await see('等報告', '2等報告'); await clip(t, R.missing); await toPaste(t); await t.tick(4 * S); await see('有問題的報告', '3有問題的報告'); await t.click('.eat-look'); await sheet('要看的地方', '4要看的地方'); await shut(); await t.click('.eat-row', '滷豆腐'); await sheet('改一樣', '5改一樣'); await shut();
     await t.btn('換一份'); await sheet('換一份', '6換一份'); await t.btn('重新貼報告'); await clip(t, R.exact); await t.tick(100); if (await t.count('dialog')) await shut(); await t.btn('換一份'); await t.btn('重新貼報告'); await t.tick(4 * S); await see('報告', '7報告'); await t.time(); const chew = async () => { for (let i = 0; i < 3; i++) await t.click('[aria-label="少 5 分鐘"]'); }; await chew(); await sheet('比預計久', '9比預計久'); await t.btn('先吃', '.eat-short'); await sheet('先吃幾成', '9先吃幾成'); await shut(); await see('先吃幾成的那一列', '9先吃幾成2'); await go(t); await t.tick(4 * S); await see('照順序吃', '10照順序吃'); await t.click('.eat-nb'); await sheet('全部的順序', '11全部的順序'); await shut(); await t.btn('暫停'); await see('暫停', '12暫停');
   }, { size, scheme, at: 'eat', init: DEVICE });
+  google('吃飯入口', '一次附好幾張照片、連加兩道：都留在這一餐，剛加的看得到；清空字和照片後「請 AI 算」收起來', async t => {
+    assert.match(await t.text('.eat-pic'), /可選多張/); assert.equal(await t.count('.eat-askb .b:not(.eat-pic):not(.eat-plus)'), 0);
+    await t.page.locator('input[aria-label="附照片"]').setInputFiles([1, 2, 3].map(n => ({ name: n + '.png', mimeType: 'image/png', buffer: PNG }))); await t.until(() => document.querySelectorAll('.eat-th img').length === 3, '三張照片');
+    for (const n of ['編的甲', '編的乙']) { await t.click('.eat-plus'); await t.fill('名稱', n); await t.btn('加入這一餐', 'dialog'); await t.tick(200); }
+    assert.match(await t.text('.eat-sum'), /選了 2 樣/); assert.ok(await t.run(() => { const r = document.querySelector('.eat-item').getBoundingClientRect(), b = document.querySelector('.pa-in').getBoundingClientRect(); return r.top >= b.top - 1 && r.bottom <= b.bottom + 1; }), '剛加的那一道要看得到');
+    for (let n = 0; n < 3; n++) await t.click('.eat-th button'); await t.tick(200); assert.equal(await t.count('.eat-askb .b:not(.eat-pic):not(.eat-plus)'), 0);
+  }, { at: 'eat' });
 };

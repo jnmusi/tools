@@ -21,7 +21,7 @@ export default ({ demo, google, assert }) => {
   google('吃飯', '開吃前看得到今天幾餐、熱量與蛋白質合計；沒填齊的寫「至少」，昨天的不算', async t => {
     const s = await t.text('.eat-today'); has(s, /今天記了 2 餐，420 大卡/); await t.click('.eat-today'); has(await t.text('dialog'), /合計 .*420 大卡，蛋白質 至少 12 克/);
   }, world({ meals: [meal('m1', { energy_kcal: 320, protein_g: 12 }), meal('m2', { energy_kcal: 100 }, { source: 'muse' }), meal('m0', { energy_kcal: 999 }, { occurred_at: '2026-03-10T12:10:00+08:00', local_date: '2026-03-10' })] }));
-  google('吃飯', '選兩樣、調份量、手填一樣（熱量空著），開始就寫進餐點與品項', async t => {
+  google('吃飯', '選兩樣、調份量、加一道（熱量空著），開始就寫進餐點與品項', async t => {
     await t.click('.eat-name', '芋頭粥'); await t.click('.eat-name', '蒸南瓜'); await t.click('[aria-label="增加芋頭粥的份量"]'); await t.btn('手填'); await t.fill('名稱', '涼拌豆干'); await t.btn('加入這一餐');
     has(await t.text('.eat-sum'), /選了 3 樣，至少 540 大卡，蛋白質 至少 17 克/); await t.pick('餐別', '午餐'); await go(t);
     const [m] = t.fake.rows('meals'), I = t.fake.rows('meal_items'); eq([m.title, m.meal_type, m.eaten_pct, m.energy_kcal, m.protein_g, m.is_nutrition_complete, m.source, m.occurred_at.slice(0, 16)], ['涼拌豆干、芋頭粥、蒸南瓜', 'lunch', 100, 540, 17, false, 'life_page', T0]);
