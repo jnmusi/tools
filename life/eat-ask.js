@@ -19,7 +19,7 @@
   if (!LIFE.demo) window.addEventListener('storage', function (e) { if (e.key !== 'life-' + KEY) return; E.ask = LIFE.keep(KEY) || null; if (location.hash === '#eat' && !E.now && !document.querySelector('dialog[open]') && !(document.activeElement && document.activeElement.closest('.eat-ask'))) PX.load().then(LIFE.refresh); });
 
   /* ---------- 照片：先縮小、去掉拍攝資訊（LIFE.photo.shrink），存這台。這一餐的和問清單的各放一個庫，互不相干 ----------
-     E.pics({ db, alt, onadd 加了一張（先把問到一半的記下來） }) → { list(), busy(), ready, thumbs(draw), add(files, draw), files(), drop(), load() } */
+     E.pics({ db, alt, onadd 加了一張（先把問到一半的記下來） }) → { list(), busy(), ready, thumbs(draw), add(files), files(), drop(), load() } */
   E.pics = function (o) {
     var pics = [], work = 0, dbP = null, P = {};
     var db = function () { if (!dbP) { dbP = new Promise(function (ok, no) { var r = indexedDB.open(o.db, 1); r.onupgradeneeded = function () { r.result.createObjectStore('p', { keyPath: 'k' }); }; r.onsuccess = function () { ok(r.result); }; r.onerror = function () { no(r.error); }; }); dbP.catch(function () { dbP = null; }); } return dbP; };

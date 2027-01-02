@@ -352,7 +352,7 @@ try {
   clearTimeout(late);
 } catch (e) {
   if (!/沒有 WebGL|太舊/.test(e.message)) console.warn(e);
-  await fail(e.message);
+  if (!H.loaded) await fail(e.message); // 載入途中中斷、後來接回來的就不管逾時
 }
 
 async function start() {
@@ -434,6 +434,7 @@ async function start() {
   Object.assign(H, {scene, cam, renderer, META, U, V3, hex: lights.hex, ease: walk.ease, wrap: walk.wrap, pick: new THREE.Raycaster()});
   const veil = stage.querySelector('.h-veil');
   W = walk.makeWalk(H, veil);
+  H.spots = () => W.SPOTS;
   const lit = lights.makeLight(H, first),
     shell = shells.makeShell(H, load.unpack(shellRaw, META.shell)),
     stepDoor = doors.makeDoor(H),
@@ -625,15 +626,26 @@ async function start() {
   /* 手機把 App 放到背景時，系統會把繪圖收回去；還回來以後材質和程式 three.js 會自己重送，這裡把房間接著畫 */
   let broke = null;
   canvas.addEventListener('webglcontextrestored', async () => {
-    if (!broke || !H.loaded || H.frozen !== 'none') return;
+    if (!broke || H.frozen !== 'none') return;
     await renderer.compileAsync(scene, cam).catch(() => {});
     if (!broke || renderer.getContext().isContextLost()) return;
-    const {mode, walk} = broke;
+    const {walk} = broke,
+      mode = broke.mode;
     broke = null;
     pic = '';
     H.frozen = '';
     H.mode = mode;
-    if (walk && W.SPOTS[st.spot]) W.here(W.SPOTS[st.spot]); // 走到一半中斷的，直接站到那裡
+    if (!H.loaded) {
+      light = lit; // 載入途中就中斷的，從這裡接手，不再走進門
+      addLight = add;
+      H.loaded = true;
+    }
+    /* 走到一半中斷的、中斷時用選單換過地方的：人直接站到那裡 */
+    const P = W.SPOTS[st.spot];
+    if (P && (walk || Math.hypot(st.x - P.pos[0], st.y - P.pos[1], st.z - P.pos[2]) > 0.02)) {
+      Object.assign(st, {x: P.pos[0], y: P.pos[1], z: P.pos[2], yaw: P.yaw, pitch: P.pitch, vy: 0, vp: 0});
+      W.here(P);
+    }
     times = [];
     fit();
     draw(0, performance.now());
@@ -656,10 +668,10 @@ async function start() {
   if (!ready) Object.assign(st, {x: D.pos[0], y: D.pos[1], z: D.pos[2], yaw: D.yaw, pitch: D.pitch});
   st.fov = lens();
   await renderer.compileAsync(scene, cam).catch(() => {});
-  if (H.frozen) return;
+  if (H.frozen || H.loaded) return;
   draw(0, performance.now());
   await new Promise(ok => (document.hidden ? ok() : requestAnimationFrame(() => requestAnimationFrame(ok))));
-  if (H.frozen) return; // 載入途中繪圖中斷或逾時，已經換成靜態圖
+  if (H.frozen || H.loaded) return; // 載入途中繪圖中斷或逾時，已經換成靜態圖；或已經從中斷接回來
   light = lit;
   addLight = add;
   H.loaded = true;

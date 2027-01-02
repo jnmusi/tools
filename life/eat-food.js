@@ -111,7 +111,7 @@
 
   var warnP = function () { var t = E.sheetWarn(); return t ? h('p', { class: 'm eat-send' }, t) : null; };
   function drawPick() {
-    var a = E.fa, ths = h('span', { class: 'eat-ths' }), pic = function () { LIFE.fill(ths, PX.thumbs(pic), PX.busy() ? h('small', { class: 'm' }, '縮小中…') : null); }; PX.ready.then(pic);
+    var a = E.fa, ths = h('span', { class: 'eat-ths' }), pic = function () { LIFE.fill(ths, PX.thumbs(pic), PX.list().length > 3 ? h('small', { class: 'm eat-all' }, '共 ' + PX.list().length + ' 張') : null, PX.busy() ? h('small', { class: 'm' }, '縮小中…') : null); }; PX.ready.then(pic);
     var rest = foods.filter(function (f) { return !a.items.some(function (x) { return x.code === f.food_code; }); }).sort(function (x, y) { return big(y) - big(x); });
     var rows = a.items.map(function (x) {
       var f = foodOf(x), t = LIFE.text({ label: nameOf(x) + '的店家或份量', placeholder: '店家、份量（可不填）', value: x.note }); t.el.addEventListener('input', function () { x.note = t.el.value.trim(); patch({}); });
