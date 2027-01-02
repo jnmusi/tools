@@ -91,7 +91,7 @@
     else { var N = day('naps'), sum = N.reduce(function (n, r) { return n + (r.duration_min || 0); }, 0), slept = sum ? LIFE.mins(sum) : '還沒記幾點醒'; F.nap = N.length ? { tag: [h('b', null, h('i', null, '午休'), slept)], say: '記午休。今天' + (sum ? '睡了 ' : '') + slept } : plain('午休', '記午休，今天還沒睡', '還沒睡'); }
     /* 花費由 LIFE.money 給；讀不到就只寫「花費」，不寫數字 */
     var Y = LIFE.money || {}, get = function (k) { try { var x = Y[k] && Y[k](); return x && typeof x.total === 'number' ? x : null; } catch (e) { console.warn(e); return null; } }, say = function (n) { return Y.say ? Y.say(n) : LIFE.fmt(n) + ' 元'; }, spent = get('today'), month = get('month'), far = spent && spent.other ? spent.other.reduce(function (n, x) { return n + x.count; }, 0) : 0, mon = month && month.count ? '本月 ' + say(month.total) : '';
-    F.money = spent && (spent.count || far) ? { tag: [h('b', null, h('i', null, '今天花'), say(spent.total)), small(far ? '另有外幣 ' + far + ' 筆' : mon)], say: '花費。今天花了 ' + say(spent.total) + '，' + spent.count + ' 筆' + (far ? '，另有外幣 ' + far + ' 筆' : '') + (mon ? '；' + mon : '') } : { tag: [h('b', null, h('i', null, '花費'), spent ? h('em', null, '今天還沒花') : null), small(mon)], no: true, say: '記花費' + (spent ? '，今天還沒記' : '') + (mon ? '；' + mon : '') };
+    if (no('expenses')) F.money = lost('花費'); else F.money = spent && (spent.count || far) ? { tag: [h('b', null, h('i', null, '今天花'), say(spent.total)), small(far ? '另有外幣 ' + far + ' 筆' : mon)], say: '花費。今天花了 ' + say(spent.total) + '，' + spent.count + ' 筆' + (far ? '，另有外幣 ' + far + ' 筆' : '') + (mon ? '；' + mon : '') } : { tag: [h('b', null, h('i', null, '花費'), spent ? h('em', null, '今天還沒花') : null), small(mon)], no: true, say: '記花費' + (spent ? '，今天還沒記' : '') + (mon ? '；' + mon : '') };
     return F;
   }
   /* 進行中的事：吃飯、午休。蓋過平常的名稱，按下去就回到那裡 */
@@ -125,7 +125,7 @@
       var L = rows.filter(function (x) { return cat === 'all' || x.K.cat === cat; });
       LIFE.fill(box, L.map(function (x) { var c = G.cats.find(function (y) { return y[0] === x.K.cat; }), k = (x.r._rows || [x.r]).reduce(function (n, r) { return n + LIFE.photo.list(x.t, r.id, d.photos).length; }, 0);
         return LIFE.row({ dot: c[2], time: LIFE.hm(x.r.occurred_at), name: x.K.name(x.r), sub: [x.K.sub ? x.K.sub(x.r) : '', k ? k + ' 張照片' : '', G.mine(x.r) || x.t === 'watch_daily' ? '' : G.from(x.r) + ' 記的'].filter(Boolean).join('・'), right: x.K.right ? x.K.right(x.r) : '', pending: (x.r._rows || [x.r]).some(function (r) { return r._pending; }), onclick: function () { G.open(x.t, x.r); } }); }),
-        !rows.length && !miss.length ? LIFE.empty(back ? '這一天沒有紀錄。' : '今天還沒有紀錄，點上面任何一項開始。') : null, miss.length ? h('p', { class: 'log-miss' }, '讀不到：' + miss.join('、')) : null);
+        !rows.length && !miss.length ? LIFE.empty(back ? '這一天沒有紀錄。' : '今天還沒有紀錄，點任何一項今天的數字就能記。') : null, miss.length ? h('p', { class: 'log-miss' }, '讀不到：' + miss.join('、')) : null);
     };
     draw();
     var step = function (n, text, icon) { var b = LIFE.icBtn(icon, text, function () { back += n; cat = 'all'; top = 0; LIFE.refresh(); }); b.disabled = back + n < 0 || back + n > 31; return b; };
