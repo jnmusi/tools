@@ -79,10 +79,17 @@ LIFE.eat = {};
   };
 
   /* ---- 花多少 ---- 可以略過。金額只存在花費表，餐點不另存；格子和寫法都在 log-money.js */
-  E.payBox = function (P) { return LIFE.money.box({ slim: true, value: P.spent, bill: function () { return E.billNow(P); }, onchange: function (v) { P.spent = v; P.touched = true; E.askTime(P); E.hold(P); } }); };
+  E.payBox = function (P) { return LIFE.money.box({ slim: true, value: P.spent, meal: function () { return E.payMeal(P); }, at: function () { var m = E.mealBy(E.payMeal(P)); return m ? Date.parse(m.occurred_at) : E.whenMs(P); }, bill: function () { return E.billNow(P); }, onchange: function (v) { P.spent = v; P.touched = true; E.askTime(P); E.hold(P); } }); };
+  /* 這個畫面的花費是哪一餐的：選好要吃的、正在問的（改內容時要還是同一餐才算） */
+  E.payMeal = function (P) { var a = E.ask, m; if (P && P.meal) return P.meal.id; if (!a) return null; if (a.step === 'typing' && a.made) { m = E.linked(); return m ? m.id : null; } return a.mealId || null; };
   /* 剛才記過一筆、問是不是這一餐的時候：放到最上面才看得到；沒有在問就留在清單下面，不擋路 */
-  E.payUp = function (body, box) { var see = function () { if (box.el.classList.contains('tight')) body.classList.add('payup'); }; see(); LIFE.store.read('expenses').then(function () { setTimeout(see, 0); }).catch(function () { /* 讀不到就不問 */ }); };
-  E.paid = function (m, v) { if (v && v.no) E.billNo(m.id); return v && v.use ? LIFE.money.attach(v.use, m.id) : v && v.amount ? LIFE.money.add({ amount: v.amount, pay: v.pay, acct: v.acct, meal: m.id, at: m.occurred_at, shop: m.place || v.shop }) : null; };
+  E.payUp = function (body, box) { var see = function () { if (box.el.classList.contains('tight') || box.el.querySelector('.mny-bill:not([hidden])')) body.classList.add('payup'); } /* 照片上讀到的金額也是：要看得到才按 */; see(); LIFE.store.read('expenses').then(function () { setTimeout(see, 0); }).catch(function () { /* 讀不到就不問 */ }); };
+  /* 一餐已經有花費就不再加一筆：本來就看著那一筆改的照改，不知道有的告訴他 */
+  E.paid = function (m, v) {
+    if (!v) return null; if (v.no) E.billNo(m.id); if (v.use) return LIFE.money.attach(v.use, m.id);
+    var had = LIFE.money.linked(m.id); if (had.length) { if (v.was) LIFE.money.sync(m, v); else if (v.amount) setTimeout(function () { LIFE.toast('這一餐已經記過花費，沒有再記一筆'); }, 0); return LIFE.money.linked(m.id)[0] || null; }
+    return v.amount ? LIFE.money.add({ amount: v.amount, pay: v.pay, acct: v.acct, meal: m.id, at: m.occurred_at, shop: m.place || v.shop }) : null;
+  };
 
   /* ---- 開始 ---- o：{ spent 花多少（可沒有）, meal 已經記好的一餐（可沒有）, type, items, plan, until, title, extra, eat 拿來排順序的品項（不給就是 items）, cut 時間不夠先吃到幾成, onmeal(餐點) 寫好餐點以後 } */
   E.start = function (o) {

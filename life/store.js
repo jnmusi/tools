@@ -239,7 +239,7 @@ export function makeStore({ backend, storage, space, now = () => Date.now(), onl
   /** 試算表上這張表現在有幾列（這次讀到的） */
   const count = table => { need(table); return (raw.get(table) || []).length; };
   /** 別的入口有沒有在這一筆底下寫過（作廢的也算） */
-  const wrote = (table, id) => (raw.get(table) || []).some(r => r.source !== SOURCE && String(r[need(table).parent] ?? '') === id);
+  const wrote = (table, id, any) => (raw.get(table) || []).some(r => (any || r.source !== SOURCE) && String(r[need(table).parent] ?? '') === id);
   /**
    * 沒經過頁面、直接在對話裡叫 AI 改（或拿掉、作廢）清單已有的一道：先不動，等使用者決定。不分原本是誰寫的。
    * 回 [{ row 新的（轉好型別）, old 現在這一版, gone 要拿掉, bad }]，每個代號只給最後一次的。

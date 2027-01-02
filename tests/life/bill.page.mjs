@@ -40,11 +40,34 @@ export default ({ google, assert }) => {
     await t.btn('已經吃完'); await shot(t); await ans(t, B); has(await t.text('.mny-tie'), /1,265 元/); await t.btn('記下'); await t.tick(400); eq(t.fake.rows('expenses').length, 1);
     await t.run(() => { LIFE.eat.done = null; LIFE.refresh(); }); await t.tick(400); await t.click('.eat-bar'); await t.tick(200); await t.click('dialog .mny-tie'); await t.btn('記下', 'dialog'); await t.tick(500); eq(bought(t).slice(0, 2).concat(t.fake.rows('expenses').length), ['correct', 1265, 2]);
   }, W({ expenses: [rawRow('expenses', 'e1', '2026-03-11T09:00:00+08:00', { amount: 1265, currency: 'TWD', category_code: 'dining', category: '外食' })] }));
-  google('帳單', '寫得怪的不拿來填：外幣、兩個數字、沒數字、負數、零；像卡號的店名不收', async t => {
-    eq(await t.run(() => ['US$12', '1200～1300', '無', '-50', '0', '180', 'NT$ 1,180 元', '共 99.6 元'].map(LIFE.eat.billNum)), [null, null, null, null, null, 180, 1180, 100]);
+  google('帳單', '寫得怪的不拿來填：外幣、範圍、沒數字、負數、零、別的句子；像卡號的店名不收', async t => {
+    eq(await t.run(() => ['US$12', '1200～1300', '無', '-50', '0', '1200円', 'HK$88', 'S$12.5', '₩12000', '12000 韓元', '200 克', '180', 'NT$ 1,180 元', '$99.6', '１８０元', '180（含服務費 10%）'].map(LIFE.eat.billNum)), [null, null, null, null, null, null, null, null, null, null, null, 180, 1180, 100, 180, 180]);
+    eq(await t.run(() => ['帳單：無。飯／麵約 200 克', '沒有帳單：看照片／估 300 克', '油多。帳單：甲／180。', '帳單：甲／180', '帳單：甲／180，看照片', '帳單: 甲/1,180. 看照片', '【帳單：甲／180 元】看照片', '帳單：180。', '帳單：甲／2 人份／180。'].map(s => { const b = LIFE.eat.billIn(s); return [b && b.amount, b && b.shop, LIFE.eat.unbill(s)]; })),
+      [[null, null, '飯／麵約 200 克'], [null, null, '沒有帳單：看照片／估 300 克'], [null, null, '油多。帳單：甲／180。'], [180, '甲', null], [180, '甲', '看照片'], [1180, '甲', '看照片'], [180, '甲', '看照片'], [180, null, null], [180, '甲／2 人份', null]]);
     await t.btn('已經吃完'); await shot(t); await ans(t, '帳單：4111 1111 1111 1111／180。'); eq(await money(t), '180'); hasNot(await t.text('#main'), /4111/); await t.btn('記下'); await t.tick(400); eq(bought(t).slice(1, 3), [180, '']);
   }, W());
+  const quick = t => t.run(() => LIFE.money.add({ amount: 1265, meal: LIFE.eat.ask.mealId, shop: '巷口小館' })), n = t => t.fake.rows('expenses').length, again = async t => { await t.page.reload(); await t.inside(); await t.tick(400); };
+  google('帳單', '等的時候已經替這一餐記過花費：不會再記一筆', async t => {
+    await t.btn('已經吃完'); await shot(t); await quick(t); await t.tick(500); await ans(t, B); eq(await t.count('.mny-bill:not([hidden])'), 0); await t.btn('記下'); await t.tick(500); eq(n(t), 1);
+  }, W());
+  google('帳單', '改內容另外記一餐：上一餐的金額不會填過來', async t => {
+    await shot(t); await t.btn('改內容'); await ans(t, B); await t.run(() => { LIFE.eat.look(); }); await t.tick(600); await t.btn('另外記一餐'); await t.tick(300); eq(await money(t), '');
+  }, W());
+  google('帳單', '補記較早的一餐：照用餐的時刻找剛才快速記的那筆，先問不先填', async t => {
+    await t.run(() => { const E = LIFE.eat, P = E.pick || (E.pick = E.blank()); P.when = 'done'; P.at = { day: LIFE.date(), hm: '05:30' }; E.hold(P); LIFE.refresh(); }); await t.tick(300); await shot(t); await ans(t, B); has(await t.text('.mny-tie'), /1,265 元/); await t.click('.mny-tie'); await t.btn('記下'); await t.tick(500); eq([n(t), bought(t)[0]], [2, 'correct']);
+  }, W({ expenses: [rawRow('expenses', 'e1', '2026-03-11T05:50:00+08:00', { amount: 1265, currency: 'TWD', category_code: 'dining', category: '外食' })] }));
+  google('帳單', '選過怎麼付、重開頁再清掉：不會自己填回來，也不再提；花費作廢了也不再提', async t => {
+    await t.btn('已經吃完'); await shot(t); await ans(t, B); await t.pick('怎麼付', '青葉 Pay'); await again(t); eq(await money(t), '1265'); await t.fill('花多少', ''); await t.tick(100); await again(t); eq(await money(t), ''); await t.btn('記下'); await t.tick(500); eq(n(t), 0); await t.run(() => { LIFE.eat.done = null; LIFE.refresh(); }); await t.tick(400); eq(await t.count('.eat-bar'), 0);
+    await t.tick(4 * 3600e3); await t.btn('已經吃完'); await shot(t); await ans(t, B); await t.btn('記下'); await t.tick(500); eq(n(t), 1); await t.run(() => { const r = LIFE.store.peek('expenses').rows[0]; LIFE.store.correct('expenses', r.id, { void: true }); LIFE.eat.done = null; }); await t.tick(500); await again(t); eq([n(t), await t.count('.eat-bar')], [2, 0]);
+  }, W());
+  google('帳單', '別台剛替這一餐記過：點「記花費」前重讀，不多記', async t => {
+    await t.btn('已經吃完'); await shot(t); await t.btn('先記下，寫好會自己補上'); await t.run(() => { LIFE.eat.done = null; LIFE.refresh(); }); await ans(t, B); await t.run(() => LIFE.refresh()); await t.tick(400); const m = t.fake.rows('meals')[0].id;
+    t.fake.put('expenses', rawRow('expenses', 'e9', '2026-03-11T10:05:00+08:00', { amount: 1265, currency: 'TWD', category_code: 'dining', category: '外食', meal_id: m })); await t.click('.eat-bar'); await t.tick(600); eq([await t.count('dialog[open]'), await t.count('.eat-bar'), n(t)], [0, 0, 1]);
+  }, W());
+  google('帳單', '請對方重寫第一列：把帳單那一句一起帶去', async t => {
+    await shot(t); const f = FILL(MEALN); write(t, reply(await text(t), (k, i) => k === '假設' && !i ? B + '看照片' : k === '熱量' && !i ? '80卡' : f(k, i), 2)); await back(t); await t.tick(400); await t.btn('請對方重寫這 1 列'); await t.tick(300); has(await text(t), /第 1 列的 note 最前面原樣加上「帳單：巷口小館／1265。」/);
+  }, W());
   google('帳單', '貼回報告的那條路也一樣：有總額就先填', async t => {
-    await t.run(s => { LIFE.eat.ask = { step: 'done', text: '', at: Date.now(), rep: LIFE.eat.parseReport(s) }; LIFE.refresh(); }, R.exact.replace('店家：轉角麵舖', '店家：轉角麵舖\n帳單總額：250 元')); await t.tick(300); eq(await money(t), '250'); has(await t.text('.mny-bill'), /轉角麵舖/); await t.btn('先記下'); await t.tick(500); eq(bought(t).slice(1, 3), [250, '轉角麵舖']);
+    await t.page.setViewportSize({ width: 384, height: 700 }); await t.run(s => { LIFE.eat.ask = { step: 'done', text: '', at: Date.now(), rep: LIFE.eat.parseReport(s) }; LIFE.refresh(); }, R.exact.replace('店家：轉角麵舖', '店家：轉角麵舖\n帳單總額：250 元')); await t.tick(300); eq(await money(t), '250'); has(await t.text('.mny-bill'), /轉角麵舖/); await t.tick(200); assert.ok(await t.run(() => { const r = document.querySelector('.mny-bill').getBoundingClientRect(), e = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return e && !!e.closest('.mny-box'); }), '金額要看得到'); await t.btn('先記下'); await t.tick(500); eq(bought(t).slice(1, 3), [250, '轉角麵舖']);
   }, W());
 };

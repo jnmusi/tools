@@ -3,7 +3,7 @@
 .mny-box{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;min-height:48px;margin-bottom:18px}.mny-box .fl{white-space:nowrap}.mny-box .inp{min-height:40px;padding-block:5px;font-size:16px}.mny-had{font-weight:500}.mny-had small{display:block;font-weight:400;color:var(--mute);font-size:13px}
 /* 怎麼付、從哪裡扣並排；照片上讀到的那句自己一行 */
 .mny-how{display:flex;gap:8px;min-width:0;flex:1 0 100%}.mny-how[hidden]{display:none}.mny-how .inp{min-width:0;flex:1 1 0}.mny-ln .mny-how{flex-wrap:nowrap}.mny-ln .mny-how .inp{grid-column:auto;flex:1 1 0;max-width:none;min-width:0;min-height:40px;padding-block:5px;font-size:15px;margin:0}.mny-bill{flex-basis:100%;margin:0;color:var(--mute);font-size:13px;line-height:1.35}
-:is(.eat-food,.eat-end) .mny-box .mny-how select.inp{margin:0;min-height:44px;font-size:16px;padding-right:24px}.eat-end:has(.mny-how:not([hidden])) .pa-dish{width:min(220px,26dvh)}:is(.eat-food,.eat-end) .mny-bill{text-align:right}
+:is(.eat-food,.eat-end) .mny-box .mny-how select.inp{margin:0;min-height:44px;font-size:16px;padding-right:24px}@media(min-height:481px){.eat-end:has(.mny-how:not([hidden])) .pa-dish{width:min(220px,25dvh)}}:is(.eat-food,.eat-end) .mny-bill{text-align:right}
 /* 快速記一筆：數字最大，鍵盤在中間，其他的都先選好 */
 .mny-q{display:grid;gap:9px}.mny-sum{display:flex;align-items:center;gap:6px;color:var(--mute);font-size:14px;text-align:left;min-height:32px}.mny-sum svg{width:17px;rotate:-90deg}
 .mny-big{display:flex;align-items:baseline;justify-content:center;gap:10px;color:var(--mute);font-size:17px}.mny-big output{font-size:50px;font-weight:300;line-height:1.1;letter-spacing:-.02em;color:var(--ink)}.mny-big output.no{color:var(--mute);opacity:.55}.mny-big .inp{border-color:transparent;background-color:transparent;padding-left:4px;color:var(--mute);min-height:40px}
@@ -23,7 +23,7 @@
 .mny-tie{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:44px;padding:3px 6px 3px 14px;border-radius:14px;background:color-mix(in srgb,var(--sun) 20%,var(--sol));font-size:13.5px;text-align:left;line-height:1.35}.mny-tie span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mny-tie b{flex:none;font-weight:600;padding:5px 12px;border-radius:99px;background:var(--pri);color:var(--pi)}.mny-tie[aria-pressed=true] b{background:none;color:var(--acc)}
 @media(max-height:820px){.mny-q:has(.mny-tie:not([hidden])) .mny-sum{display:none}}
 @media(min-width:601px) and (max-height:820px){.mny-q:has(.mny-tie:not([hidden])) .mny-pad button{min-height:42px}}
-@media(max-height:760px){.mny-ln .mny-how .inp{min-height:36px;padding-block:2px}.mny-box{gap:4px 10px;min-height:40px}.mny-box .inp{min-height:36px;padding-block:3px}}
+@media(max-height:760px){.mny-q{gap:4px!important}.mny-more summary{min-height:30px!important;line-height:30px!important}.mny-ln .mny-how .inp{min-height:36px;padding-block:2px}.mny-box{gap:4px 10px;min-height:40px}.mny-box .inp{min-height:36px;padding-block:3px}}
 .mny-box.tight{flex-wrap:nowrap}.mny-box.tight>:is(.fl,.nu,.mny-how,.mny-bill){display:none}.mny-box.tight .mny-tie{flex:1}.mny-box.tight .b{flex:none}
 .mny-box.tight .mny-tie span{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25}
 @media(max-width:380px){.mny-facts.xs b{font-size:14px}.mny-facts.xs i{font-size:11px;margin-left:1px}.mny-facts.xs{gap:10px}}

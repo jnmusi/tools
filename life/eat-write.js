@@ -33,7 +33,7 @@
     var F = a.fix, rows = F ? F.map(function (x, i) { return line('meal_items', Object.assign({}, base, NUTX, { id: a.pre + LIFE.p2(i + 1), op: x.fix ? 'correct' : 'create', corrects_id: x.fix || '' })); }) : [line('meal_items', Object.assign({}, base, NUTX, { id: a.pre + '01' }))];
     var bill = !!pics && !F; /* 附了照片才請對方順便讀帳單 */
     return (F ? again(F) : ['請幫我算這一餐的營養，直接寫進我的試算表。']).concat(['', '【我吃的】' + LIFE.dayName(a.meal.local_date) + ' ' + LIFE.hm(at) + ' ' + E.typeName(a.meal.meal_type), E.noMoney(a.text) || '（看照片）'], E.together(a.people) ? [E.tableSay(a.people)] : [], pics ? ['（附 ' + pics + ' 張照片）'] : [], [''], how({ tab: 'meal_items', rowsay: F ? '只有這 ' + F.length + ' 列，照上面的順序。〔〕換成內容，其他照抄' : '一樣東西一列，便當、套餐拆開寫，湯和飲料也算。〔〕換成內容，其他照抄',
-      rows: rows, legend: (F ? '' : 'id 末兩碼從 01 起，第二樣 02、第三樣 03。') + '這一餐我已經記在 meals（' + a.meal.id + '），不要再新增 meals，合計我這邊會算。\n〔熱量〕大卡；〔蛋白質〕〔脂肪〕〔碳水〕〔纖維〕公克；〔鈉〕毫克，都是端上來的整份。〔份量〕約幾克。〔順序〕1 最先吃。〔假設〕一句：憑什麼估、哪裡沒把握' + (bill ? '\n照片裡有帳單或點餐明細時，01 那一列的 note 最前面加「帳單：店名／實付總額。」，例：帳單：巷口小館／180。只寫數字，' + E.coin() + '才寫；沒有就不要加' : ''),
+      rows: rows, legend: (F ? '' : 'id 末兩碼從 01 起，第二樣 02、第三樣 03。') + '這一餐我已經記在 meals（' + a.meal.id + '），不要再新增 meals，合計我這邊會算。\n〔熱量〕大卡；〔蛋白質〕〔脂肪〕〔碳水〕〔纖維〕公克；〔鈉〕毫克，都是端上來的整份。〔份量〕約幾克。〔順序〕1 最先吃。〔假設〕一句：憑什麼估、哪裡沒把握' + (bill ? '\n照片裡有帳單或點餐明細時，01 那一列的 note 最前面加「帳單：店名／實付總額。」，例：帳單：巷口小館／180。只寫數字，' + E.coin() + '才寫；沒有就不要加' : '') + (F || []).map(function (x, i) { return x.bill ? '\n第 ' + (i + 1) + ' 列的 note 最前面原樣加上「帳單：' + (x.bill.shop || '') + '／' + x.bill.amount + '。」' : ''; }).join(''),
       sample: line('meal_items', Object.assign({}, ex, EXN, { id: 'item_20010105_123000_exampl01', occurred_at: '2001-01-05T12:30:00+08:00', local_date: '2001-01-05', written_at: '2001-01-05T12:41:00+08:00', meal_id: 'meal_20010105_123000_example0', item_name: '芋頭炒麵', servings: 1, note: '照片看約一碗，油量用一般外食估', portion_desc: '一盤約 320 克', eat_order: 2 })) }), E.form(false, true, bill)).join('\n');
   };
   /* 常吃清單的幾道。L：[{ id, note 他補的, food 現在這一版 }]；fix 是請對方重寫時的清單 */
@@ -50,7 +50,7 @@
   };
   /* 重寫那幾列時的開頭。F：[{ name, why, fix 要更正的那一列（沒有就是重新附加） }] */
   var again = function (F) { return ['剛才寫進去的有 ' + F.length + ' 列沒收好，請只把這幾列重寫一次。原本的列不要動，編號改用下面新的：'].concat(F.map(function (x, i) { return (i + 1) + '. ' + (x.name || '沒有名稱的那一列') + '：' + x.why; })); };
-  E.fixList = function (L) { return L.map(function (b) { return { name: E.noMoney(b.row.item_name || b.row.food_name || ''), why: b.bad.map(E.whyText).join('；'), src: b.lost ? null : LIFE.log.from(b.row), fix: b.lost ? null : b.row.op === 'create' ? b.id : b.row.corrects_id, code: b.row.food_code }; }); };
+  E.fixList = function (L) { return L.map(function (b) { return { name: E.noMoney(b.row.item_name || b.row.food_name || ''), why: b.bad.map(E.whyText).join('；'), src: b.lost ? null : LIFE.log.from(b.row), fix: b.lost ? null : b.row.op === 'create' ? b.id : b.row.corrects_id, code: b.row.food_code, bill: E.billIn(b.row.note) }; }); };
   /* 送出去以前要讓他知道的一句話。放在按鈕旁邊，不收在展開裡 */
   E.sheetWarn = function () { return LIFE.env.sheet ? '會一起送出整份「生活數據」的網址。開得了它的 AI，也看得到身體感覺、花費這些分頁。' : ''; };
   /* 放進網址、或不寫試算表時用的短版：只要報告 */
@@ -60,24 +60,31 @@
 
   /* ---------- 照片上的帳單 ---------- 對方寫在品項備註最前面：「帳單：店名／金額。」。只拿來先填「花多少」，他按存才寫進花費
      他清掉不要的、已經有花費的就不再提 */
-  var BILL = /帳單\s*[:：]\s*([^／/\n]{0,60}?)\s*[／/]\s*([^。；;\n]*)[。；;]?\s*/, NOBILL = 'bill-no';
-  E.billNum = function (s) { s = String(s || '').normalize('NFKC'); if (/US|USD|美|JPY|日[圓幣元]|¥|€|EUR/i.test(s)) return null; var m = s.replace(/(\d),(?=\d{3}(?!\d))/g, '$1').match(/-?\d+(?:\.\d+)?/g); if (!m || m.length !== 1) return null; var n = Math.round(+m[0]); return n >= 1 && n <= 999999 ? n : null; };
-  E.unbill = function (note) { return String(note || '').replace(BILL, '').trim() || null; };
+  /* 只認備註最前面那一句；店名不跨過句號；金額只收台幣的一個數字，後面接著別的幣別或單位就不算 */
+  var AMT = '(?:NT\\s?[$＄]?|[$＄]|TWD|台幣)?\\s*(\\d{1,3}(?:,\\d{3})+(?:\\.\\d+)?|\\d+(?:\\.\\d+)?)(?!\\d)\\s*(?:元|台幣|TWD)?', END = '(?=$|[。；;，,.、(（)）】\\]」\\n]|\\s+(?!\\s|[A-Za-z$€¥~～—-]|[日韓美歐港円圓克公份人個杯碗大卡]))';
+  var BILL = new RegExp('^\\s*([【\\[「(（])?\\s*帳單(?:總[額計])?\\s*[:：]\\s*(?:([^。；;\\n]{0,60})[／/]\\s*)?' + AMT + END + '(?:\\s*[】\\]」)）])?[。；;，,.、]?\\s*', 'i'), NONE = /^\s*[【[「(（]?\s*帳單(?:總[額計])?\s*[:：]\s*(?:無|沒有|不明)[^。；;\n]{0,20}(?:[。；;】\]]+\s*|$)/, ONLY = new RegExp('^\\s*' + AMT + END, 'i'), NOBILL = 'bill-no';
+  var whole = function (s) { var n = Math.round(Number(String(s).replace(/,/g, ''))); return n >= 1 && n <= 999999 ? n : null; };
+  E.billNum = function (s) { var m = ONLY.exec(String(s || '').normalize('NFKC')); return m ? whole(m[1]) : null; };
+  E.billIn = function (note) { var m = BILL.exec(note || ''), n = m && whole(m[3]); return n ? { amount: n, shop: shopOk(m[2]) } : null; };
+  E.unbill = function (note) { return String(note || '').replace(BILL, '').replace(NONE, '').trim() || null; };
   E.billOf = function (id) {
-    if (!id || (LIFE.keep(NOBILL) || []).includes(id)) return null; var out = null;
-    LIFE.store.peek('meal_items').rows.some(function (x) { var m = x.meal_id === id && x.source !== 'life_page' && BILL.exec(x.note || ''), n = m && E.billNum(m[2]); if (!n) return false; out = { amount: n, shop: shopOk(m[1]) }; return true; }); return out;
+    if (!id || (LIFE.keep(NOBILL) || []).includes(id) || !LIFE.money.linked(id).length && LIFE.store.wrote('expenses', id, true)) return null; /* 記過又作廢的也不再提 */ var out = null;
+    LIFE.store.peek('meal_items').rows.some(function (x) { out = x.meal_id === id && x.source !== 'life_page' ? E.billIn(x.note) : null; return !!out; }); return out;
   };
   var shopOk = function (s) { s = (s || '').trim(); if (!s || /^(?:無|不明|沒有|店名)$/.test(s)) return null; try { return LIFE.money.safe(s, '店家'); } catch (e) { return null; } };
   /* 這個畫面現在該看哪一份：貼回來的報告、正在問的、或選好要吃的那一餐 */
-  E.billNow = function (P) { var a = E.ask; if (a && a.rep) return a.rep.bill ? { amount: a.rep.bill, shop: shopOk(a.rep.place) } : null; return E.billOf(P && P.meal ? P.meal.id : a && a.mealId); };
+  E.billNow = function (P) { var a = E.ask; if (!(P && P.meal) && a && a.step === 'done' && a.rep) return a.rep.bill ? { amount: a.rep.bill, shop: shopOk(a.rep.place) } : null; return E.billOf(E.payMeal(P)); };
   E.billNo = function (id) { var L = LIFE.keep(NOBILL) || []; if (id && !L.includes(id)) LIFE.keep(NOBILL, L.concat(id).slice(-40)); };
   /* 先記下、之後才寫進來的：吃飯頁上面多一行，點開看過再記 */
   E.billBar = function (P) {
     var h = LIFE.h, el = h('div', { hidden: true }), M = LIFE.money;
     LIFE.store.read('expenses').then(function () {
       var since = Date.now() - DAYS, m = LIFE.store.peek('meals').rows.filter(function (x) { return x.source === 'life_page' && Date.parse(x.occurred_at) > since && !(E.ask && E.ask.mealId === x.id) && !(P && P.meal && P.meal.id === x.id) && !M.linked(x.id).length && E.billOf(x.id); }).pop(); if (!m) return;
-      var b = E.billOf(m.id); el.hidden = false; LIFE.fill(el, h('button', { type: 'button', class: 'eat-bar', onclick: function () {
-        var box = M.box({ slim: true, meal: m.id, at: Date.parse(m.occurred_at), bill: function () { return E.billOf(m.id); } }), s = LIFE.sheet({ title: '這一餐花多少', sub: LIFE.hm(m.occurred_at) + ' ' + m.title, body: box, foot: [LIFE.btn('不用記', function () { E.billNo(m.id); s.close(); LIFE.refresh(); }), LIFE.btn('記下', function () {
+      var b = E.billOf(m.id); el.hidden = false; LIFE.fill(el, h('button', { type: 'button', class: 'eat-bar', onclick: async function () {
+        /* 別台、別的分頁可能剛記過：打開前、記下前都重讀一次（四秒沒回應就照這台知道的） */
+        var gone = async function () { try { await Promise.race([LIFE.store.read(['expenses', 'meals'], { fresh: true }), new Promise(function (ok) { setTimeout(ok, 4000); })]); } catch (e) { /* 連不上：照這台知道的 */ } if (!M.linked(m.id).length && E.billOf(m.id)) return false; LIFE.toast('這一餐已經記過花費了'); LIFE.refresh(); return true; }, busy = false;
+        if (await gone()) return; var box = M.box({ slim: true, meal: m.id, at: Date.parse(m.occurred_at), bill: function () { return E.billOf(m.id); } }), s = LIFE.sheet({ title: '這一餐花多少', sub: LIFE.hm(m.occurred_at) + ' ' + m.title, body: box, foot: [LIFE.btn('不用記', function () { E.billNo(m.id); s.close(); LIFE.refresh(); }), LIFE.btn('記下', async function () {
+          if (busy) return; busy = true; var late = await gone(); busy = false; if (late) return s.close();
           if (LIFE.save(function () { var v = box.get(); if (!v || !v.amount) throw new Error('先填花多少，不記就按「不用記」'); E.paid(m, v); return true; }, { say: '花費記下了', sheet: s })) LIFE.refresh();
         }, 'p')] }); M.guard(s.foot, box);
       } }, h('span', null, '「' + m.title + '」照片上是 ' + M.say(b.amount)), h('b', null, '記花費')));
@@ -168,7 +175,7 @@
   E.waiting = open;
   E.look = function (say) {
     if (busy) return busy; last = Date.now();
-    busy = LIFE.store.read(['meals', 'meal_items', 'meal_shares', 'foods'], { fresh: true }).then(function (d) {
+    busy = LIFE.store.read(['meals', 'meal_items', 'meal_shares', 'foods', 'expenses'], { fresh: true }).then(function (d) {
       if (d.stale) { if (say) LIFE.toast('沒有連上，等一下再看', { bad: true }); return; }
       var n = E.absorb(d), news = E.foodNews(d.foods) || (say && E.offers().length ? 'AI 改了清單上的一道，看要不要用' : ''), a = E.ask, bad = a && a.step === 'asked' && a.mealId ? E.mealLost(a.mealId, a.pre, a.n0).length : 0;
       if (n) LIFE.toast('收到了：這一餐的營養寫進來了'); else if (news) LIFE.toast(news); else if (say) LIFE.toast(bad ? '有寫進來，但格式不對，看一下' : '還沒看到。對方回「已寫入」以後再看一次');
