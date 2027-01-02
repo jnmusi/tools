@@ -11,8 +11,8 @@ import { signIn, signOut, getState, onChange, googleFetch, AuthError, setLoginHi
 import { loadSettings, SettingsError, SHEETS_RW } from '../shared/settings.js';
 import { parseAccess } from '../star/settings-map.js';
 import { accountEmail, accountAllowed, FILE_SCOPE } from '../star/sync.js';
-import { loadMoney, readJson, writeJson, newId, musicBox, VERSION } from './store.js?v=2.4.0';
-import { makePlayer, keepBox } from './music.js?v=2.4.0';
+import { loadMoney, readJson, writeJson, newId, musicBox, VERSION } from './store.js?v=2.5.0';
+import { makePlayer, keepBox } from './music.js?v=2.5.0';
 
 const E = window.Engine, ZY = window.ZY, Q = new URLSearchParams(location.search), DEMO = Q.get('demo') === '1';
 const SCOPES = [SHEETS_RW, FILE_SCOPE], ONLY = { includeGrantedScopes: false };
@@ -162,7 +162,7 @@ async function poll() {
   if (!live.run || !state || live.run.id !== state.run) { if (live.run && !window.MONEY_APP.busy()) window.MONEY_APP.refresh(); return; } window.MONEY_APP.refresh(); }
 async function tick() { if (document.hidden) return; if (!getState().signedIn) { linkUi(true); if (!window.MONEY_APP.busy()) window.MONEY_APP.refresh(); return; } try { await poll(); if (dirty) flush(); else linkUi(false); } catch (e) { console.warn(e); if (e && (e.name === 'AuthError' || e.status === 401)) linkUi(true); } }
 /** 等大人清點、等大人按「結束」時讀得勤一點，按了很快就有反應 */
-function loop() { const st = state && E.step(state); setTimeout(async () => { await tick(); loop(); }, st === 'count' || st === 'trade' ? WAIT_MS : POLL_MS); }
+function loop() { const st = state && E.step(state); setTimeout(async () => { await tick(); loop(); }, st === 'count' || st === 'settle' || st === 'trade' ? WAIT_MS : POLL_MS); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && appOn && !DEMO) tick(); });
 onChange(() => { if (appOn && !DEMO && !getState().signedIn) linkUi(true); });
 

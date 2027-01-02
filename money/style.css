@@ -418,3 +418,4 @@ body.inroom .note .cbtn { pointer-events: none; }
 body.endoff :is(#view, #view *, #hud, #hud *, #room, #room *) { visibility: hidden !important; }
 body.ended :is(#demo, #demoend) { z-index: 52; opacity: 1 !important; pointer-events: auto !important; visibility: visible !important; } body.ended #link { z-index: 52; }
 body.tall #endscr { font-size: 24px; } body.tall .ejars img { height: 16vh; }
+.outs .ln { grid-template-columns: 2.6em 1fr auto; } .outs .am { display: flex; align-items: center; gap: .1em; } .outs .am b { font-weight: 400; font-size: 1.5em; color: #b2471f; }

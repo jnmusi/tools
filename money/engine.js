@@ -1,4 +1,4 @@
-/* 投資模擬｜規則引擎（照「投資模擬｜規則書」v0.9.7）
+/* 投資模擬｜規則引擎（照「投資模擬｜規則書」v0.9.8）
    只算帳、不碰畫面：瀏覽器掛在 window.Engine，Node 用 require 做測試。小孩頁（./）與星星管理室的「理財儲蓄」分頁共用。
    規則的數字預設寫在下面 RULES，登入後用設定表 rules、moves 分頁的值蓋過（setRules）；設定表寫錯就丟錯，不默默用舊的。
    v4（規則書 v0.8）：
@@ -468,9 +468,9 @@ function whyNot(s) {
   if (s.week >= 2 && s.seen < s.week) return 'see';   // 先看這個星期的結果，再決定買什麼
   return sumCoins(calc(s).bag) ? 'invest' : loose(s) ? 'loose' : y;
 }
-/** 現在該做哪一步（孩子頁與大人頁共用）：pre 還沒開始、count 等大人清點、offer／share／order2 分享筒、need／order 需要筒、see 看結果、invest 投進投資筒、loose 還沒按「投進去」、trade 都投好了，可以買賣、等大人按結束、closed 這個星期結束了 */
+/** 現在該做哪一步（孩子頁與大人頁共用）：pre 還沒開始、settle 先把平日花掉的錢從筒裡拿出來、count 等大人清點、offer／share／order2 分享筒、need／order 需要筒、see 看結果、invest 投進投資筒、loose 還沒按「投進去」、trade 都投好了，可以買賣、等大人按結束、closed 這個星期結束了 */
 function step(s) {
-  if (s.week < 1) return 'pre'; if (!open(s)) return 'closed'; if (!s.weeks[s.week].noAllow && !bagOf(s, s.week)) return 'count';
+  if (s.week < 1) return 'pre'; if (!open(s)) return 'closed'; if (outSum(s) && !hasFixed(s)) return 'settle'; if (!s.weeks[s.week].noAllow && !bagOf(s, s.week)) return 'count';
   var y = whyNot(s); return !y || y === 'empty' ? 'trade' : y;
 }
 /** 大人按「結束」時看到的買賣；他之後又改了就對不上，要再按一次 */
@@ -616,7 +616,7 @@ function buyGoal(s, id) {
 
 /* ---------- 復原（只限這一週、而且復原後帳對得起來） ---------- */
 function findEntry(s, id) { for (var i = s.ledger.length - 1; i >= 0; i--) if (s.ledger[i].id === id) return i; return -1; }
-function canUndo(s, id) { var e = s.ledger[findEntry(s, id)]; return !!e && !e.undone && e.week === s.week && (e.type === 'spend' || e.type === 'offer' || e.type === 'goal' && s.goals.length < RULES.maxGoals); }   // 分錢、買賣在送出以前都能改，送出後不能復原
+function canUndo(s, id) { var e = s.ledger[findEntry(s, id)]; return !!e && !e.sid && !e.undone && e.week === s.week && (e.type === 'spend' || e.type === 'offer' || e.type === 'goal' && s.goals.length < RULES.maxGoals); }   // 分錢、買賣在送出以前都能改，送出後不能復原
 function undo(s, id) {
   if (!canUndo(s, id)) return fail('undo');
   var e = s.ledger[findEntry(s, id)];
@@ -661,6 +661,41 @@ function applyAdjusts(s, list, until) {
   if (s.buckets.invest < 0) { setAmt(s, 'invest', custody(s)); mark(s, nowMs()); }   // 好幾筆對帳都算完，投資筒還是比投資中的少，才補到一樣多
   return n;   // 下一週才按的對帳，等補到那一週再套
 }
+/* 平日花掉的錢（v2.5.0）：大人登記在 live.spends＝[{id, bucket, amount, what, icon, at, off}]，off＝後來刪掉的時間。
+   一登記，可以用的錢就少了；真的硬幣星期六才從筒裡拿出來還給大人，這之前記在 s.out。s.sp＝已經算過的登記，s.spx＝已經取消的。
+   奉獻不用等：大人按的時候就已經從筒裡拿走了。 */
+function shift(s, b, d, at) {   // 把那一刻以後的紀錄與週報都加上 d；真的金額由呼叫的人改好
+  var i = BUCKETS.indexOf(b), h = s.hist, k, w, v; if (at == null) at = h[h.length - 1].t;
+  for (k = h.length - 1; k > 0 && h[k].t > at; k--);
+  v = h[k].v.slice(); h.splice(k + 1, 0, { t: Math.max(at, h[k].t), v: v }); for (k++; k < h.length; k++) h[k].v[i] = Math.max(0, h[k].v[i] + d);
+  for (w = 1; w < s.week; w++) if (s.weeks[w] && s.weeks[w].snap && startMs(weekStart(s, w + 1)) > at) s.weeks[w].snap[b] = Math.max(0, s.weeks[w].snap[b] + d);
+}
+function applySpend(s, x) {
+  var b = x.bucket, at = adjAt(x), n, cd, e, of = b === 'offer'; (s.sp = s.sp || []).push(x.id); if (['need', 'give', 'want', 'offer'].indexOf(b) < 0) return fail('bucket');
+  n = Math.min(int(x.amount), s.buckets[b]); if (!n) return fail('cash'); mark(s, nowMs()); cd = take(s, b, n); shift(s, b, -n, at);
+  e = log(s, { type: of ? 'offer' : 'spend', cd: cd, bucket: b, amount: n, what: String(x.what || '').slice(0, 30), icon: x.icon || '', sid: x.id, t: at || 0 }); e.week = Math.max(s.week ? 1 : 0, Math.min(s.week, weekOf(s, toYmd(new Date(at || nowMs())))));
+  if (of) { e.n = s.offerN; s.offerN = 0; } else (s.out = s.out || []).push({ id: x.id, b: b, a: n, what: e.what, icon: e.icon });
+  s.hist[s.hist.length - 1].v = totals(s); return ok();
+}
+function dropSpend(s, x) {   // 大人刪掉登記：還沒從筒裡拿出來的才還得回去
+  (s.spx = s.spx || []).push(x.id); var e = s.ledger.filter(function (q) { return q.sid === x.id && !q.undone; })[0], i = (s.out || []).map(function (o) { return o.id; }).indexOf(x.id); if (!e || i < 0) return fail('undo');
+  mark(s, nowMs()); untake(s, e.bucket, e.amount, e.cd); shift(s, e.bucket, e.amount, adjAt({ at: x.off })); e.undone = true; s.out.splice(i, 1); s.hist[s.hist.length - 1].v = totals(s); return ok();
+}
+/** 大人按的對帳與登記，照時間先後套用 */
+function applyParents(s, live, until) {
+  var P = live && live.spends || [], L = [], n = 0, has = function (a, id) { return (a || []).indexOf(id) >= 0; }; if (!P.length) return applyAdjusts(s, live && live.adjusts, until);
+  (live.adjusts || []).forEach(function (a) { if (a) L.push({ t: adjAt(a), a: a }); }); P.forEach(function (x) { if (!x || !x.id) return; L.push({ t: adjAt(x), x: x }); if (x.off) L.push({ t: adjAt({ at: x.off }), x: x, off: 1 }); });
+  L.forEach(function (q, i) { q.i = i; }); L.sort(function (p, q) { return (p.t || 0) - (q.t || 0) || p.i - q.i; });
+  L.forEach(function (q) {
+    if (q.a) { n += applyAdjusts(s, [q.a], until); return; } if (q.t != null && (until != null && q.t > until || q.t >= startMs(weekStart(s, s.week + 1)))) return;
+    if (q.off) { if (has(s.sp, q.x.id) && !has(s.spx, q.x.id)) { dropSpend(s, q.x); n++; } } else if (!has(s.sp, q.x.id) && !q.x.off) { applySpend(s, q.x); n++; }
+  });
+  return n + applyAdjusts(s, [], until);
+}
+/** 花掉了、真的硬幣還在筒裡的：每一格各幾元 */
+function outSum(s, b) { return (s.out || []).reduce(function (a, o) { return a + (!b || o.b === b ? o.a : 0); }, 0); }
+/** 星期六：花掉的錢都從筒裡拿出來了 */
+function settleOut(s) { if (!outSum(s)) return fail('none'); s.out = []; return ok(); }
 /** 進下一週。星期六的錢算在 0 點：平板停在筒裡過夜時，0 點以後才做的動作已經記在 hist 裡，要排在它後面；上一週的週報也用 0 點的數字 */
 function nextWeek(s) {
   mark(s, 0); var t = startMs(weekStart(s, s.week + 1)), b = totals(s), h = s.hist, k, d, v, snap;
@@ -675,14 +710,14 @@ function applyLive(s, live, todayYmd, until) {
   var last = Math.max(s.week, weekOf(s, todayYmd)), W = live && live.weeks, ch = false;
   mark(s, 0); if (syncBags(s, W)) ch = true;
   while (s.week < last) { nextWeek(s); syncBags(s, W); ch = true; }
-  if (applyAdjusts(s, live && live.adjusts, until != null ? until : startMs(addDays(todayYmd, 1)))) ch = true;
+  if (applyParents(s, live, until != null ? until : startMs(addDays(todayYmd, 1)))) ch = true;
   if (!draftOk(s)) { var old = JSON.stringify(s.draft); resetDraft(s); if (JSON.stringify(s.draft) === old) return ch; s.reset = (s.reset || 0) + 1; ch = true; }   // 大人改了這次的錢或對了帳，草稿湊不起來：重新分
   return ch;
 }
 
 /* ---------- 寫進雲端的回應斷掉、或同一個帳號開了兩台時：以雲端那份為底，把這台還沒寫進去的動作重做一遍 ---------- */
 function markSeen(s, w) { w = Math.min(s.week, int(w)); if (!(w > s.seen)) return fail('seen'); s.seenFrom = s.seen; s.seen = w; return ok(); }   // seenFrom：上一次看到第幾週，大人頁算現金要跟他看到的紙條一樣
-var OPS = { drop: drop, takeBack: takeBack, setCart: setCart, setSell: setSell, setKeep: setKeep, setDream: setDream, submit: submit, putAgain: putAgain, spend: spend, giveOffer: giveOffer, addGoal: addGoal, removeGoal: removeGoal, swapGoals: swapGoals, buyGoal: buyGoal, undo: undo, markSeen: markSeen, commit: commit, unput: unput },
+var OPS = { drop: drop, takeBack: takeBack, setCart: setCart, setSell: setSell, setKeep: setKeep, setDream: setDream, submit: submit, putAgain: putAgain, spend: spend, giveOffer: giveOffer, addGoal: addGoal, removeGoal: removeGoal, swapGoals: swapGoals, buyGoal: buyGoal, undo: undo, markSeen: markSeen, commit: commit, unput: unput, settleOut: settleOut },
   BY_ID = { removeGoal: 1, buyGoal: 1, undo: 1, putAgain: 1 }, DRAFT = { drop: 1, takeBack: 1, setCart: 1, setSell: 1, setKeep: 1, setDream: 1, unput: 1 };
 function markDone(s, dev, n) { var o = s.ops || (s.ops = {}), k; o[dev] = n; k = Object.keys(o); while (k.length > 30) delete o[k.shift()]; }
 /** 做一個動作並記下來：op = {d 哪一次開頁, n 第幾個, w 哪一週, f 動作, a 參數, i/j 用掉的編號, t 時間} */
@@ -780,7 +815,7 @@ return {
   setRules: setRules, KINDS: KINDS, DEF_COINS: DEF_COINS, noCoins: noCoins, cloneCoins: cloneCoins, sumCoins: sumCoins, countCoins: countCoins, change: change, pickExact: pickExact, splitOk: splitOk, parseCoins: parseCoins,
   coinsFor: coinsFor, coinsProblem: coinsProblem, coinsFit: coinsFit, syncBags: syncBags, applyAdjusts: applyAdjusts, applyLive: applyLive, markSeen: markSeen, OPS: Object.keys(OPS), doOp: doOp, replay: replay, setClock: function (f) { CLOCK = f; }, fromRun: fromRun, bagOf: bagOf,
   open: open, pocket: pocket, shown: shown, investParts: investParts, tray: tray, paidOf: paidOf, putSum: putSum, drop: drop, canTakeBack: canTakeBack, takeBack: takeBack, maxCart: maxCart, helpBuy: helpBuy, setCart: setCart, sellInfo: sellInfo, setSell: setSell, winNow: winNow, setKeep: setKeep, maxDream: maxDream, setDream: setDream,
-  step: step, loose: loose, hasFixed: hasFixed, commit: commit, unput: unput, endSig: endSig, hand: hand,
+  step: step, outSum: outSum, settleOut: settleOut, loose: loose, hasFixed: hasFixed, commit: commit, unput: unput, endSig: endSig, hand: hand,
   whyNot: whyNot, fillPlan: fillPlan, unsent: unsent, onTable: onTable, preview: preview, submit: submit, putAgain: putAgain, subOf: subOf, treeValue: treeValue, treeNext: treeNext, priceLine: priceLine,
   priceNow: priceNow, held: held, spend: spend, offerOf: offerOf, offerReady: offerReady, giveOffer: giveOffer, upgrade: upgrade,
   addGoal: addGoal, removeGoal: removeGoal, swapGoals: swapGoals, goalProgress: goalProgress, goalRoad: goalRoad, weeksTo: weeksTo, goalDelay: goalDelay, buyGoal: buyGoal,

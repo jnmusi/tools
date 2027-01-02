@@ -375,4 +375,26 @@ E.RULES.minEach = 5;
   eq([stuck.slice(0, 4), lost.slice(0, 4)], [[], []], '一步一步來：' + n + ' 個星期，卡住 ' + stuck.length + '，對不上 ' + lost.length);
 })();
 
+/* ---------- v2.5.0 平日登記花掉的錢：可以用的馬上變少，硬幣星期六才拿 ---------- */
+(function () {
+  R.steps = true; R.offerPct = 10; R.minFull = 0; R.minEach = 10;
+  var iso = function (d, h) { return new Date(E.parseYmd(d).getTime() + (h || 0) * 3600000).toISOString(); }, C = function () { return { c: E.cloneCoins({ 10: 3, 5: 4 }), ok: true }; }, J = function (s) { return [s.buckets.need, s.buckets.give, s.buckets.invest, s.buckets.want, s.buckets.offer]; };
+  var run = function (s, L, w) { E.applyLive(s, L, E.weekStart(s, w)); if (E.step(s) === 'settle') E.settleOut(s); E.markSeen(s, w); var n = 0, y; while ((y = E.step(s)) !== 'trade' && y !== 'count' && n++ < 300) { if (y === 'loose') { E.commit(s); continue; } var b = y === 'offer' ? 'offer' : y === 'share' || y === 'order2' ? 'give' : y === 'invest' ? 'invest' : 'need'; if (![10, 5, 1].some(function (v) { return E.drop(s, b, v).ok; })) break; } okk(E.submit(s).ok, '第 ' + w + ' 週'); };
+  var s = mk({ seed: 'sp', startYmd: '2027-01-02' }), L = { weeks: {}, adjusts: [], spends: [] }; for (var w = 1; w <= 8; w++) L.weeks[E.weekStart(s, w)] = C(); E.setClock(function () { return E.parseYmd('2027-01-02').getTime(); }); run(s, L, 1); eq(J(s), [30, 5, 10, 0, 5]);
+  var kid = JSON.parse(JSON.stringify(s)); L.spends.push({ id: 'a', bucket: 'need', amount: 20, what: '鉛筆', at: iso('2027-01-05') });
+  E.setClock(function () { return E.parseYmd('2027-01-06').getTime(); }); E.applyLive(s, L, '2027-01-06'); eq([J(s)[0], E.outSum(s, 'need'), E.step(s)], [10, 20, 'closed'], '登記了：可以用的剩 10 元，還有 20 元在筒裡'); E.applyLive(s, L, '2027-01-06'); eq(J(s)[0], 10, '同一筆只算一次'); okk(E.checkState(s)); eq(E.canUndo(s, s.ledger[s.ledger.length - 1].id), false, '大人登記的，他不能自己復原');
+  /* 登記以後大人又數了筒：照時間先後，不會扣兩次。平板到星期六才第一次看到，結果一樣 */
+  L.adjusts.push({ id: 'z', bucket: 'need', to: 12, at: iso('2027-01-06', 1) }); E.setClock(function () { return E.parseYmd('2027-01-07').getTime(); }); E.applyLive(s, L, '2027-01-07'); eq(J(s)[0], 12); E.setClock(function () { return E.parseYmd('2027-01-09').getTime(); }); E.applyLive(kid, L, '2027-01-09'); E.applyLive(s, L, '2027-01-09'); eq([J(kid), J(s), kid.weeks[1].snap.need], [[12, 5, 10, 0, 5], [12, 5, 10, 0, 5], 12], '晚看到也一樣，週報寫花掉以後的');
+  eq([E.step(kid), E.shown(kid).bag], ['settle', 50], '星期六先把花掉的拿出來'); okk(E.settleOut(kid).ok); eq([E.step(kid), E.outSum(kid), J(kid)[0], E.shown(kid).bag], ['offer', 0, 12, 50], '拿好了：這個星期的 50 元照給'); run(kid, L, 2); okk(E.checkState(kid)); eq(J(kid)[0], 42);
+  /* 刪掉登記；拿出來以後就不能刪 */
+  L.spends.push({ id: 'b', bucket: 'need', amount: 15, at: iso('2027-01-11') }); E.setClock(function () { return E.parseYmd('2027-01-12').getTime(); }); E.applyLive(kid, L, '2027-01-12'); eq(J(kid)[0], 27); L.spends[1].off = iso('2027-01-12', 1); E.setClock(function () { return E.parseYmd('2027-01-13').getTime(); }); E.applyLive(kid, L, '2027-01-13'); eq([J(kid)[0], E.outSum(kid)], [42, 0], '刪掉就加回去'); E.applyLive(kid, L, '2027-01-13'); eq(J(kid)[0], 42); L.spends[0].off = iso('2027-01-13'); E.applyLive(kid, L, '2027-01-13'); eq(J(kid)[0], 42, '已經拿出來的，刪了也不動'); okk(E.checkState(kid));
+  L.spends.push({ id: 'c', bucket: 'need', amount: 5, at: iso('2027-01-13'), off: iso('2027-01-13', 1) }); E.applyLive(kid, L, '2027-01-14'); eq(J(kid)[0], 42, '平板沒看過就刪掉的，當作沒有');
+  /* 花的超過有的、不能花投資筒 */
+  L.spends.push({ id: 'd', bucket: 'give', amount: 99, at: iso('2027-01-14') }, { id: 'e', bucket: 'invest', amount: 5, at: iso('2027-01-14') }); var g0 = J(kid)[1], i0 = J(kid)[2]; E.applyLive(kid, L, '2027-01-15'); eq([J(kid)[1], E.outSum(kid, 'give'), J(kid)[2]], [0, g0, i0], '最多扣到 0；投資筒不動'); okk(E.checkState(kid));
+  /* 奉獻：滿 4 次，大人帶去以後按 */
+  E.setClock(null); [3, 4].forEach(function (x) { run(kid, L, x); }); eq([E.offerReady(kid), kid.offerN], [20, 4]); L.spends.push({ id: 'f', bucket: 'offer', amount: 20, at: iso('2027-01-24') }); E.applyLive(kid, L, '2027-01-25'); eq([J(kid)[4], kid.offerN, E.outSum(kid)], [0, 0, 0], '奉獻了：從頭開始存，不用再拿一次'); okk(E.checkState(kid));
+  /* 他投到一半時才登記：這次先不打斷，下個星期再拿 */
+  E.applyLive(kid, L, E.weekStart(kid, 5)); E.markSeen(kid, 5); okk(E.drop(kid, 'offer', 5).ok); E.commit(kid); L.spends.push({ id: 'g', bucket: 'need', amount: 3, at: iso(E.weekStart(kid, 5)) }); E.applyLive(kid, L, E.weekStart(kid, 5)); eq([E.step(kid), E.outSum(kid)], ['share', 3]);
+})();
+
 console.log(pass + ' 項通過，' + failN + ' 項失敗'); process.exit(failN ? 1 : 0);

@@ -56,7 +56,7 @@ function showOf(j) { return openNow() ? E.shown(S)[j.k] : amtOf(j); }
 function wantMore() { return showOf(jarOf('want')) - S.buckets.want; }
 function openNow() { return E.open(S); }
 /** 現在這一步要去哪一個筒；'' ＝都可以進去，none＝都還不行 */
-var STEPJAR = { offer: 'share', share: 'share', order2: 'share', need: 'need', order: 'need', see: 'invest', invest: 'invest', count: 'none', closed: 'none' };
+var STEPJAR = { offer: 'share', share: 'share', order2: 'share', need: 'need', order: 'need', see: 'invest', invest: 'invest', settle: 'none', count: 'none', closed: 'none' };
 function stepJar() { return M.view ? '' : STEPJAR[E.step(S)] || ''; }
 function subNow() { return S.week >= 1 ? E.subOf(S, S.week) : null; }
 function shopOf(k) { return SHOPS.filter(function (x) { return x.k === k; })[0]; }
@@ -96,6 +96,7 @@ function giveNow() { return E.offerReady(S); }
 function hintText() {
   switch (E.step(S)) {
     case 'pre': return '星期六開始！' + md(S.startYmd) + '見。';
+    case 'settle': return '先把花掉的錢拿出來。';
     case 'count': return '請爸爸媽媽一起數錢。';
     case 'offer': case 'share': return '點分享筒。';
     case 'order2': return '再點分享筒。';
@@ -542,6 +543,13 @@ function bookSheet() {
 }
 function welcome() { sheet('<h3>' + Z('小小理財家') + '</h3><div class="lead">' + Z(sayOf('alloc')) + '</div><div class="lead motto">' + Z('錢是交給我管的，我要把它管好。') + '</div><div class="tray mid">' + btn('welcomeok', Z('開始'), 'gold') + '</div>'); }
 
+/* 星期六第一件事（v2.5.0）：平日花掉的，真的硬幣從筒裡拿出來還給爸爸媽媽。跟這個星期的零用錢分開算 */
+function outSheet() {
+  var N = { need: 1, give: 2, want: 4 }, J = {}; (S.out || []).forEach(function (o) { J[o.b] = (J[o.b] || 0) + o.a; });
+  sheet('<div class="lead">' + Z('這些錢花掉了。') + '</div><div class="list outs">' + S.out.slice(0, 6).map(function (o) { return '<div class="ln"><img src="a/jar' + N[o.b] + '_c.webp" alt=""><span class="nm">' + Z(o.what || '買東西') + '</span><span class="am"><b>' + o.a + '</b>' + Z('元') + '</span></div>'; }).join('') + '</div>' +
+    Object.keys(J).map(function (b) { return '<div class="lead">' + Z('從' + BN[b].replace(/「.*$/, '') + '拿 ' + J[b] + ' 元，還給爸爸媽媽。') + '</div>'; }).join('') + '<div class="tray mid">' + btn('outok', Z('拿好了'), 'gold') + '</div>', 'ask');
+}
+
 /* ---------- 動作 ---------- */
 var ACT = {
   home: function () { if (shop) closeShop(); else if (mode === 'market') swapRoom(false); else leave(); }, tomarket: function () { if (mode === 'jar') swapRoom(true); },
@@ -575,6 +583,7 @@ var ACT = {
   booktab: function (d) { book = { t: d.t, i: 0 }; snd.tick(700, .03); bookSheet(); }, page: function (d) { book.i += +d.d; bookSheet(); },
   fillall: function () { var b = slotOf(cur), L = E.fillPlan(S, b).v; if (!L.length) return; L.forEach(function (v) { E.drop(S, b, v); }); warnTxt = ''; if (b === 'offer' && E.pocket(S).lackShare) slot = 'give'; save(); snd.clink(10); rePile(); panelSoft(); bump(); },
 demonext: function () { if (cur || busy) return; var st = E.step(S); if (st === 'count') { M.demoCount(); refresh(); return; } if (st === 'trade') { M.demoEnd(); refresh(); return; } if (st !== 'closed' && st !== 'pre') { confirmSheet('錢還沒分完，要跳過嗎？', '跳過', 'demoskip'); return; } ACT.demoskip(); }, demoskip: function () { closeSheet(); M.demoNext(); },
+  outok: function () { closeSheet(); if (!E.settleOut(S).ok) return; save(); snd.chime(); hud(); },
   trydemo: function () { if (cur || busy) return; location.href = './?demo=1'; }, demoend: function () { if (cur || busy) return; location.href = './'; }
 };
 function hopShop() { var n = $('#shopnpc'); n.classList.remove('hop2'); void n.offsetWidth; n.classList.add('hop2'); }
@@ -582,10 +591,10 @@ document.addEventListener('click', function (e) {
   if (!S) return; var inS = e.target.closest('#sheet'), on = $('#sheet').classList.contains('on');
   var a = e.target.closest('[data-act]'); if (a) { var k = a.getAttribute('data-act'); if (a.disabled || inS && !on || performance.now() < holdT && !(AGAIN[k] && k === lastAct)) return; lastAct = k; snd.unlock(); if (busy && k !== 'close') return; var f = ACT[k]; if (!AGAIN[k]) hold(k === 'close' ? 350 : 600); if (f) f(a.dataset); return; }
   if (performance.now() < holdT) return;
-  if (inS) { if (on && e.target.id === 'sheet' && !$('#sheet [data-act=welcomeok], #sheet [data-act=keepok]')) closeSheet(); return; }
+  if (inS) { if (on && e.target.id === 'sheet' && !$('#sheet [data-act=welcomeok], #sheet [data-act=keepok], #sheet [data-act=outok]')) closeSheet(); return; }
   if (e.target.closest('#shopnpc') && shop && !busy) { snd.unlock(); lastAct = 'talk'; hold(); ACT.talk(); return; }
   var sh = e.target.closest('[data-shop]'); if (sh && !busy && cur) { snd.unlock(); if (mode === 'sat') { if (!slipOn) satTap(sh.dataset.shop); } else if (mode === 'market' && !shop) openShop(sh.dataset.shop); return; }
-  var j = e.target.closest('.jar'); if (j && !cur && !busy) { var to = stepJar(); snd.unlock(); if (to && to !== j.dataset.k) { snd.tick(330, .05); toast(to === 'none' ? '請爸爸媽媽一起數錢。' : '先點' + jarOf(to).name + '。'); return; } enter(jarOf(j.dataset.k), j); }
+  var j = e.target.closest('.jar'); if (j && !cur && !busy) { var to = stepJar(); snd.unlock(); if (to && to !== j.dataset.k) { snd.tick(330, .05); toast(to === 'none' ? hintText() : '先點' + jarOf(to).name + '。'); return; } enter(jarOf(j.dataset.k), j); }
 });
 document.addEventListener('input', function (e) { if (e.target.id === 'f-text') $('#f-prev').innerHTML = Z(e.target.value); if (e.target.id === 'f-price') priceNote(); });
 document.addEventListener('change', function (e) { if (e.target.id === 'f-price' && draft && draft.price) e.target.value = draft.price; });   // 打完把貼上的「NT$1,299」整理成數字
@@ -674,7 +683,7 @@ function refresh() { if (!started) return;
   if (cur && !busy) { later = true; var a0 = E.pocket(S).all, r0 = S.reset || 0, ch = M.sync(); if (endCheck() || !ch) return;   // 人在筒裡、店裡：大人剛改的也馬上算進來（換週的除外，回到家才換）
     if (a0 !== E.pocket(S).all || r0 !== (S.reset || 0)) { closeSheet(); toast(r0 !== (S.reset || 0) ? '爸爸媽媽改了，再分一次。' : '爸爸媽媽改了這次的錢。'); } redraw(); return; }
   if (cur || busy) { later = true; return; } S = M.state(); if (!S) { location.reload(); return; } dropLoose(); if (S.week === shown && (S.reset || 0) !== resetN) toast('爸爸媽媽改了，再分一次。'); resetN = S.reset || 0; shown = S.week; hud(); if (endCheck()) return;
-  if (S.week >= 1 && S.seen === 0 && !greeted && !$('#sheet').classList.contains('on')) welcome(); else if (openNow() && E.step(S) !== 'count' && toldW !== S.week && !$('#sheet').classList.contains('on') && E.unsent(S).n) { toldW = S.week; unsentSheet(); } }
+  if (S.week >= 1 && S.seen === 0 && !greeted && !$('#sheet').classList.contains('on')) welcome(); else if (E.step(S) === 'settle' && !M.view) { if (!$('#sheet [data-act=outok]') || !$('#sheet').classList.contains('on')) outSheet(); } else if (openNow() && E.step(S) !== 'count' && toldW !== S.week && !$('#sheet').classList.contains('on') && E.unsent(S).n) { toldW = S.week; unsentSheet(); } }
 var toldW = 0;
 /** 上個星期清點了卻沒有分：一打開就說，不要讓他自己猜口袋的錢為什麼變多 */
 function unsentSheet() { var u = E.unsent(S); sheet('<div class="lead">' + Z('上次的 ' + u.sum + ' 元還沒分，這次一起分。') + '</div><div class="tray mid">' + btn('close', Z('知道了'), 'gold') + '</div>', 'ask'); }
