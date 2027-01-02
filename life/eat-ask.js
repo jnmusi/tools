@@ -37,10 +37,12 @@
         catch (e) { LIFE.toast(e.message, { bad: true }); } work--; draw();
       }
     };
-    P.thumbs = function (draw) { return pics.map(function (p) { return h('span', { class: 'eat-th' }, h('img', { src: p.url, alt: o.alt }), draw ? h('button', { type: 'button', 'aria-label': '不要這張照片', onclick: function () { pics = pics.filter(function (x) { return x !== p; }); tx('readwrite', function (s) { return s.delete(p.k); }).catch(console.warn); draw(); } }, LIFE.icon('x')) : null); }); };
+    P.thumbs = function (draw) { count(); return pics.map(function (p) { return h('span', { class: 'eat-th' }, h('img', { src: p.url, alt: o.alt }), draw ? h('button', { type: 'button', 'aria-label': '不要這張照片', onclick: function () { pics = pics.filter(function (x) { return x !== p; }); tx('readwrite', function (s) { return s.delete(p.k); }).catch(console.warn); draw(); } }, LIFE.icon('x')) : null); }); };
     P.files = function () { return pics.map(function (p, i) { return new File([p.blob], 'meal-' + (i + 1) + '.jpg', { type: 'image/jpeg' }); }); };
     /* 附照片的鈕：一次可以挑好幾張 */
-    P.button = function (draw, before) { P.draw = draw; var pick = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, 'aria-label': '附照片', onchange: function (e) { var L = Array.from(e.target.files); e.target.value = ''; if (before) before(); P.add(L); } }); return [LIFE.btn('照片，可選多張', function () { pick.click(); }, 's eat-pic', 'photo'), pick]; };
+    P.button = function (draw, before) { P.draw = draw; var pick = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, 'aria-label': '附照片', onchange: function (e) { var L = Array.from(e.target.files); e.target.value = ''; if (before) before(); P.add(L); } }); P.face = LIFE.btn('', function () { pick.click(); }, 's eat-pic', 'photo'); P.face.append(h('span')); count(); return [P.face, pick]; };
+    /* 超過三張時縮圖要左右滑才看得完，張數寫在鈕上 */
+    var count = function () { if (P.face) P.face.querySelector('span').textContent = pics.length > 3 ? '照片，共 ' + pics.length + ' 張' : '照片，可選多張'; };
     return P;
   };
   var PX = E.pics({ db: 'life-ask', alt: '這一餐的照片', onadd: function () { patch({}); } }), ready = PX.ready;
@@ -131,7 +133,7 @@
   };
   E.askLine = function (alone, beside) { /* beside：放在照片旁邊的鈕 */
     var i = h('textarea', { class: 'inp wd', rows: 2, 'aria-label': '這餐點了什麼', placeholder: '吃了什麼？可以一次寫好幾道，再請 AI 算營養', value: E.ask ? E.ask.text : '', oninput: function () { if (E.pick) E.hold(E.pick); patch({ text: i.value.trim() }); if (!alone) blank(); } });
-    var link = h('div', { class: 'eat-link' }), box = h('span', { class: 'eat-ths' }), draw = function () { LIFE.fill(box, PX.thumbs(draw), PX.list().length > 3 ? h('small', { class: 'm eat-all' }, '共 ' + PX.list().length + ' 張') : null, PX.busy() ? h('small', { class: 'm' }, '縮小中…') : null); tell(); if (!alone) blank(); };
+    var link = h('div', { class: 'eat-link' }), box = h('span', { class: 'eat-ths' }), draw = function () { LIFE.fill(box, PX.thumbs(draw), PX.busy() ? h('small', { class: 'm' }, '縮小中…') : null); tell(); if (!alone) blank(); };
     var warn = h('p', { class: 'm eat-send' }, E.sheetWarn()), go = alone ? null : LIFE.btn('請 AI 算', E.askGo, 's'), top = h('div', { class: 'eat-askb' }, box, go), more = h('div', { class: 'eat-askb eat-askp' }, PX.button(draw, function () { if (E.pick) E.hold(E.pick); }), beside), tell = function () { var any = !!i.value.trim() || PX.list().length || PX.busy(); top.hidden = alone ? !PX.list().length && !PX.busy() : !any; var k = alone ? null : linkRow(); link.hidden = !k; LIFE.fill(link, k); warn.hidden = !warn.textContent || !any; }; i.addEventListener('input', tell); tell(); ready.then(draw);
     return h('div', { class: 'eat-ask' }, h('div', { class: 'eat-askl' }, i), top, warn, more, link);
   };

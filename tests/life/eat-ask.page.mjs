@@ -103,6 +103,6 @@ export default ({ demo, google, assert }) => {
   google('吃飯入口', '照片還在縮小時畫面重畫（選完照片回到這一頁就會）：縮好照樣都看得到，不會停在縮小中', async t => {
     await t.run(() => { const f = LIFE.photo.shrink; window.__go = []; LIFE.photo.shrink = async x => { await new Promise(r => window.__go.push(r)); return f(x); }; });
     await t.page.locator('input[aria-label="附照片"]').setInputFiles([1, 2, 3, 4].map(n => ({ name: n + '.png', mimeType: 'image/png', buffer: PNG }))); await t.until(() => window.__go.length === 1, '開始縮小'); assert.match(await t.text('.eat-ask'), /縮小中/);
-    await t.btn('已經吃完'); await t.tick(300); for (let n = 1; n <= 4; n++) { await t.until(n => window.__go.length === n, '第 ' + n + ' 張', n); await t.run(n => window.__go[n - 1](), n); } await t.until(() => document.querySelectorAll('.eat-th img').length === 4, '四張都在'); await t.tick(200); assert.doesNotMatch(await t.text('.eat-ask'), /縮小中/); assert.match(await t.text('.eat-ask'), /共 4 張/); assert.match(await t.text('.eat-ask'), /請 AI 算/);
+    await t.btn('已經吃完'); await t.tick(300); for (let n = 1; n <= 4; n++) { await t.until(n => window.__go.length === n, '第 ' + n + ' 張', n); await t.run(n => window.__go[n - 1](), n); } await t.until(() => document.querySelectorAll('.eat-th img').length === 4, '四張都在'); await t.tick(200); assert.doesNotMatch(await t.text('.eat-ask'), /縮小中/); assert.equal(await t.text('.eat-pic'), '照片，共 4 張'); assert.match(await t.text('.eat-ask'), /請 AI 算/);
   }, { at: 'eat' });
 };
