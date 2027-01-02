@@ -27,3 +27,6 @@ test('今天該吃的：照時刻排、過了沒吃算逾期；過午夜才吃�
   const go = (d, L) => plain(R.dayDoses(d, S, C, L, +at(D, '10:05')).map(x => [x.code, !!x.log, x.late])); assert.deepEqual(go(D, []), [['s01_t1', false, true], ['s01_t2', false, false]]);
   const night = log({ schedule_code: 's01_t2', scheduled_at: '2026-03-10T21:15:00+08:00', occurred_at: D + 'T00:20:00+08:00' }); assert.deepEqual(go('2026-03-10', [night]), [['s01_t1', false, true], ['s01_t2', true, false]]); assert.deepEqual(go(D, [night])[1], ['s01_t2', false, false]);
 });
+test('窗外的雲：雜訊的格子點用整數算，不同的顯示晶片才對得起來', async () => {
+  const { NOISE } = await import('../../life/house/shaders.js'); const vn = NOISE.match(/float vn\([\s\S]*?\n\s*\}/)[0]; assert.match(vn, /ivec2 i=ivec2\(/); assert.doesNotMatch(vn, /hash\(/);
+});

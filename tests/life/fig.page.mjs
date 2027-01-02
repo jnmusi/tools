@@ -70,6 +70,9 @@ export default ({ demo, google, assert }) => {
     await enter(t, 'stretch'); assert.equal(await t.count('.fig-pc .fig-svg'), 2); await t.click('.fig-pc', '踮腳尖'); assert.match(await t.text('.fig-sum'), /1 個動作，一共 0:06/); await t.click('.fig-pc', '轉手腕'); await t.btn('跟著做', 'dialog'); assert.match(await t.text('#toast'), /還沒選動作/); await t.click('.fig-pc', '踮腳尖'); await t.click('.fig-pc', '轉手腕'); await t.btn('跟著做', 'dialog'); await t.tick(300);
     assert.match(await t.text('.fig-next'), /下一個[\s\S]*轉手腕/); assert.equal(await t.count('.fig-next .fig-svg'), 1); await t.btn('跳過', 'dialog'); await t.tick(200); assert.match(await t.text('.fig-next'), /最後一個/); assert.doesNotMatch(await t.text('.fig-tell'), /會痛/); await t.btn('跳過', 'dialog'); await t.tick(400); assert.equal(await t.count('dialog'), 0); assert.match(await t.text('#toast'), /沒有記/); assert.equal(t.fake.rows('stretches').length, 0);
   }, fresh());
+  google('示範', '連點「跟著做」：第二下不會跳過第一個動作', async t => {
+    await enter(t, 'stretch'); await t.btn('跟著做', 'dialog'); await t.run(() => [...document.querySelectorAll('dialog .sf button')].find(b => b.textContent === '跳過').click()); await t.tick(400); assert.equal(await t.count('.fig-skip'), 0); await t.btn('跳過', 'dialog'); await t.tick(200); assert.equal(await t.count('.fig-skip'), 1);
+  }, fresh());
   google('示範', '減少動態：人偶只換姿勢、不連續動', async t => {
     await t.page.emulateMedia({ reducedMotion: 'reduce' }); await enter(t, 'stretch'); await t.btn('跟著做', 'dialog'); const S = new Set(); for (let i = 0; i < 20; i++) { await t.tick(400); S.add(await shape(t)); } assert.ok(S.size >= 2 && S.size <= 4, '看到 ' + S.size + ' 種姿勢');
   }, fresh(() => one('reach_up', 16)));

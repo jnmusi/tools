@@ -50,5 +50,9 @@ export default ({ demo, assert }) => {
     await t.run(() => LIFE.open('stretch')); await t.tick(400); await pull(t, 'dialog header h2'); await t.tick(300); assert.equal(await t.count(D), 0); assert.equal(await t.run(() => document.documentElement.dataset.at), 'home');
     await t.run(() => LIFE.go('log')); await t.tick(300); await t.run(() => LIFE.open('stretch')); await t.tick(400); await begin(t); await go(t); await pull(t, 'dialog header h2'); await t.tick(300); assert.equal(await t.count('.log-rh'), 1); await t.click(D + ' button[aria-label="關閉"]'); await t.tick(400); assert.deepEqual(await t.run(() => [document.documentElement.dataset.at, document.documentElement.hasAttribute('data-paper'), location.hash]), ['page', false, '#log']); assert.equal(await t.count('#main .pg-log'), 1);
   });
+  demo('早晚復健', '手機橫放：學動作和計時的示範圖都看得到', async t => {
+    await t.page.setViewportSize({ width: 780, height: 360 }); await t.run(() => { LIFE.rehab.image = () => Promise.resolve('data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300"><rect width="400" height="300"/></svg>')); LIFE_DEMO.rows('rehab_moves').forEach(r => { r.image_file_id = 'x'; }); return LIFE.store.read('rehab_moves', { fresh: true }).then(() => 1); });
+    const tall = () => t.run(() => document.querySelector('.log-rh-pic img').getBoundingClientRect().height); await start(t); await begin(t); await t.until(() => document.querySelector('.log-rh-pic img')?.complete, '圖'); assert.ok(await tall() > 80, '學動作的圖高 ' + await tall()); await go(t); await t.until(() => document.querySelector('.log-rh-pic img')?.complete, '圖'); assert.ok(await tall() > 60, '計時的圖高 ' + await tall());
+  }, { size: 'tablet' });
   demo('早晚復健', '清單還沒填：直接開原本的起身伸展', async t => { await t.run(() => { LIFE_DEMO.rows('rehab_flows').length = 0; return LIFE.store.read('rehab_flows', { fresh: true }).then(() => 1); }); await start(t); assert.match(await t.text(D), /起身伸展/); });
 };

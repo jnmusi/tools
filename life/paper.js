@@ -26,7 +26,7 @@ LIFE.pa = {};
   };
   /* 整張紙的面板（LIFE.sheet 的 paper）：開著的時候房間休息。一步換下一步會先開新的、再收舊的，所以用數的，中間不會閃一下房間。滑得掉的才加往下拉 */
   A.held = function () { return held > 0; };
-  A.hold = function (el, slide) { held++; if (held === 1) { el.classList.add('rise'); LIFE.stage(true); } if (slide) pull(el, function () { return true; }, function () { el.close(); }); };
+  A.hold = function (el, slide) { held++; if (held === 1) { el.classList.add('rise'); LIFE.stage(at === -1); /* 從房間過來才用那一刻的畫面 */ } if (slide) pull(el, function () { return true; }, function () { el.close(); }); };
   A.free = function () { held--; if (!held) LIFE.stage(); };
   setInterval(function () { if (at !== -1) back(false); }, 30000);
 
