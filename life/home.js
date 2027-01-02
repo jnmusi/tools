@@ -47,7 +47,7 @@
 
   /* ---------- 首頁 ---------- */
   var ALL = ['meals', 'meal_pace', 'supplements', 'supplement_schedule', 'supplement_logs', 'water_logs', 'body_feelings', 'body_measurements', 'stretches', 'naps', 'watch_daily', 'photos'].concat(LIFE.env.tables.expenses ? 'expenses' : []);
-  var got = [], back = 0, cat = 'all', top = 0, tried = 0, OLD = 600000; /* got 讀成功過的表；back 往回看幾天；cat 篩選；top 清單捲到哪；tried 上次自己重讀的時間 */
+  var got = [], view = 'now', back = 0, cat = 'all', top = 0, tried = 0, OLD = 600000; /* got 讀成功過的表；back 往回看幾天；cat 篩選；top 清單捲到哪；view 手機一次看一種：now 今天的數字、all 一筆一筆；tried 上次自己重讀的時間 */
   /* 一次讀全部；有一張讀不到，就一張一張讀，讀得到的照樣看 */
   async function load() {
     var d = { bad: [] };
@@ -58,10 +58,11 @@
   var newest = function (d) { var today = LIFE.date(); return d.watch_daily.filter(function (r) { return r.local_date <= today; }).sort(function (a, b) { return a.local_date < b.local_date ? -1 : a.local_date > b.local_date ? 1 : Date.parse(a.occurred_at) - Date.parse(b.occurred_at); }).pop(); };
   /* 6 小時 55 分：數字大、單位小 */
   var hours = function (m) { return LIFE.mins(m).split(' ').map(function (x, i) { return i % 2 ? h('i', null, ' ' + x + ' ') : x; }); };
+  LIFE.ICONS.bed = '<path d="M3.5 18.5v-12M3.5 15.500h17v3M20.500 15.500v-2.200a3 3 0 0 0-3-3H10v5.200"/><circle cx="6.800" cy="12" r="1.800"/>'; LIFE.ICONS.power = '<rect x="3.500" y="8" width="15" height="8.500" rx="2"/><path d="M20.800 11v2.500M6.500 11v2.500M9.700 11v2.500M12.900 11v2.500"/>';
   LIFE.ICONS.list = '<path d="M9 6.500h11M9 12h11M9 17.500h11M4.500 6.500h.01M4.500 12h.01M4.500 17.500h.01"/>';
 
   /* ---- 今天每一項的數字 ---- 每一項：{ tag 卡上的字, say 給螢幕閱讀器的話 }。沒有紀錄就只寫名稱，讀不到就寫讀不到，兩種不混在一起 */
-  var small = function (t, wa) { return t ? h('small', { class: wa ? 'wa' : null }, t) : null; }, lost = function (name) { return { tag: [h('b', null, h('i', null, name), '讀不到')], wa: true, say: name + '現在讀不到' }; }, plain = function (name, say) { return { tag: [name], no: true, say: say }; };
+  var small = function (t, wa) { return t ? h('small', { class: wa ? 'wa' : null }, t) : null; }, lost = function (name) { return { tag: [h('b', null, h('i', null, name), '讀不到')], wa: true, say: name + '現在讀不到' }; }, plain = function (name, say, none) { return { tag: [h('b', null, h('i', null, name), h('em', null, none || '還沒記'))], no: true, say: say }; };
   function facts(d) {
     var today = LIFE.date(), F = {}, no = function () { return Array.prototype.some.call(arguments, function (t) { return d.bad.includes(t); }); }, day = function (t) { return d[t].filter(function (r) { return r.local_date === today; }).sort(function (a, b) { return Date.parse(a.occurred_at) - Date.parse(b.occurred_at); }); };
     /* 睡眠寫在牆上、身體電量是盆栽。都附上這是哪一天、幾點的資料 */
@@ -85,12 +86,12 @@
     else { var by = new Map(); day('body_feelings').forEach(function (r) { by.delete(r.body_part); by.set(r.body_part, r); }); var B = Array.from(by.values()).reverse(); 
       F.body = B.length ? { tag: [h('b', null, h('i', null, B[0].body_part), '強度 ' + B[0].intensity, B.length > 1 ? h('small', null, '，共 ' + B.length + ' 處') : null)], say: '記身體感覺。今天記過：' + B.map(function (r) { return r.body_part + ' ' + r.feeling + ' 強度 ' + r.intensity; }).join('、') } : plain('身體感覺', '記身體感覺，今天還沒記'); }
     if (no('stretches')) F.stretch = lost('伸展');
-    else { var T = G.bySession(day('stretches')); F.stretch = T.length ? { tag: [h('b', null, h('i', null, '伸展'), T.length + ' 次')], say: '記伸展。今天 ' + T.length + ' 次' } : plain('伸展', '記伸展，今天還沒做'); }
+    else { var T = G.bySession(day('stretches')); F.stretch = T.length ? { tag: [h('b', null, h('i', null, '伸展'), T.length + ' 次')], say: '記伸展。今天 ' + T.length + ' 次' } : plain('伸展', '記伸展，今天還沒做', '還沒做'); }
     if (no('naps')) F.nap = lost('午休');
-    else { var N = day('naps'), sum = N.reduce(function (n, r) { return n + (r.duration_min || 0); }, 0), slept = sum ? LIFE.mins(sum) : '還沒記幾點醒'; F.nap = N.length ? { tag: [h('b', null, h('i', null, '午休'), slept)], say: '記午休。今天' + (sum ? '睡了 ' : '') + slept } : plain('午休', '記午休，今天還沒睡'); }
+    else { var N = day('naps'), sum = N.reduce(function (n, r) { return n + (r.duration_min || 0); }, 0), slept = sum ? LIFE.mins(sum) : '還沒記幾點醒'; F.nap = N.length ? { tag: [h('b', null, h('i', null, '午休'), slept)], say: '記午休。今天' + (sum ? '睡了 ' : '') + slept } : plain('午休', '記午休，今天還沒睡', '還沒睡'); }
     /* 花費由 LIFE.money 給；讀不到就只寫「花費」，不寫數字 */
     var Y = LIFE.money || {}, get = function (k) { try { var x = Y[k] && Y[k](); return x && typeof x.total === 'number' ? x : null; } catch (e) { console.warn(e); return null; } }, say = function (n) { return Y.say ? Y.say(n) : LIFE.fmt(n) + ' 元'; }, spent = get('today'), month = get('month'), far = spent && spent.other ? spent.other.reduce(function (n, x) { return n + x.count; }, 0) : 0, mon = month && month.count ? '本月 ' + say(month.total) : '';
-    F.money = spent && (spent.count || far) ? { tag: [h('b', null, h('i', null, '今天花'), say(spent.total)), small(far ? '另有外幣 ' + far + ' 筆' : mon)], say: '花費。今天花了 ' + say(spent.total) + '，' + spent.count + ' 筆' + (far ? '，另有外幣 ' + far + ' 筆' : '') + (mon ? '；' + mon : '') } : { tag: mon ? [h('b', null, h('i', null, '花費')), small(mon)] : ['花費'], no: true, say: '記花費' + (spent ? '，今天還沒記' : '') + (mon ? '；' + mon : '') };
+    F.money = spent && (spent.count || far) ? { tag: [h('b', null, h('i', null, '今天花'), say(spent.total)), small(far ? '另有外幣 ' + far + ' 筆' : mon)], say: '花費。今天花了 ' + say(spent.total) + '，' + spent.count + ' 筆' + (far ? '，另有外幣 ' + far + ' 筆' : '') + (mon ? '；' + mon : '') } : { tag: [h('b', null, h('i', null, '花費'), spent ? h('em', null, '今天還沒花') : null), small(mon)], no: true, say: '記花費' + (spent ? '，今天還沒記' : '') + (mon ? '；' + mon : '') };
     return F;
   }
   /* 進行中的事：吃飯、午休。蓋過平常的名稱，按下去就回到那裡 */
@@ -100,19 +101,19 @@
     if (k) out.nap = { b: k.ended ? '午休還沒存好' : Date.now() < k.until ? '午休中' : '午休還沒記幾點醒', small: k.ended ? '按這裡再試' : Date.now() < k.until ? LIFE.hm(k.until) + ' 叫你' : '按這裡補', go: function () { LIFE.open('nap'); } };
     return out;
   };
-  /* 今天的紀錄頁上面那一排：每一項一張卡，按了就能記；睡眠與身體電量按了看手錶 */
+  /* 今天的數字：每一項一列，按了就能記；睡眠與身體電量按了看手錶。吃飯是下面那顆大的 */
   function board(d) {
-    var F = facts(d), nodes = {}, eat = h('button', { type: 'button', class: 'day-eat', 'data-entry': 'eat', onclick: function () { LIFE.go('eat'); } }), sl = F.sleep, bt = F.battery, KEYS = ['meal', 'money', 'supp', 'water', 'body', 'stretch', 'nap'];
-    var card = function (k, f, on) { return [on ? [h('b', null, on.b), h('small', null, on.small)] : f.tag]; }, cls = function (f, on) { return 'day-c' + (on ? ' on' : f.wa ? ' wa' : f.no ? ' no' : ''); };
-    var grid = h('div', { class: 'day-g' }, eat, h('button', { type: 'button', class: 'day-c day-sleep' + (sl.wa ? ' wa' : ''), 'data-tile': 'sleep', disabled: !sl.go, onclick: sl.go }, h('span', null, sl.top), h('b', null, sl.big), h('small', null, sl.foot)),
-      h('button', { type: 'button', class: cls(bt), 'data-tile': 'battery', disabled: !bt.go, 'aria-label': bt.go ? bt.say : null, onclick: bt.go }, bt.tag),
+    var F = facts(d), nodes = {}, eat = h('button', { type: 'button', class: 'b p pa-go day-eat', 'data-entry': 'eat', onclick: function () { LIFE.go('eat'); } }), sl = F.sleep, bt = F.battery, KEYS = ['meal', 'money', 'supp', 'water', 'body', 'stretch', 'nap'];
+    var card = function (k, f, on) { return [LIFE.icon(k), on ? [h('b', null, on.b), h('small', null, on.small)] : f.tag]; }, cls = function (f, on) { return 'day-c' + (on ? ' on' : f.wa ? ' wa' : f.no ? ' no' : ''); };
+    var grid = h('div', { class: 'day-g' }, h('button', { type: 'button', class: 'day-c day-sleep' + (sl.wa ? ' wa' : ''), 'data-tile': 'sleep', disabled: !sl.go, onclick: sl.go }, LIFE.icon('bed'), h('b', null, h('i', null, sl.top), h('span', null, sl.big)), h('small', null, sl.foot)),
+      h('button', { type: 'button', class: cls(bt), 'data-tile': 'battery', disabled: !bt.go, 'aria-label': bt.go ? bt.say : null, onclick: bt.go }, LIFE.icon('power'), bt.tag),
       KEYS.map(function (k) { return nodes[k] = h('button', { type: 'button', 'data-tile': k === 'meal' ? 'food' : k, 'data-entry': k, onclick: function () { var on = doing()[k]; if (on) on.go(); else LIFE.open(k); } }); }));
     var tick = function () {
       var on = doing(), m = on.meal, key = m ? m.b + m.small : '-';
       KEYS.forEach(function (k) { var o = on[k], q = o ? o.b + o.small : ''; if (nodes[k].dataset.on === q) return; nodes[k].dataset.on = q; nodes[k].className = cls(F[k], o); nodes[k].setAttribute('aria-label', o ? o.b + '，' + o.small : F[k].say); LIFE.fill(nodes[k], card(k, F[k], o)); });
       if (eat.dataset.on !== key) { eat.dataset.on = key; eat.classList.toggle('on', !!m); LIFE.fill(eat, LIFE.icon('eat'), h('span', null, m ? '回到用餐' : '吃飯節奏', m ? h('small', null, m.small) : null)); }
     };
-    tick(); return { el: grid, tick: tick };
+    tick(); return { el: grid, eat: eat, tick: tick };
   }
   function listing(d) {
     var date = LIFE.addDays(LIFE.date(), -back), rows = [], miss = [];
@@ -144,15 +145,17 @@
   /* 今天的紀錄 */
   var beat = null, here = function () { return document.querySelector('#main .pg-log'); };
   document.addEventListener('life-nap', function () { if (beat) beat(); }); setInterval(function () { if (beat && here()) beat(); }, 5000);
-  LIFE.page('log', { title: '今天的紀錄', nav: '紀錄', icon: 'list', order: 30,
+  LIFE.page('log', { paper: true, title: '今天的紀錄', nav: '紀錄', icon: 'list', order: 30,
     get tables() { return got; }, /* 只交代讀成功過的：第一次就讀不到時，這一頁還是要畫出來，才能照樣記 */
-    sub: function () { var date = LIFE.date(); return (+date.slice(5, 7)) + ' 月 ' + (+date.slice(8, 10)) + ' 日 週' + WD[new Date().getDay()]; },
-    leave: function () { back = 0; cat = 'all'; top = 0; beat = null; },
+    head: function () { var date = LIFE.date(); return { title: '今天的紀錄', sub: (+date.slice(5, 7)) + ' 月 ' + (+date.slice(8, 10)) + ' 日 週' + WD[new Date().getDay()] }; },
+    leave: function () { back = 0; cat = 'all'; top = 0; beat = null; view = 'now'; },
     render: async function (el) {
       var d = await load(), old = !!d.at && Date.now() - d.at > OLD, L = listing(d), w = d.bad.includes('watch_daily') ? null : LIFE.watch.bar(newest(d)), B = board(d);
       if (old && Date.now() - tried > OLD) { tried = Date.now(); old = false; setTimeout(function () { if (!document.querySelector('dialog[open]')) LIFE.refresh(true); }, 0); } /* 開著很久：自己重讀一次，讀不到才說是舊的 */
-      LIFE.put(el, [d.bad.length ? h('p', { class: 'log-bad' }, h('span', null, d.bad.length === ALL.length ? '讀不到「生活數據」。還是可以記，連上後會自己送。' : '有些資料讀不到，其他的照常。'), LIFE.btn('再讀一次', function () { LIFE.refresh(true); }, 's')) : old ? h('p', { class: 'log-bad m' }, h('span', null, '這是 ' + LIFE.hm(d.at) + ' 讀到的資料'), LIFE.btn('重新讀', function () { LIFE.refresh(true); }, 's')) : null, w,
-        h('div', { class: 'day' }, B.el, L.el)]);
+      /* 手機一次看一種；寬的畫面兩種並排 */
+      var day = h('div', { class: 'day', 'data-view': view }, B.el, L.el), pick = LIFE.seg({ label: '怎麼看', value: view, options: [{ value: 'now', label: '今天' }, { value: 'all', label: '一筆一筆' }], onchange: function (v) { view = v; day.dataset.view = v; if (v === 'all') L.box.scrollTop = top; } }); pick.el.classList.add('day-v');
+      LIFE.pa.put(el, [pick, d.bad.length ? h('p', { class: 'log-bad' }, h('span', null, d.bad.length === ALL.length ? '讀不到「生活數據」。還是可以記，連上後會自己送。' : '有些資料讀不到，其他的照常。'), LIFE.btn('再讀一次', function () { LIFE.refresh(true); }, 's')) : old ? h('p', { class: 'log-bad m' }, h('span', null, '這是 ' + LIFE.hm(d.at) + ' 讀到的資料'), LIFE.btn('重新讀', function () { LIFE.refresh(true); }, 's')) : null, w,
+        day], LIFE.pa.foot(B.eat));
       setTimeout(function () { if (!el.isConnected) return; L.box.scrollTop = top; beat = B.tick; LIFE.watch.sync(); }, 0); /* 先畫再抓手錶，不擋畫面；有新的會自己重畫 */
     } });
 
