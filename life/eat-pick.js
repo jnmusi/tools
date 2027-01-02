@@ -35,7 +35,7 @@
               var x = { name: name.get(), n: n.get(), kcal: kcal.get(), protein: g.get() };
               if (foods.some(function (f) { return f.food_name === x.name; })) throw new Error('常吃清單已經有「' + x.name + '」，在清單點它就好');
               if (keep.get()) { var f = LIFE.store.add('foods', { food_name: x.name, energy_kcal: x.kcal, protein_g: x.protein }); foods.push(f); sel.n[f.food_code] = x.n; } else sel.own.unshift(x);
-              s.close(); draw(); onchange(); if (!keep.get()) box.querySelector('.eat-item').scrollIntoView({ block: 'center' }); /* 剛加的在清單最上面，帶到看得到的地方 */
+              s.close(); draw(); onchange(); var R = box.querySelectorAll('.eat-item'); R[keep.get() ? R.length - 1 : 0].scrollIntoView({ block: 'center' }); /* 手填的在清單最上面、加進常吃的在最下面，都帶到看得到的地方 */
             } catch (e) { LIFE.toast(e.message, { bad: true }); }
           }, 'p')] });
         name.el.addEventListener('keydown', function (e) { if (e.key === 'Enter') name.el.blur(); });
