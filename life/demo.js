@@ -17,7 +17,7 @@ window.LIFE_DEMO = (function () {
   cfg('body.part', 'text', '', ['脖子', '手腕', '小腿', '腳踝']); cfg('body.feeling', 'text', '', ['緊緊的', '悶悶的', '刺刺的', '沒力']); cfg('body.intensity_min', 'integer', '', 0); cfg('body.intensity_max', 'integer', '', 10);
   cfg('stretch.action', 'text', '', [['a1', '踮腳尖'], ['a2', '轉手腕'], ['a3', '伸懶腰']]); cfg('stretch.action_sec', 'integer', 's', [['a1', 10], ['a2', 10], ['a3', 15]]);
   cfg('body.part_spot', 'text', '', [['o1', 'neck'], ['o2', 'wrist'], ['o3', 'calf'], ['o4', 'ankle']]); cfg('stretch.action_motion', 'text', '', [['a1', 'calf_raise'], ['a2', 'wrist_circle'], ['a3', 'reach_up']]); /* 對應到 fig.js 的圖庫 */
-  cfg('money.category', 'text', '', [['dining', '外食'], ['drink', '飲料點心'], ['grocery', '買菜'], ['transport', '交通'], ['daily', '日用品'], ['other', '其他']]); cfg('money.payment', 'text', '', [['cash', '現金'], ['credit', '信用卡'], ['mobile', '行動支付'], ['stored', '儲值卡']]);
+  cfg('money.category', 'text', '', [['dining', '外食'], ['drink', '飲料點心'], ['grocery', '買菜'], ['transport', '交通'], ['daily', '日用品'], ['other', '其他']]); cfg('money.payment', 'text', '', [['cash', '現金'], ['credit', '信用卡'], ['mobile', '行動支付'], ['stored', '儲值卡']]); cfg('money.account', 'text', '', [['a1', '綠葉簽帳卡'], ['a2', '小島銀行']]);
   [['TWD', '台幣', '元'], ['JPY', '日圓', '日圓'], ['USD', '美元', '美元']].forEach(function (x, i) { put('settings', -20, '08:00', { setting_key: 'money.currency', option_code: x[0], value_type: 'text', setting_value: x[1], unit: x[2], sort_order: i + 1, is_active: true, confirm_status: 'confirmed' }, 'manual'); });
   cfg('nap.length_min', 'integer', 'min', [10, 25, 40]); cfg('water.amount_ml', 'integer', 'ml', [120, 240, 360, 480]); cfg('water.custom_enabled', 'boolean', '', true);
 

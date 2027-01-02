@@ -79,10 +79,10 @@ LIFE.eat = {};
   };
 
   /* ---- 花多少 ---- 可以略過。金額只存在花費表，餐點不另存；格子和寫法都在 log-money.js */
-  E.payBox = function (P) { return LIFE.money.box({ slim: true, value: P.spent, onchange: function (v) { P.spent = v; P.touched = true; E.askTime(P); E.hold(P); } }); };
+  E.payBox = function (P) { return LIFE.money.box({ slim: true, value: P.spent, bill: function () { return E.billNow(P); }, onchange: function (v) { P.spent = v; P.touched = true; E.askTime(P); E.hold(P); } }); };
   /* 剛才記過一筆、問是不是這一餐的時候：放到最上面才看得到；沒有在問就留在清單下面，不擋路 */
   E.payUp = function (body, box) { var see = function () { if (box.el.classList.contains('tight')) body.classList.add('payup'); }; see(); LIFE.store.read('expenses').then(function () { setTimeout(see, 0); }).catch(function () { /* 讀不到就不問 */ }); };
-  E.paid = function (m, v) { return v && v.use ? LIFE.money.attach(v.use, m.id) : v && v.amount ? LIFE.money.add({ amount: v.amount, pay: v.pay, meal: m.id, at: m.occurred_at, shop: m.place }) : null; };
+  E.paid = function (m, v) { if (v && v.no) E.billNo(m.id); return v && v.use ? LIFE.money.attach(v.use, m.id) : v && v.amount ? LIFE.money.add({ amount: v.amount, pay: v.pay, acct: v.acct, meal: m.id, at: m.occurred_at, shop: m.place || v.shop }) : null; };
 
   /* ---- 開始 ---- o：{ spent 花多少（可沒有）, meal 已經記好的一餐（可沒有）, type, items, plan, until, title, extra, eat 拿來排順序的品項（不給就是 items）, cut 時間不夠先吃到幾成, onmeal(餐點) 寫好餐點以後 } */
   E.start = function (o) {
@@ -94,7 +94,7 @@ LIFE.eat = {};
       var until = o.until ? E.untilAt(o.until, t) : null; if (!until && !(o.plan > 0)) throw new Error('先選大概吃幾分鐘');
       var who = o.meal ? E.peopleOf(o.meal) : o.people, S = E.together(who) ? null /* 一桌菜只計時，不排順序和口數 */ : E.segs(o.eat || o.items, chew), ms = until ? until - t : o.plan * MIN, F = S && o.cut && E.planMs(S, rest) > ms ? E.fit(S, rest, ms) : null;
       var m = o.meal || E.addMeal({ start: t, type: o.type, items: o.items, title: o.title, extra: o.extra, people: o.people }); if (o.onmeal) o.onmeal(m); var x = E.paid(m, o.spent);
-      var kept = E.set({ mealId: m.id, own: !o.meal, title: m.title, type: m.meal_type, items: o.meal ? [] : o.items, start: t, plan: until ? null : o.plan, until: until, chew: chew, rest: rest, pauses: [], was: o.meal ? o.meal.eaten_pct : null, quiet: LIFE.cfg('pace.sound_enabled') !== true, seen: t, calm: 1, end: null, pct: null, late: [], segs: F ? F.segs : S, jumps: [], cut: F ? { pct: F.pct, bites: F.bites, all: F.all } : null, extra: o.extra || null, people: who || null, named: !!o.title, spent: x ? { amount: x.amount, pay: x.payment_code } : null, payId: x && x.id });
+      var kept = E.set({ mealId: m.id, own: !o.meal, title: m.title, type: m.meal_type, items: o.meal ? [] : o.items, start: t, plan: until ? null : o.plan, until: until, chew: chew, rest: rest, pauses: [], was: o.meal ? o.meal.eaten_pct : null, quiet: LIFE.cfg('pace.sound_enabled') !== true, seen: t, calm: 1, end: null, pct: null, late: [], segs: F ? F.segs : S, jumps: [], cut: F ? { pct: F.pct, bites: F.bites, all: F.all } : null, extra: o.extra || null, people: who || null, named: !!o.title, spent: x ? { amount: x.amount, pay: x.payment_code, acct: x.account_code } : null, payId: x && x.id });
       E.pick = null; LIFE.keep('eat-pick', null); E.wakeUp(); if (!kept) setTimeout(function () { LIFE.toast('這台裝置存不下，吃完以前請不要關掉這一頁', { bad: true }); }, 0);
     });
   };

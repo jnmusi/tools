@@ -172,7 +172,7 @@
   /* 一樣東西：寫了什麼、把握多少、哪裡不對 */
   E.gotRow = function (y) {
     var x = y.r, I = E.fromRow(x), bad = (x._bad || []).map(function (b) { return E.whyText(b) + '。這一格先不算'; }).concat(y.odd.map(function (t) { return t + '。這一樣先不算'; }));
-    return h('div', { class: 'eat-got' }, h('b', null, x.item_name || '沒有名稱', x.portion_desc ? h('small', { class: 'm' }, '　' + x.portion_desc) : null), h('p', null, E.NUT.map(function (f) { return I[f.k] === null ? f.label + '沒寫' : f.label + ' ' + LIFE.fmt(I[f.k]) + ' ' + f.unit; }).join('・')), h('p', { class: 'm' }, [x.confidence ? '把握' + E.word(E.CONF, x.confidence) : y.ai ? '沒說把握' : '', x.note].filter(Boolean).join('・')), bad.length ? h('ul', { class: 'eat-flags' }, bad.map(function (t) { return h('li', { class: 'bad' }, t); })) : null);
+    return h('div', { class: 'eat-got' }, h('b', null, x.item_name || '沒有名稱', x.portion_desc ? h('small', { class: 'm' }, '　' + x.portion_desc) : null), h('p', null, E.NUT.map(function (f) { return I[f.k] === null ? f.label + '沒寫' : f.label + ' ' + LIFE.fmt(I[f.k]) + ' ' + f.unit; }).join('・')), h('p', { class: 'm' }, [x.confidence ? '把握' + E.word(E.CONF, x.confidence) : y.ai ? '沒說把握' : '', E.unbill(x.note)].filter(Boolean).join('・')), bad.length ? h('ul', { class: 'eat-flags' }, bad.map(function (t) { return h('li', { class: 'bad' }, t); })) : null);
   };
   /* 沒收進去的一列：是哪一列、為什麼 */
   E.lostRow = function (b) { return h('div', { class: 'eat-got' }, h('b', null, '有一列沒收：' + (b.row.item_name || b.row.food_name || '沒有名稱')), h('ul', { class: 'eat-flags' }, b.bad.map(function (y) { return h('li', { class: 'bad' }, E.whyText(y)); })), h('p', { class: 'm' }, '試算表第 ' + (b.i + 2) + ' 列。沒有算進去，別的也沒有被改到。')); };

@@ -5,7 +5,9 @@
    ---- 餐點變了，花費怎麼辦 ---- 更正時刻或店家：原本和餐點一樣的花費跟著改。更正金額：更正那一筆；清空：作廢那一筆
      作廢餐點：另外問要不要連花費一起作廢；留著的話花費照算，只是寫「那一餐已作廢」；重記同一餐時當作還沒連，照下面一段問。更正或作廢花費：餐點不動
    ---- 同一餐記了兩次 ---- 前後三小時內有還沒連到餐點的外食花費（或還沒有花費的餐點），給一顆「就是這一餐」，按了就把已經記的那一筆更正成連到那一餐，不多寫一筆。沒按就各自一筆，清單標「可能重複」
-   不收卡號：付款方式只有名稱，店家與備註像卡號的不給存 */
+   ---- 怎麼付、從哪裡扣 ---- 怎麼付是當場用的（現金、信用卡、行動支付的名字），從哪裡扣是錢最後從哪張卡或哪個戶頭出去（account_code，名稱在設定 money.account）。付現金就不問。同一種付法記得上次從哪裡扣
+   ---- 照片上的帳單 ---- AI 讀到的店名和總額（E.billOf）只先填在「花多少」那一格，他按了存檔的按鈕才寫進花費
+   不收卡號：付款方式與扣款的地方只有名稱，名稱、店家與備註像卡號的不給存 */
 'use strict';
 (function (h) {
   var G = LIFE.log, M = LIFE.money = {}, DINING = 'dining', GONE = '那一餐已作廢', MAX = 9999999, NEAR = 3 * 3600e3, WHOLE = ['TWD', 'JPY', 'KRW'], back = 0, view = 'day';
@@ -16,6 +18,8 @@
   M.curs = function () { var L = LIFE.cfgList('money.currency'); return L.length ? L : [{ code: 'TWD', value: '台幣', unit: '元' }]; };
   M.cats = function () { var L = LIFE.cfgList('money.category'); return L.length ? L : [{ code: DINING, value: '外食' }]; };
   M.pays = function () { return LIFE.cfgList('money.payment'); };
+  M.accts = function () { return LIFE.cfgList('money.account'); };
+  var CASH = 'cash', NEWOPT = '\n', acctName = function (code) { var a = code && find(M.accts(), code); return a ? a.value : code || null; };
   var base = function () { return M.curs()[0].code; }, find = function (L, code) { return L.find(function (x) { return x.code === code; }); };
   /* 清單裡已經拿掉的選項，改舊的一筆時照樣列出來 */
   var keepOld = function (L, code, name) { return !code && !name || find(L, code) ? L : L.concat({ code: code, value: name || code }); };
@@ -53,25 +57,47 @@
   };
   var payCols = function (code, old) { var p = find(M.pays(), code); return { payment_code: code || null, payment_method: p ? p.value : code && old ? old.payment_method : null }; };
   M.lastPay = function () { var L = M.pays(), k = LIFE.keep('money-pay'); if (find(L, k)) return k; var r = LIFE.store.peek('expenses').rows.filter(function (x) { return find(L, x.payment_code); }).pop(); return r ? r.payment_code : null; };
-  /* 記一筆：{ amount, cur, cat, shop, pay, meal 餐點編號, at, note }。沒給類別就是外食 */
+  /* 這種付法上次從哪裡扣：先看這台記得的，沒有就看試算表裡最近一筆 */
+  M.lastAcct = function (pay) { if (!pay || pay === CASH) return null; var L = M.accts(), k = (LIFE.keep('money-acct') || {})[pay]; if (k !== undefined) return find(L, k) ? k : null; var r = LIFE.store.peek('expenses').rows.filter(function (x) { return x.payment_code === pay && find(L, x.account_code); }).pop(); return r ? r.account_code : null; };
+  var learn = function (pay, acct) { if (!pay) return; LIFE.keep('money-pay', pay); if (pay === CASH || acct === undefined) return; var o = LIFE.keep('money-acct') || {}; o[pay] = acct || null; LIFE.keep('money-acct', o); };
+  /* 清單加一個：只問名稱。done(新的代號) */
+  M.addOpt = function (key, done) {
+    var way = key === 'money.payment', L = way ? M.pays() : M.accts(), t = LIFE.text({ label: '名稱', placeholder: way ? '例：某某 Pay' : '例：某某簽帳卡、某某銀行', required: true });
+    var s = LIFE.sheet({ title: way ? '加一種付法' : '加一個扣款的地方', sub: '只寫名稱，不要寫卡號或帳號。', body: LIFE.field('名稱', t), foot: [LIFE.btn('加進清單', function () {
+      var v, p, code; try { v = M.safe(t.get(), '名稱'); var had = L.find(function (x) { return x.value === v; }); if (had) { s.close(); return done(had.code); } code = (way ? 'pay_' : 'acct_') + Date.now().toString(36); p = LIFE.setCfg(key, v, code, { value_type: 'text', unit: null, sort_order: L.length + 1, description: way ? '付款方式清單；只寫方式，不寫卡號或帳號' : '從哪裡扣的清單；只寫名稱，不寫卡號或帳號' }); } catch (e) { return LIFE.toast(e.message, { bad: true }); }
+      p.then(function () { s.close(); done(code); }).catch(function (e) { console.warn(e); LIFE.toast('沒有加成，再試一次', { bad: true }); });
+    }, 'p')] });
+  };
+  /* 怎麼付、從哪裡扣，兩格並排；付現金就不問從哪裡扣。old：正在改的那一筆。回 { el, get() → { pay, acct } } */
+  M.ways = function (old, p, a, onchange) {
+    var el = h('span', { class: 'mny-how' }), pay, acct, more = [{ value: NEWOPT, label: '加一個…' }], tell = function () { if (onchange) onchange(); };
+    var draw = function () {
+      var L = keepOld(M.pays(), old && old.payment_code, old && old.payment_method), A = keepOld(M.accts(), old && old.account_code);
+      pay = LIFE.select({ label: '怎麼付', value: p || null, options: [{ value: null, label: '沒記怎麼付' }].concat(chipsOf(L), more), onchange: function (v) { if (v === NEWOPT) { pay.set(p || null); return M.addOpt('money.payment', function (c) { p = c; a = M.lastAcct(c); draw(); tell(); }); } p = v; a = M.lastAcct(v); draw(); tell(); } });
+      acct = LIFE.select({ label: '從哪裡扣', value: a || null, options: [{ value: null, label: '從哪裡扣？' }].concat(chipsOf(A), more), onchange: function (v) { if (v === NEWOPT) { acct.set(a || null); return M.addOpt('money.account', function (c) { a = c; draw(); tell(); }); } a = v; tell(); } });
+      acct.el.hidden = !p || p === CASH; var on = document.activeElement && el.contains(document.activeElement); LIFE.fill(el, pay, acct); if (on) pay.el.focus();
+    };
+    draw(); return { el: el, get: function () { return { pay: p || null, acct: p && p !== CASH ? a || null : null }; } };
+  };
+  /* 記一筆：{ amount, cur, cat, shop, pay, acct 從哪裡扣, meal 餐點編號, at, note }。沒給類別就是外食 */
   M.add = function (o) {
-    var cat = o.cat || DINING, c = find(M.cats(), cat), row = LIFE.store.add('expenses', Object.assign({ occurred_at: o.at, amount: o.amount, currency: o.cur || base(), category_code: cat, category: c ? c.value : '外食', merchant: M.safe(o.shop, '店家'), meal_id: o.meal || null, note: M.safe(o.note, '備註') }, payCols(o.pay)));
-    if (o.pay) LIFE.keep('money-pay', o.pay); return row;
+    var cat = o.cat || DINING, c = find(M.cats(), cat), row = LIFE.store.add('expenses', Object.assign({ occurred_at: o.at, amount: o.amount, currency: o.cur || base(), category_code: cat, category: c ? c.value : '外食', merchant: M.safe(o.shop, '店家'), meal_id: o.meal || null, note: M.safe(o.note, '備註'), account_code: o.acct || null }, payCols(o.pay)));
+    learn(o.pay, o.acct); return row;
   };
   M.linked = function (id) { return LIFE.store.peek('expenses').rows.filter(function (r) { return r.meal_id === id; }); };
   var several = function (L) { var t = M.tally(L); return (t.count ? [M.say(t.total)] : []).concat(t.other.map(function (x) { return M.say(x.total, x.currency); })).join('、'); };
   M.ofMeal = function (id) { var L = M.linked(id); if (!L.length) return null; var m = LIFE.store.peek('meals').rows.find(function (x) { return x.id === id; }), p = LIFE.eat.peopleOf(m), t = M.tally(L); return several(L) + (L.length > 1 ? '，' + L.length + ' 筆' : '') + (LIFE.eat.together(p) && t.count ? '，你那份約 ' + M.say(Math.round(t.total * LIFE.eat.cut(p))) : ''); };
   /* 只有一筆、是這一頁記的、又是預設幣別，才能在餐點那邊直接改；其他的到花費那邊改 */
   var simple = function (L) { return !L.length || L.length === 1 && G.mine(L[0]) && home(L[0]); };
-  /* 餐點存好以後，讓花費跟上。v：{ amount, pay }，null＝金額沒有動。was：更正前的那一餐 */
+  /* 餐點存好以後，讓花費跟上。v：{ amount, pay, acct, shop 照片上的店名 }，null＝金額沒有動。was：更正前的那一餐 */
   M.sync = function (meal, v, was) {
     var L = M.linked(meal.id), one = simple(L), place = meal.place || null;
-    if (!L.length) { if (v && v.use) M.attach(v.use, meal.id); else if (v && v.amount) M.add({ amount: v.amount, pay: v.pay, meal: meal.id, at: meal.occurred_at, shop: place }); return; }
+    if (!L.length) { if (v && v.use) M.attach(v.use, meal.id); else if (v && v.amount) M.add({ amount: v.amount, pay: v.pay, acct: v.acct, meal: meal.id, at: meal.occurred_at, shop: place || v.shop }); return; }
     L.filter(G.mine).forEach(function (r) {
       var c = {}; if (one && v && v.amount === null) { LIFE.store.correct('expenses', r.id, { void: true }); return; }
       if (was && Date.parse(was.occurred_at) !== Date.parse(meal.occurred_at) && Date.parse(r.occurred_at) === Date.parse(was.occurred_at)) c.occurred_at = meal.occurred_at;
       if (was && (was.place || null) !== place && (r.merchant || null) === (was.place || null)) c.merchant = M.safe(place, '店家');
-      if (one && v) { if (v.amount !== r.amount) c.amount = v.amount; if ((v.pay || null) !== (r.payment_code || null)) Object.assign(c, payCols(v.pay, r)); }
+      if (one && v) { if (v.amount !== r.amount) c.amount = v.amount; if ((v.pay || null) !== (r.payment_code || null)) Object.assign(c, payCols(v.pay, r)); if (v.acct !== undefined && (v.acct || null) !== (r.account_code || null)) c.account_code = v.acct || null; if (c.amount !== undefined || 'payment_code' in c || 'account_code' in c) learn(v.pay, v.acct); }
       if (Object.keys(c).length) LIFE.store.correct('expenses', r.id, c);
     });
   };
@@ -97,28 +123,32 @@
     if (LIFE.save(function () { G.drop('expenses', M.linked(id).filter(G.mine)); return true; }, { say: '花費也作廢了' })) G.tell();
   };
 
-  /* ---- 記餐點時的「花多少」---- 一格金額，填了才出現付款方式。{ slim 地方小, meal 已經有的那一餐, at 這一餐的時刻（沒給就是現在）, value:{ amount, pay, use }, guess 讀不到花費時先顯示的, onchange }；get() 回 { amount, pay, use 要連上的那一筆 }，要到花費那邊改的回 null */
+  /* ---- 記餐點時的「花多少」---- 一格金額，填了才出現付款方式。{ slim 地方小, meal 已經有的那一餐, at 這一餐的時刻（沒給就是現在）, value:{ amount, pay, acct, use }, guess 讀不到花費時先顯示的, bill 函式，回照片上讀到的 { amount, shop }（可沒有）, onchange }；get() 回 { amount, pay, use 要連上的那一筆 }，要到花費那邊改的回 null */
   M.box = function (o) {
-    var el = h('div', { class: 'mny-box' }), lock = false, hit = !!o.value, whole = WHOLE.includes(base()), pays = M.pays(), used = null, tie = h('button', { type: 'button', class: 'mny-tie', onclick: function () { used = tie.cost; hit = true; show(); tell(); } });
+    var el = h('div', { class: 'mny-box' }), lock = false, V0 = o.value, seen = !!V0 && !!V0.no, hit = !!V0 && !(V0.amount === null && !V0.use && !seen && !!o.bill), /* 先前空著的不算決定，照片上的金額還是先填；看過又清掉的（seen）才算不要 */ whole = WHOLE.includes(base()), used = null, tie = h('button', { type: 'button', class: 'mny-tie', onclick: function () { used = tie.cost; hit = true; show(); tell(); } });
     /* 地方小的畫面（slim）：問這一句時先收起輸入格，要另外填再打開 */
-    var own = LIFE.btn('另外填', function () { open = true; offer(); n.input.focus(); }, 's'), open = false;
-    var n = LIFE.num({ label: '花多少', unit: unit(base()), min: whole ? 1 : .01, max: MAX, step: whole ? 1 : .01, width: '5.4em', placeholder: o.slim ? '可以不填' : '可略過', onchange: function () { tell(); } }), pay = null;
-    var draw = function (v, old) {
-      n.set(v.amount); var L = keepOld(pays, old && old.payment_code, old && old.payment_method);
-      pay = LIFE.select({ label: '怎麼付', value: v.pay || null, options: [{ value: null, label: '沒記怎麼付' }].concat(chipsOf(L)), onchange: function () { tell(); } }); pay.el.hidden = !v.amount || !L.length; LIFE.fill(el, h('span', { class: 'fl' }, '花多少'), n, pay, tie, own); offer();
+    var own = LIFE.btn('另外填', function () { var b = billNow(); open = true; offer(); if (b) { seen = true; n.set(b.amount); tell(); } n.input.focus(); }, 's'), open = false;
+    var n = LIFE.num({ label: '花多少', unit: unit(base()), min: whole ? 1 : .01, max: MAX, step: whole ? 1 : .01, width: '5.4em', placeholder: o.slim ? '可以不填' : '可略過', onchange: function () { tell(); } });
+    var way = null, was = null, paper = h('p', { class: 'mny-bill' }), billNow = function () { return o.bill && !(o.meal && M.linked(o.meal).length) ? o.bill() : null; };
+    var amount = function () { try { return n.get(); } catch (e) { return null; } }, face = function () {
+      if (way) way.el.hidden = !amount(); /* 填了金額才出現 */
+      var b = billNow(), on = !!b && amount() === b.amount; LIFE.fill(paper, !b ? null : on ? '照片上讀到的' + (b.shop ? '（' + b.shop + '）' : '') + '，看一下對不對' : amount() === null && !o.slim ? LIFE.btn('照片上是 ' + M.say(b.amount) + '，填上', function () { n.set(b.amount); tell(); }, 's') : null); paper.hidden = !paper.firstChild || tie.cost && el.classList.contains('tight');
     };
+    var draw = function (v, old) { was = old; n.set(v.amount); way = M.ways(old, v.pay, v.acct !== undefined ? v.acct : old ? old.account_code : M.lastAcct(v.pay), function () { tell(); }); LIFE.fill(el, h('span', { class: 'fl' }, '花多少'), n, way, tie, own, paper); offer(); };
     n.input.addEventListener('blur', function () { if (open && n.input.value === '') { open = false; offer(); } }); /* 沒填就離開：回到剛才那一句 */
     /* 餐點表單裡的時刻可以改：照改過的找 */
-    var at = o.at || Date.now(), named = function (r) { return M.say(r.amount) + (r.merchant ? '（' + r.merchant + '）' : ''); }, offer = function () { var r = o.meal && M.linked(o.meal).length ? null : M.looseCost(at); tie.cost = r; tie.hidden = !r; var tight = !!o.slim && !!r && !open && n.input.value === ''; el.classList.toggle('tight', tight); own.hidden = !tight; if (o.slim && !tight) tie.hidden = true; if (r) words(tie, '剛才記過 ' + named(r), '就是這一餐'); };
+    var at = o.at || Date.now(), named = function (r) { return M.say(r.amount) + (r.merchant ? '（' + r.merchant + '）' : ''); }, offer = function () { var r = o.meal && M.linked(o.meal).length ? null : M.looseCost(at); tie.cost = r; tie.hidden = !r; var tight = !!o.slim && !!r && !open && n.input.value === ''; el.classList.toggle('tight', tight); own.hidden = !tight; if (o.slim && !tight) tie.hidden = true; if (r) words(tie, '剛才記過 ' + named(r), '就是這一餐'); face(); };
     var alive = function (id) { var on = tiedNow(); return LIFE.store.peek('expenses').rows.find(function (r) { return r.id === id && !on(r); }) || null; };
-    var get = function () { if (used && !alive(used.id)) { used = null; hit = false; show(); throw new Error('剛才那一筆已經不在了，再看一次花多少'); } return lock ? null : used ? { amount: used.amount, pay: used.payment_code, use: used.id } : { amount: n.get(), pay: pay.get() }; };
-    var tell = function () { var v; try { v = get(); } catch (e) { return; } hit = true; if (pay && v) pay.el.hidden = !v.amount || !pay.el.options || pay.el.options.length < 2; if (o.onchange) o.onchange(v); };
+    var get = function () { if (used && !alive(used.id)) { used = null; hit = false; show(); throw new Error('剛才那一筆已經不在了，再看一次花多少'); } if (lock) return null; if (used) return { amount: used.amount, pay: used.payment_code, use: used.id };
+      var w = way.get(), v = { amount: n.get(), pay: w.pay }, b = billNow(); if (w.acct || was && was.account_code || w.pay && w.pay !== CASH && M.accts().length) v.acct = w.acct; if (b) { if (v.amount === null) { if (seen) v.no = true; } else if (b.shop) v.shop = b.shop; } return v; };
+    var tell = function () { var v; try { v = get(); } catch (e) { return; } hit = true; face(); if (o.onchange) o.onchange(v); };
     var show = function () {
       var p = LIFE.store.peek('expenses'), L = o.meal ? M.linked(o.meal) : [], r = L[0]; lock = !simple(L);
       if (!used && o.value && o.value.use) { used = alive(o.value.use); if (!used) { hit = false; if (p.loaded) o.value = null; } else hit = true; } /* 重新開頁時花費還沒讀到：先空著，讀到再接回來 */
       if (lock) { LIFE.fill(el, h('span', { class: 'fl' }, '花多少'), h('span', { class: 'mny-had' }, M.ofMeal(o.meal), h('small', null, '要改的話，到「花費」點那一筆'))); return; }
       if (used) { LIFE.fill(el, h('span', { class: 'fl' }, '花多少'), h('span', { class: 'mny-had' }, named(used), h('small', null, '用剛才記的，不會多一筆')), LIFE.btn('不是這一餐', function () { used = null; o.value = null; show(); tell(); }, 's')); el.classList.remove('tight'); return; }
-      draw(hit && o.value ? o.value : r ? { amount: r.amount, pay: r.payment_code } : !p.loaded && o.guess || { amount: null, pay: M.lastPay() }, r);
+      var b = o.slim && !r && !M.looseCost(at) && billNow(); /* 剛才記過一筆的先問是不是同一筆，不先填 */ if (b && !(hit && o.value)) seen = true;
+      draw(hit && o.value ? o.value : r ? { amount: r.amount, pay: r.payment_code, acct: r.account_code } : !p.loaded && o.guess || { amount: b ? b.amount : null, pay: M.lastPay() }, r);
     };
     show(); var move = function (t) { at = t; if (!used && !lock) offer(); };
     if (!LIFE.store.peek('expenses').loaded) LIFE.store.read('expenses').then(function () { if (!hit) show(); }).catch(function () { /* 讀不到就先照這台知道的 */ });
@@ -145,7 +175,7 @@
   /* ---- 快速記一筆（更正也用這一張）---- 打開就能按數字，按「記下」就好；其他的都先選好了 */
   var shops = function () { var out = [], put = function (s) { if (s && !out.includes(s)) out.push(s); }; LIFE.store.peek('expenses').rows.slice().reverse().forEach(function (r) { put(r.merchant); }); LIFE.store.peek('meals').rows.slice().reverse().forEach(function (r) { put(r.place); }); return out.slice(0, 8); };
   var sheet = function (r) {
-    var cats = r ? keepOld(M.cats(), r.category_code, r.category) : M.cats(), pays = r ? keepOld(M.pays(), r.payment_code, r.payment_method) : M.pays(), curs = r ? keepOld(M.curs(), r.currency) : M.curs(), seen = shops(), done = false;
+    var cats = r ? keepOld(M.cats(), r.category_code, r.category) : M.cats(), curs = r ? keepOld(M.curs(), r.currency) : M.curs(), seen = shops(), done = false;
     if (r && r.merchant) seen = [r.merchant].concat(seen.filter(function (x) { return x !== r.merchant; }));
     var str = r ? String(r.amount) : '', fresh = !!r, out = h('output', { 'aria-label': '金額' }), pad = h('div', { class: 'mny-pad' }), cur = LIFE.select({ label: '幣別', value: r ? r.currency : base(), options: curs.map(function (c) { return { value: c.code, label: c.unit || c.value }; }), onchange: function () { if (WHOLE.includes(cur.get())) str = str.split('.')[0]; keys(); } });
     var press = function (k) {
@@ -154,7 +184,7 @@
     };
     var draw = function () { var p = str.split('.'); out.textContent = str ? Number(p[0]).toLocaleString('en-US') + (p.length > 1 ? '.' + p[1] : '') : '0'; out.classList.toggle('no', !Number(str)); };
     var keys = function () { LIFE.fill(pad, ['1', '2', '3', '4', '5', '6', '7', '8', '9', WHOLE.includes(cur.get()) ? '00' : '.', '0', 'del'].map(function (k) { return h('button', { type: 'button', 'aria-label': k === 'del' ? '刪一個字' : k === '.' ? '小數點' : null, onclick: function () { press(k); } }, k === 'del' ? LIFE.icon('del') : k); })); draw(); }; keys();
-    var cat = LIFE.chips({ label: '類別', scroll: true, value: r ? r.category_code : find(cats, DINING) ? DINING : cats[0].code, options: chipsOf(cats) }), pay = LIFE.chips({ label: '付款方式', scroll: true, none: true, value: r ? r.payment_code : M.lastPay(), options: chipsOf(pays) });
+    var cat = LIFE.chips({ label: '類別', scroll: true, value: r ? r.category_code : find(cats, DINING) ? DINING : cats[0].code, options: chipsOf(cats) }), way = M.ways(r, r ? r.payment_code : M.lastPay(), r ? r.account_code : M.lastAcct(M.lastPay()));
     var NEW = '\n', name = LIFE.text({ label: '店家', placeholder: '店名，可以不寫' }), shop = LIFE.chips({ label: '最近的店家', scroll: true, none: true, value: r ? r.merchant : null, options: [{ value: NEW, label: '寫店名' }].concat(seen.map(function (x) { return { value: x, label: x }; })), onchange: function (v) { name.el.hidden = v !== NEW; if (v === NEW) name.el.focus(); } }); name.el.hidden = seen.length > 0;
     var when = LIFE.when(r ? { value: new Date(r.occurred_at) } : { label: '時刻' }), note = LIFE.text({ label: '備註', placeholder: '不要寫卡號或帳號', value: r && r.note }), was = r && r.meal_id && (mealName(r) || '那一餐'), meal = was === GONE ? null : was, /* 那一餐作廢了，就當作還沒連 */ tied = null, cut = false;
     /* 三小時內有還沒花費的餐點：一按連上。更正時已經連著的，給「拆開」 */
@@ -165,14 +195,14 @@
     if (!r) { sums(); LIFE.store.read(['expenses', 'meals']).then(function () { sums(); offer(); }).catch(function () { /* 讀不到就不寫數字 */ }); }
     var go = function () {
       if (done) return; var row = LIFE.save(function () {
-        var amount = Number(str), v = { cat: cat.get(), pay: pay.get(), shop: name.el.hidden ? shop.get() : name.get(), note: note.get(), cur: cur.get() }, t = when.get(), to = tied && !tie.hidden && !M.linked(tied.id).length ? tied.id : null; if (!amount) throw new Error('先按金額');
+        var amount = Number(str), v = { cat: cat.get(), pay: way.get().pay, acct: way.get().acct, shop: name.el.hidden ? shop.get() : name.get(), note: note.get(), cur: cur.get() }, t = when.get(), to = tied && !tie.hidden && !M.linked(tied.id).length ? tied.id : null; if (!amount) throw new Error('先按金額');
         if (!r) return M.add(Object.assign(v, { amount: amount, at: t, meal: to }));
-        var c = find(cats, v.cat), o = Object.assign({ amount: amount, currency: v.cur, category_code: v.cat, category: c ? c.value : r.category, merchant: M.safe(v.shop, '店家'), note: M.safe(v.note, '備註') }, payCols(v.pay, r)); if (t.getTime() !== Date.parse(r.occurred_at)) o.occurred_at = t; if (cut) o.meal_id = null; else if (to) o.meal_id = to; return LIFE.store.correct('expenses', r.id, o);
+        var c = find(cats, v.cat), o = Object.assign({ amount: amount, currency: v.cur, category_code: v.cat, category: c ? c.value : r.category, merchant: M.safe(v.shop, '店家'), note: M.safe(v.note, '備註'), account_code: v.acct || null }, payCols(v.pay, r)); learn(v.pay, v.acct); if (t.getTime() !== Date.parse(r.occurred_at)) o.occurred_at = t; if (cut) o.meal_id = null; else if (to) o.meal_id = to; return LIFE.store.correct('expenses', r.id, o);
       }, { say: r ? '改好了' : '記下了：' + M.say(Number(str), cur.get()), sheet: s, undo: r ? null : function (x) { G.drop('expenses', [x]); } });
       if (row) { done = true; G.tell(); }
     };
     var line = function (label, c) { return h('div', { class: 'mny-ln' }, h('span', { class: 'fl' }, label), c); };
-    var s = LIFE.sheet({ title: r ? '更正：花費' : '花費', sub: meal ? '連到 ' + meal : was || null, body: h('div', { class: 'mny-q' }, r ? null : strip, h('div', { class: 'mny-big' }, out, curs.length > 1 ? cur : h('span', null, unit(cur.get()))), pad, tie, line('類別', cat), line('店家', seen.length ? [shop, name] : name), pays.length ? line('怎麼付', pay) : null,
+    var s = LIFE.sheet({ title: r ? '更正：花費' : '花費', sub: meal ? '連到 ' + meal : was || null, body: h('div', { class: 'mny-q' }, r ? null : strip, h('div', { class: 'mny-big' }, out, curs.length > 1 ? cur : h('span', null, unit(cur.get()))), pad, tie, line('類別', cat), line('店家', seen.length ? [shop, name] : name), line('怎麼付', way),
       h('details', { class: 'mny-more', open: !!r, ontoggle: function (e) { if (e.target.open && !r) e.target.scrollIntoView({ block: 'end' }); } }, h('summary', null, '改時間、加備註'), LIFE.field('什麼時候', when), LIFE.field('備註', note))), foot: [LIFE.btn(r ? '存更正' : '記下', go, 'p')] });
     offer(); s.el.addEventListener('change', offer); s.el.addEventListener('click', function (e) { if (!e.target.closest('.mny-pad')) offer(); }); /* 按數字不用重找 */
     /* 電腦直接打數字，Enter 就記下 */
@@ -184,7 +214,7 @@
   var twinSay = function (r) { var x = M.twin(r); return x ? LIFE.hm(x.occurred_at) + ' 跟著「' + mealName(x) + '」也記了 ' + M.say(x.amount, x.currency) + '。是同一筆的話，作廢其中一筆' : null; };
   G.kind('expenses', { cat: 'money', dot: 'o', label: '花費', name: function (r) { return r.merchant || r.category || '花費'; }, right: function (r) { return M.say(r.amount || 0, r.currency); },
     sub: function (r) { return [r.merchant ? r.category : '', r.payment_method, mealName(r), M.twin(r) ? '可能重複' : ''].filter(Boolean).join('・'); },
-    more: function (r) { return [['金額', M.say(r.amount || 0, r.currency)], ['類別', r.category], ['店家', r.merchant], ['怎麼付', r.payment_method], ['哪一餐', mealName(r)], ['可能重複', twinSay(r)]]; }, edit: sheet });
+    more: function (r) { return [['金額', M.say(r.amount || 0, r.currency)], ['類別', r.category], ['店家', r.merchant], ['怎麼付', r.payment_method], ['從哪裡扣', acctName(r.account_code)], ['哪一餐', mealName(r)], ['可能重複', twinSay(r)]]; }, edit: sheet });
 
   /* ---- 這個月的花費 ---- 只列數字，不評價多少 */
   var group = function (rows, key) { var m = new Map(); rows.forEach(function (r) { var k = key(r); if (!m.has(k)) m.set(k, []); m.get(k).push(r); }); return Array.from(m.entries()); };

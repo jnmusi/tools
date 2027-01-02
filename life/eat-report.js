@@ -20,10 +20,11 @@
   /* ---------- 開場白 ---------- 只帶這一餐：他打的內容、照片張數、格式。不帶別的紀錄 */
   /* 帶出去的文字先拿掉價錢：估營養用不到，也不必讓 AI 知道花了多少 */
   E.noMoney = function (t) { return (t || '').replace(/(?:\bNT\$?|\bUS\$|[$＄])\s*\d[\d,]*(?:\.\d+)?(?:\s*元)?/gi, '').replace(/\d[\d,]*(?:\.\d+)?\s*(?:元|圓|塊錢)/g, '').replace(/[（(]\s*[）)]/g, '').replace(/[ \t]{2,}/g, ' ').trim(); };
-  /* 固定格式的空白表。food：查常吃清單用，多一欄數字來源，沒有順序與合計；short：合計和理由也省掉 */
-  E.form = function (food, short) {
+  E.coin = function () { return LIFE.money ? LIFE.money.curs()[0].value : '台幣'; };
+  /* 固定格式的空白表。bill：附了照片，順便讀帳單的總額。food：查常吃清單用，多一欄數字來源，沒有順序與合計；short：合計和理由也省掉 */
+  E.form = function (food, short, bill) {
     var N = '熱量：〔數字〕大卡｜蛋白質：〔數字〕克｜脂肪：〔數字〕克｜碳水：〔數字〕克｜纖維：〔數字〕克｜鈉：〔數字〕毫克｜口數：〔數字〕口';
-    return ['【飲食報告 v' + V + ' 開始】', '估算者：〔你是哪個 AI〕'].concat(food ? [] : ['店家：〔店名，沒有寫無〕'], ['品項1｜名稱：〔' + (food ? '照抄' : '名稱') + '〕｜份量：〔多少，約幾克〕｜' + N + '｜難嚼：〔軟、普通、難嚼〕｜每口嚼：〔數字〕秒｜' + (food ? '' : '順序：〔數字〕｜') + '把握度：〔高、中、低〕｜' + (food ? '數字來源：〔包裝標示、店家公布、估計〕｜' : '') + '說明：〔估不準的原因，沒有寫無〕', '品項2｜（每樣一行，欄位相同）'],
+    return ['【飲食報告 v' + V + ' 開始】', '估算者：〔你是哪個 AI〕'].concat(food ? [] : ['店家：〔店名，沒有寫無〕'], bill ? ['帳單總額：〔照片上實付多少' + E.coin() + '，只寫數字，沒有寫無〕'] : [], ['品項1｜名稱：〔' + (food ? '照抄' : '名稱') + '〕｜份量：〔多少，約幾克〕｜' + N + '｜難嚼：〔軟、普通、難嚼〕｜每口嚼：〔數字〕秒｜' + (food ? '' : '順序：〔數字〕｜') + '把握度：〔高、中、低〕｜' + (food ? '數字來源：〔包裝標示、店家公布、估計〕｜' : '') + '說明：〔估不準的原因，沒有寫無〕', '品項2｜（每樣一行，欄位相同）'],
       food || short ? [] : ['合計｜' + N, '順序理由：〔一句話〕', '建議用餐：〔數字〕分鐘'], ['【飲食報告 v' + V + ' 結束】']);
   };
   /* 一起吃的：數字要寫全桌的，分的事這一頁做 */
@@ -36,7 +37,7 @@
       '3. 口數：整份用一般的一口大約吃幾口。難嚼：軟、普通、難嚼選一個。每口嚼：一口大約要嚼幾秒。',
       '4. 順序：1 最先吃，請依這一餐的內容安排，並寫理由。',
       '5. 把握度：高、中、低選一個；中或低時在「說明」寫哪裡估不準。',
-      '6. 只回覆下面的格式，整份放在一個程式碼區塊裡。欄名、直線和標記照抄，不要表格、粗體，前後不要加話。', ''], E.form(false)).join('\n');
+      '6. 只回覆下面的格式，整份放在一個程式碼區塊裡。欄名、直線和標記照抄，不要表格、粗體，前後不要加話。', ''], E.form(false, false, !!pics)).join('\n');
   };
 
   /* ---------- 讀：先把寫法統一 ---------- */
@@ -53,7 +54,7 @@
     s = s.split('\n').map(function (l) { return (l.match(/\t/g) || []).length > 1 ? '|' + l.replace(/\t/g, '|') + '|' : l; }).join('\n');
     return s.normalize('NFKC').replace(/\r\n?/g, '\n').replace(/[\u200b-\u200f\u2060\ufeff\ufe0f]/g, '').replace(/[\u00a0\t]/g, ' ').replace(/<br\s*\/?>/gi, ' ').replace(/<\/?[a-z][^>\n]*>/gi, '').replace(/\\([|~*_\-<>[\]()#.])/g, '$1').replace(/\*\*|__|`+/g, '')
       .replace(/[│┃︱]/g, '|').replace(/[〜∼]/g, '~').replace(/≈/g, '約').replace(/≤|小於|少於|低於/g, '<').replace(/(\d)\s*[–—−]\s*(?=\d)/g, '$1-').replace(/(\d),(?=\d{3}(?!\d))/g, '$1')
-      .replace(/(\S)[ ,;。]*(?=品項\s*\d{1,2}\s*[|:.])/g, '$1\n').replace(/([^\s|整全本總])[ ,;。]*(?=(?:整餐|全餐|本餐)?(?:合計|總計)\s*[|:])/g, '$1\n').replace(/(\S)[ ,;。]*(?=(?:吃的順序|順序理由|建議用餐|估算者|店家)\s*:)/g, '$1\n').replace(/(\S)\s*(?=【?\s*飲食報告\s*v?\s*\d*\s*(?:開始|結束))/gi, function (m, c) { return c === '【' ? m : c + '\n'; });
+      .replace(/(\S)[ ,;。]*(?=品項\s*\d{1,2}\s*[|:.])/g, '$1\n').replace(/([^\s|整全本總])[ ,;。]*(?=(?:整餐|全餐|本餐)?(?:合計|總計)\s*[|:])/g, '$1\n').replace(/(\S)[ ,;。]*(?=(?:吃的順序|順序理由|建議用餐|估算者|店家|帳單總額)\s*:)/g, '$1\n').replace(/(\S)\s*(?=【?\s*飲食報告\s*v?\s*\d*\s*(?:開始|結束))/gi, function (m, c) { return c === '【' ? m : c + '\n'; });
   };
   var labelOf = function (s) { s = s.replace(/\([^)]*\)|\[[^\]]*\]/g, '').replace(/^[\s*•·-]+|[\s*]+$/g, ''); var x = RX.find(function (r) { return r[1].test(s); }); return x ? x[0] : null; };
   /* 一行 → { first 沒有欄名的第一段, got:[[欄, 值]], n 有幾個營養或口數欄 } */
@@ -109,7 +110,7 @@
 
   /* ---------- 讀：整段 ---------- 一行一行看，記得現在在講哪一樣（cur）、還是在講合計或順序（at） */
   var read = function (text) {
-    var R = { v: V, by: null, place: null, items: [], total: { hint: {} }, reason: null, minutes: null, minHint: '', orderText: '' }, cur = null, at = '', table = null;
+    var R = { v: V, by: null, place: null, bill: null, items: [], total: { hint: {} }, reason: null, minutes: null, minHint: '', orderText: '' }, cur = null, at = '', table = null;
     var flat = function (s) { return (s || '').replace(/\s/g, ''); };
     /* 每寫一次就是新的一樣，同名也不併。只有兩種情況算同一樣：第二張表格照先後對上同名的；沒有「品項 N」編號、分兩段講、而且欄位完全沒重複的（讀完才併） */
     var open = function (name, sure, id) { cur = fresh(); cur.sure = sure; cur.said = {}; cur.id = id || 0; cur.name = words(name); R.items.push(cur); return cur; };
@@ -128,6 +129,7 @@
       /* 整餐的幾行 */
       if ((m = line.match(/^(?:估算者|填寫者|由誰估算|模型|AI)\s*[:|]\s*(.+)$/i))) { R.by = (words(m[1]) || '').slice(0, 40) || null; return; }
       if ((m = line.match(/^(?:店家|店名|餐廳)\s*[:|]\s*(.+)$/))) { R.place = (words(m[1]) || '').slice(0, 60) || null; return; }
+      if ((m = line.match(/^帳單總額\s*[:|]\s*(.*)$/))) { R.bill = E.billNum(m[1]); return; }
       if ((m = line.match(/^(?:吃的|進食|用餐)?(?:順序)?的?(?:理由|原因)\s*[:|]\s*(.+)$/)) || (m = line.match(/^順序(?:說明|依據)\s*[:|]\s*(.+)$/))) { R.reason = words(m[1]); at = 'order'; return; }
       if ((m = line.match(/^(?:建議|適合|合適|預估|推薦)的?(?:用餐|吃飯|進食)?(?:時間|分鐘數?|長度)?\s*(?:\([^)]*\))?\s*[:|]?\s*(.*\d.*)$/)) && /分|min|\)/i.test(line)) { var t = num(m[1], 'minutes'); R.minutes = t.v; R.minHint = t.hint; at = 'order'; return; }
       if ((m = line.match(/^(?:建議)?(?:的)?(?:吃的|進食|用餐|食用|吃)?順序(?:建議)?\s*(?:[:|]\s*(.*))?$/)) && !/^\d+$/.test((m[1] || '').trim())) { R.orderText += ' ' + (m[1] || ''); at = 'order'; cur = null; return; }

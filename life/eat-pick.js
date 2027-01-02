@@ -123,7 +123,7 @@
         h('div', { class: 'pa-rows' }, paid, m.source === 'life_page' && m.energy_kcal === null && !E.ask ? PA.row({ name: '問 AI 這一餐多少熱量', value: '', onclick: function () { E.askLogged(m); } }) : null, P.meal.source === 'life_page' ? E.peopleRow(P, P.meal) : null, PA.row({ name: '改選別的', value: '', onclick: function () { P.meal = null; E.hold(P); LIFE.refresh(); } })));
     } else {
       list = E.list(P, D.foods, function () { E.hold(P); tally(); }, true); var lack = E.foodLacks(D.foods);
-      body = h('div', { class: 'eat-food' }, E.offerRow(LIFE.refresh), E.foodBar(D.foods), E.mealBar(D.meals, D.meal_items), E.whenSwitch(P), E.askLine(false, LIFE.btn('加一道', list.typeIn, 's eat-plus', 'plus')), h('div', { class: 'pa-rows eat-who' }, late ? E.whenRow(P) : null, E.peopleRow(P), late ? E.ateRow(P) : null), paid, list,
+      body = h('div', { class: 'eat-food' }, E.offerRow(LIFE.refresh), E.foodBar(D.foods), E.mealBar(D.meals, D.meal_items), E.billBar(P), E.whenSwitch(P), E.askLine(false, LIFE.btn('加一道', list.typeIn, 's eat-plus', 'plus')), h('div', { class: 'pa-rows eat-who' }, late ? E.whenRow(P) : null, E.peopleRow(P), late ? E.ateRow(P) : null), paid, list,
         h('div', { class: 'pa-rows' }, D.foods.length ? PA.row({ name: '整理常吃清單', value: lack ? lack + ' 道缺熱量或蛋白質' : '', cls: 'eat-tidy', onclick: E.foodTidy }) : null));
     }
     P.retell = null; if (late) {

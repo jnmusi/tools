@@ -18,9 +18,9 @@ export default ({ demo, google, assert }) => {
   google('花費', '快速記：打開、按數字、記下；其他都先選好，付款方式記得上次', async t => {
     await enter(t, 'money'); await save(t); has(await t.text('#toast'), /先按金額/); eq(t.fake.rows('expenses').length, 0);
     await keys(t, '180'); await save(t); eq(last(t, 'expenses', COLS), ['create', '', 180, 'TWD', 'dining', '外食', '', '', '', '', '', '', '']); const r = t.fake.rows('expenses')[0]; has(r.id, /^exp_20260311_1005\d\d_[a-z0-9]{8}$/); eq([r.local_date, r.source, typeof r.amount], ['2026-03-11', 'life_page', 'number']); has(await t.text('#toast'), /180 元/);
-    await enter(t, 'money'); has(await t.text('.mny-sum'), /今天 180 元・這個月 180 元/); await keys(t, '65'); await t.btn('飲料', 'dialog'); await t.btn('信用卡', 'dialog'); await t.fill('店家', '樹下茶攤'); await t.click('dialog summary'); await t.fill('備註', '少冰'); await save(t);
+    await enter(t, 'money'); has(await t.text('.mny-sum'), /今天 180 元・這個月 180 元/); await keys(t, '65'); await t.btn('飲料', 'dialog'); await t.pick('怎麼付', '信用卡'); await t.fill('店家', '樹下茶攤'); await t.click('dialog summary'); await t.fill('備註', '少冰'); await save(t);
     eq(last(t, 'expenses', COLS), ['create', '', 65, 'TWD', 'drink', '飲料', '樹下茶攤', 'credit', '信用卡', '', '', '', '少冰']);
-    await enter(t, 'money'); eq(await t.run(() => document.querySelector('[aria-label="付款方式"] [aria-pressed=true]').textContent), '信用卡'); await t.btn('樹下茶攤', 'dialog'); await keys(t, '70'); await save(t); eq(last(t, 'expenses', ['merchant', 'payment_code', 'category_code']), ['樹下茶攤', 'credit', 'dining']);
+    await enter(t, 'money'); eq(await t.run(() => document.querySelector('dialog [aria-label="怎麼付"]').selectedOptions[0].textContent), '信用卡'); await t.btn('樹下茶攤', 'dialog'); await keys(t, '70'); await save(t); eq(last(t, 'expenses', ['merchant', 'payment_code', 'category_code']), ['樹下茶攤', 'credit', 'dining']);
     await t.btn('復原', '#toast'); await t.tick(400); eq(ops(t), ['create', 'create', 'create', 'void']); eq(await t.run(() => [LIFE.money.today(), LIFE.money.month()]), [{ total: 245, count: 2, other: [] }, { total: 245, count: 2, other: [] }]);
   }, seed());
   google('花費', '鍵盤：00、倒退、開頭的 0；電腦直接打數字按 Enter；台幣沒有小數', async t => {
@@ -81,6 +81,20 @@ export default ({ demo, google, assert }) => {
     await t.page.setViewportSize({ width: 384, height }); await t.run(s => { LIFE.eat.ask = { step: 'done', text: '', at: Date.now(), rep: Object.assign(LIFE.eat.parseReport(s), { place: '轉角麵舖' }) }; LIFE.refresh(); }, R.exact); await t.tick(300); await t.noScroll(true); await t.fill('花多少', '1165'); await t.pick('怎麼付', '信用卡'); await t.fits('填了金額'); await t.noScroll(true); if (process.env.SHOT) await t.shot(`${process.env.SHOT}/report-${height}.png`);
     assert.ok(await t.run(() => document.querySelector('.eat-rep .eat-list').clientHeight) >= 40, '清單還看得到'); await t.btn('先記下'); await t.tick(500); const m = t.fake.rows('meals')[0]; eq(last(t, 'expenses', ['amount', 'merchant', 'payment_code', 'meal_id']), [1165, '轉角麵舖', 'credit', m.id]); eq([...new Set(t.fake.appends.map(a => a.table))], ['meals', 'meal_items', 'expenses']);
   }, Object.assign(seed(), { at: 'eat' }));
+
+  google('從哪裡扣', '付現金不問；別的付法記得上次從哪裡扣；清單可以自己加，像卡號的不給加', async t => {
+    const now = k => t.run(k => { const e = document.querySelector('dialog [aria-label="' + k + '"]'); return e.hidden ? null : e.selectedOptions[0].textContent; }, k);
+    await enter(t, 'money'); await keys(t, '80'); await t.pick('怎麼付', '現金'); eq(await now('從哪裡扣'), null); await t.pick('怎麼付', '信用卡'); eq(await now('從哪裡扣'), '從哪裡扣？'); await t.pick('從哪裡扣', '山丘簽帳卡'); assert.ok(await t.run(() => { const e = document.querySelector('dialog[open] .sb'); return e.scrollHeight - e.clientHeight; }) <= 1, '記一筆要捲'); await save(t); eq(last(t, 'expenses', ['payment_code', 'payment_method', 'account_code']), ['credit', '信用卡', 'hill']);
+    await enter(t, 'money'); eq([await now('怎麼付'), await now('從哪裡扣')], ['信用卡', '山丘簽帳卡']); await keys(t, '20'); await t.pick('怎麼付', '現金'); await save(t); eq(last(t, 'expenses', ['payment_code', 'account_code']), ['cash', '']);
+    await enter(t, 'money'); await keys(t, '30'); await t.pick('怎麼付', '加一個…'); await t.fill('名稱', '4111 1111 1111 1111'); await t.btn('加進清單', 'dialog'); has(await t.text('#toast'), /名稱裡有像卡號/); await t.fill('名稱', '青葉 Pay'); await t.btn('加進清單', 'dialog'); await t.tick(500); eq(last(t, 'settings', ['setting_key', 'setting_value']), ['money.payment', '青葉 Pay']); eq(await now('怎麼付'), '青葉 Pay');
+    await t.pick('從哪裡扣', '加一個…'); await t.fill('名稱', '海灣銀行'); await t.btn('加進清單', 'dialog'); await t.tick(500); await save(t); const s = last(t, 'settings', ['setting_key', 'option_code', 'setting_value']); eq([s[0], s[2]], ['money.account', '海灣銀行']); eq(last(t, 'expenses', ['amount', 'payment_method', 'account_code']), [30, '青葉 Pay', s[1]]);
+    await row(t, '30 元'); has(await t.text('dialog'), /怎麼付\s*青葉 Pay\s*從哪裡扣\s*海灣銀行/);
+  }, seed(() => ({ settings: [...cfg(), ...put('money.account', [['hill', '山丘簽帳卡']])] })));
+  google('從哪裡扣', '記餐點時也能填；更正餐點時改從哪裡扣，花費跟著更正；沒動就不多寫', async t => {
+    await enter(t, 'meal'); await t.fill('標題', '番茄麵'); await t.fill('花多少', '150'); eq(await t.count('[aria-label="從哪裡扣"]'), 0); await t.pick('怎麼付', '信用卡'); await t.pick('從哪裡扣', '山丘簽帳卡'); await save(t); eq(last(t, 'expenses', ['amount', 'payment_code', 'account_code']), [150, 'credit', 'hill']);
+    await t.tick(9000); await row(t, '番茄麵'); await t.btn('更正', 'dialog'); await t.tick(200); await t.fill('備註', '好吃'); await save(t, '存更正'); eq(ops(t), ['create']);
+    await row(t, '番茄麵'); await t.btn('更正', 'dialog'); await t.tick(200); await t.pick('從哪裡扣', '從哪裡扣？'); await save(t, '存更正'); eq(last(t, 'expenses', ['op', 'amount', 'payment_code', 'account_code']), ['correct', 150, 'credit', '']);
+  }, seed(() => ({ settings: [...cfg(), ...put('money.account', [['hill', '山丘簽帳卡']])] })));
 
   const lone = (id, at, n, f) => exp(id, at, n, { merchant: '巷口小館', payment_code: 'cash', payment_method: '現金', ...f });
   google('花費同一餐', '先快速記、再記餐點：一按連上，只多一列更正；復原只拆開，不作廢原來那筆', async t => {

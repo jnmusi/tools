@@ -12,7 +12,7 @@
     var eaten = LIFE.art.ate({ none: true, blank: '沒有填', value: r ? was : 100, onchange: function (v) {
       if (!r || v === null) return; if (items.length && typed) return; /* 他剛填的數字就是吃下的，不再換算 */ if (items.length) { var m = LIFE.eat.atPct(r, items, v); MORE.forEach(function (f) { if (m[f] !== undefined) more[f] = m[f]; }); if (m.energy_kcal !== undefined) e.set(m.energy_kcal); if (m.protein_g !== undefined) p.set(m.protein_g); return; }
       var base = was === null ? 100 : was; if (!base) return; MORE.forEach(function (f) { if (r[f] !== null) more[f] = Math.round(r[f] / base * v * 10) / 10; }); [[e, r.energy_kcal], [p, r.protein_g]].forEach(function (x) { if (x[1] !== null) x[0].set(Math.round(x[1] / base * v * 10) / 10); }); } });
-    var paid = LIFE.money.box({ meal: r && r.id, at: r && Date.parse(r.occurred_at) }), tied = null;
+    var paid = LIFE.money.box({ meal: r && r.id, bill: r ? function () { return LIFE.eat.billOf(r.id); } : null, at: r && Date.parse(r.occurred_at) }), tied = null;
     var form = G.form({ table: 'meals', title: '餐點', edit: r, photo: true, whenLabel: '什麼時候開始吃', say: '記下了：餐點',
       fields: [r ? null : LIFE.btn('不知道熱量？去問 AI', function () { form.close(); var E = LIFE.eat; if (!E.now) { var P = E.pick = E.pick || E.blank(); P.when = 'done'; E.hold(P); } LIFE.go('eat'); }, 's'), r && G.mine(r) ? LIFE.btn('幾個人吃、每道吃多少', function () { form.close(); LIFE.eat.shareOf(r); }, 's') : null, LIFE.field('標題', title), h('div', { class: 'log-two' }, LIFE.field('餐別', type)), LIFE.field('吃了多少（點或拖盤子）', eaten), h('div', { class: 'log-two' }, LIFE.field('熱量', e), LIFE.field('蛋白質', p)), h('p', { class: 'm log-hint' }, '填實際吃下的；不知道就空著。'), LIFE.field('店家', place), paid],
       /* 餐點先寫、花費後寫，補送時也照這個順序。改了時刻或店家，跟著這一餐記的花費一起改 */
