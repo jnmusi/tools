@@ -72,7 +72,7 @@
   M.ways = function (old, p, a, onchange) {
     var el = h('span', { class: 'mny-how' }), pay, acct, more = [{ value: NEWOPT, label: '加一個…' }], tell = function () { if (onchange) onchange(); };
     var draw = function () {
-      var L = keepOld(M.pays(), old && old.payment_code, old && old.payment_method), A = keepOld(M.accts(), old && old.account_code);
+      var L = keepOld(M.pays(), old && old.payment_code, old && old.payment_method), A = keepOld(M.accts(), old && old.account_code, old && acctName(old.account_code));
       pay = LIFE.select({ label: '怎麼付', value: p || null, options: [{ value: null, label: '沒記怎麼付' }].concat(chipsOf(L), more), onchange: function (v) { if (v === NEWOPT) { pay.set(p || null); return M.addOpt('money.payment', function (c) { p = c; a = M.lastAcct(c); draw(); tell(); }); } p = v; a = M.lastAcct(v); draw(); tell(); } });
       acct = LIFE.select({ label: '從哪裡扣', value: a || null, options: [{ value: null, label: '從哪裡扣？' }].concat(chipsOf(A), more), onchange: function (v) { if (v === NEWOPT) { acct.set(a || null); return M.addOpt('money.account', function (c) { a = c; draw(); tell(); }); } a = v; tell(); } });
       acct.el.hidden = p === CASH || !p && !a; var on = document.activeElement && el.contains(document.activeElement); LIFE.fill(el, pay, acct); if (on) pay.el.focus();
