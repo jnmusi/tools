@@ -64,7 +64,7 @@
   M.addOpt = function (key, done) {
     var way = key === 'money.payment', L = way ? M.pays() : M.accts(), t = LIFE.text({ label: '名稱', placeholder: way ? '例：某某 Pay' : '例：某某簽帳卡、某某銀行', required: true });
     var s = LIFE.sheet({ title: way ? '加一種付法' : '加一個扣款的地方', sub: '只寫名稱，不要寫卡號或帳號。', body: LIFE.field('名稱', t), foot: [LIFE.btn('加進清單', function () {
-      var v, p, code; try { v = M.safe(t.get(), '名稱'); if (/\d(?:[ -]?\d){7}/.test(v.normalize('NFKC'))) throw new Error('名稱裡有像帳號的數字，拿掉再加'); var had = L.find(function (x) { return x.value === v; }); if (had) { s.close(); return done(had.code); } code = (way ? 'pay_' : 'acct_') + Date.now().toString(36); p = LIFE.setCfg(key, v, code, { value_type: 'text', unit: null, sort_order: L.length + 1, description: way ? '付款方式清單；只寫方式，不寫卡號或帳號' : '從哪裡扣的清單；只寫名稱，不寫卡號或帳號' }); } catch (e) { return LIFE.toast(e.message, { bad: true }); }
+      var v, p, code; try { v = M.safe(t.get(), '名稱'); if (/\d(?:[ -]?\d){7}|[*＊xX•]{2,}[ -]*\d/.test(v.normalize('NFKC'))) throw new Error('名稱裡有像帳號的數字，拿掉再加'); var had = L.find(function (x) { return x.value === v; }); if (had) { s.close(); return done(had.code); } code = (way ? 'pay_' : 'acct_') + Date.now().toString(36); p = LIFE.setCfg(key, v, code, { value_type: 'text', unit: null, sort_order: L.length + 1, description: way ? '付款方式清單；只寫方式，不寫卡號或帳號' : '從哪裡扣的清單；只寫名稱，不寫卡號或帳號' }); } catch (e) { return LIFE.toast(e.message, { bad: true }); }
       p.then(function () { s.close(); done(code); }).catch(function (e) { console.warn(e); LIFE.toast('沒有加成，再試一次', { bad: true }); });
     }, 'p')] });
   };
@@ -92,7 +92,8 @@
   /* 餐點存好以後，讓花費跟上。v：{ amount, pay, acct, shop 照片上的店名 }，null＝金額沒有動。was：更正前的那一餐 */
   M.sync = function (meal, v, was) {
     var L = M.linked(meal.id), one = simple(L), place = meal.place || null;
-    if (!L.length) { if (v && v.use) M.attach(v.use, meal.id); else if (v && v.amount) M.add({ amount: v.amount, pay: v.pay, acct: v.acct, meal: meal.id, at: meal.occurred_at, shop: place || v.shop }); return; }
+    if (!L.length) { if (v && v.use) M.attach(v.use, meal.id); else if (v && v.was) return; /* 看著的那一筆已經作廢 */ else if (v && v.amount) M.add({ amount: v.amount, pay: v.pay, acct: v.acct, meal: meal.id, at: meal.occurred_at, shop: place || v.shop }); return; }
+    if (one && v && v.was !== L[0].id) v = null; /* 看著的不是現在這一筆：不動它 */
     L.filter(G.mine).forEach(function (r) {
       var c = {}; if (one && v && v.amount === null) { LIFE.store.correct('expenses', r.id, { void: true }); LIFE.eat.billNo(meal.id); return; }
       if (was && Date.parse(was.occurred_at) !== Date.parse(meal.occurred_at) && Date.parse(r.occurred_at) === Date.parse(was.occurred_at)) c.occurred_at = meal.occurred_at;
@@ -123,7 +124,7 @@
     if (LIFE.save(function () { G.drop('expenses', M.linked(id).filter(G.mine)); return true; }, { say: '花費也作廢了' })) G.tell();
   };
 
-  /* ---- 記餐點時的「花多少」---- 一格金額，填了才出現付款方式。{ slim 地方小, meal 已經有的那一餐（可以是函式）, at 這一餐的時刻（可以是函式；沒給就是現在）, value:{ amount, pay, acct, use }, guess 讀不到花費時先顯示的, bill 函式，回照片上讀到的 { amount, shop }（可沒有）, onchange }；get() 回 { amount, pay, use 要連上的那一筆, was 本來就記著的那一筆, no 看過照片上的金額、清掉不要 }，要到花費那邊改的回 null */
+  /* ---- 記餐點時的「花多少」---- 一格金額，填了才出現付款方式。{ slim 地方小, meal 已經有的那一餐（可以是函式）, at 這一餐的時刻（可以是函式；沒給就是現在）, value:{ amount, pay, acct, use }, guess 讀不到花費時先顯示的, bill 函式，回照片上讀到的 { amount, shop }（可沒有）, onchange（草稿不算數時給 null） }；get() 回 { amount, pay, use 要連上的那一筆, was 本來就記著的那一筆, no 看過照片上的金額、清掉不要, of 看著哪一餐填的 }，payId 花費還沒讀到時，已經知道的那一筆，要到花費那邊改的回 null */
   M.box = function (o) {
     var mealId = function () { return (typeof o.meal === 'function' ? o.meal() : o.meal) || null; }, ready = function () { return LIFE.store.peek('expenses').loaded; };
     var el = h('div', { class: 'mny-box' }), lock = false, V0 = o.value, seen = !!V0 && !!V0.no, hit = !!V0 && !(V0.amount === null && !V0.use && !seen && !!o.bill), /* 先前空著的不算決定，照片上的金額還是先填；看過又清掉的（seen）才算不要 */ whole = WHOLE.includes(base()), used = null, tie = h('button', { type: 'button', class: 'mny-tie', onclick: function () { used = tie.cost; hit = true; show(); tell(); } });
@@ -140,11 +141,20 @@
     /* 餐點表單裡的時刻可以改：照改過的找 */
     var at = null, atNow = function () { try { return at || (typeof o.at === 'function' ? o.at() : o.at) || Date.now(); } catch (e) { return Date.now(); } }, named = function (r) { return M.say(r.amount) + (r.merchant ? '（' + r.merchant + '）' : ''); }, offer = function () { var id = mealId(), r = id && M.linked(id).length ? null : M.looseCost(atNow()); tie.cost = r; tie.hidden = !r; var tight = !!o.slim && !!r && !open && n.input.value === ''; el.classList.toggle('tight', tight); own.hidden = !tight; if (o.slim && !tight) tie.hidden = true; if (r) words(tie, '剛才記過 ' + named(r), '就是這一餐'); face(); };
     var alive = function (id) { var on = tiedNow(); return LIFE.store.peek('expenses').rows.find(function (r) { return r.id === id && !on(r); }) || null; };
-    var get = function () { if (used && !alive(used.id)) { used = null; hit = false; show(); throw new Error('剛才那一筆已經不在了，再看一次花多少'); } if (lock) return null; if (used) return { amount: used.amount, pay: used.payment_code, use: used.id };
-      var w = way.get(), v = { amount: n.get(), pay: w.pay }, b = billNow(); if (was) v.was = was.id; if (w.acct || was && was.account_code || w.pay && w.pay !== CASH && M.accts().length) v.acct = w.acct; if (b) { if (v.amount === null) { if (seen) v.no = true; } else if (b.shop) v.shop = b.shop; } return v; };
+    var get = function () { if (used && !alive(used.id)) { used = null; hit = false; show(); throw new Error('剛才那一筆已經不在了，再看一次花多少'); } if (!used && !lock && re()) throw new Error('花多少換過了，看一下再按一次'); if (lock) return null; if (used) return { amount: used.amount, pay: used.payment_code, use: used.id };
+      var w = way.get(), v = { amount: n.get(), pay: w.pay }, b = billNow(); if (was) v.was = was.id; else if (o.payId && !ready()) v.was = o.payId; var id = mealId(); if (id && (b || was)) v.of = id; /* 這個數字是看著哪一餐的填的 */ if (w.acct || was && was.account_code || w.pay && w.pay !== CASH && M.accts().length) v.acct = w.acct; if (b) { if (v.amount === null) { if (seen) v.no = true; } else if (b.shop) v.shop = b.shop; } return v; };
     var tell = function () { var v; try { v = get(); } catch (e) { return; } hit = true; face(); if (o.onchange) o.onchange(v); };
+    var drawn = null, drawnRow = null, forget = function () { var had = !!o.value; o.value = null; hit = false; seen = false; if (had && o.onchange) o.onchange(null); };
+    /* 畫好以後換成別餐，或這一餐多了、少了花費：重畫。自己填的數字留著；看著那一餐填的不帶走。回 true＝畫面換過 */
+    var re = function () {
+      var id = mealId(), L = id ? M.linked(id) : [], row = L[0] ? L[0].id : null; if (id === drawn && (row === drawnRow || !ready())) return false;
+      var keep = row === null && !was && !seen && amount() !== null; if (keep) { drawn = id; drawnRow = null; return false; } o.value = o.value || {}; forget(); show(); return true;
+    };
     var show = function () {
-      var p = LIFE.store.peek('expenses'), id = mealId(), L = id ? M.linked(id) : [], r = L[0]; lock = !simple(L);
+      var p = LIFE.store.peek('expenses'), id = mealId(), L = id ? M.linked(id) : [], r = L[0]; drawn = id; drawnRow = r ? r.id : null;
+      /* 草稿是別餐的，或這一餐後來才有花費（到「花費」記了又連上）：草稿不算，照現在的 */
+      if (o.value && !o.value.use && (o.value.of && o.value.of !== id || r && o.value.was !== r.id)) forget();
+      lock = !simple(L);
       if (!used && o.value && o.value.use) { used = alive(o.value.use); if (!used) { hit = false; if (p.loaded) o.value = null; } else hit = true; } /* 重新開頁時花費還沒讀到：先空著，讀到再接回來 */
       if (lock) { LIFE.fill(el, h('span', { class: 'fl' }, '花多少'), h('span', { class: 'mny-had' }, M.ofMeal(id), h('small', null, '要改的話，到「花費」點那一筆'))); return; }
       if (used) { LIFE.fill(el, h('span', { class: 'fl' }, '花多少'), h('span', { class: 'mny-had' }, named(used), h('small', null, '用剛才記的，不會多一筆')), LIFE.btn('不是這一餐', function () { used = null; o.value = null; show(); tell(); }, 's')); el.classList.remove('tight'); return; }
@@ -161,7 +171,7 @@
     /* 輸入時鍵盤彈出、畫面變矮：把這一格捲到看得見 */
     var see = function () { if (document.activeElement === n.input) n.input.scrollIntoView({ block: 'center' }); }, V = window.visualViewport || window;
     n.input.addEventListener('focus', function () { V.addEventListener('resize', see); setTimeout(see, 0); }); n.input.addEventListener('blur', function () { V.removeEventListener('resize', see); });
-    return { el: el, get: get, at: move, check: check };
+    return { el: el, get: get, at: move, check: check, re: re };
   };
   /* 放按鈕的那一塊：有要連上的花費時，存檔的按鈕先等 check() 過了才真的按下去 */
   M.guard = function (area, box) {

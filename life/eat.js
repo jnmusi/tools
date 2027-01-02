@@ -79,7 +79,7 @@ LIFE.eat = {};
   };
 
   /* ---- 花多少 ---- 可以略過。金額只存在花費表，餐點不另存；格子和寫法都在 log-money.js */
-  E.payBox = function (P) { return LIFE.money.box({ slim: true, value: P.spent, meal: function () { return E.payMeal(P); }, at: function () { var m = E.mealBy(E.payMeal(P)); return m ? Date.parse(m.occurred_at) : E.whenMs(P); }, bill: function () { return E.billNow(P); }, onchange: function (v) { P.spent = v; P.touched = true; E.askTime(P); E.hold(P); } }); };
+  E.payBox = function (P) { var box = LIFE.money.box({ slim: true, value: P.spent, meal: function () { return E.payMeal(P); }, at: function () { var m = E.mealBy(E.payMeal(P)); return m ? Date.parse(m.occurred_at) : E.whenMs(P); }, bill: function () { return E.billNow(P); }, onchange: function (v) { P.spent = v; P.touched = true; E.askTime(P); E.hold(P); } }); E.payRe = box.re; return box; };
   /* 這個畫面的花費是哪一餐的：選好要吃的、正在問的（改內容時要還是同一餐才算） */
   E.payMeal = function (P) { var a = E.ask, m; if (P && P.meal) return P.meal.id; if (!a) return null; if (a.step === 'typing' && a.made) { m = E.linked(); return m ? m.id : null; } return a.mealId || null; };
   /* 剛才記過一筆、問是不是這一餐的時候：放到最上面才看得到；沒有在問就留在清單下面，不擋路 */
